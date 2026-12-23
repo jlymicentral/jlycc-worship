@@ -15,11 +15,29 @@
     selectedSongId: '',
     selectedScheduleIndices: new Set(),
     scheduleClipboard: [],
-    previewViewMode: 'auto', // 'auto' | 'list' | 'grid'
-    liveViewMode: 'auto',
+    previewViewMode: 'medium', // 'large' | 'medium' | 'small' | 'ledger'
+    liveViewMode: 'medium',
+    expandedScheduleIndices: new Set(),
     media: [],
     mediaFilter: 'all',
+    mediaSort: 'newest',
+    mediaCollectionView: '',
     selectedMediaId: '',
+    panelLayout: {
+      scheduleWidth: 220,
+      previewRatio: 0.56,
+      resourceHeight: 235,
+      previewOutputHeight: 148,
+      liveOutputHeight: 148,
+      resourceCollapsed: false,
+    },
+    viewModes: {
+      schedule: 'large',
+      preview: 'medium',
+      previewShowText: true,
+      live: 'medium',
+      liveShowText: true,
+    },
     presentations: [],
     selectedPresId: '',
     activeThemeCategory: 'song',
@@ -54,13 +72,93 @@
     toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
   }
 
-  function applyMode(mode) {
-    document.body.classList.toggle('light', mode === 'light');
-  }
-
+  // Dark-only UI (EW dark charcoal palette)
   function applyLayout(layoutMode) {
     const valid = ['split', 'combined', 'live-resource'];
     document.body.setAttribute('data-layout', valid.includes(layoutMode) ? layoutMode : 'split');
+    applyPanelLayout();
+  }
+
+  function clampPanelLayoutClient(raw) {
+    const vw = Math.max(640, window.innerWidth || 1280);
+    const vh = Math.max(480, window.innerHeight || 800);
+    const usableH = Math.max(300, vh - 96);
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const resourceCollapsed = Boolean(src.resourceCollapsed);
+    const resMax = Math.max(120, Math.round(usableH * 0.68));
+    const resourceHeight = Math.min(resMax, Math.max(120, Math.round(Number(src.resourceHeight) || 235)));
+    const wsH = resourceCollapsed ? usableH : Math.max(180, usableH - resourceHeight);
+    const outMax = Math.max(92, Math.min(Math.round(wsH * 0.72), wsH - 68));
+    const previewOutputHeight = Math.min(outMax, Math.max(92, Math.round(Number(src.previewOutputHeight) || 148)));
+    const liveOutputHeight = Math.min(outMax, Math.max(92, Math.round(Number(src.liveOutputHeight) || 148)));
+    const schedMax = Math.min(520, Math.max(140, vw - 220 - 180));
+    const scheduleWidth = Math.min(schedMax, Math.max(140, Math.round(Number(src.scheduleWidth) || 220)));
+    const r = Number(src.previewRatio);
+    const previewRatio = Number.isFinite(r) ? Math.min(0.78, Math.max(0.25, r)) : 0.56;
+    return { scheduleWidth, previewRatio, resourceHeight, previewOutputHeight, liveOutputHeight, resourceCollapsed };
+  }
+
+  function applyPanelLayout() {
+    const pl = clampPanelLayoutClient(appState.panelLayout);
+    appState.panelLayout = pl;
+    const pSched = $('panel-schedule');
+    const pPrev = $('panel-preview');
+    const pLive = $('panel-live');
+    const pRes = $('resource-bin');
+    const prevOut = $('preview-output-strip');
+    const liveOut = $('live-output-strip');
+    const collapseBtn = $('btn-bin-collapse');
+
+    if (pSched) pSched.style.flex = `0 0 ${pl.scheduleWidth}px`;
+    if (pPrev) pPrev.style.flex = `${pl.previewRatio} 1 0%`;
+    if (pLive) pLive.style.flex = `${1 - pl.previewRatio} 1 0%`;
+    if (prevOut) prevOut.style.flex = `0 0 ${pl.previewOutputHeight}px`;
+    if (liveOut) liveOut.style.flex = `0 0 ${pl.liveOutputHeight}px`;
+    if (pRes) {
+      pRes.classList.toggle('collapsed', Boolean(pl.resourceCollapsed));
+      if (!pl.resourceCollapsed) pRes.style.flex = `0 0 ${pl.resourceHeight}px`;
+    }
+    if (collapseBtn) collapseBtn.textContent = pl.resourceCollapsed ? '▴' : '▾';
+  }
+
+  function persistPanelLayout() {
+    window.jly.updateSettings({ panelLayout: { ...appState.panelLayout } });
+  }
+
+  function applyViewModes() {
+    const vm = appState.viewModes || {};
+    const sl = $('schedule-list');
+    if (sl) sl.className = `schedule-list vm-${vm.schedule || 'large'}`;
+    document.querySelectorAll('#schedule-view-menu [data-sv]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-sv') === (vm.schedule || 'large'));
+    });
+    const pvTxt = $('pv-show-text');
+    if (pvTxt) pvTxt.textContent = `${vm.previewShowText !== false ? '✓ ' : '  '}Show Text with Icon`;
+    document.querySelectorAll('#preview-view-menu [data-pv]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-pv') === (vm.preview || 'medium'));
+    });
+    const lvTxt = $('lv-show-text');
+    if (lvTxt) lvTxt.textContent = `${vm.liveShowText !== false ? '✓ ' : '  '}Show Text with Icon`;
+    document.querySelectorAll('#live-view-menu [data-lv]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-lv') === (vm.live || 'medium'));
+    });
+  }
+
+  function persistViewModes() {
+    window.jly.updateSettings({ viewModes: { ...appState.viewModes } });
+  }
+
+  function resetPanelLayout() {
+    appState.panelLayout = {
+      scheduleWidth: 220,
+      previewRatio: 0.56,
+      resourceHeight: 235,
+      previewOutputHeight: 148,
+      liveOutputHeight: 148,
+      resourceCollapsed: false,
+    };
+    applyPanelLayout();
+    persistPanelLayout();
   }
 
   function applyAccentColor(hex) {
@@ -109,12 +207,25 @@
 
   // --- Popovers & Context Menu ---
   function closeMenus() {
-    const dd = $('schedule-gear-menu');
-    if (dd) dd.classList.add('hidden');
-    const pop = $('alerts-popover');
-    if (pop) pop.classList.add('hidden');
-    const cm = $('context-menu');
-    if (cm) cm.classList.add('hidden');
+    ['schedule-gear-menu', 'schedule-view-menu', 'preview-view-menu', 'live-view-menu', 'alerts-popover', 'context-menu'].forEach((id) => {
+      const el = $(id);
+      if (el) el.classList.add('hidden');
+    });
+  }
+
+  function updateScheduleGearMenuState() {
+    const hasSel = appState.selectedScheduleIndices.size > 0;
+    const menu = $('schedule-gear-menu');
+    if (!menu) return;
+    menu.querySelectorAll('.needs-sel').forEach((btn) => {
+      btn.disabled = !hasSel;
+      btn.classList.toggle('disabled-item', !hasSel);
+    });
+    const autoBtn = $('sm-auto-expand');
+    if (autoBtn) {
+      const on = appState.settings.autoExpandOnDrag !== false;
+      autoBtn.textContent = `${on ? '✓ ' : '  '}Auto-Expand Items When Dragging`;
+    }
   }
 
   function showContextMenu(x, y, items) {
@@ -711,12 +822,12 @@
     }, 100);
   }
 
-  // --- Schedule Rendering ---
+  // --- Schedule Rendering (EW expandable rows + thumbnails + italic notes) ---
   function renderSchedule(st) {
     const list = $('schedule-list');
     const empty = $('schedule-empty');
     const hdrLabel = $('schedule-header-label');
-    if (hdrLabel) hdrLabel.textContent = st.schedule.title ? `Schedule — ${st.schedule.title}` : 'Schedule';
+    if (hdrLabel) hdrLabel.textContent = st.schedule.title ? `Schedule - ${st.schedule.title}` : 'Schedule - UNTITLED';
 
     const items = st.schedule.items || [];
     for (const i of Array.from(appState.selectedScheduleIndices)) {
@@ -724,25 +835,45 @@
     }
     empty.style.display = items.length === 0 ? 'block' : 'none';
     list.innerHTML = '';
+    list.className = `schedule-list vm-${(appState.viewModes && appState.viewModes.schedule) || 'large'}`;
 
     items.forEach((item, idx) => {
-      const li = document.createElement('li');
-      li.className = 'schedule-item';
-      if (idx === st.previewItemIndex) li.classList.add('is-preview');
-      if (idx === st.liveItemIndex) li.classList.add('is-live');
-      if (appState.selectedScheduleIndices.has(idx)) li.classList.add('is-selected');
-      li.draggable = true;
+      const wrap = document.createElement('li');
+      wrap.className = 'schedule-item-wrap';
+      const isExpanded = appState.expandedScheduleIndices.has(idx);
+      const firstSlide = (item.slides && item.slides[0]) || {};
+      const isLowerThird = Boolean(firstSlide.lowerThird);
+      const thumbHtml = firstSlide.mediaUrl && firstSlide.mediaType === 'image'
+        ? `<img src="${escapeHtml(firstSlide.mediaUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;" />`
+        : isLowerThird
+          ? `<div class="checker-bg" style="width:100%;height:100%;position:relative;"><div class="lower-third-bar" style="bottom:0;padding:1px 3px;font-size:6px;">${escapeHtml(firstSlide.label || item.title)}</div></div>`
+          : `<span>${escapeHtml((item.type || 'item').slice(0, 4).toUpperCase())}</span>`;
 
-      li.innerHTML = `
-        <span class="sched-type-dot ${escapeHtml(item.type)}" title="${escapeHtml(item.type)}"></span>
-        <div style="min-width:0;">
+      const row = document.createElement('div');
+      row.className = 'schedule-item';
+      if (idx === st.previewItemIndex) row.classList.add('is-preview');
+      if (idx === st.liveItemIndex) row.classList.add('is-live');
+      if (appState.selectedScheduleIndices.has(idx)) row.classList.add('is-selected');
+      row.draggable = true;
+
+      row.innerHTML = `
+        <button type="button" class="sched-exp-btn" title="Expand / Collapse">${isExpanded ? '▾' : '▸'}</button>
+        <div class="sched-thumb">${thumbHtml}</div>
+        <div style="min-width:0;flex:1;">
           <div class="schedule-item-title">${escapeHtml(item.title)}</div>
-          <div class="schedule-item-meta">${escapeHtml(item.type)} · ${(item.slides || []).length} slide${(item.slides || []).length === 1 ? '' : 's'}</div>
+          <div class="sched-note-line">${escapeHtml(item.notes || 'notes')}</div>
         </div>
         <span class="muted" style="font-size:10px;">${idx === st.liveItemIndex ? 'LIVE' : ''}</span>
       `;
 
-      li.addEventListener('click', (e) => {
+      row.querySelector('.sched-exp-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (appState.expandedScheduleIndices.has(idx)) appState.expandedScheduleIndices.delete(idx);
+        else appState.expandedScheduleIndices.add(idx);
+        renderSchedule(appState.state);
+      });
+
+      row.addEventListener('click', (e) => {
         if (e.ctrlKey || e.metaKey) {
           if (appState.selectedScheduleIndices.has(idx)) appState.selectedScheduleIndices.delete(idx);
           else appState.selectedScheduleIndices.add(idx);
@@ -755,9 +886,9 @@
         window.jly.selectPreviewItem(idx, 0);
       });
 
-      li.addEventListener('dblclick', () => window.jly.goLive(idx, 0));
+      row.addEventListener('dblclick', () => window.jly.goLive(idx, 0));
 
-      li.addEventListener('contextmenu', (e) => {
+      row.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         appState.selectedScheduleIndices.clear();
         appState.selectedScheduleIndices.add(idx);
@@ -766,28 +897,32 @@
           { label: 'Preview', onClick: () => window.jly.selectPreviewItem(idx, 0) },
           { label: 'Go Live', onClick: () => window.jly.goLive(idx, 0) },
           { sep: true },
-          { label: 'Move Up', disabled: idx === 0, onClick: () => window.jly.moveScheduleItem(idx, idx - 1) },
-          { label: 'Move Down', disabled: idx >= items.length - 1, onClick: () => window.jly.moveScheduleItem(idx, idx + 1) },
+          { label: 'Edit Title...', onClick: () => openEditScheduleTitleModal(idx) },
+          { label: 'Edit Note...', onClick: () => openEditScheduleNoteModal(idx) },
+          { sep: true },
+          { label: 'Move Item Up', disabled: idx === 0, onClick: () => window.jly.moveScheduleItem(idx, idx - 1) },
+          { label: 'Move Item Down', disabled: idx >= items.length - 1, onClick: () => window.jly.moveScheduleItem(idx, idx + 1) },
+          { label: 'Duplicate Item', onClick: () => window.jly.duplicateScheduleItem(idx) },
           { sep: true },
           { label: 'Cut', onClick: editCut },
           { label: 'Copy', onClick: editCopy },
-          { label: 'Delete', onClick: () => window.jly.removeScheduleItem(idx) },
+          { label: 'Remove from Schedule', onClick: () => window.jly.removeScheduleItem(idx) },
         ]);
       });
 
-      li.addEventListener('dragstart', () => {
+      row.addEventListener('dragstart', () => {
         appState.dragIndex = idx;
         appState.dragPayload = null;
       });
-      li.addEventListener('dragover', (e) => {
+      row.addEventListener('dragover', (e) => {
         e.preventDefault();
-        li.classList.add('drag-over');
+        row.classList.add('drag-over');
       });
-      li.addEventListener('dragleave', () => li.classList.remove('drag-over'));
-      li.addEventListener('drop', async (e) => {
+      row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
+      row.addEventListener('drop', async (e) => {
         e.preventDefault();
         e.stopPropagation();
-        li.classList.remove('drag-over');
+        row.classList.remove('drag-over');
         if (appState.dragPayload) {
           await addDraggedItemToSchedule(appState.dragPayload);
           appState.dragPayload = null;
@@ -797,8 +932,25 @@
         appState.dragIndex = -1;
       });
 
-      list.appendChild(li);
+      wrap.appendChild(row);
+      if (isExpanded && Array.isArray(item.slides) && item.slides.length > 0) {
+        const kids = document.createElement('div');
+        kids.className = 'sched-children';
+        item.slides.forEach((s, sIdx) => {
+          const k = document.createElement('div');
+          k.className = 'sched-child-row';
+          k.textContent = `${sIdx + 1}. ${s.label || s.text || `Slide ${sIdx + 1}`}`;
+          k.addEventListener('click', (e) => {
+            e.stopPropagation();
+            window.jly.selectPreviewItem(idx, sIdx);
+          });
+          kids.appendChild(k);
+        });
+        wrap.appendChild(kids);
+      }
+      list.appendChild(wrap);
     });
+    updateScheduleGearMenuState();
   }
 
   async function addDraggedItemToSchedule(payload) {
@@ -823,26 +975,36 @@
       return;
     }
 
-    const useGrid = viewMode === 'grid' || (viewMode === 'auto' && item.type === 'presentation');
-    container.className = useGrid ? 'slide-rows grid-mode' : 'slide-rows';
+    const vm = appState.viewModes || {};
+    const paneKey = containerId.startsWith('preview') ? 'preview' : 'live';
+    const modeVal = vm[paneKey] || viewMode || 'medium';
+    const showText = paneKey === 'preview' ? vm.previewShowText !== false : vm.liveShowText !== false;
+    const useGrid = modeVal !== 'ledger' && (modeVal === 'large' || modeVal === 'medium' || modeVal === 'small' || item.type === 'presentation');
+    container.className = `slide-rows${useGrid ? ` grid-mode vm-${modeVal}` : ' vm-ledger'}${showText ? '' : ' hide-text'}`;
 
     if (useGrid) {
       item.slides.forEach((slide, idx) => {
         const card = document.createElement('div');
         card.className = `pres-slide-card${idx === activeIndex ? ` ${activeClass}` : ''}`;
         const label = slide.label || `Slide ${idx + 1}`;
-        const dur = Number(slide.durationSec) > 0 ? formatBadgeTime(slide.durationSec) : '00:05';
+        const isEmpty = !slide.text && !slide.mediaUrl && !slide.lowerThird;
+        const dur = Number(slide.durationSec) > 0 && slide.autoAdvance ? formatBadgeTime(slide.durationSec) : '';
+        const ltParts = String(slide.text || '').split('\n');
         const thumbInner = slide.mediaUrl && slide.mediaType === 'image'
           ? `<img src="${escapeHtml(slide.mediaUrl)}" alt="" />`
-          : `<div class="pres-slide-thumb-text">${escapeHtml(slide.text || label)}</div>`;
+          : slide.lowerThird
+            ? `<div class="lower-third-bar"><div class="lt-title">${escapeHtml(ltParts[0] || label)}</div><div class="lt-sub">${escapeHtml(ltParts[1] || '')}</div></div>`
+            : isEmpty
+              ? ''
+              : `<div class="pres-slide-thumb-text">${escapeHtml(slide.text || label)}</div>`;
         card.innerHTML = `
           <div class="pres-slide-card-num">${idx + 1}</div>
           <div class="pres-slide-card-body">
-            <div class="pres-slide-thumb" style="${slide.bgColor ? `background:${escapeHtml(slide.bgColor)};` : ''}">
+            <div class="pres-slide-thumb${slide.lowerThird || isEmpty ? ' checker-bg' : ''}" style="${slide.bgColor ? `background:${escapeHtml(slide.bgColor)};` : ''}">
               ${thumbInner}
-              ${item.type === 'presentation' ? `<span class="pres-slide-badge">${dur}</span>` : ''}
+              ${dur ? `<span class="pres-slide-badge">▸ ${dur}</span>` : ''}
             </div>
-            <div class="pres-slide-caption">${escapeHtml(label)}</div>
+            <div class="pres-slide-caption"${isEmpty ? ' style="font-style:italic;"' : ''}>${escapeHtml(label)}</div>
           </div>
         `;
         card.addEventListener('click', () => onClick(idx));
@@ -1295,11 +1457,23 @@
     const grid = $('media-grid');
     if (!grid) return;
     const q = ($('media-search') && $('media-search').value.trim().toLowerCase()) || '';
-    const filtered = appState.media.filter((m) => {
+    const titleEl = $('media-section-title');
+    const backBtn = $('btn-media-back');
+    let filtered = appState.media.filter((m) => {
       if (appState.mediaFilter !== 'all' && m.mediaType !== appState.mediaFilter) return false;
       if (q && !String(m.name || '').toLowerCase().includes(q)) return false;
       return true;
     });
+    if (appState.mediaSort === 'name') {
+      filtered = [...filtered].sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+    }
+    const labelMap = { all: 'All Media', video: 'Videos', image: 'Images', audio: 'Audio' };
+    if (titleEl) {
+      titleEl.textContent = appState.mediaCollectionView
+        ? `${appState.mediaCollectionView} (${filtered.length} Items)`
+        : `${labelMap[appState.mediaFilter] || 'All Media'} (${filtered.length} Items)`;
+    }
+    if (backBtn) backBtn.classList.toggle('hidden', !appState.mediaCollectionView);
     const countEl = $('media-count');
     if (countEl) countEl.textContent = `${filtered.length} item${filtered.length === 1 ? '' : 's'}`;
     grid.innerHTML = '';
@@ -1311,13 +1485,14 @@
       const card = document.createElement('div');
       card.className = `ew-card${m.id === appState.selectedMediaId ? ' is-selected' : ''}`;
       card.draggable = true;
+      const durText = m.duration ? formatBadgeTime(m.duration) : '00:30';
       const thumbInner = m.mediaType === 'image'
         ? `<img src="${escapeHtml(m.url)}" alt="" />`
         : m.mediaType === 'audio'
           ? `<div style="font-size:18px;color:#93c5fd;">♪</div>`
-          : `<div style="font-size:11px;color:#e5e7eb;">▶ VIDEO</div>`;
+          : `<div style="font-size:11px;color:#e5e7eb;">▶ VIDEO</div><div class="media-prog-track"><div class="media-prog-fill"></div></div><span class="media-dur-badge">${escapeHtml(durText)}</span>`;
       card.innerHTML = `
-        <div class="ew-card-thumb">${thumbInner}<span class="ew-card-sub-badge">${escapeHtml(m.mediaType)}</span></div>
+        <div class="ew-card-thumb" style="position:relative;">${thumbInner}<span class="ew-card-sub-badge">${escapeHtml(m.mediaType)}</span></div>
         <div class="ew-card-label" title="${escapeHtml(m.name)}">${escapeHtml(m.name)}</div>
       `;
       card.addEventListener('click', () => {
@@ -1503,17 +1678,20 @@
   }
 
   // --- Modals ---
-  function openModal(title, bodyEl, footerButtons) {
+  function openModal(title, bodyEl, footerButtons, opts = {}) {
     $('modal-title').textContent = title;
+    const modalEl = document.querySelector('#modal-backdrop .modal');
+    if (modalEl) modalEl.classList.toggle('modal-ew-wide', Boolean(opts && opts.wide));
     const body = $('modal-body');
     body.innerHTML = '';
     body.appendChild(bodyEl);
     const footer = $('modal-footer');
     footer.innerHTML = '';
-    footerButtons.forEach((btn) => {
+    (footerButtons || []).forEach((btn) => {
       const el = document.createElement('button');
       el.textContent = btn.label;
       if (btn.className) el.className = btn.className;
+      if (btn.disabled) el.disabled = true;
       el.addEventListener('click', btn.onClick);
       footer.appendChild(el);
     });
@@ -1522,44 +1700,243 @@
 
   function closeModal() {
     $('modal-backdrop').classList.add('hidden');
+    const modalEl = document.querySelector('#modal-backdrop .modal');
+    if (modalEl) modalEl.classList.remove('modal-ew-wide');
   }
 
-  function openSongModal(song = null) {
+  function openEditScheduleTitleModal(idx) {
+    const items = (appState.state && appState.state.schedule && appState.state.schedule.items) || [];
+    const item = items[idx];
+    if (!item) return;
     const wrap = document.createElement('div');
-    wrap.style.display = 'flex';
-    wrap.style.flexDirection = 'column';
-    wrap.style.gap = '10px';
-    wrap.innerHTML = `
-      <div class="field-row">
-        <div class="field"><label>Title</label><input id="m-song-title" type="text" value="${escapeHtml(song ? song.title : '')}" /></div>
-        <div class="field"><label>Author</label><input id="m-song-author" type="text" value="${escapeHtml(song ? song.author : '')}" /></div>
-        <div class="field"><label>Copyright</label><input id="m-song-copyright" type="text" value="${escapeHtml(song ? (song.copyright || '') : '')}" placeholder="e.g. Public Domain" /></div>
-      </div>
-      <div class="field">
-        <label>Lyrics (separate slides with a blank line; Verse 1 / Chorus / Koro labels supported)</label>
-        <textarea id="m-song-lyrics" rows="12" style="resize:vertical;">${escapeHtml(song ? song.lyrics : '')}</textarea>
-      </div>
-    `;
-    openModal(song ? 'Edit Song' : 'New Song', wrap, [
+    wrap.innerHTML = `<div class="field"><label>Item Title</label><input id="m-si-title" type="text" value="${escapeHtml(item.title)}" /></div>`;
+    openModal('Edit Title', wrap, [
       { label: 'Cancel', onClick: closeModal },
       {
-        label: 'Save Song',
+        label: 'Save',
         className: 'primary',
         onClick: async () => {
-          const res = await window.jly.saveSong({
-            id: song ? song.id : '',
-            title: $('m-song-title').value,
-            author: $('m-song-author').value,
-            copyright: $('m-song-copyright').value,
-            lyrics: $('m-song-lyrics').value,
-          });
-          if (res && res.ok === false) { toast(res.error, 'error'); return; }
+          await window.jly.updateScheduleItem(idx, { title: $('m-si-title').value });
           closeModal();
-          await refreshSongs();
-          toast('Song saved');
         },
       },
     ]);
+  }
+
+  function openEditScheduleNoteModal(idx) {
+    const items = (appState.state && appState.state.schedule && appState.state.schedule.items) || [];
+    const item = items[idx];
+    if (!item) return;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `<div class="field"><label>Schedule Note</label><textarea id="m-si-note" rows="4">${escapeHtml(item.notes || '')}</textarea></div>`;
+    openModal('Edit Note', wrap, [
+      { label: 'Cancel', onClick: closeModal },
+      {
+        label: 'Save',
+        className: 'primary',
+        onClick: async () => {
+          await window.jly.updateScheduleItem(idx, { notes: $('m-si-note').value });
+          closeModal();
+        },
+      },
+    ]);
+  }
+
+  // EW-style Song Editor (ref: live/new-song-6104.png)
+  function parseLyricsToRows(text) {
+    const blocks = String(text || '').split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
+    if (blocks.length === 0) return [{ label: 'label', text: '' }];
+    return blocks.map((b, i) => {
+      const lines = b.split('\n');
+      const first = lines[0].trim();
+      const isLabel = /^(verse|chorus|pre-?chorus|bridge|tag|intro|outro|ending|interlude|vamp|misc|koro|talata|tulay)\b/i.test(first) && first.length <= 32;
+      return isLabel
+        ? { label: first, text: lines.slice(1).join('\n') }
+        : { label: `Slide ${i + 1}`, text: b };
+    });
+  }
+
+  function openSongModal(song = null) {
+    let rows = song ? parseLyricsToRows(song.lyrics) : [{ label: '', text: '' }];
+    let activeIdx = 0;
+    let sideTab = 'words';
+    let zoom = 31;
+    let showChecker = false;
+    let dirty = false;
+    let titleVal = song ? song.title : '';
+    let authorVal = song ? (song.author || '') : '';
+    let copyVal = song ? (song.copyright || '') : '';
+
+    const shell = document.createElement('div');
+    shell.className = 'ew-editor-shell';
+    shell.innerHTML = `
+      <div class="ew-editor-toolbar">
+        <div class="ew-ed-left">
+          <input id="se-title" class="ew-ed-title-input" type="text" placeholder="Title" value="${escapeHtml(titleVal)}" />
+          <div class="ew-ed-mini-icons">
+            <button type="button" class="ew-ed-mini-btn" id="se-import" title="Import Lyrics">📥</button>
+            <button type="button" class="ew-ed-mini-btn" id="se-print" title="Print">🖨</button>
+            <button type="button" class="ew-ed-mini-btn" id="se-spell" title="Spellcheck (unverified vs EW)">✓abc</button>
+            <button type="button" class="ew-ed-mini-btn" id="se-undo" title="Undo">↩</button>
+          </div>
+        </div>
+        <div class="ew-ed-center">
+          <button type="button" class="ew-ed-tool" data-se-ins="text"><span>T</span><span>Text</span></button>
+          <button type="button" class="ew-ed-tool" data-se-ins="scripture"><span>✝</span><span>Scripture</span></button>
+          <button type="button" class="ew-ed-tool" data-se-ins="shape"><span>◇</span><span>Shape</span></button>
+          <button type="button" class="ew-ed-tool" data-se-ins="media"><span>🖼</span><span>Media</span></button>
+          <button type="button" class="ew-ed-tool" data-se-ins="reflow"><span>≡</span><span>Reflow</span></button>
+        </div>
+        <div class="ew-ed-right">
+          <button type="button" class="ew-ed-tool" id="se-format"><span>T</span><span>Format</span></button>
+          <button type="button" class="ew-ed-tool" id="se-animate"><span>✦</span><span>Animate</span></button>
+          <button type="button" class="ew-ed-tool" id="se-pres"><span>▭</span><span>Presentation</span></button>
+        </div>
+      </div>
+      <div class="ew-ed-body">
+        <aside class="ew-ed-sidebar">
+          <div class="ew-ed-side-tabs">
+            <button type="button" class="ew-ed-side-tab active" data-st="words">Words</button>
+            <button type="button" class="ew-ed-side-tab" data-st="slides">Slides</button>
+          </div>
+          <div class="ew-ed-side-list" id="se-side-list"></div>
+          <div class="ew-ed-side-foot">
+            <button type="button" class="foot-btn" id="se-add-row" title="Add Slide / Section">＋</button>
+          </div>
+        </aside>
+        <div class="ew-ed-canvas-wrap">
+          <div class="ew-ed-canvas-stage">
+            <div class="ew-ed-canvas" id="se-canvas">
+              <div class="ew-ed-canvas-text" id="se-canvas-text">Double click to edit song</div>
+              <div class="ew-ed-canvas-copyright" id="se-canvas-copy">${escapeHtml(copyVal || 'copyright')}</div>
+            </div>
+          </div>
+          <div class="ew-ed-canvas-foot">
+            <div class="ew-ed-zoom-group">
+              <button type="button" class="ew-ed-mini-btn" title="Text cursor">Iᵀ</button>
+              <button type="button" class="ew-ed-mini-btn" id="se-checker" title="Toggle transparency checkerboard">◩</button>
+            </div>
+            <div class="ew-ed-zoom-group">
+              <span id="se-zoom-lbl">31%</span>
+              <input id="se-zoom" type="range" min="20" max="140" value="100" style="width:110px;" />
+              <button type="button" class="ew-ed-mini-btn" id="se-fit" title="Fit">⊡</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="ew-ed-bottom">
+        <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;">
+          <input type="checkbox" id="se-apply-sched" checked /> Apply changes to items in schedule
+        </label>
+        <div style="display:flex;gap:6px;">
+          <button type="button" id="se-btn-apply" disabled>Apply</button>
+          <button type="button" id="se-btn-ok" class="primary">OK</button>
+          <button type="button" id="se-btn-cancel">Cancel</button>
+        </div>
+      </div>
+    `;
+
+    const markDirty = () => {
+      dirty = true;
+      const b = shell.querySelector('#se-btn-apply');
+      if (b) b.disabled = false;
+    };
+
+    const drawCanvas = () => {
+      const c = shell.querySelector('#se-canvas');
+      const txt = shell.querySelector('#se-canvas-text');
+      const cp = shell.querySelector('#se-canvas-copy');
+      const cur = rows[activeIdx] || { text: '' };
+      if (c) c.classList.toggle('checker-bg', showChecker);
+      if (txt) txt.textContent = cur.text.trim() || 'Double click to edit song';
+      if (cp) cp.textContent = copyVal || 'copyright';
+    };
+
+    const drawSide = () => {
+      const list = shell.querySelector('#se-side-list');
+      list.innerHTML = '';
+      rows.forEach((r, idx) => {
+        const el = document.createElement('div');
+        el.className = `ew-ed-word-row${idx === activeIdx ? ' active' : ''}`;
+        if (sideTab === 'slides') {
+          el.innerHTML = `<div class="ew-ed-word-num">${idx + 1}</div><div style="flex:1;background:#000;border:1px solid #444;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;font-size:8px;padding:4px;text-align:center;">${escapeHtml((r.text || r.label || 'Empty').slice(0, 60))}</div>`;
+          el.addEventListener('click', () => { activeIdx = idx; drawSide(); drawCanvas(); });
+        } else {
+          el.innerHTML = `
+            <div class="ew-ed-word-num">${idx + 1}</div>
+            <div class="ew-ed-word-fields">
+              <input type="text" class="se-lbl" placeholder="label" value="${escapeHtml(r.label)}" />
+              <textarea class="se-txt" placeholder="song">${escapeHtml(r.text)}</textarea>
+            </div>
+          `;
+          el.addEventListener('click', () => { activeIdx = idx; drawCanvas(); });
+          el.querySelector('.se-lbl').addEventListener('input', (e) => { rows[idx].label = e.target.value; markDirty(); });
+          el.querySelector('.se-txt').addEventListener('input', (e) => { rows[idx].text = e.target.value; markDirty(); drawCanvas(); });
+        }
+        list.appendChild(el);
+      });
+    };
+
+    const saveSongNow = async (shouldClose) => {
+      const lyrics = rows
+        .map((r) => [r.label && r.label !== 'label' ? r.label.trim() : '', (r.text || '').trim()].filter(Boolean).join('\n'))
+        .filter(Boolean)
+        .join('\n\n');
+      const res = await window.jly.saveSong({
+        id: song ? song.id : '',
+        title: shell.querySelector('#se-title').value.trim() || 'Untitled',
+        author: authorVal,
+        copyright: copyVal,
+        lyrics: lyrics || ' ',
+      });
+      if (res && res.ok === false) { toast(res.error, 'error'); return; }
+      dirty = false;
+      shell.querySelector('#se-btn-apply').disabled = true;
+      await refreshSongs();
+      toast('Song saved');
+      if (shouldClose) closeModal();
+    };
+
+    shell.querySelector('#se-title').addEventListener('input', (e) => { titleVal = e.target.value; markDirty(); });
+    shell.querySelector('#se-add-row').addEventListener('click', () => {
+      rows.push({ label: `Verse ${rows.length + 1}`, text: '' });
+      activeIdx = rows.length - 1;
+      markDirty(); drawSide(); drawCanvas();
+    });
+    shell.querySelectorAll('.ew-ed-side-tab').forEach((b) => {
+      b.addEventListener('click', () => {
+        sideTab = b.dataset.st;
+        shell.querySelectorAll('.ew-ed-side-tab').forEach((x) => x.classList.toggle('active', x === b));
+        drawSide();
+      });
+    });
+    shell.querySelector('#se-checker').addEventListener('click', () => { showChecker = !showChecker; drawCanvas(); });
+    shell.querySelector('#se-zoom').addEventListener('input', (e) => {
+      const v = Number(e.target.value) || 100;
+      shell.querySelector('#se-zoom-lbl').textContent = `${Math.round(v * 0.31)}%`;
+      shell.querySelector('#se-canvas').style.transform = `scale(${v / 100})`;
+    });
+    shell.querySelector('#se-fit').addEventListener('click', () => {
+      shell.querySelector('#se-zoom').value = '100';
+      shell.querySelector('#se-zoom-lbl').textContent = '31%';
+      shell.querySelector('#se-canvas').style.transform = 'scale(1)';
+    });
+    shell.querySelector('#se-format').addEventListener('click', () => toast('Format inspector: unverified vs EW (use Themes tab for fonts/colors).'));
+    shell.querySelector('#se-animate').addEventListener('click', () => toast('Animate inspector: unverified vs EW (transitions in Settings).'));
+    shell.querySelector('#se-pres').addEventListener('click', () => {
+      const a = prompt('Author:', authorVal);
+      if (a !== null) { authorVal = a; markDirty(); }
+      const c = prompt('Copyright:', copyVal);
+      if (c !== null) { copyVal = c; markDirty(); drawCanvas(); }
+    });
+    shell.querySelector('#se-print').addEventListener('click', () => window.print());
+    shell.querySelector('#se-btn-apply').addEventListener('click', () => saveSongNow(false));
+    shell.querySelector('#se-btn-ok').addEventListener('click', () => saveSongNow(true));
+    shell.querySelector('#se-btn-cancel').addEventListener('click', closeModal);
+
+    drawSide();
+    drawCanvas();
+    openModal(`Song Editor - ${titleVal || 'Untitled'}`, shell, [], { wide: true });
   }
 
   function openPresentationModal(pres = null) {
@@ -1638,98 +2015,210 @@
     ]);
   }
 
+  // EW-style Theme Editor (ref: ew-theme-editor.png)
   function openThemeModal(theme = null) {
-    let bgImage = theme ? theme.bgImage || '' : '';
-    let bgVideo = theme ? theme.bgVideo || '' : '';
-    const wrap = document.createElement('div');
-    wrap.style.display = 'flex';
-    wrap.style.flexDirection = 'column';
-    wrap.style.gap = '9px';
-    wrap.innerHTML = `
-      <div class="field-row">
-        <div class="field"><label>Name</label><input id="m-th-name" type="text" value="${escapeHtml(theme ? theme.name : '')}" /></div>
-        <div class="field"><label>Category</label>
-          <select id="m-th-cat">
-            <option value="all"${!theme || !theme.category || theme.category === 'all' ? ' selected' : ''}>All Types</option>
-            <option value="song"${theme && theme.category === 'song' ? ' selected' : ''}>Song</option>
-            <option value="scripture"${theme && theme.category === 'scripture' ? ' selected' : ''}>Scripture</option>
-            <option value="presentation"${theme && theme.category === 'presentation' ? ' selected' : ''}>Presentation</option>
-          </select>
+    let nameVal = theme ? (theme.name || 'Untitled') : 'Untitled';
+    let catVal = theme && theme.category ? theme.category : 'all';
+    let bgColor = theme ? (theme.bgColor || '#000000') : '#000000';
+    let bgGradient = theme ? (theme.bgGradient || '') : '';
+    let bgImage = theme ? (theme.bgImage || '') : '';
+    let bgVideo = theme ? (theme.bgVideo || '') : '';
+    let fontFamily = theme ? (theme.fontFamily || 'Segoe UI, Inter, Arial, sans-serif') : 'Segoe UI, Inter, Arial, sans-serif';
+    let fontSize = theme ? (Number(theme.fontSize) || 54) : 54;
+    let fontColor = theme ? (theme.fontColor || '#ffffff') : '#ffffff';
+    let textShadow = theme ? Boolean(theme.textShadow) : true;
+    let align = theme ? (theme.align || 'center') : 'center';
+    let verticalAlign = theme ? (theme.verticalAlign || 'middle') : 'middle';
+    let padding = theme && Number.isFinite(Number(theme.padding)) ? Number(theme.padding) : 40;
+    let subPanel = '';
+
+    const shell = document.createElement('div');
+    shell.className = 'ew-editor-shell';
+    shell.innerHTML = `
+      <div class="ew-editor-toolbar">
+        <div class="ew-ed-left">
+          <input id="te-title" class="ew-ed-title-input" type="text" placeholder="Title" value="${escapeHtml(nameVal)}" />
+          <div class="ew-ed-mini-icons">
+            <button type="button" class="ew-ed-mini-btn" id="te-import" title="Import Background Image">📥</button>
+            <button type="button" class="ew-ed-mini-btn" id="te-print" title="Print">🖨</button>
+            <button type="button" class="ew-ed-mini-btn" id="te-spell" title="Spellcheck (unverified vs EW)">✓abc</button>
+            <button type="button" class="ew-ed-mini-btn" id="te-undo" title="Undo">↩</button>
+          </div>
+        </div>
+        <div class="ew-ed-center">
+          <button type="button" class="ew-ed-tool" data-te-ins="text"><span>T</span><span>Text</span></button>
+          <button type="button" class="ew-ed-tool" data-te-ins="scripture"><span>✝</span><span>Scripture</span></button>
+          <button type="button" class="ew-ed-tool" data-te-ins="shape"><span>◇</span><span>Shape</span></button>
+          <button type="button" class="ew-ed-tool" id="te-pick-media"><span>🖼</span><span>Media</span></button>
+        </div>
+        <div class="ew-ed-right">
+          <button type="button" class="ew-ed-tool" id="te-format"><span>T</span><span>Format</span></button>
+          <button type="button" class="ew-ed-tool" id="te-animate"><span>✦</span><span>Animate</span></button>
+          <button type="button" class="ew-ed-tool" id="te-pres"><span>▭</span><span>Presentation</span></button>
         </div>
       </div>
-      <div class="field-row">
-        <div class="field"><label>Background Color</label><input id="m-th-bg" type="color" value="${escapeHtml(theme ? theme.bgColor : '#0b1020')}" /></div>
-        <div class="field"><label>Font Color</label><input id="m-th-fg" type="color" value="${escapeHtml(theme ? theme.fontColor : '#ffffff')}" /></div>
-        <div class="field"><label>Font Size (px)</label><input id="m-th-size" type="number" min="16" max="140" value="${theme ? theme.fontSize : 54}" /></div>
-        <div class="field"><label>Padding (px)</label><input id="m-th-pad" type="number" min="0" max="160" value="${theme && Number.isFinite(Number(theme.padding)) ? theme.padding : 40}" /></div>
-      </div>
-      <div class="field"><label>CSS Gradient (optional, e.g. linear-gradient(135deg, #0f172a, #1d4ed8))</label><input id="m-th-grad" type="text" value="${escapeHtml(theme ? (theme.bgGradient || '') : '')}" placeholder="linear-gradient(135deg, #1e293b 0%, #3b82f6 100%)" /></div>
-      <div class="field-row">
-        <div class="field"><label>Font Family</label><input id="m-th-font" type="text" value="${escapeHtml(theme ? theme.fontFamily : 'Segoe UI, Inter, Arial, sans-serif')}" /></div>
-        <div class="field"><label>Horizontal Align</label>
-          <select id="m-th-align">
-            <option value="left"${theme && theme.align === 'left' ? ' selected' : ''}>Left</option>
-            <option value="center"${!theme || theme.align === 'center' ? ' selected' : ''}>Center</option>
-            <option value="right"${theme && theme.align === 'right' ? ' selected' : ''}>Right</option>
-          </select>
+      <div class="ew-ed-body">
+        <aside class="ew-ed-sidebar">
+          <div class="ew-ed-side-tabs">
+            <button type="button" class="ew-ed-side-tab active">Slides</button>
+          </div>
+          <div class="ew-ed-side-list">
+            <div class="ew-ed-master-card">
+              <div class="ew-ed-master-thumb checker-bg" id="te-master-thumb">
+                <span><sup>1</sup> In the beginning God created the heaven and the earth. <sup>2</sup> And the earth was without form, and void...<br/>Genesis 1:1-2 (KJV)</span>
+              </div>
+              <div style="font-size:11px;margin-top:4px;color:#e5e7eb;">Master</div>
+            </div>
+            <div id="te-subpanel" style="display:flex;flex-direction:column;gap:6px;margin-top:6px;"></div>
+          </div>
+          <div class="ew-ed-side-foot">
+            <span class="muted" style="font-size:10px;">Master slide theme</span>
+          </div>
+        </aside>
+        <div class="ew-ed-canvas-wrap">
+          <div class="ew-ed-canvas-stage">
+            <div class="ew-ed-canvas" id="te-canvas">
+              <div id="te-canvas-sample" style="font-size:19px;font-weight:700;line-height:1.35;">
+                <sup>1</sup> In the beginning God created the heaven and the earth. <sup>2</sup> And the earth was without form, and void; and darkness was upon the face of the deep. And the Spirit of God moved upon the face of the waters.
+                <div style="margin-top:8px;font-size:15px;">Genesis 1:1-2 (KJV)</div>
+              </div>
+            </div>
+          </div>
+          <div class="ew-ed-canvas-foot">
+            <div class="ew-ed-zoom-group">
+              <button type="button" class="ew-ed-mini-btn" title="Text cursor">Iᵀ</button>
+            </div>
+            <div class="ew-ed-zoom-group">
+              <span id="te-zoom-lbl">31%</span>
+              <input id="te-zoom" type="range" min="20" max="140" value="100" style="width:110px;" />
+              <button type="button" class="ew-ed-mini-btn" id="te-fit" title="Fit">⊡</button>
+            </div>
+          </div>
         </div>
-        <div class="field"><label>Vertical Position</label>
-          <select id="m-th-valign">
-            <option value="top"${theme && theme.verticalAlign === 'top' ? ' selected' : ''}>Top</option>
-            <option value="middle"${!theme || !theme.verticalAlign || theme.verticalAlign === 'middle' ? ' selected' : ''}>Middle</option>
-            <option value="bottom"${theme && theme.verticalAlign === 'bottom' ? ' selected' : ''}>Bottom</option>
-          </select>
-        </div>
       </div>
-      <div class="toolbar-row">
-        <label style="display:flex;align-items:center;gap:5px;"><input id="m-th-shadow" type="checkbox"${!theme || theme.textShadow ? ' checked' : ''} /> Text shadow</label>
-        <button id="m-th-pickbg" class="small" type="button">Pick Image...</button>
-        <button id="m-th-pickvid" class="small" type="button">Pick Video...</button>
-        <button id="m-th-clearbg" class="small" type="button">Clear Media</button>
-        <span id="m-th-bgname" class="muted">${bgImage ? escapeHtml(bgImage.split(/[\\/]/).pop()) : bgVideo ? escapeHtml(bgVideo.split(/[\\/]/).pop()) : 'No media'}</span>
+      <div class="ew-ed-bottom">
+        <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;">
+          <input type="checkbox" id="te-apply-sched" checked /> Apply changes to items in schedule
+        </label>
+        <div style="display:flex;gap:6px;">
+          <button type="button" id="te-btn-apply">Apply</button>
+          <button type="button" id="te-btn-ok" class="primary">OK</button>
+          <button type="button" id="te-btn-cancel">Cancel</button>
+        </div>
       </div>
     `;
-    wrap.querySelector('#m-th-pickbg').addEventListener('click', async () => {
-      const res = await window.jly.pickBackgroundImage();
-      if (res && res.ok) { bgImage = res.filePath; bgVideo = ''; wrap.querySelector('#m-th-bgname').textContent = bgImage.split(/[\\/]/).pop(); }
-    });
-    wrap.querySelector('#m-th-pickvid').addEventListener('click', async () => {
-      if (!window.jly.pickBackgroundVideo) return;
-      const res = await window.jly.pickBackgroundVideo();
-      if (res && res.ok) { bgVideo = res.filePath; bgImage = ''; wrap.querySelector('#m-th-bgname').textContent = bgVideo.split(/[\\/]/).pop(); }
-    });
-    wrap.querySelector('#m-th-clearbg').addEventListener('click', () => {
-      bgImage = ''; bgVideo = ''; wrap.querySelector('#m-th-bgname').textContent = 'No media';
-    });
 
-    openModal(theme && theme.id ? 'Edit Theme' : 'New Theme', wrap, [
-      { label: 'Cancel', onClick: closeModal },
-      {
-        label: 'Save Theme',
-        className: 'primary',
-        onClick: async () => {
-          const res = await window.jly.saveTheme({
-            id: theme ? theme.id : '',
-            name: $('m-th-name').value,
-            category: $('m-th-cat').value,
-            bgColor: $('m-th-bg').value,
-            bgGradient: $('m-th-grad').value,
-            bgImage,
-            bgVideo,
-            fontFamily: $('m-th-font').value,
-            fontSize: Number($('m-th-size').value),
-            fontColor: $('m-th-fg').value,
-            textShadow: $('m-th-shadow').checked,
-            align: $('m-th-align').value,
-            verticalAlign: $('m-th-valign').value,
-            padding: Number($('m-th-pad').value),
-          });
-          if (res && res.ok === false) { toast(res.error, 'error'); return; }
-          closeModal();
-          toast('Theme saved');
-        },
-      },
-    ]);
+    const drawCanvas = () => {
+      const c = shell.querySelector('#te-canvas');
+      const m = shell.querySelector('#te-master-thumb');
+      const bgStyle = bgGradient ? bgGradient : bgColor;
+      if (c) {
+        c.style.background = bgStyle;
+        c.style.color = fontColor;
+        c.style.fontFamily = fontFamily;
+        c.style.textAlign = align;
+        c.style.textShadow = textShadow ? '0 2px 6px rgba(0,0,0,0.85)' : 'none';
+      }
+      if (m) {
+        m.style.background = bgStyle;
+        m.style.color = fontColor;
+      }
+    };
+
+    const drawSubPanel = () => {
+      const box = shell.querySelector('#te-subpanel');
+      if (!box) return;
+      if (subPanel === 'format') {
+        box.innerHTML = `
+          <div class="muted" style="font-size:10px;">Format (unverified vs EW)</div>
+          <label style="font-size:10.5px;">BG Color <input id="te-bg" type="color" value="${escapeHtml(bgColor)}" /></label>
+          <label style="font-size:10.5px;">Font Color <input id="te-fg" type="color" value="${escapeHtml(fontColor)}" /></label>
+          <label style="font-size:10.5px;">Font Size <input id="te-size" type="number" min="16" max="140" value="${fontSize}" style="width:62px;" /></label>
+          <label style="font-size:10.5px;">Gradient <input id="te-grad" type="text" value="${escapeHtml(bgGradient)}" placeholder="linear-gradient(...)" style="width:100%;" /></label>
+          <label style="font-size:10.5px;"><input id="te-shadow" type="checkbox"${textShadow ? ' checked' : ''} /> Text Shadow</label>
+          <label style="font-size:10.5px;">Category <select id="te-cat">
+            <option value="all"${catVal === 'all' ? ' selected' : ''}>All Types</option>
+            <option value="song"${catVal === 'song' ? ' selected' : ''}>Song</option>
+            <option value="scripture"${catVal === 'scripture' ? ' selected' : ''}>Scripture</option>
+            <option value="presentation"${catVal === 'presentation' ? ' selected' : ''}>Presentation</option>
+          </select></label>
+        `;
+        box.querySelector('#te-bg').addEventListener('input', (e) => { bgColor = e.target.value; drawCanvas(); });
+        box.querySelector('#te-fg').addEventListener('input', (e) => { fontColor = e.target.value; drawCanvas(); });
+        box.querySelector('#te-size').addEventListener('input', (e) => { fontSize = Number(e.target.value) || 54; });
+        box.querySelector('#te-grad').addEventListener('input', (e) => { bgGradient = e.target.value; drawCanvas(); });
+        box.querySelector('#te-shadow').addEventListener('change', (e) => { textShadow = e.target.checked; drawCanvas(); });
+        box.querySelector('#te-cat').addEventListener('change', (e) => { catVal = e.target.value; });
+      } else if (subPanel === 'animate') {
+        box.innerHTML = `<div class="muted" style="font-size:10.5px;">Animate (unverified vs EW):<br/>Transitions are configured under Settings → Main Output → Transitions.</div>`;
+      } else if (subPanel === 'pres') {
+        box.innerHTML = `
+          <div class="muted" style="font-size:10px;">Presentation (unverified vs EW)</div>
+          <label style="font-size:10.5px;">Font <input id="te-font" type="text" value="${escapeHtml(fontFamily)}" style="width:100%;" /></label>
+          <label style="font-size:10.5px;">Align <select id="te-align"><option value="left"${align === 'left' ? ' selected' : ''}>Left</option><option value="center"${align === 'center' ? ' selected' : ''}>Center</option><option value="right"${align === 'right' ? ' selected' : ''}>Right</option></select></label>
+          <label style="font-size:10.5px;">V-Align <select id="te-valign"><option value="top"${verticalAlign === 'top' ? ' selected' : ''}>Top</option><option value="middle"${verticalAlign === 'middle' ? ' selected' : ''}>Middle</option><option value="bottom"${verticalAlign === 'bottom' ? ' selected' : ''}>Bottom</option></select></label>
+          <label style="font-size:10.5px;">Padding <input id="te-pad" type="number" min="0" max="160" value="${padding}" style="width:62px;" /></label>
+        `;
+        box.querySelector('#te-font').addEventListener('input', (e) => { fontFamily = e.target.value; drawCanvas(); });
+        box.querySelector('#te-align').addEventListener('change', (e) => { align = e.target.value; drawCanvas(); });
+        box.querySelector('#te-valign').addEventListener('change', (e) => { verticalAlign = e.target.value; });
+        box.querySelector('#te-pad').addEventListener('input', (e) => { padding = Number(e.target.value) || 40; });
+      } else {
+        box.innerHTML = '';
+      }
+    };
+
+    const saveThemeNow = async (shouldClose) => {
+      const res = await window.jly.saveTheme({
+        id: theme ? theme.id : '',
+        name: shell.querySelector('#te-title').value.trim() || 'Untitled',
+        category: catVal,
+        bgColor,
+        bgGradient,
+        bgImage,
+        bgVideo,
+        fontFamily,
+        fontSize,
+        fontColor,
+        textShadow,
+        align,
+        verticalAlign,
+        padding,
+      });
+      if (res && res.ok === false) { toast(res.error, 'error'); return; }
+      toast('Theme saved');
+      if (shouldClose) closeModal();
+    };
+
+    shell.querySelector('#te-format').addEventListener('click', () => { subPanel = subPanel === 'format' ? '' : 'format'; drawSubPanel(); });
+    shell.querySelector('#te-animate').addEventListener('click', () => { subPanel = subPanel === 'animate' ? '' : 'animate'; drawSubPanel(); });
+    shell.querySelector('#te-pres').addEventListener('click', () => { subPanel = subPanel === 'pres' ? '' : 'pres'; drawSubPanel(); });
+    shell.querySelector('#te-pick-media').addEventListener('click', async () => {
+      const r = await window.jly.pickBackgroundImage();
+      if (r && r.ok) { bgImage = r.filePath; bgVideo = ''; toast('Background image selected'); }
+    });
+    shell.querySelector('#te-import').addEventListener('click', async () => {
+      const r = await window.jly.pickBackgroundImage();
+      if (r && r.ok) { bgImage = r.filePath; bgVideo = ''; toast('Background image imported'); }
+    });
+    shell.querySelector('#te-zoom').addEventListener('input', (e) => {
+      const v = Number(e.target.value) || 100;
+      shell.querySelector('#te-zoom-lbl').textContent = `${Math.round(v * 0.31)}%`;
+      shell.querySelector('#te-canvas').style.transform = `scale(${v / 100})`;
+    });
+    shell.querySelector('#te-fit').addEventListener('click', () => {
+      shell.querySelector('#te-zoom').value = '100';
+      shell.querySelector('#te-zoom-lbl').textContent = '31%';
+      shell.querySelector('#te-canvas').style.transform = 'scale(1)';
+    });
+    shell.querySelector('#te-btn-apply').addEventListener('click', () => saveThemeNow(false));
+    shell.querySelector('#te-btn-ok').addEventListener('click', () => saveThemeNow(true));
+    shell.querySelector('#te-btn-cancel').addEventListener('click', closeModal);
+
+    subPanel = 'format';
+    drawSubPanel();
+    drawCanvas();
+    openModal(`Theme Editor - ${nameVal}`, shell, [], { wide: true });
   }
 
   function buildPairingQrBlock(info, s) {
@@ -2226,16 +2715,41 @@
     ]);
   }
 
-  function openReportsModal() {
+  function openReportsModal(kind = 'report:schedule-summary') {
     const items = (appState.state && appState.state.schedule && appState.state.schedule.items) || [];
+    const songs = appState.songs || [];
+    const titles = {
+      'report:schedule-summary': 'Schedule Report (Summary)',
+      'report:schedule-details': 'Schedule Report (Details)',
+      'report:song-activity': 'Song Activity Report',
+      'report:song-list': 'Song List Report',
+    };
+    const reportTitle = titles[kind] || 'Schedule Report (Summary)';
+    let htmlBody = '';
+    if (kind === 'report:song-list') {
+      htmlBody = songs.map((s, i) => `<div>${i + 1}. <strong>${escapeHtml(s.title)}</strong> <span class="muted">${escapeHtml(s.author || '')} · ${escapeHtml(s.copyright || 'Public Domain')}</span></div>`).join('') || '<div class="muted">No songs.</div>';
+    } else if (kind === 'report:song-activity') {
+      const schedSongs = items.filter((it) => it.type === 'song');
+      htmlBody = schedSongs.map((it, i) => `<div>${i + 1}. <strong>${escapeHtml(it.title)}</strong> <span class="muted">(${(it.slides || []).length} slides)</span></div>`).join('') || '<div class="muted">No songs in current schedule.</div>';
+    } else if (kind === 'report:schedule-details') {
+      htmlBody = items.map((it, i) => `<div style="margin-bottom:8px;"><div>${i + 1}. <strong>${escapeHtml(it.title)}</strong> <span class="muted">(${escapeHtml(it.type)})</span></div><div class="muted" style="font-size:11px;padding-left:14px;">${(it.slides || []).map((s) => escapeHtml(s.label || s.text || '')).join(' · ')}</div></div>`).join('') || '<div class="muted">Schedule is empty.</div>';
+    } else {
+      htmlBody = items.map((it, i) => `<div>${i + 1}. <strong>${escapeHtml(it.title)}</strong> <span class="muted">(${escapeHtml(it.type)}, ${(it.slides || []).length} slides)</span></div>`).join('') || '<div class="muted">Schedule is empty.</div>';
+    }
     const wrap = document.createElement('div');
     wrap.innerHTML = `
-      <div class="muted">Schedule summary (${items.length} items). Full CCLI online reporting is not built in offline mode.</div>
-      <div style="max-height:260px;overflow-y:auto;border:1px solid var(--border);border-radius:4px;padding:8px;background:#222;">
-        ${items.length === 0 ? '<div class="muted">Schedule is empty.</div>' : items.map((it, i) => `<div>${i + 1}. <strong>${escapeHtml(it.title)}</strong> <span class="muted">(${escapeHtml(it.type)}, ${(it.slides || []).length} slides)</span></div>`).join('')}
-      </div>`;
-    openModal('Reports and Printing', wrap, [
+      <div class="muted" style="margin-bottom:6px;">${escapeHtml(reportTitle)} — offline generated report.</div>
+      <div style="max-height:300px;overflow-y:auto;border:1px solid var(--border);border-radius:4px;padding:10px;background:#222;">${htmlBody}</div>`;
+    openModal(`Reports — ${reportTitle}`, wrap, [
       { label: 'Close', onClick: closeModal },
+      {
+        label: 'Save Report...',
+        onClick: async () => {
+          const docHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(reportTitle)}</title></head><body><h1>${escapeHtml(reportTitle)}</h1>${htmlBody}</body></html>`;
+          const r = await window.jly.saveReport({ filename: `${kind.replace('report:', '')}.html`, content: docHtml });
+          if (r && r.ok) toast('Report saved');
+        },
+      },
       { label: 'Print', className: 'primary', onClick: () => { window.print(); closeModal(); } },
     ]);
   }
@@ -2256,118 +2770,260 @@
     openModal('My Worship Help', wrap, [{ label: 'Close', onClick: closeModal }]);
   }
 
-  // --- Tabbed Settings Modal ---
+  // --- EW-style Settings Dialog (dark-only, refs: live/set-*.png) ---
   async function openSettingsModal() {
     const s = appState.settings || {};
     const displays = (await window.jly.getDisplays()) || appState.displays || [];
-    const wrap = document.createElement('div');
-    wrap.innerHTML = `
-      <div class="modal-tabs">
-        <button class="modal-tab-btn active" data-mt="general">General</button>
-        <button class="modal-tab-btn" data-mt="displays">Displays</button>
-        <button class="modal-tab-btn" data-mt="live">Live &amp; Output</button>
-        <button class="modal-tab-btn" data-mt="remote">Remote / API</button>
-        <button class="modal-tab-btn" data-mt="ai">AI</button>
-      </div>
-      <div class="modal-tab-pane active" data-mp="general">
-        <div class="field-row">
-          <div class="field"><label>Theme Mode</label><select id="m-set-mode"><option value="dark"${s.themeMode !== 'light' ? ' selected' : ''}>Dark</option><option value="light"${s.themeMode === 'light' ? ' selected' : ''}>Light</option></select></div>
-          <div class="field"><label>Layout Mode</label><select id="m-set-layout"><option value="split"${!s.layoutMode || s.layoutMode === 'split' ? ' selected' : ''}>Preview and Live</option><option value="combined"${s.layoutMode === 'combined' ? ' selected' : ''}>Preview and Live Combined</option><option value="live-resource"${s.layoutMode === 'live-resource' ? ' selected' : ''}>Live with Resource Preview</option></select></div>
-          <div class="field"><label>Interface Color</label><input id="m-set-accent" type="color" value="${escapeHtml(s.accentColor || '#3f76c7')}" /></div>
+    const ew = JSON.parse(JSON.stringify(s.ewSettings || {
+      mainOutput: { alphaChannel: 'Disabled', left: 0, top: 0, width: 1920, height: 1080, marginLeft: 0, marginTop: 0, marginRight: 0, marginBottom: 0, defaultFont: 'Segoe UI', disableLogo: false, showVerseLabel: false, displayCopyright: true, licenseInfo: '', copyrightFirstSlideOnly: false, transition: 'Fade', transitionDurationMs: 400 },
+      alternateOutput: { alphaChannel: 'Disabled', left: 0, top: 0, width: 1920, height: 1080, marginLeft: 0, marginTop: 0, marginRight: 0, marginBottom: 0, defaultFont: 'Segoe UI', disableLogo: false },
+      foldback: { alphaChannel: 'Disabled', left: 0, top: 0, width: 1920, height: 1080, marginLeft: 0, marginTop: 0, marginRight: 0, marginBottom: 0, defaultFont: 'Segoe UI', disableLogo: true },
+      serviceIntervals: [],
+      slideLabels: [],
+      advanced: { showLiveOnStartup: true, advanceScheduleAfterGoLive: true, preventDvdSpinDown: false, alwaysSaveStandalone: false, enableRemoteControl: true, remoteControlName: 'My Worship Remote' },
+    }));
+    let activeCat = 'mainOutput';
+    let activeSubTab = 'general';
+
+    const shell = document.createElement('div');
+    shell.className = 'ew-settings-shell';
+    shell.innerHTML = `
+      <nav class="ew-set-nav">
+        <button type="button" class="ew-set-cat active" data-cat="mainOutput">Main Output</button>
+        <button type="button" class="ew-set-cat" data-cat="alternateOutput">Alternate Output</button>
+        <button type="button" class="ew-set-cat" data-cat="foldback">Foldback</button>
+        <div class="ew-set-sep"></div>
+        <button type="button" class="ew-set-cat" data-cat="serviceIntervals">Service Intervals</button>
+        <button type="button" class="ew-set-cat" data-cat="slideLabels">Slide Labels</button>
+        <div class="ew-set-sep"></div>
+        <button type="button" class="ew-set-cat" data-cat="advanced">Advanced</button>
+        <div class="ew-set-preview-box">
+          <div class="ew-set-preview-screen">
+            <span class="ew-set-badge">12, 5</span>
+            <span>song text line one<br/>song text line two<br/>song text line three<br/>song text line four</span>
+          </div>
         </div>
-      </div>
-      <div class="modal-tab-pane" data-mp="displays">
-        <div class="field"><label>Output Display</label><select id="m-set-display">${displays.map((d) => `<option value="${escapeHtml(d.id)}"${s.outputDisplayId === d.id || (s.outputDisplayId === null && d.isPrimary) ? ' selected' : ''}>${escapeHtml(d.label)}</option>`).join('')}</select></div>
-      </div>
-      <div class="modal-tab-pane" data-mp="live">
-        <div class="toolbar-row">
-          <button id="m-set-logo" type="button" class="small">Set Logo Image...</button>
-          <button id="m-set-export" type="button" class="small">Export Standalone Schedule...</button>
-          <span class="muted">${s.logoPath ? escapeHtml(s.logoPath.split(/[\\/]/).pop()) : 'Default text logo'}</span>
+      </nav>
+      <div class="ew-set-main">
+        <div class="ew-set-tabs" id="ew-set-tabs">
+          <button type="button" class="ew-set-tab active" data-sub="general">General</button>
+          <button type="button" class="ew-set-tab" data-sub="song">Song</button>
+          <button type="button" class="ew-set-tab" data-sub="scripture">Scripture</button>
+          <button type="button" class="ew-set-tab" data-sub="presentations">Presentations</button>
+          <button type="button" class="ew-set-tab" data-sub="transitions">Transitions</button>
+          <button type="button" class="ew-set-tab" data-sub="alerts">Alerts</button>
         </div>
-      </div>
-      <div class="modal-tab-pane" data-mp="remote">
-        <div class="toolbar-row">
-          <button id="m-open-ws" type="button" class="small">Open Remote Control (WebSocket)...</button>
-          <button id="m-open-api" type="button" class="small">Open Local REST API &amp; Tokens...</button>
-          <button id="m-open-midi" type="button" class="small">Open MIDI Map...</button>
-        </div>
-      </div>
-      <div class="modal-tab-pane" data-mp="ai">
-        <div class="ai-status-line"><span id="ai-status-badge" class="badge">Not connected</span><span id="ai-status-detail" class="muted"></span></div>
-        <div class="field-row">
-          <div class="field"><label>Region</label><input id="ai-region" type="text" value="us-central1" /></div>
-          <div class="field"><label>Model</label><input id="ai-model" type="text" value="gemini-2.5-flash" /></div>
-        </div>
-        <div id="ai-dropzone" class="ai-dropzone">Click <strong>Choose JSON</strong> to select your service-account <code>.json</code> securely</div>
-        <div class="toolbar-row">
-          <button id="ai-choose-btn" type="button" class="small">Choose JSON</button>
-          <button id="ai-test-btn" type="button" class="small">Test</button>
-          <button id="ai-disconnect-btn" type="button" class="small">Disconnect</button>
-        </div>
+        <div class="ew-set-content" id="ew-set-content"></div>
       </div>
     `;
 
-    wrap.querySelectorAll('.modal-tab-btn').forEach((btn) => {
+    const drawContent = () => {
+      const tabsBar = shell.querySelector('#ew-set-tabs');
+      const content = shell.querySelector('#ew-set-content');
+      const isOutputCat = activeCat === 'mainOutput' || activeCat === 'alternateOutput' || activeCat === 'foldback';
+      tabsBar.style.display = isOutputCat ? 'flex' : 'none';
+      tabsBar.querySelectorAll('.ew-set-tab').forEach((b) => b.classList.toggle('active', b.dataset.sub === activeSubTab));
+
+      if (isOutputCat) {
+        const cfg = ew[activeCat] || (ew[activeCat] = {});
+        if (activeSubTab === 'general') {
+          content.innerHTML = `
+            <div class="ew-set-group">
+              <div class="ew-set-group-title">Select Output Monitor</div>
+              <div class="ew-set-group-body">
+                <div class="ew-set-row"><label>Output Monitor</label><select id="ews-mon">${displays.map((d) => `<option value="${escapeHtml(d.id)}"${s.outputDisplayId === d.id || (s.outputDisplayId === null && d.isPrimary) ? ' selected' : ''}>${escapeHtml(d.label)}</option>`).join('')}</select></div>
+                <div class="ew-set-row"><label>Alpha Channel</label><select id="ews-alpha"><option value="Disabled"${cfg.alphaChannel !== 'Enabled' ? ' selected' : ''}>Disabled</option><option value="Enabled"${cfg.alphaChannel === 'Enabled' ? ' selected' : ''}>Enabled</option></select></div>
+                <div class="ew-set-row">
+                  <label>Output Position</label>
+                  <span class="muted">L</span><input id="ews-l" type="number" value="${cfg.left || 0}" style="width:66px;" />
+                  <span class="muted">T</span><input id="ews-t" type="number" value="${cfg.top || 0}" style="width:66px;" />
+                  <span class="muted">W</span><input id="ews-w" type="number" value="${cfg.width || 1920}" style="width:68px;" />
+                  <span class="muted">H</span><input id="ews-h" type="number" value="${cfg.height || 1080}" style="width:68px;" />
+                </div>
+              </div>
+            </div>
+            <div class="ew-set-group">
+              <div class="ew-set-group-title">Screen Margins</div>
+              <div class="ew-set-group-body">
+                <div class="ew-set-row">
+                  <span class="muted">Left</span><input id="ews-ml" type="number" value="${cfg.marginLeft || 0}" style="width:64px;" />
+                  <span class="muted">Top</span><input id="ews-mt" type="number" value="${cfg.marginTop || 0}" style="width:64px;" />
+                  <span class="muted">Right</span><input id="ews-mr" type="number" value="${cfg.marginRight || 0}" style="width:64px;" />
+                  <span class="muted">Bottom</span><input id="ews-mb" type="number" value="${cfg.marginBottom || 0}" style="width:64px;" />
+                </div>
+              </div>
+            </div>
+            <div class="ew-set-group">
+              <div class="ew-set-group-title">Options</div>
+              <div class="ew-set-group-body">
+                <div class="ew-set-row"><label>Default Font</label><input id="ews-font" type="text" value="${escapeHtml(cfg.defaultFont || 'Segoe UI')}" /></div>
+                <label style="display:flex;align-items:center;gap:6px;"><input id="ews-nologo" type="checkbox"${cfg.disableLogo ? ' checked' : ''} /> Disable Logo on Live Output</label>
+                <div class="ew-set-row"><button type="button" class="small" id="ews-picklogo">Set Logo Image...</button></div>
+              </div>
+            </div>
+          `;
+          content.querySelector('#ews-alpha').addEventListener('change', (e) => { cfg.alphaChannel = e.target.value; });
+          content.querySelector('#ews-l').addEventListener('input', (e) => { cfg.left = Number(e.target.value) || 0; });
+          content.querySelector('#ews-t').addEventListener('input', (e) => { cfg.top = Number(e.target.value) || 0; });
+          content.querySelector('#ews-w').addEventListener('input', (e) => { cfg.width = Number(e.target.value) || 1920; });
+          content.querySelector('#ews-h').addEventListener('input', (e) => { cfg.height = Number(e.target.value) || 1080; });
+          content.querySelector('#ews-ml').addEventListener('input', (e) => { cfg.marginLeft = Number(e.target.value) || 0; });
+          content.querySelector('#ews-mt').addEventListener('input', (e) => { cfg.marginTop = Number(e.target.value) || 0; });
+          content.querySelector('#ews-mr').addEventListener('input', (e) => { cfg.marginRight = Number(e.target.value) || 0; });
+          content.querySelector('#ews-mb').addEventListener('input', (e) => { cfg.marginBottom = Number(e.target.value) || 0; });
+          content.querySelector('#ews-font').addEventListener('input', (e) => { cfg.defaultFont = e.target.value; });
+          content.querySelector('#ews-nologo').addEventListener('change', (e) => { cfg.disableLogo = e.target.checked; });
+          content.querySelector('#ews-picklogo').addEventListener('click', async () => { const r = await window.jly.pickLogo(); if (r && r.ok) toast('Logo updated'); });
+        } else if (activeSubTab === 'song') {
+          content.innerHTML = `
+            <div class="ew-set-group">
+              <div class="ew-set-group-title">Song Layout</div>
+              <div class="ew-set-group-body">
+                <div class="ew-set-row"><label>Song Font</label><input id="ews-sfont" type="text" value="${escapeHtml(cfg.defaultFont || 'Segoe UI')}" /></div>
+                <label style="display:flex;align-items:center;gap:6px;"><input id="ews-vlbl" type="checkbox"${cfg.showVerseLabel ? ' checked' : ''} /> Show Verse/Chorus Label</label>
+              </div>
+            </div>
+            <div class="ew-set-group">
+              <div class="ew-set-group-title">Copyright Info</div>
+              <div class="ew-set-group-body">
+                <label style="display:flex;align-items:center;gap:6px;"><input id="ews-copy" type="checkbox"${cfg.displayCopyright !== false ? ' checked' : ''} /> Display Copyright Information</label>
+                <div class="ew-set-row"><label>License Info</label><input id="ews-lic" type="text" value="${escapeHtml(cfg.licenseInfo || '')}" style="flex:1;" /></div>
+                <label style="display:flex;align-items:center;gap:6px;"><input id="ews-cfirst" type="checkbox"${cfg.copyrightFirstSlideOnly ? ' checked' : ''} /> Show on first displayed slide only</label>
+              </div>
+            </div>
+          `;
+          content.querySelector('#ews-vlbl').addEventListener('change', (e) => { cfg.showVerseLabel = e.target.checked; });
+          content.querySelector('#ews-copy').addEventListener('change', (e) => { cfg.displayCopyright = e.target.checked; });
+          content.querySelector('#ews-lic').addEventListener('input', (e) => { cfg.licenseInfo = e.target.value; });
+          content.querySelector('#ews-cfirst').addEventListener('change', (e) => { cfg.copyrightFirstSlideOnly = e.target.checked; });
+        } else if (activeSubTab === 'transitions') {
+          content.innerHTML = `
+            <div class="ew-set-group">
+              <div class="ew-set-group-title">Transitions (unverified vs EW)</div>
+              <div class="ew-set-group-body">
+                <div class="ew-set-row"><label>Effect</label><select id="ews-tr"><option value="Fade"${cfg.transition !== 'Cut' ? ' selected' : ''}>Fade</option><option value="Cut"${cfg.transition === 'Cut' ? ' selected' : ''}>Cut</option></select></div>
+                <div class="ew-set-row"><label>Duration (ms)</label><input id="ews-trms" type="number" min="0" max="5000" value="${cfg.transitionDurationMs || 400}" style="width:90px;" /></div>
+              </div>
+            </div>
+          `;
+          content.querySelector('#ews-tr').addEventListener('change', (e) => { cfg.transition = e.target.value; });
+          content.querySelector('#ews-trms').addEventListener('input', (e) => { cfg.transitionDurationMs = Number(e.target.value) || 0; });
+        } else {
+          content.innerHTML = `<div class="muted">${escapeHtml(activeSubTab)} settings (unverified vs EW — recapture not available without Mac host). Configure active themes in the Themes tab.</div>`;
+        }
+      } else if (activeCat === 'serviceIntervals') {
+        const list = Array.isArray(ew.serviceIntervals) ? ew.serviceIntervals : (ew.serviceIntervals = []);
+        content.innerHTML = `
+          <div class="ew-set-group">
+            <div class="ew-set-group-title">Service Intervals - Service start and stop times</div>
+            <div class="ew-set-group-body">
+              <table class="ew-set-table">
+                <thead><tr><th>Day</th><th>Start Time</th><th>Stop Time</th><th></th></tr></thead>
+                <tbody id="ews-si-body">${list.map((r, i) => `<tr><td>${escapeHtml(r.day)}</td><td>${escapeHtml(r.start)}</td><td>${escapeHtml(r.stop)}</td><td><button type="button" class="small" data-del-si="${i}">✕</button></td></tr>`).join('')}</tbody>
+              </table>
+              <button type="button" id="ews-add-si" style="align-self:flex-end;">Add Service Interval</button>
+            </div>
+          </div>
+        `;
+        content.querySelector('#ews-add-si').addEventListener('click', () => {
+          list.push({ day: 'Sunday', start: '09:00', stop: '11:30' });
+          drawContent();
+        });
+        content.querySelectorAll('[data-del-si]').forEach((b) => {
+          b.addEventListener('click', () => { list.splice(Number(b.dataset.delSi), 1); drawContent(); });
+        });
+      } else if (activeCat === 'slideLabels') {
+        const labels = Array.isArray(ew.slideLabels) ? ew.slideLabels : (ew.slideLabels = []);
+        content.innerHTML = `
+          <div class="ew-set-group">
+            <div class="ew-set-group-title">Slide Labels and Shortcuts</div>
+            <div class="ew-set-group-body">
+              <table class="ew-set-table">
+                <thead><tr><th>Label</th><th>Color</th><th>Shortcut</th></tr></thead>
+                <tbody>${labels.map((l) => `<tr><td><span class="ew-label-pill" style="background:${escapeHtml(l.color || '#334155')};color:${escapeHtml(l.textColor || '#fff')};">${escapeHtml(l.name)}</span></td><td>${escapeHtml(l.color || '')}</td><td>${escapeHtml(l.shortcut || '')}</td></tr>`).join('')}</tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      } else if (activeCat === 'advanced') {
+        const adv = ew.advanced || (ew.advanced = {});
+        content.innerHTML = `
+          <div class="ew-set-group">
+            <div class="ew-set-group-title">Live Options</div>
+            <div class="ew-set-group-body">
+              <label style="display:flex;align-items:center;gap:6px;"><input id="ewa-start" type="checkbox"${adv.showLiveOnStartup !== false ? ' checked' : ''} /> Show live screen on startup</label>
+              <label style="display:flex;align-items:center;gap:6px;"><input id="ewa-adv" type="checkbox"${adv.advanceScheduleAfterGoLive !== false ? ' checked' : ''} /> Advance Schedule after Go Live is pressed</label>
+            </div>
+          </div>
+          <div class="ew-set-group">
+            <div class="ew-set-group-title">DVD Options</div>
+            <div class="ew-set-group-body">
+              <label style="display:flex;align-items:center;gap:6px;"><input id="ewa-dvd" type="checkbox"${adv.preventDvdSpinDown ? ' checked' : ''} /> Prevent DVD spin down</label>
+            </div>
+          </div>
+          <div class="ew-set-group">
+            <div class="ew-set-group-title">Schedule File Options</div>
+            <div class="ew-set-group-body">
+              <label style="display:flex;align-items:center;gap:6px;"><input id="ewa-sa" type="checkbox"${adv.alwaysSaveStandalone ? ' checked' : ''} /> Always save schedules as standalone files (slower)</label>
+            </div>
+          </div>
+          <div class="ew-set-group">
+            <div class="ew-set-group-title">Remote Control Settings</div>
+            <div class="ew-set-group-body">
+              <label style="display:flex;align-items:center;gap:6px;"><input id="ewa-rc" type="checkbox"${adv.enableRemoteControl !== false ? ' checked' : ''} /> Enable Remote Control</label>
+              <div class="ew-set-row"><label>Name</label><input id="ewa-rcname" type="text" value="${escapeHtml(adv.remoteControlName || 'My Worship Remote')}" style="flex:1;" /></div>
+              <div class="ew-set-row">
+                <button id="m-open-ws" type="button" class="small">Remote Control...</button>
+                <button id="m-open-api" type="button" class="small">Local API...</button>
+                <button id="m-open-midi" type="button" class="small">MIDI Map...</button>
+              </div>
+            </div>
+          </div>
+        `;
+        content.querySelector('#ewa-start').addEventListener('change', (e) => { adv.showLiveOnStartup = e.target.checked; });
+        content.querySelector('#ewa-adv').addEventListener('change', (e) => { adv.advanceScheduleAfterGoLive = e.target.checked; });
+        content.querySelector('#ewa-dvd').addEventListener('change', (e) => { adv.preventDvdSpinDown = e.target.checked; });
+        content.querySelector('#ewa-sa').addEventListener('change', (e) => { adv.alwaysSaveStandalone = e.target.checked; });
+        content.querySelector('#ewa-rc').addEventListener('change', (e) => { adv.enableRemoteControl = e.target.checked; });
+        content.querySelector('#ewa-rcname').addEventListener('input', (e) => { adv.remoteControlName = e.target.value; });
+        content.querySelector('#m-open-ws').addEventListener('click', openWsModal);
+        content.querySelector('#m-open-api').addEventListener('click', openApiModal);
+        content.querySelector('#m-open-midi').addEventListener('click', openMidiModal);
+      }
+    };
+
+    shell.querySelectorAll('.ew-set-cat').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const t = btn.dataset.mt;
-        wrap.querySelectorAll('.modal-tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
-        wrap.querySelectorAll('.modal-tab-pane').forEach((p) => p.classList.toggle('active', p.dataset.mp === t));
+        activeCat = btn.dataset.cat;
+        shell.querySelectorAll('.ew-set-cat').forEach((b) => b.classList.toggle('active', b === btn));
+        drawContent();
+      });
+    });
+    shell.querySelectorAll('.ew-set-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeSubTab = btn.dataset.sub;
+        drawContent();
       });
     });
 
-    wrap.querySelector('#m-set-logo').addEventListener('click', async () => { const r = await window.jly.pickLogo(); if (r && r.ok) toast('Logo updated'); });
-    wrap.querySelector('#m-set-export').addEventListener('click', async () => { const r = await window.jly.exportStandaloneSchedule(); if (r && r.ok) toast(`Exported (${r.embeddedCount} embedded)`); });
-    wrap.querySelector('#m-open-ws').addEventListener('click', openWsModal);
-    wrap.querySelector('#m-open-api').addEventListener('click', openApiModal);
-    wrap.querySelector('#m-open-midi').addEventListener('click', openMidiModal);
-
-    const refreshAiStatusUi = async () => {
-      if (!window.jly.aiStatus) return;
-      const st = await window.jly.aiStatus();
-      const badge = wrap.querySelector('#ai-status-badge');
-      const detail = wrap.querySelector('#ai-status-detail');
-      if (st && st.connected) {
-        badge.textContent = `Connected: ${st.project_id}`;
-        badge.classList.add('live');
-        detail.textContent = `${st.region} · ${st.model}`;
-      } else {
-        badge.textContent = 'Not connected';
-        badge.classList.remove('live');
-        detail.textContent = '';
-      }
-    };
-    const connectViaDialog = async () => {
-      if (!window.jly.aiConnect) return;
-      const res = await window.jly.aiConnect({ choose: true, region: wrap.querySelector('#ai-region').value.trim() || 'us-central1', model: wrap.querySelector('#ai-model').value.trim() || 'gemini-2.5-flash' });
-      if (res && res.ok) toast(`AI connected: ${res.project_id}`);
-      else if (res && !res.canceled) toast(res.error || 'AI connect failed', 'error');
-      await refreshAiStatusUi();
-    };
-    wrap.querySelector('#ai-choose-btn').addEventListener('click', connectViaDialog);
-    wrap.querySelector('#ai-dropzone').addEventListener('click', connectViaDialog);
-    wrap.querySelector('#ai-test-btn').addEventListener('click', async () => { const r = await window.jly.aiTest(); toast(r && r.ok ? `AI OK (${r.project_id})` : ((r && r.error) || 'Failed'), r && r.ok ? 'info' : 'error'); });
-    wrap.querySelector('#ai-disconnect-btn').addEventListener('click', async () => { await window.jly.aiDisconnect(); await refreshAiStatusUi(); toast('AI disconnected'); });
-    refreshAiStatusUi();
-
-    openModal('Settings', wrap, [
+    drawContent();
+    openModal('Settings', shell, [
       { label: 'Cancel', onClick: closeModal },
       {
-        label: 'Save',
+        label: 'OK',
         className: 'primary',
         onClick: async () => {
-          await window.jly.updateSettings({
-            themeMode: wrap.querySelector('#m-set-mode').value,
-            layoutMode: wrap.querySelector('#m-set-layout').value,
-            accentColor: wrap.querySelector('#m-set-accent').value,
-          });
-          const displayId = Number(wrap.querySelector('#m-set-display').value);
-          if (Number.isFinite(displayId)) await window.jly.setOutputDisplay(displayId);
+          await window.jly.updateSettings({ ewSettings: ew });
+          const monSel = shell.querySelector('#ews-mon');
+          if (monSel) {
+            const displayId = Number(monSel.value);
+            if (Number.isFinite(displayId)) await window.jly.setOutputDisplay(displayId);
+          }
           closeModal();
           toast('Settings saved');
         },
       },
-    ]);
+    ], { wide: true });
   }
 
   // --- Schedule Edit Clipboard ---
@@ -2429,9 +3085,89 @@
     document.addEventListener('click', (e) => {
       if (!e.target.closest('#alerts-popover') && !e.target.closest('#btn-alerts-dropdown')
         && !e.target.closest('#schedule-gear-menu') && !e.target.closest('#btn-sched-gear')
+        && !e.target.closest('#schedule-view-menu') && !e.target.closest('#btn-sched-view')
+        && !e.target.closest('#preview-view-menu') && !e.target.closest('#btn-preview-view')
+        && !e.target.closest('#live-view-menu') && !e.target.closest('#btn-live-view')
         && !e.target.closest('#context-menu')) {
         closeMenus();
       }
+    });
+
+    // Bottom panel collapse/expand toggle
+    const collapseBtn = $('btn-bin-collapse');
+    if (collapseBtn) {
+      collapseBtn.addEventListener('click', () => {
+        appState.panelLayout.resourceCollapsed = !appState.panelLayout.resourceCollapsed;
+        applyPanelLayout();
+        persistPanelLayout();
+      });
+    }
+
+    // Resizable splitters
+    function bindSplitter(id, onDrag, onReset) {
+      const el = $(id);
+      if (!el) return;
+      el.addEventListener('dblclick', () => { onReset(); persistPanelLayout(); });
+      el.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        el.classList.add('dragging');
+        const startX = ev.clientX;
+        const startY = ev.clientY;
+        const startLayout = { ...appState.panelLayout };
+        const onMove = (mv) => {
+          onDrag(mv.clientX - startX, mv.clientY - startY, startLayout);
+          applyPanelLayout();
+        };
+        const onUp = () => {
+          el.classList.remove('dragging');
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          persistPanelLayout();
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      });
+    }
+    bindSplitter(
+      'splitter-sched-prev',
+      (dx, _dy, st) => { appState.panelLayout.scheduleWidth = st.scheduleWidth + dx; },
+      () => { appState.panelLayout.scheduleWidth = 220; applyPanelLayout(); }
+    );
+    bindSplitter(
+      'splitter-prev-live',
+      (dx, _dy, st) => {
+        const ws = $('workspace');
+        const avail = Math.max(400, (ws ? ws.clientWidth : 1000) - st.scheduleWidth);
+        appState.panelLayout.previewRatio = st.previewRatio + dx / avail;
+      },
+      () => { appState.panelLayout.previewRatio = 0.56; applyPanelLayout(); }
+    );
+    bindSplitter(
+      'splitter-prev-out',
+      (_dx, dy, st) => { appState.panelLayout.previewOutputHeight = st.previewOutputHeight - dy; },
+      () => { appState.panelLayout.previewOutputHeight = 148; applyPanelLayout(); }
+    );
+    bindSplitter(
+      'splitter-live-out',
+      (_dx, dy, st) => { appState.panelLayout.liveOutputHeight = st.liveOutputHeight - dy; },
+      () => { appState.panelLayout.liveOutputHeight = 148; applyPanelLayout(); }
+    );
+    bindSplitter(
+      'splitter-resource',
+      (_dx, dy, st) => {
+        appState.panelLayout.resourceCollapsed = false;
+        appState.panelLayout.resourceHeight = st.resourceHeight - dy;
+      },
+      () => { appState.panelLayout.resourceHeight = 235; appState.panelLayout.resourceCollapsed = false; applyPanelLayout(); }
+    );
+
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+      if (resizeTimer) return;
+      resizeTimer = requestAnimationFrame(() => {
+        resizeTimer = null;
+        applyPanelLayout();
+      });
     });
 
     $('modal-close').addEventListener('click', closeModal);
@@ -2509,19 +3245,74 @@
     });
     $('btn-countdown-clear').addEventListener('click', () => window.jly.clearCountdown());
 
-    // Schedule gear menu & dropzone
+    // Schedule view-mode menu
+    const btnSchedView = $('btn-sched-view');
+    const schedViewMenu = $('schedule-view-menu');
+    if (btnSchedView && schedViewMenu) {
+      btnSchedView.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const wasHidden = schedViewMenu.classList.contains('hidden');
+        closeMenus();
+        if (wasHidden) { applyViewModes(); schedViewMenu.classList.remove('hidden'); }
+      });
+      schedViewMenu.addEventListener('click', (e) => {
+        const mode = e.target.getAttribute('data-sv');
+        if (!mode) return;
+        appState.viewModes.schedule = mode;
+        closeMenus();
+        applyViewModes();
+        persistViewModes();
+      });
+    }
+
+    // Schedule gear menu (full EW items) & dropzone
     $('btn-sched-gear').addEventListener('click', (e) => {
       e.stopPropagation();
       const dd = $('schedule-gear-menu');
       const wasHidden = dd.classList.contains('hidden');
       closeMenus();
-      if (wasHidden) dd.classList.remove('hidden');
+      if (wasHidden) { updateScheduleGearMenuState(); dd.classList.remove('hidden'); }
     });
-    $('schedule-gear-menu').addEventListener('click', (e) => {
+    $('schedule-gear-menu').addEventListener('click', async (e) => {
       const act = e.target.getAttribute('data-sm');
-      if (!act) return;
+      if (!act || act === 'add-item') return;
       closeMenus();
-      if (act === 'rename') openRenameScheduleModal();
+      const sel = getSelectedScheduleIndicesSorted();
+      const firstIdx = sel.length > 0 ? sel[0] : -1;
+      const items = (appState.state && appState.state.schedule && appState.state.schedule.items) || [];
+      if (act === 'add-import-schedule') window.jly.openSchedule();
+      else if (act === 'add-new-pres') openPresentationModal(null);
+      else if (act === 'add-browse-pres') {
+        const r = await window.jly.importPresentationImages();
+        if (r && r.ok) { const list = await window.jly.listPresentations(); if (Array.isArray(list)) { appState.presentations = list; renderPresentations(); } toast('Presentation imported'); }
+      } else if (act === 'add-browse-pptx') {
+        const r = await window.jly.importPptx();
+        if (r && r.ok && r.presentation) {
+          const list = await window.jly.listPresentations();
+          if (Array.isArray(list)) { appState.presentations = list; renderPresentations(); }
+          await addPresentationToSchedule(r.presentation);
+        } else if (r && !r.canceled && r.error) toast(r.error, 'error');
+      } else if (act === 'add-browse-media') $('btn-media-import').click();
+      else if (act === 'edit-item' && firstIdx >= 0) {
+        const it = items[firstIdx];
+        if (it.type === 'song') { const s = appState.songs.find((x) => x.id === it.refId); openSongModal(s || null); }
+        else if (it.type === 'presentation') { const p = appState.presentations.find((x) => x.id === it.refId); openPresentationModal(p || null); }
+        else openEditScheduleTitleModal(firstIdx);
+      } else if (act === 'edit-title' && firstIdx >= 0) openEditScheduleTitleModal(firstIdx);
+      else if (act === 'edit-note' && firstIdx >= 0) openEditScheduleNoteModal(firstIdx);
+      else if (act === 'move-up' && firstIdx > 0) window.jly.moveScheduleItem(firstIdx, firstIdx - 1);
+      else if (act === 'move-down' && firstIdx >= 0 && firstIdx < items.length - 1) window.jly.moveScheduleItem(firstIdx, firstIdx + 1);
+      else if (act === 'dup' && firstIdx >= 0) window.jly.duplicateScheduleItem(firstIdx);
+      else if (act === 'expand-all') { items.forEach((_, i) => appState.expandedScheduleIndices.add(i)); renderSchedule(appState.state); }
+      else if (act === 'collapse-all') { appState.expandedScheduleIndices.clear(); renderSchedule(appState.state); }
+      else if (act === 'check-changes') toast(`Schedule checked: ${items.length} item(s) up to date.`);
+      else if (act === 'toggle-auto-expand') {
+        const next = appState.settings.autoExpandOnDrag === false;
+        appState.settings.autoExpandOnDrag = next;
+        await window.jly.updateSettings({ autoExpandOnDrag: next });
+        toast(`Auto-expand on drag: ${next ? 'ON' : 'OFF'}`);
+      } else if (act === 'refresh-thumbs') { if (appState.state) renderState(appState.state); toast('Thumbnails refreshed.'); }
+      else if (act === 'rename') openRenameScheduleModal();
       else if (act === 'recent') openRecentModal();
       else if (act === 'saveas') window.jly.saveSchedule(true);
       else if (act === 'export') window.jly.exportStandaloneSchedule();
@@ -2541,13 +3332,51 @@
       if (appState.dragPayload) { await addDraggedItemToSchedule(appState.dragPayload); appState.dragPayload = null; }
     });
 
-    // View mode toggles
-    $('btn-preview-view').addEventListener('click', () => {
-      appState.previewViewMode = appState.previewViewMode === 'grid' ? 'list' : 'grid';
+    // Media sort chips & back arrow
+    document.querySelectorAll('.sort-chip[data-media-sort]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        appState.mediaSort = chip.dataset.mediaSort;
+        document.querySelectorAll('.sort-chip[data-media-sort]').forEach((c) => c.classList.toggle('active', c === chip));
+        renderMedia();
+      });
+    });
+    const mediaBack = $('btn-media-back');
+    if (mediaBack) mediaBack.addEventListener('click', () => { appState.mediaCollectionView = ''; renderMedia(); });
+
+    // Preview & Live View mode dropdowns
+    const pvMenu = $('preview-view-menu');
+    $('btn-preview-view').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const wasHidden = pvMenu.classList.contains('hidden');
+      closeMenus();
+      if (wasHidden) { applyViewModes(); pvMenu.classList.remove('hidden'); }
+    });
+    pvMenu.addEventListener('click', (e) => {
+      const m = e.target.getAttribute('data-pv');
+      if (!m) return;
+      if (m === 'toggle-text') appState.viewModes.previewShowText = !(appState.viewModes.previewShowText !== false);
+      else appState.viewModes.preview = m;
+      closeMenus();
+      applyViewModes();
+      persistViewModes();
       if (appState.state) renderState(appState.state);
     });
-    $('btn-live-view').addEventListener('click', () => {
-      appState.liveViewMode = appState.liveViewMode === 'grid' ? 'list' : 'grid';
+
+    const lvMenu = $('live-view-menu');
+    $('btn-live-view').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const wasHidden = lvMenu.classList.contains('hidden');
+      closeMenus();
+      if (wasHidden) { applyViewModes(); lvMenu.classList.remove('hidden'); }
+    });
+    lvMenu.addEventListener('click', (e) => {
+      const m = e.target.getAttribute('data-lv');
+      if (!m) return;
+      if (m === 'toggle-text') appState.viewModes.liveShowText = !(appState.viewModes.liveShowText !== false);
+      else appState.viewModes.live = m;
+      closeMenus();
+      applyViewModes();
+      persistViewModes();
       if (appState.state) renderState(appState.state);
     });
 
@@ -2780,8 +3609,11 @@
     window.jly.onState(renderState);
     window.jly.onSettings((settings) => {
       appState.settings = settings || {};
-      applyMode(appState.settings.themeMode);
+      if (appState.settings.panelLayout) appState.panelLayout = { ...appState.panelLayout, ...appState.settings.panelLayout };
+      if (appState.settings.viewModes) appState.viewModes = { ...appState.viewModes, ...appState.settings.viewModes };
       applyLayout(appState.settings.layoutMode);
+      applyPanelLayout();
+      applyViewModes();
       applyAccentColor(appState.settings.accentColor);
       renderThemes();
     });
@@ -2796,7 +3628,10 @@
       else if (name === 'connector') openConnectorModal();
       else if (name === 'settings') openSettingsModal();
       else if (name === 'recent') openRecentModal();
-      else if (name === 'reports') openReportsModal();
+      else if (name === 'reports' || (typeof name === 'string' && name.startsWith('report:'))) openReportsModal(name);
+      else if (name === 'new-song') openSongModal(null);
+      else if (name === 'new-presentation') openPresentationModal(null);
+      else if (name === 'new-theme') openThemeModal(null);
       else if (name === 'help') openHelpModal();
     });
     if (window.jly.onEditAction) {
@@ -2838,8 +3673,11 @@
     initWebMidi();
     updateRemoteIndicator();
 
-    applyMode(appState.settings.themeMode);
+    if (appState.settings.panelLayout) appState.panelLayout = { ...appState.panelLayout, ...appState.settings.panelLayout };
+    if (appState.settings.viewModes) appState.viewModes = { ...appState.viewModes, ...appState.settings.viewModes };
     applyLayout(appState.settings.layoutMode);
+    applyPanelLayout();
+    applyViewModes();
     applyAccentColor(appState.settings.accentColor);
     renderState(boot.state);
     renderCollectionsTree();

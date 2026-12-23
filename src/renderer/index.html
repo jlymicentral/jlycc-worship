@@ -143,12 +143,12 @@
       </div>
     </header>
 
-    <!-- Main 3-panel workspace (Schedule | Preview | Live) -->
+    <!-- Main 3-panel workspace (Schedule | Preview | Live) with resizable splitters -->
     <main class="workspace" id="workspace">
       <!-- Schedule (left) -->
-      <section class="panel panel-schedule">
+      <section class="panel panel-schedule" id="panel-schedule">
         <div class="panel-header">
-          <span class="panel-title-ellipsis" id="schedule-header-label">Schedule</span>
+          <span class="panel-title-ellipsis" id="schedule-header-label">Schedule - UNTITLED</span>
           <div class="panel-header-actions">
             <button id="btn-sched-view" class="hdr-icon-btn" title="Schedule View Mode">
               <svg viewBox="0 0 16 16" width="13" height="13"><rect x="2" y="2" width="5" height="5" fill="currentColor"/><rect x="9" y="2" width="5" height="5" fill="currentColor"/><rect x="2" y="9" width="5" height="5" fill="currentColor"/><rect x="9" y="9" width="5" height="5" fill="currentColor"/></svg>
@@ -160,19 +160,46 @@
             </button>
           </div>
         </div>
-        <div id="schedule-gear-menu" class="dropdown-menu hidden">
-          <button data-sm="rename">Rename Schedule...</button>
-          <button data-sm="recent">Open Recent...</button>
-          <button data-sm="saveas">Save Schedule As...</button>
-          <button data-sm="export">Export Standalone...</button>
+        <div id="schedule-view-menu" class="dropdown-menu view-mode-menu hidden">
+          <div class="vm-menu-list">
+            <button data-sv="large">Large Icons</button>
+            <button data-sv="medium">Medium Icons</button>
+            <button data-sv="small">Small Icons</button>
+            <div class="dd-sep"></div>
+            <button data-sv="summary">Summary View</button>
+          </div>
+        </div>
+        <div id="schedule-gear-menu" class="dropdown-menu ew-gear-menu hidden">
+          <div class="dd-submenu-wrap">
+            <button class="dd-has-sub" data-sm="add-item">Add Item <span class="dd-arrow">▸</span></button>
+            <div class="dropdown-submenu">
+              <button data-sm="add-import-schedule">Import Schedule File...</button>
+              <div class="dd-sep"></div>
+              <button data-sm="add-new-pres">New Blank Presentation...</button>
+              <div class="dd-sep"></div>
+              <button data-sm="add-browse-pres">Browse For Presentation File...</button>
+              <button data-sm="add-browse-pptx">Browse For PowerPoint File...</button>
+              <button data-sm="add-browse-media">Browse For Media File...</button>
+            </div>
+          </div>
+          <button data-sm="edit-item" class="needs-sel">Edit Item...</button>
           <div class="dd-sep"></div>
-          <button data-sm="cut">Cut Selected</button>
-          <button data-sm="copy">Copy Selected</button>
-          <button data-sm="paste">Paste</button>
-          <button data-sm="del">Delete Selected</button>
-          <button data-sm="all">Select All</button>
+          <button data-sm="edit-title" class="needs-sel">Edit Title...</button>
+          <button data-sm="edit-note" class="needs-sel">Edit Note...</button>
           <div class="dd-sep"></div>
-          <button data-sm="close">Close Schedule</button>
+          <button data-sm="move-up" class="needs-sel">Move Item Up</button>
+          <button data-sm="move-down" class="needs-sel">Move Item Down</button>
+          <div class="dd-sep"></div>
+          <button data-sm="del" class="needs-sel">Remove from Schedule</button>
+          <button data-sm="dup" class="needs-sel">Duplicate Slide</button>
+          <div class="dd-sep"></div>
+          <button data-sm="expand-all">Expand All Items</button>
+          <button data-sm="collapse-all">Collapse All Items</button>
+          <div class="dd-sep"></div>
+          <button data-sm="check-changes">Check Schedule for changes</button>
+          <div class="dd-sep"></div>
+          <button data-sm="toggle-auto-expand" id="sm-auto-expand">✓ Auto-Expand Items When Dragging</button>
+          <button data-sm="refresh-thumbs">Refresh Thumbnails</button>
         </div>
         <div class="panel-body schedule-dropzone" id="schedule-dropzone">
           <ul id="schedule-list" class="schedule-list"></ul>
@@ -180,21 +207,35 @@
         </div>
       </section>
 
+      <div class="splitter splitter-v" id="splitter-sched-prev" title="Drag to resize; double-click to reset"></div>
+
       <!-- Preview (center, widest) -->
-      <section class="panel panel-preview">
+      <section class="panel panel-preview" id="panel-preview">
         <div class="panel-header preview-head">
           <span class="panel-title-ellipsis" id="preview-header-title">Preview</span>
           <div class="panel-header-actions">
-            <button id="btn-preview-view" class="hdr-icon-btn" title="Toggle Preview List / Grid View">
-              <svg viewBox="0 0 16 16" width="13" height="13"><rect x="2" y="3" width="3" height="2" fill="currentColor"/><rect x="6" y="3" width="8" height="2" fill="currentColor"/><rect x="2" y="7" width="3" height="2" fill="currentColor"/><rect x="6" y="7" width="8" height="2" fill="currentColor"/><rect x="2" y="11" width="3" height="2" fill="currentColor"/><rect x="6" y="11" width="8" height="2" fill="currentColor"/></svg>
+            <button id="btn-preview-view" class="hdr-icon-btn" title="Preview View Mode">
+              <svg viewBox="0 0 16 16" width="13" height="13"><rect x="2" y="2" width="5" height="5" fill="currentColor"/><rect x="9" y="2" width="5" height="5" fill="currentColor"/><rect x="2" y="9" width="5" height="5" fill="currentColor"/><rect x="9" y="9" width="5" height="5" fill="currentColor"/></svg>
               <span class="hdr-caret">⌄</span>
             </button>
+          </div>
+        </div>
+        <div id="preview-view-menu" class="dropdown-menu view-mode-menu right-anchor hidden">
+          <div class="vm-menu-list">
+            <button data-pv="large">Large Icons</button>
+            <button data-pv="medium">Medium Icons</button>
+            <button data-pv="small">Small Icons</button>
+            <div class="dd-sep"></div>
+            <button data-pv="ledger">Ledger View</button>
+            <div class="dd-sep"></div>
+            <button data-pv="toggle-text" id="pv-show-text">✓ Show Text with Icon</button>
           </div>
         </div>
         <div class="panel-body slide-list-body">
           <div id="preview-slides" class="slide-rows"></div>
         </div>
-        <div class="output-strip">
+        <div class="splitter splitter-h" id="splitter-prev-out" title="Drag to resize Preview Output; double-click to reset"></div>
+        <div class="output-strip" id="preview-output-strip">
           <div class="output-strip-label">Preview Output</div>
           <div class="output-strip-row">
             <div id="preview-stage" class="stage-thumb">
@@ -257,24 +298,38 @@
         </div>
       </section>
 
+      <div class="splitter splitter-v" id="splitter-prev-live" title="Drag to resize; double-click to reset"></div>
+
       <!-- Live (right) -->
-      <section class="panel panel-live">
+      <section class="panel panel-live" id="panel-live">
         <div class="panel-header live-head">
           <div class="live-head-left">
             <button id="btn-go-back" class="go-back-btn" title="Go Back to Previous Live Step (Alt+Left)">Go Back</button>
             <span class="panel-title-ellipsis" id="live-header-title">Live</span>
           </div>
           <div class="panel-header-actions">
-            <button id="btn-live-view" class="hdr-icon-btn" title="Toggle Live List / Grid View">
-              <svg viewBox="0 0 16 16" width="13" height="13"><rect x="2" y="3" width="3" height="2" fill="currentColor"/><rect x="6" y="3" width="8" height="2" fill="currentColor"/><rect x="2" y="7" width="3" height="2" fill="currentColor"/><rect x="6" y="7" width="8" height="2" fill="currentColor"/><rect x="2" y="11" width="3" height="2" fill="currentColor"/><rect x="6" y="11" width="8" height="2" fill="currentColor"/></svg>
+            <button id="btn-live-view" class="hdr-icon-btn" title="Live View Mode">
+              <svg viewBox="0 0 16 16" width="13" height="13"><rect x="2" y="2" width="5" height="5" fill="currentColor"/><rect x="9" y="2" width="5" height="5" fill="currentColor"/><rect x="2" y="9" width="5" height="5" fill="currentColor"/><rect x="9" y="9" width="5" height="5" fill="currentColor"/></svg>
               <span class="hdr-caret">⌄</span>
             </button>
+          </div>
+        </div>
+        <div id="live-view-menu" class="dropdown-menu view-mode-menu right-anchor hidden">
+          <div class="vm-menu-list">
+            <button data-lv="large">Large Icons</button>
+            <button data-lv="medium">Medium Icons</button>
+            <button data-lv="small">Small Icons</button>
+            <div class="dd-sep"></div>
+            <button data-lv="ledger">Ledger View</button>
+            <div class="dd-sep"></div>
+            <button data-lv="toggle-text" id="lv-show-text">✓ Show Text with Icon</button>
           </div>
         </div>
         <div class="panel-body slide-list-body">
           <div id="live-slides" class="slide-rows"></div>
         </div>
-        <div class="output-strip">
+        <div class="splitter splitter-h" id="splitter-live-out" title="Drag to resize Live Output; double-click to reset"></div>
+        <div class="output-strip" id="live-output-strip">
           <div class="output-strip-label">Live Output</div>
           <div class="output-strip-row">
             <div id="live-stage" class="stage-thumb">
@@ -317,8 +372,10 @@
       </section>
     </main>
 
+    <div class="splitter splitter-h splitter-main" id="splitter-resource" title="Drag to resize library; double-click to reset"></div>
+
     <!-- Bottom Resource Bin (EW 5 tabs: Songs, Scriptures, Media, Presentations, Themes) -->
-    <section class="resource-bin">
+    <section class="resource-bin" id="resource-bin">
       <div class="tabs">
         <button class="tab-btn active" data-tab="songs">Songs</button>
         <button class="tab-btn" data-tab="scriptures">Scriptures</button>
@@ -328,6 +385,7 @@
         <div class="tabs-spacer"></div>
         <button id="btn-bin-add" class="tab-action-btn" title="Add to Schedule / New Item">＋</button>
         <button id="btn-bin-live" class="tab-action-btn" title="Go Live with Selected">▸</button>
+        <button id="btn-bin-collapse" class="tab-action-btn" title="Collapse / Expand Library Panel">▾</button>
       </div>
 
       <!-- Songs Tab -->
@@ -445,16 +503,24 @@
           <div class="sidebar-scroll">
             <div class="tree-section">
               <div class="tree-heading">MEDIA</div>
-              <button class="tree-item active" data-media-filter="all">All Media</button>
+              <button class="tree-item active" data-media-filter="video">Videos</button>
               <button class="tree-item" data-media-filter="image">Images</button>
-              <button class="tree-item" data-media-filter="video">Videos</button>
+              <button class="tree-item disabled" disabled title="Not built: live camera/NDI feeds require hardware capture">Feeds</button>
+              <button class="tree-item disabled" disabled title="Not built: optical DVD playback unavailable in offline build">DVD</button>
               <button class="tree-item" data-media-filter="audio">Audio</button>
+              <button class="tree-item" data-media-filter="all">All Media</button>
+            </div>
+            <div class="tree-section">
+              <div class="tree-heading">ONLINE</div>
+              <button class="tree-item disabled" disabled title="Not built - needs EW account">Premium Media</button>
             </div>
             <div class="tree-section">
               <div class="tree-heading">▸ COLLECTIONS</div>
+              <div id="media-system-collections"></div>
             </div>
             <div class="tree-section">
               <div class="tree-heading">▸ MY COLLECTIONS</div>
+              <div id="media-user-collections"></div>
             </div>
           </div>
           <div class="sidebar-footer">
@@ -464,6 +530,16 @@
         </aside>
 
         <div class="lib-main">
+          <div class="media-toolbar-row">
+            <div class="media-col-head">
+              <button id="btn-media-back" class="hdr-icon-btn hidden" title="Back to all media">←</button>
+              <span id="media-section-title" class="media-section-title">All Media</span>
+            </div>
+            <div class="media-sort-chips">
+              <button class="sort-chip active" data-media-sort="newest">Newest</button>
+              <button class="sort-chip" data-media-sort="name">Filters</button>
+            </div>
+          </div>
           <div class="thumb-grid-wrap">
             <div id="media-grid" class="ew-thumb-grid"></div>
           </div>
