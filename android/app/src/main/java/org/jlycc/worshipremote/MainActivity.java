@@ -1,0 +1,135 @@
+package org.jlycc.worshipremote;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.View;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.TextView;
+
+public class MainActivity extends Activity {
+    private static final String PREFS_NAME = "my_worship_remote_prefs";
+    private static final String KEY_IP = "laptop_ip";
+    private static final String KEY_PORT = "laptop_port";
+    private static final String KEY_CODE = "pairing_code";
+    private static final String DEFAULT_PORT = "8780";
+
+    private SharedPreferences prefs;
+    private View setupPanel;
+    private View remotePanel;
+    private EditText inputIp;
+    private EditText inputPort;
+    private EditText inputCode;
+    private TextView setupError;
+    private TextView labelEndpoint;
+    private WebView webView;
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+
+        prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        setupPanel = findViewById(R.id.setup_panel);
+        remotePanel = findViewById(R.id.remote_panel);
+        inputIp = findViewById(R.id.input_ip);
+        inputPort = findViewById(R.id.input_port);
+        inputCode = findViewById(R.id.input_code);
+        setupError = findViewById(R.id.setup_error);
+        labelEndpoint = findViewById(R.id.label_endpoint);
+        webView = findViewById(R.id.webview);
+
+        WebSettings ws = webView.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        webView.setWebViewClient(new WebViewClient());
+
+        Button btnConnect = findViewById(R.id.btn_connect);
+        btnConnect.setOnClickListener(v -> onConnectClicked());
+
+        Button btnChange = findViewById(R.id.btn_change);
+        btnChange.setOnClickListener(v -> showSetup());
+
+        String savedIp = prefs.getString(KEY_IP, "");
+        String savedPort = prefs.getString(KEY_PORT, DEFAULT_PORT);
+        String savedCode = prefs.getString(KEY_CODE, "");
+
+        inputIp.setText(savedIp);
+        inputPort.setText(savedPort);
+        inputCode.setText(savedCode);
+
+        if (!savedIp.isEmpty() && !savedCode.isEmpty()) {
+            openRemote(savedIp, savedPort, savedCode);
+        } else {
+            showSetup();
+        }
+    }
+
+    private void onConnectClicked() {
+        String ip = inputIp.getText().toString().trim();
+        String port = inputPort.getText().toString().trim();
+        String code = inputCode.getText().toString().trim();
+
+        if (ip.isEmpty()) {
+            setupError.setText("Enter Laptop Tailscale IP.");
+            return;
+        }
+        if (port.isEmpty()) {
+            port = DEFAULT_PORT;
+        }
+        if (code.isEmpty()) {
+            setupError.setText("Enter Pairing code.");
+            return;
+        }
+
+        try {
+            int portNum = Integer.parseInt(port);
+            if (portNum < 1024 || portNum > 65535) {
+                setupError.setText("Port must be between 1024 and 65535.");
+                return;
+            }
+        } catch (NumberFormatException e) {
+            setupError.setText("Invalid port number.");
+            return;
+        }
+
+        setupError.setText("");
+        prefs.edit()
+                .putString(KEY_IP, ip)
+                .putString(KEY_PORT, port)
+                .putString(KEY_CODE, code)
+                .apply();
+
+        openRemote(ip, port, code);
+    }
+
+    private void showSetup() {
+        remotePanel.setVisibility(View.GONE);
+        setupPanel.setVisibility(View.VISIBLE);
+    }
+
+    private void openRemote(String ip, String port, String code) {
+        setupPanel.setVisibility(View.GONE);
+        remotePanel.setVisibility(View.VISIBLE);
+        labelEndpoint.setText("http://" + ip + ":" + port + "/");
+        // Pass pairing code via URL hash fragment so it is never sent in HTTP request logs.
+        String url = "http://" + ip + ":" + port + "/#code=" + Uri.encode(code);
+        webView.loadUrl(url);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (webView != null) {
+            webView.destroy();
+        }
+        super.onDestroy();
+    }
+}

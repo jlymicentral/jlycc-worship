@@ -1,0 +1,86 @@
+name: Build Android Remote APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version label for APK filename (e.g. 1.0.0)'
+        required: false
+        default: 'dev'
+  push:
+    tags:
+      - 'remote-v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Determine version
+        id: version
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/remote-v* ]]; then
+            VER="${GITHUB_REF_NAME#remote-v}"
+          elif [[ -n "${{ github.event.inputs.version }}" ]]; then
+            VER="${{ github.event.inputs.version }}"
+          else
+            VER="dev"
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Build debug APK (sideload)
+        working-directory: android
+        run: gradle assembleDebug -PversionName="${{ steps.version.outputs.version }}"
+
+      - name: Rename APK
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/debug/app-debug.apk "out/my-worship-remote-${{ steps.version.outputs.version }}.apk"
+          ls -la out
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: my-worship-remote-${{ steps.version.outputs.version }}
+          path: out/my-worship-remote-*.apk
+
+  release:
+    needs: build-apk
+    if: startsWith(github.ref, 'refs/tags/remote-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create draft GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ls -la artifacts
+          gh release create "$TAG" artifacts/*.apk \
+            --repo "${{ github.repository }}" \
+            --draft \
+            --title "$TAG" \
+            --generate-notes

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Cleartext (http:// and ws://) is intentionally enabled because My Worship Remote
+  connects ONLY to the operator's Tailscale interface (100.64.0.0/10) inside a
+  WireGuard-encrypted tailnet tunnel. No port forwarding or public internet traffic is used.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
