@@ -1,0 +1,165 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import fs from "node:fs"
+import http from "node:http"
+import path from "node:path"
+import { spawn } from "node:child_process"
+import { fileURLToPath } from "node:url"
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const ROOT = path.resolve(__dirname, "..")
+const API_TS = path.join(ROOT, "src/frontend/components/actions/api.ts")
+const OPENAPI_PATH = path.join(ROOT, "public/openapi.json")
+const MCP_SCRIPT = path.join(ROOT, "mcp/my-worship-mcp.mjs")
+const API_SERVER_TS = path.join(ROOT, "src/electron/utils/api.ts")
+
+function extractActionNamesFromTs() {
+    const src = fs.readFileSync(API_TS, "utf8")
+    const start = src.indexOf("export const API_ACTIONS = {")
+    const end = src.indexOf("/// RECEIVER / SENDER ///", start)
+    const block = src.slice(start, end)
+    const names = []
+    for (const line of block.split("\n")) {
+        const m = line.match(/^\s+([a-z][a-z0-9_]*)\s*:\s*\(/)
+        if (m) names.push(m[1])
+    }
+    return names
+}
+
+function runMcpSession(requests, env = {}) {
+    return new Promise((resolve, reject) => {
+        const child = spawn(process.execPath, [MCP_SCRIPT], {
+            env: { ...process.env, ...env },
+            stdio: ["pipe", "pipe", "pipe"]
+        })
+
+        let stdout = ""
+        let stderr = ""
+        child.stdout.on("data", (chunk) => (stdout += chunk.toString()))
+        child.stderr.on("data", (chunk) => (stderr += chunk.toString()))
+        child.on("error", reject)
+        child.on("close", (code) => {
+            const messages = stdout
+                .split("\n")
+                .map((l) => l.trim())
+                .filter(Boolean)
+                .map((l) => JSON.parse(l))
+            resolve({ code, messages, stderr })
+        })
+
+        for (const req of requests) {
+            child.stdin.write(JSON.stringify(req) + "\n")
+        }
+        // Allow async tools/call fetch to settle before closing stdin
+        setTimeout(() => child.stdin.end(), 150)
+    })
+}
+
+test("openapi.json contains every API_ACTIONS key, securitySchemes, and 10 examples", () => {
+    const actionNames = extractActionNamesFromTs()
+    assert.ok(actionNames.length >= 150, `Expected >=150 actions, got ${actionNames.length}`)
+
+    const spec = JSON.parse(fs.readFileSync(OPENAPI_PATH, "utf8"))
+    assert.equal(spec.openapi, "3.1.0")
+    assert.ok(spec.components?.securitySchemes?.bearerAuth)
+    assert.ok(spec.components?.securitySchemes?.apiKeyAuth)
+
+    const specActionNames = new Set(spec["x-myworship-actions"].map((a) => a.name))
+    for (const name of actionNames) {
+        assert.ok(specActionNames.has(name), `Missing action in x-myworship-actions: ${name}`)
+        assert.ok(spec.components?.schemas?.[`Action_${name}`], `Missing schema Action_${name}`)
+    }
+
+    const examples = spec.paths?.["/"]?.post?.requestBody?.content?.["application/json"]?.examples || {}
+    assert.ok(Object.keys(examples).length >= 10, "Expected at least 10 action examples")
+    for (const required of ["next_slide", "previous_slide", "start_show", "clear_all", "id_select_project"]) {
+        assert.ok(examples[required], `Missing example for ${required}`)
+    }
+})
+
+test("api.ts enforces localhost default bind, LAN password guard, timingSafeEqual, rate limit, no CORS, and blocked fs actions", () => {
+    const src = fs.readFileSync(API_SERVER_TS, "utf8")
+    assert.match(src, /timingSafeEqual/)
+    assert.match(src, /createAuthRateLimiter/)
+    assert.match(src, /429/)
+    assert.match(src, /if \(allowLan && !apiPassword\)/)
+    assert.match(src, /const bindHost = allowLan \? "0\.0\.0\.0" : "127\.0\.0\.1"/)
+    assert.match(src, /cors: \{ origin: false \}/)
+    assert.match(src, /app\.get\("\/openapi\.json"/)
+    assert.match(src, /isBlockedAction\(data\)/)
+    assert.equal(src.includes("app.use(cors("), false)
+})
+
+test("MCP stdio handshake: initialize, tools/list (all actions + list_actions), tools/call next_slide with Bearer auth", async () => {
+    const received = []
+    const secret = "test-secret-123"
+    const mockServer = http.createServer((req, res) => {
+        let body = ""
+        req.on("data", (c) => (body += c.toString()))
+        req.on("end", () => {
+            if (req.url === "/openapi.json" && req.method === "GET") {
+                res.writeHead(200, { "Content-Type": "application/json" })
+                res.end(fs.readFileSync(OPENAPI_PATH, "utf8"))
+                return
+            }
+            const auth = req.headers.authorization || ""
+            if (auth !== `Bearer ${secret}`) {
+                res.writeHead(401, { "Content-Type": "application/json" })
+                res.end(JSON.stringify({ status: 401, error: "Unauthorized" }))
+                return
+            }
+            received.push({ headers: req.headers, body: JSON.parse(body || "{}") })
+            res.writeHead(204)
+            res.end()
+        })
+    })
+
+    await new Promise((resolve) => mockServer.listen(0, "127.0.0.1", resolve))
+    const { port } = mockServer.address()
+
+    try {
+        // 1. Unauthenticated request must return 401
+        const unauthRes = await fetch(`http://127.0.0.1:${port}/`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "next_slide" })
+        })
+        assert.equal(unauthRes.status, 401)
+
+        // 2. Authenticated MCP session
+        const { code, messages, stderr } = await runMcpSession(
+            [
+                { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2024-11-05" } },
+                { jsonrpc: "2.0", method: "notifications/initialized" },
+                { jsonrpc: "2.0", id: 2, method: "tools/list" },
+                { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "next_slide", arguments: {} } },
+                { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "list_actions", arguments: { filter: "slide" } } }
+            ],
+            { MYWORSHIP_URL: `http://127.0.0.1:${port}`, MYWORSHIP_KEY: secret }
+        )
+
+        assert.equal(code, 0, `MCP exited ${code}: ${stderr}`)
+        const byId = new Map(messages.map((m) => [m.id, m]))
+
+        assert.equal(byId.get(1)?.result?.serverInfo?.name, "my-worship")
+        const tools = byId.get(2)?.result?.tools || []
+        const toolNames = new Set(tools.map((t) => t.name))
+        const tsActions = extractActionNamesFromTs()
+        assert.ok(toolNames.has("list_actions"), "Missing list_actions tool")
+        for (const name of tsActions) {
+            assert.ok(toolNames.has(name), `Missing MCP tool: ${name}`)
+        }
+
+        const nextSlideResult = byId.get(3)?.result
+        assert.equal(nextSlideResult?.isError, undefined)
+        assert.equal(received.length, 1)
+        assert.equal(received[0].body.action, "next_slide")
+        assert.equal(received[0].headers.authorization, `Bearer ${secret}`)
+        assert.equal(received[0].headers["x-api-key"], secret)
+
+        const listPayload = JSON.parse(byId.get(4)?.result?.content?.[0]?.text || "{}")
+        assert.ok(listPayload.count >= 5, "Expected filtered slide actions")
+    } finally {
+        await new Promise((resolve) => mockServer.close(resolve))
+    }
+})

@@ -160,6 +160,16 @@ export const mainResponses: MainResponses = {
     // WebSocket / REST / OSC
     [Main.WEBSOCKET_START]: (data) => startWebSocketAndRest(data),
     [Main.WEBSOCKET_STOP]: () => stopApiListener(),
+    [Main.MCP_PATH]: () => {
+        const pathMod = require("path")
+        const fsMod = require("fs")
+        const candidates = [
+            pathMod.join(process.resourcesPath || "", "mcp", "my-worship-mcp.mjs"),
+            pathMod.resolve(__dirname, "../../../mcp/my-worship-mcp.mjs"),
+            pathMod.resolve(process.cwd(), "mcp/my-worship-mcp.mjs")
+        ]
+        return candidates.find((p: string) => p && fsMod.existsSync(p)) || candidates[1]
+    },
     [Main.API_TRIGGER]: (data) => apiReturnData(data),
     [Main.EMIT_OSC]: (data) => emitOSC(data),
     // CHAT

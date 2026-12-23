@@ -26,6 +26,10 @@ extraResources:
       to: slideshow
       filter:
           - connector-*
+    - from: mcp/
+      to: mcp
+    - from: public/openapi.json
+      to: mcp/openapi.json
 
 # windows
 

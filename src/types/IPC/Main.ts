@@ -125,6 +125,7 @@ export enum Main {
     SERVER_DATA = "SERVER_DATA",
     WEBSOCKET_START = "WEBSOCKET_START",
     WEBSOCKET_STOP = "WEBSOCKET_STOP",
+    MCP_PATH = "MCP_PATH",
     API_TRIGGER = "API_TRIGGER",
     EMIT_OSC = "EMIT_OSC",
     CHAT_RESPONSE = "CHAT_RESPONSE",
@@ -253,7 +254,8 @@ export interface MainSendPayloads {
     [Main.PRESENTATION_CONTROL]: { action: string }
     [Main.START]: { ports: { [key: string]: number }; max: number; disabled: { [key: string]: boolean }; data: { [key: string]: ServerData } }
     [Main.SERVER_DATA]: { [key: string]: any }
-    [Main.WEBSOCKET_START]: { port?: number; password?: string }
+    [Main.WEBSOCKET_START]: { port?: number; password?: string; allowLan?: boolean }
+    [Main.MCP_PATH]: undefined
     [Main.API_TRIGGER]: { action: string; returnId: string; data: any }
     [Main.EMIT_OSC]: { signal: any; data: any }
     [Main.CHAT_RESPONSE]: ChatResponse
@@ -343,6 +345,7 @@ export interface MainReturnPayloads {
     [Main.DEVICE_ID]: string
     [Main.GET_DEVICE_NAME]: string
     [Main.IP]: string[]
+    [Main.MCP_PATH]: string
     [Main.CHECK_RAM_USAGE]: { total: number; free: number; performanceMode: boolean }
     ///
     // [Main.SAVE]: { closeWhenFinished: boolean; customTriggers: any } | Promise<void>

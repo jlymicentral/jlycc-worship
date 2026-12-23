@@ -1,6 +1,9 @@
+import crypto from "crypto"
 import express from "express"
+import fs from "fs"
 import http from "http"
 import OSC from "osc-js"
+import path from "path"
 import "./oscPatch"
 import { Server, type Socket } from "socket.io"
 import { uid } from "uid"
@@ -18,52 +21,120 @@ const DEFAULT_PORTS = { WebSocket: 5505, REST: 5506 }
 let apiPassword = ""
 const setApiPassword = (password?: string) => (apiPassword = (password || "").trim())
 
+export function timingSafeTokenEqual(provided: string | undefined, expected: string): boolean {
+    if (!expected) return true
+    if (typeof provided !== "string" || !provided) return false
+    const a = crypto.createHash("sha256").update(provided).digest()
+    const b = crypto.createHash("sha256").update(expected).digest()
+    return crypto.timingSafeEqual(a, b)
+}
+
+export function createAuthRateLimiter({ maxAttempts = 10, windowMs = 60_000, lockoutMs = 60_000 } = {}) {
+    const entries = new Map<string, { count: number; windowStart: number; lockedUntil: number }>()
+
+    function check(ip: string, now = Date.now()): { allowed: boolean; retryAfterMs: number } {
+        const entry = entries.get(ip)
+        if (!entry) return { allowed: true, retryAfterMs: 0 }
+        if (entry.lockedUntil > now) return { allowed: false, retryAfterMs: entry.lockedUntil - now }
+        if (now - entry.windowStart > windowMs) entries.delete(ip)
+        return { allowed: true, retryAfterMs: 0 }
+    }
+
+    function fail(ip: string, now = Date.now()): void {
+        const entry = entries.get(ip)
+        if (!entry || now - entry.windowStart > windowMs) {
+            entries.set(ip, { count: 1, windowStart: now, lockedUntil: 0 })
+            return
+        }
+        entry.count += 1
+        if (entry.count >= maxAttempts) {
+            entry.lockedUntil = now + lockoutMs
+            entry.count = 0
+            entry.windowStart = now
+        }
+    }
+
+    function reset(ip: string): void {
+        entries.delete(ip)
+    }
+
+    return { check, fail, reset }
+}
+
+const authLimiter = createAuthRateLimiter()
+
+const BLOCKED_ACTION_RE = /(^|_)(fs|exec|shell|eval|spawn|read_file|write_file|delete_file|unlink|rmdir)(_|$)/i
+export function isBlockedAction(data: any): boolean {
+    const action = data?.action
+    if (typeof action !== "string" || !/^[a-z0-9_]+$/i.test(action)) return true
+    if (BLOCKED_ACTION_RE.test(action)) return true
+    if (typeof data?.path === "string" && (data.path.includes("\0") || data.path.split(/[\\/]/).includes(".."))) return true
+    return false
+}
+
+function resolveOpenApiPath(): string {
+    const candidates = [
+        path.resolve(__dirname, "../../public/openapi.json"),
+        path.resolve(__dirname, "../../../public/openapi.json"),
+        path.join(process.resourcesPath || "", "mcp", "openapi.json")
+    ]
+    return candidates.find((p) => p && fs.existsSync(p)) || ""
+}
+
 function getAuthToken(...sources: any[]): string | undefined {
     for (const src of sources) {
         if (!src) continue
         if (typeof src === "string") {
             if (src.toLowerCase().startsWith("bearer ")) return src.slice(7).trim()
-            if (src === apiPassword) return src
+            if (timingSafeTokenEqual(src, apiPassword)) return src
         } else if (Array.isArray(src)) {
-            const found = src.find((v) => typeof v === "string" && (v === apiPassword || v.toLowerCase().startsWith("bearer ")))
+            const found = src.find((v) => typeof v === "string" && (timingSafeTokenEqual(v, apiPassword) || v.toLowerCase().startsWith("bearer ")))
             if (found) return found.toLowerCase().startsWith("bearer ") ? found.slice(7).trim() : found
         } else if (typeof src === "object") {
             const token = src.auth || src.password || src.token || src.key || src.apiKey || src.authKey || src.authorization || src["x-api-key"]
-            if (token) return String(token).trim()
+            if (token) return String(token).replace(/^bearer\s+/i, "").trim()
         }
     }
 
     return undefined
 }
 
-const checkAuth = (token?: string) => !apiPassword || token === apiPassword
+const checkAuth = (token?: string) => timingSafeTokenEqual(token, apiPassword)
 
-// WebSocket on 5506, REST on +1 (5506), but works with 5505 as well!
-export function startWebSocketAndRest(options?: { port?: number; password?: string }) {
+// WebSocket on 5505, REST on +1 (5506). Binds to 127.0.0.1 by default.
+export function startWebSocketAndRest(options?: { port?: number; password?: string; allowLan?: boolean }) {
     stopApiListener()
     setApiPassword(options?.password)
 
-    startRestListener(options?.port ? options.port + 1 : DEFAULT_PORTS.REST)
-    startWebSocket(options?.port || DEFAULT_PORTS.WebSocket)
-    startOSC(options?.port || DEFAULT_PORTS.WebSocket)
+    const allowLan = options?.allowLan === true
+    if (allowLan && !apiPassword) {
+        console.error("API: Refusing to bind to LAN (0.0.0.0) without a password.")
+        return { ok: false, error: "Password is required when Allow LAN is enabled." }
+    }
+
+    const bindHost = allowLan ? "0.0.0.0" : "127.0.0.1"
+    startRestListener(options?.port ? options.port + 1 : DEFAULT_PORTS.REST, bindHost)
+    startWebSocket(options?.port || DEFAULT_PORTS.WebSocket, bindHost)
+    startOSC(options?.port || DEFAULT_PORTS.WebSocket, bindHost)
+    return { ok: true, host: bindHost }
 }
 
 // WEBSOCKET
 
 let ioServer: Server | null = null
-function startWebSocket(PORT: number) {
+function startWebSocket(PORT: number, bindHost = "127.0.0.1") {
     const server = (servers.WebSocket = http.createServer(app))
 
     if (!PORT) PORT = DEFAULT_PORTS.WebSocket
-    server.listen(PORT, () => {
-        console.info(`WebSocket: Starting server at port ${PORT.toString()}`)
+    server.listen(PORT, bindHost, () => {
+        console.info(`WebSocket: Starting server at ${bindHost}:${PORT.toString()}`)
     })
 
     server.once("error", (err) => {
         if ((err as any).code === "EADDRINUSE") server.close()
     })
 
-    ioServer = new Server(server, { cors: { origin: "*" } })
+    ioServer = new Server(server, { cors: { origin: false } })
     ioServer.on("connection", connected)
 }
 
@@ -149,9 +220,9 @@ function connected(socket: Socket) {
 // REST
 
 let restHandlersInitialized = false
-function startRestListener(PORT: number) {
-    const server = (servers.REST = app.listen(PORT, () => {
-        console.info(`REST: Listening for data at port ${PORT.toString()}`)
+function startRestListener(PORT: number, bindHost = "127.0.0.1") {
+    const server = (servers.REST = app.listen(PORT, bindHost, () => {
+        console.info(`REST: Listening for data at ${bindHost}:${PORT.toString()}`)
     }))
 
     server.once("error", (err: any) => {
@@ -161,13 +232,33 @@ function startRestListener(PORT: number) {
     if (restHandlersInitialized) return
     restHandlersInitialized = true
 
-    app.use(express.json())
-    // app.use(cors()) // if a browser should send body data (https://stackoverflow.com/a/63547498/10803046)
+    app.use(express.json({ limit: "1mb" }))
+    // CORS intentionally disabled by default.
+
+    app.get("/openapi.json", (_req, res) => {
+        const specPath = resolveOpenApiPath()
+        if (!specPath) {
+            res.status(404).json({ status: 404, error: "OpenAPI spec not found" })
+            return
+        }
+        res.setHeader("Content-Type", "application/json; charset=utf-8")
+        res.sendFile(specPath)
+    })
+
     app.all("/", async (req, res) => {
+        const clientIp = req.socket?.remoteAddress || req.ip || "unknown"
+        const limit = authLimiter.check(clientIp)
+        if (!limit.allowed) {
+            res.status(429).json({ status: 429, error: "Too many failed authentication attempts" })
+            return
+        }
+
         if (!checkAuth(getAuthToken(req.headers.authorization, req.headers, req.query, req.body))) {
+            authLimiter.fail(clientIp)
             res.status(401).json({ status: 401, error: "Unauthorized" })
             return
         }
+        authLimiter.reset(clientIp)
 
         // {action: ACTION_ID, ...{}}
         let data = req.body || {}
@@ -178,6 +269,11 @@ function startRestListener(PORT: number) {
             } catch (err) {
                 data = { action: req.query.action }
             }
+        }
+
+        if (isBlockedAction(data)) {
+            res.status(400).json({ status: 400, error: "Invalid or disallowed action" })
+            return
         }
 
         const returnData = await receivedData(data, (msg: string) => console.info(`REST: ${msg}`))
@@ -193,7 +289,7 @@ function startRestListener(PORT: number) {
 
 // Open Sound Control
 
-function startOSC(PORT: number) {
+function startOSC(PORT: number, bindHost = "127.0.0.1") {
     // const osc = new OSC({ plugin: new OSC.WebsocketServerPlugin() }) // ws://ip:port
     const osc = (servers.OSC = new OSC({ plugin: new OSC.DatagramPlugin() })) // UDP
 
@@ -227,7 +323,7 @@ function startOSC(PORT: number) {
         console.info(`OSC: Error. ${JSON.stringify(err)}`)
     })
 
-    osc.open({ port: PORT, host: "0.0.0.0" })
+    osc.open({ port: PORT, host: bindHost })
 }
 
 // let OSC_SENDER: null | OSC = null // must work with different ip:port

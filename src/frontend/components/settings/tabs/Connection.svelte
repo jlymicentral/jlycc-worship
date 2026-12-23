@@ -61,18 +61,152 @@
         }
     }
 
-    function toggleCompanion(e: any) {
-        let value = e.detail
+    function generateApiPassword(): string {
+        const bytes = new Uint8Array(18)
+        crypto.getRandomValues(bytes)
+        return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")
+    }
 
+    function getApiConfig() {
+        const wsPort = Number($ports.companion) || 5505
+        const restPort = wsPort + 1
+        const allowLan = $serverData?.companion?.allowLan === true
+        const host = allowLan && ip && ip !== "localhost" ? ip : "127.0.0.1"
+        const password = String($serverData?.companion?.password || "").trim()
+        return { wsPort, restPort, allowLan, host, baseUrl: `http://${host}:${restPort}`, password }
+    }
+
+    let showApiKey = false
+    let apiStatus = ""
+    let mcpScriptPath = ""
+
+    async function ensureMcpPath(): Promise<string> {
+        if (!mcpScriptPath) {
+            try {
+                mcpScriptPath = (await requestMain(Main.MCP_PATH)) || "mcp/my-worship-mcp.mjs"
+            } catch {
+                mcpScriptPath = "mcp/my-worship-mcp.mjs"
+            }
+        }
+        return mcpScriptPath
+    }
+
+    function triggerJsonDownload(filename: string, data: unknown) {
+        const blob = new Blob([JSON.stringify(data, null, 2) + "\n"], { type: "application/json" })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement("a")
+        a.href = url
+        a.download = filename
+        a.click()
+        URL.revokeObjectURL(url)
+    }
+
+    function applyCompanionUpdate(patch: Record<string, any>, restartIfEnabled = true) {
         serverData.update((a) => {
             if (!a.companion) a.companion = {}
-            a.companion.enabled = value
+            a.companion = { ...a.companion, ...patch }
             return a
         })
         sendMain(Main.SERVER_DATA, $serverData)
 
-        if (value) sendMain(Main.WEBSOCKET_START, { port: $ports.companion, password: $serverData?.companion?.password })
-        else sendMain(Main.WEBSOCKET_STOP)
+        const cfg = getApiConfig()
+        if (restartIfEnabled && $serverData?.companion?.enabled) {
+            if (cfg.allowLan && !cfg.password) {
+                apiStatus = "Password required for LAN access."
+                return
+            }
+            sendMain(Main.WEBSOCKET_START, { port: cfg.wsPort, password: cfg.password, allowLan: cfg.allowLan })
+        }
+    }
+
+    function toggleCompanion(e: any) {
+        let value = e.detail
+        const existingPwd = String($serverData?.companion?.password || "").trim()
+        const password = value && !existingPwd ? generateApiPassword() : existingPwd
+
+        applyCompanionUpdate({ enabled: value, password }, false)
+
+        if (value) {
+            const cfg = getApiConfig()
+            sendMain(Main.WEBSOCKET_START, { port: cfg.wsPort, password, allowLan: cfg.allowLan })
+            apiStatus = `API running on ${cfg.baseUrl}`
+        } else {
+            sendMain(Main.WEBSOCKET_STOP)
+            apiStatus = "API stopped."
+        }
+    }
+
+    function toggleAllowLan(e: any) {
+        const allowLan = e.detail === true
+        const existingPwd = String($serverData?.companion?.password || "").trim()
+        if (allowLan && !existingPwd) {
+            const password = generateApiPassword()
+            applyCompanionUpdate({ allowLan: true, password })
+            apiStatus = "LAN enabled with auto-generated password."
+            return
+        }
+        applyCompanionUpdate({ allowLan })
+        apiStatus = allowLan ? "Bound to 0.0.0.0 (LAN enabled)." : "Bound to 127.0.0.1 (local only)."
+    }
+
+    async function downloadOpenApiJson() {
+        const cfg = getApiConfig()
+        try {
+            let res = await fetch(`${cfg.baseUrl}/openapi.json`).catch(() => null)
+            if (!res || !res.ok) res = await fetch("./openapi.json")
+            const spec = await res.json()
+            triggerJsonDownload("my-worship-openapi.json", spec)
+            apiStatus = "Downloaded my-worship-openapi.json"
+        } catch {
+            apiStatus = "Could not load openapi.json"
+        }
+    }
+
+    async function downloadMcpConfigJson() {
+        const cfg = getApiConfig()
+        const scriptPath = await ensureMcpPath()
+        const config = {
+            mcpServers: {
+                "my-worship": {
+                    command: "node",
+                    args: [scriptPath],
+                    env: {
+                        MYWORSHIP_URL: cfg.baseUrl,
+                        MYWORSHIP_KEY: cfg.password
+                    }
+                }
+            }
+        }
+        triggerJsonDownload("my-worship-mcp.json", config)
+        apiStatus = "Downloaded my-worship-mcp.json"
+    }
+
+    async function copyCurlExample() {
+        const cfg = getApiConfig()
+        const authHeader = cfg.password ? ` -H "Authorization: Bearer ${cfg.password}"` : ""
+        const cmd = `curl -X POST "${cfg.baseUrl}/" -H "Content-Type: application/json"${authHeader} -d '{"action":"next_slide"}'`
+        try {
+            await navigator.clipboard.writeText(cmd)
+            apiStatus = "Copied curl example."
+        } catch {
+            apiStatus = "Clipboard unavailable."
+        }
+    }
+
+    async function testApiConnection() {
+        const cfg = getApiConfig()
+        try {
+            const headers: Record<string, string> = { "Content-Type": "application/json" }
+            if (cfg.password) headers.Authorization = `Bearer ${cfg.password}`
+            const res = await fetch(`${cfg.baseUrl}/`, {
+                method: "POST",
+                headers,
+                body: JSON.stringify({ action: "get_cleared" })
+            })
+            apiStatus = res.ok || res.status === 204 ? `Connected (HTTP ${res.status})` : `Auth/Error (HTTP ${res.status})`
+        } catch {
+            apiStatus = "Connection failed. Is the API enabled?"
+        }
     }
 
     function restart() {
@@ -263,6 +397,77 @@
             <MaterialToggleSwitch label="" checked={server.enabledByDefault ? $disabledServers[server.id] !== true : $disabledServers[server.id] === false} on:change={(e) => toggleServer(e, server.id)} />
         {/if}
     </InputRow>
+
+    {#if server.id === "companion"}
+        <div style="margin: 6px 0 12px 12px;padding: 10px 12px;border-left: 2px solid var(--primary-lighter);display: flex;flex-direction: column;gap: 8px;">
+            <div style="display: flex;gap: 8px;align-items: center;flex-wrap: wrap;">
+                <MaterialNumberInput
+                    label="WS Port (REST = +1)"
+                    value={Number($ports.companion) || 5505}
+                    defaultValue={5505}
+                    min={1024}
+                    max={65534}
+                    on:change={(e) => {
+                        const port = Number(e.detail) || 5505
+                        ports.update((p) => ({ ...p, companion: port }))
+                        if ($serverData?.companion?.enabled) applyCompanionUpdate({})
+                    }}
+                />
+                <span style="font-size: 0.78em;opacity: 0.7;">
+                    REST: http://{$serverData?.companion?.allowLan ? ip : "127.0.0.1"}:{(Number($ports.companion) || 5505) + 1}
+                </span>
+            </div>
+
+            <div style="display: flex;gap: 6px;align-items: center;">
+                <input
+                    type={showApiKey ? "text" : "password"}
+                    value={$serverData?.companion?.password || ""}
+                    placeholder="API password (auto-generated on enable)"
+                    on:change={(e) => applyCompanionUpdate({ password: e.currentTarget.value.trim() })}
+                    style="flex: 1;padding: 6px 8px;background: var(--primary-darker);color: var(--text);border: 1px solid var(--primary-lighter);border-radius: 4px;font-size: 0.85em;"
+                />
+                <MaterialButton variant="outlined" on:click={() => (showApiKey = !showApiKey)}>
+                    {showApiKey ? "Hide" : "Show"}
+                </MaterialButton>
+                <MaterialButton
+                    variant="outlined"
+                    on:click={async () => {
+                        const pwd = $serverData?.companion?.password || ""
+                        if (!pwd) return
+                        try {
+                            await navigator.clipboard.writeText(pwd)
+                            apiStatus = "Copied API key."
+                        } catch {
+                            apiStatus = "Clipboard unavailable."
+                        }
+                    }}
+                >
+                    Copy
+                </MaterialButton>
+            </div>
+
+            <MaterialToggleSwitch
+                label="Allow LAN (bind 0.0.0.0)"
+                checked={$serverData?.companion?.allowLan === true}
+                defaultValue={false}
+                on:change={toggleAllowLan}
+            />
+            {#if $serverData?.companion?.allowLan}
+                <Tip type="warning" value="Warning: LAN access exposes the API on your local network. Password required." />
+            {/if}
+
+            <div style="display: flex;gap: 6px;flex-wrap: wrap;">
+                <MaterialButton variant="outlined" on:click={downloadOpenApiJson}>Download OpenAPI JSON</MaterialButton>
+                <MaterialButton variant="outlined" on:click={downloadMcpConfigJson}>Download MCP config JSON</MaterialButton>
+                <MaterialButton variant="outlined" on:click={copyCurlExample}>Copy curl example</MaterialButton>
+                <MaterialButton variant="outlined" on:click={testApiConnection}>Test connection</MaterialButton>
+            </div>
+
+            {#if apiStatus}
+                <div style="font-size: 0.78em;opacity: 0.8;">{apiStatus}</div>
+            {/if}
+        </div>
+    {/if}
 {/each}
 
 <InputRow>
