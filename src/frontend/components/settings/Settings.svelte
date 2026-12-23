@@ -3,6 +3,7 @@
     import { activePage, settingsTab } from "../../stores"
     import MaterialButton from "../inputs/MaterialButton.svelte"
     import AudioGeneral from "./tabs/AudioGeneral.svelte"
+    import ListenSettings from "../drawer/bible/ListenSettings.svelte"
     import AudioRouting from "./tabs/AudioRouting.svelte"
     import Connection from "./tabs/Connection.svelte"
     import Files from "./tabs/Files.svelte"
@@ -339,13 +340,8 @@
                         <div class="mw-subbar"><ThemeTabs /></div>
                     {/if}
                 {:else if activeRail === "listen"}
-                    <!-- TODO(lane-8): wire offline whisper.cpp Listen settings -->
                     <div class="mw-section-head"><span>Listen (Scripture Detection)</span></div>
-                    <div class="mw-scroll mw-disabled-panel">
-                        <p class="mw-note">Offline speech-to-scripture settings will be wired in a follow-up lane.</p>
-                        <label class="mw-field"><input type="checkbox" disabled /> Enable microphone listening</label>
-                        <label class="mw-field"><input type="checkbox" checked disabled /> Always ask operator before displaying</label>
-                    </div>
+                    <ListenSettings />
                 {:else if activeRail === "share"}
                     <!-- TODO(lane-9): wire Presenter Share settings -->
                     <div class="mw-section-head"><span>Share (Presenter Control)</span></div>
