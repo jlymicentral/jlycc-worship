@@ -15,7 +15,10 @@ const {
   createWsControlServer,
   selectWsBindAddress,
   isTailscaleIp,
+  isPrivateIpv4,
   TAILSCALE_WARNING,
+  OFFLINE_WARNING,
+  NO_PRIVATE_IP_WARNING,
 } = require('../src/main/ws-server');
 
 function httpGet(url) {
@@ -79,31 +82,107 @@ test('isTailscaleIp matches only 100.64.0.0/10 IPv4 addresses', () => {
   assert.equal(isTailscaleIp('not-an-ip'), false);
 });
 
-test('selectWsBindAddress prefers Tailscale, else loopback with warning, else LAN when opted in', () => {
-  const withTailscale = {
-    eth0: [{ family: 'IPv4', internal: false, address: '192.168.1.50' }],
-    tailscale0: [{ family: 'IPv4', internal: false, address: '100.85.12.34' }],
-  };
-  const tsRes = selectWsBindAddress({ interfaces: withTailscale, allowLan: false });
-  assert.equal(tsRes.host, '100.85.12.34');
-  assert.equal(tsRes.tailscaleIp, '100.85.12.34');
-  assert.equal(tsRes.mode, 'tailscale');
-  assert.equal(tsRes.warning, '');
+test('isPrivateIpv4 matches only RFC1918 private IPv4 addresses', () => {
+  assert.equal(isPrivateIpv4('10.0.0.1'), true);
+  assert.equal(isPrivateIpv4('10.255.255.254'), true);
+  assert.equal(isPrivateIpv4('172.16.0.1'), true);
+  assert.equal(isPrivateIpv4('172.31.255.254'), true);
+  assert.equal(isPrivateIpv4('192.168.0.1'), true);
+  assert.equal(isPrivateIpv4('192.168.43.10'), true);
 
-  const noTailscale = {
-    lo: [{ family: 'IPv4', internal: true, address: '127.0.0.1' }],
-    wlan0: [{ family: 'IPv4', internal: false, address: '192.168.1.50' }],
-  };
-  const loopRes = selectWsBindAddress({ interfaces: noTailscale, allowLan: false });
-  assert.equal(loopRes.host, '127.0.0.1');
-  assert.equal(loopRes.tailscaleIp, '');
-  assert.equal(loopRes.mode, 'loopback');
-  assert.equal(loopRes.warning, TAILSCALE_WARNING);
+  assert.equal(isPrivateIpv4('172.15.255.254'), false);
+  assert.equal(isPrivateIpv4('172.32.0.1'), false);
+  assert.equal(isPrivateIpv4('192.167.1.1'), false);
+  assert.equal(isPrivateIpv4('100.64.0.1'), false);
+  assert.equal(isPrivateIpv4('127.0.0.1'), false);
+  assert.equal(isPrivateIpv4('0.0.0.0'), false);
+  assert.equal(isPrivateIpv4('8.8.8.8'), false);
+  assert.equal(isPrivateIpv4('not-an-ip'), false);
+});
 
-  const lanRes = selectWsBindAddress({ interfaces: noTailscale, allowLan: true });
-  assert.equal(lanRes.host, '0.0.0.0');
-  assert.equal(lanRes.mode, 'lan');
-  assert.match(lanRes.warning, /LAN mode/i);
+test('selectWsBindAddress matrix: tailscale, hotspot, both, none, multi-interface, public rejected, toggle off, never 0.0.0.0', () => {
+  // Tailscale only
+  const tsOnly = selectWsBindAddress({
+    interfaces: { tailscale0: [{ family: 'IPv4', internal: false, address: '100.85.12.34' }] },
+    allowLan: false,
+  });
+  assert.equal(tsOnly.host, '100.85.12.34');
+  assert.equal(tsOnly.mode, 'tailscale');
+  assert.equal(tsOnly.warning, '');
+
+  // Both Tailscale and hotspot -> Tailscale wins even with toggle ON
+  const both = selectWsBindAddress({
+    interfaces: {
+      wlan0: [{ family: 'IPv4', internal: false, address: '192.168.43.10' }],
+      tailscale0: [{ family: 'IPv4', internal: false, address: '100.85.12.34' }],
+    },
+    allowLan: true,
+    preferredInterface: 'wlan0',
+  });
+  assert.equal(both.host, '100.85.12.34');
+  assert.equal(both.mode, 'tailscale');
+  assert.notEqual(both.host, '0.0.0.0');
+
+  // Hotspot only, toggle OFF -> loopback + warning
+  const hotspotOff = selectWsBindAddress({
+    interfaces: {
+      lo: [{ family: 'IPv4', internal: true, address: '127.0.0.1' }],
+      wlan0: [{ family: 'IPv4', internal: false, address: '192.168.43.10' }],
+    },
+    allowLan: false,
+  });
+  assert.equal(hotspotOff.host, '127.0.0.1');
+  assert.equal(hotspotOff.mode, 'loopback');
+  assert.equal(hotspotOff.warning, TAILSCALE_WARNING);
+
+  // Hotspot only, toggle ON -> binds to that ONE private IP, never 0.0.0.0
+  const hotspotOn = selectWsBindAddress({
+    interfaces: {
+      lo: [{ family: 'IPv4', internal: true, address: '127.0.0.1' }],
+      wlan0: [{ family: 'IPv4', internal: false, address: '192.168.43.10' }],
+    },
+    allowLan: true,
+  });
+  assert.equal(hotspotOn.host, '192.168.43.10');
+  assert.equal(hotspotOn.selectedInterface, 'wlan0');
+  assert.equal(hotspotOn.mode, 'offline');
+  assert.equal(hotspotOn.warning, OFFLINE_WARNING);
+  assert.notEqual(hotspotOn.host, '0.0.0.0');
+
+  // Multiple private interfaces -> defaults to first, respects preferredInterface
+  const multi = {
+    wlan0: [{ family: 'IPv4', internal: false, address: '192.168.43.10' }],
+    bnep0: [{ family: 'IPv4', internal: false, address: '172.20.10.5' }],
+  };
+  const multiDefault = selectWsBindAddress({ interfaces: multi, allowLan: true });
+  assert.equal(multiDefault.host, '192.168.43.10');
+  assert.equal(multiDefault.privateInterfaces.length, 2);
+
+  const multiPicked = selectWsBindAddress({ interfaces: multi, allowLan: true, preferredInterface: 'bnep0' });
+  assert.equal(multiPicked.host, '172.20.10.5');
+  assert.equal(multiPicked.selectedInterface, 'bnep0');
+  assert.equal(multiPicked.mode, 'offline');
+
+  // Public IP & 0.0.0.0 rejected even when toggle ON
+  const publicOnly = selectWsBindAddress({
+    interfaces: {
+      eth0: [
+        { family: 'IPv4', internal: false, address: '8.8.8.8' },
+        { family: 'IPv4', internal: false, address: '0.0.0.0' },
+      ],
+    },
+    allowLan: true,
+  });
+  assert.equal(publicOnly.host, '127.0.0.1');
+  assert.equal(publicOnly.mode, 'loopback');
+  assert.equal(publicOnly.warning, NO_PRIVATE_IP_WARNING);
+  assert.equal(publicOnly.privateInterfaces.length, 0);
+
+  // None
+  const none = selectWsBindAddress({ interfaces: {}, allowLan: true });
+  assert.equal(none.host, '127.0.0.1');
+  assert.equal(none.mode, 'loopback');
+  assert.equal(none.warning, NO_PRIVATE_IP_WARNING);
 });
 
 test('WS server serves phone web remote page with required controls and no external CDNs', async () => {
@@ -295,6 +374,13 @@ test('RemoteLink buildPairingLink and parsePairingLink handle encoding, hash-onl
   assert.equal(RemoteLink.parsePairingLink(''), null);
   assert.equal(RemoteLink.parsePairingLink('#other=1'), null);
   assert.equal(RemoteLink.parsePairingLink('ftp://100.85.12.34:8780/#code=123456'), null);
+
+  // Private RFC1918 IPs for hotspot / Bluetooth tethering
+  for (const privIp of ['192.168.43.10', '172.20.10.2', '10.0.0.5']) {
+    const privLink = RemoteLink.buildPairingLink({ ip: privIp, port: 8780, code: '654321' });
+    assert.equal(privLink, `http://${privIp}:8780/#code=654321`);
+    assert.deepEqual(RemoteLink.parsePairingLink(privLink), { ip: privIp, port: '8780', code: '654321' });
+  }
 });
 
 test('QR encoder is deterministic and decodable for pairing URLs', () => {
@@ -453,6 +539,27 @@ test('instructions panel shows QR only when remote is ON and Tailscale IP exists
   );
   assert.ok(!offWithTs.includes('<svg '));
   assert.match(offWithTs, /Turn Remote ON/i);
+
+  const onOffline = buildHtml(
+    {
+      running: true,
+      mode: 'offline',
+      tailscaleIp: '',
+      displayIp: '192.168.43.10',
+      host: '192.168.43.10',
+      port: 8780,
+      url: 'http://192.168.43.10:8780/',
+      code: '654321',
+      connectedCount: 0,
+      warning: OFFLINE_WARNING,
+    },
+    { wsPort: 8780, pairingCode: '654321' }
+  );
+  assert.ok(onOffline.includes('<svg '), 'offline mode should render QR code for private IP');
+  assert.ok(onOffline.includes('Offline (hotspot/Bluetooth)'));
+  assert.ok(onOffline.includes('192.168.43.10'));
+  assert.ok(onOffline.includes('Bluetooth tethering'));
+  assert.ok(onOffline.includes('AP isolation'));
 
   const onLanOnly = buildHtml(
     {

@@ -105,6 +105,7 @@ const DEFAULT_SETTINGS = {
   wsPort: 8780,
   wsEnabled: false,
   wsAllowLan: false,
+  wsPreferredInterface: '',
   pairingCode: '',
   recentFiles: [],
   // Phase 1.5 REST API (off by default, localhost only unless allowLan is true)

@@ -6,6 +6,8 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -84,13 +86,60 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean isAllowedRemoteIp(String ip) {
+        String[] parts = ip.split("\\.");
+        if (parts.length != 4) return false;
+        int[] n = new int[4];
+        for (int i = 0; i < 4; i++) {
+            try {
+                n[i] = Integer.parseInt(parts[i]);
+            } catch (NumberFormatException e) {
+                return false;
+            }
+            if (n[i] < 0 || n[i] > 255) return false;
+        }
+        // Tailscale CGNAT (100.64.0.0/10)
+        if (n[0] == 100 && n[1] >= 64 && n[1] <= 127) return true;
+        // Private IPv4 for hotspot / Bluetooth tethering (10/8, 172.16/12, 192.168/16)
+        if (n[0] == 10) return true;
+        if (n[0] == 172 && n[1] >= 16 && n[1] <= 31) return true;
+        if (n[0] == 192 && n[1] == 168) return true;
+        return false;
+    }
+
+    private void showConnectionError() {
+        showSetup();
+        setupError.setText("Connection timed out. Is the hotspot on? Same network?");
+    }
+
+    private WebViewClient createRemoteWebViewClient() {
+        return new WebViewClient() {
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request != null && request.isForMainFrame()) {
+                    showConnectionError();
+                }
+            }
+
+            @Override
+            @SuppressWarnings("deprecation")
+            public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
+                showConnectionError();
+            }
+        };
+    }
+
     private void onConnectClicked() {
         String ip = inputIp.getText().toString().trim();
         String port = inputPort.getText().toString().trim();
         String code = inputCode.getText().toString().trim();
 
         if (ip.isEmpty()) {
-            setupError.setText("Enter Laptop Tailscale IP.");
+            setupError.setText("Enter Laptop IP (Tailscale or hotspot/tethering).");
+            return;
+        }
+        if (!isAllowedRemoteIp(ip)) {
+            setupError.setText("Enter a Tailscale (100.64-127.x.x) or private IP (10.x, 172.16-31.x, 192.168.x).");
             return;
         }
         if (port.isEmpty()) {
@@ -194,6 +243,7 @@ public class MainActivity extends Activity {
         setupPanel.setVisibility(View.GONE);
         remotePanel.setVisibility(View.VISIBLE);
         labelEndpoint.setText("http://" + ip + ":" + port + "/");
+        webView.setWebViewClient(createRemoteWebViewClient());
         // Pass pairing code via URL hash fragment so it is never sent in HTTP request logs.
         String url = "http://" + ip + ":" + port + "/#code=" + Uri.encode(code);
         webView.loadUrl(url);

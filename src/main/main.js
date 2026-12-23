@@ -368,20 +368,26 @@ function createOutputWindow(show = true) {
 
 function getWsInfo() {
   const settings = store.getSettings();
-  const bind = selectWsBindAddress({ allowLan: Boolean(settings.wsAllowLan) });
+  const bind = selectWsBindAddress({
+    allowLan: Boolean(settings.wsAllowLan),
+    preferredInterface: settings.wsPreferredInterface || '',
+  });
   const port = wsServer ? wsServer.getPort() : Number(settings.wsPort) || 8780;
   const host = wsServer ? wsServer.getHost() : bind.host;
-  const displayIp = bind.tailscaleIp || (bind.mode === 'lan' ? (bind.lanIps[0] || '127.0.0.1') : '127.0.0.1');
+  const displayIp = bind.tailscaleIp || (bind.mode === 'offline' ? bind.host : '127.0.0.1');
+  const hasRemoteIp = Boolean(bind.tailscaleIp) || bind.mode === 'offline';
   return {
     running: Boolean(wsServer),
     host,
     port,
     mode: bind.mode,
     tailscaleIp: bind.tailscaleIp,
+    selectedInterface: bind.selectedInterface || '',
+    privateInterfaces: bind.privateInterfaces || [],
     displayIp,
     warning: bind.warning,
-    url: bind.tailscaleIp || bind.mode === 'lan' ? `http://${displayIp}:${port}/` : `http://127.0.0.1:${port}/`,
-    ips: bind.tailscaleIp ? [bind.tailscaleIp] : (bind.mode === 'lan' ? bind.lanIps : ['127.0.0.1']),
+    url: hasRemoteIp ? `http://${displayIp}:${port}/` : `http://127.0.0.1:${port}/`,
+    ips: bind.tailscaleIp ? [bind.tailscaleIp] : (bind.mode === 'offline' ? [bind.host] : ['127.0.0.1']),
     code: settings.pairingCode,
     connectedCount: wsServer ? wsServer.getConnectedCount() : 0,
     lockedOut: Boolean(wsServer && wsServer.isLockedOut()),
@@ -394,7 +400,10 @@ async function startWsServer() {
     wsServer = null;
   }
   const settings = store.getSettings();
-  const bind = selectWsBindAddress({ allowLan: Boolean(settings.wsAllowLan) });
+  const bind = selectWsBindAddress({
+    allowLan: Boolean(settings.wsAllowLan),
+    preferredInterface: settings.wsPreferredInterface || '',
+  });
   if (!settings.wsEnabled) {
     return getWsInfo();
   }

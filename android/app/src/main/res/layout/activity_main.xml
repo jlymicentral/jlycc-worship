@@ -30,7 +30,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Connect over Tailscale (WireGuard-encrypted). Open Remote Control in My Worship on your PC to see these values."
+                android:text="Connect over Tailscale or offline phone hotspot / Bluetooth tethering. Open Remote Control in My Worship on your PC to see these values."
                 android:textColor="#94a3b8"
                 android:textSize="14sp"
                 android:layout_marginBottom="20dp" />
@@ -79,7 +79,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Laptop Tailscale IP"
+                android:text="Laptop IP (Tailscale or hotspot/tethering)"
                 android:textColor="#cbd5e1"
                 android:textSize="13sp"
                 android:layout_marginBottom="4dp" />
@@ -89,7 +89,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
                 android:background="#141b33"
-                android:hint="e.g. 100.85.12.34"
+                android:hint="e.g. 100.85.12.34 or 192.168.43.10"
                 android:textColor="#f8fafc"
                 android:textColorHint="#64748b"
                 android:inputType="text"

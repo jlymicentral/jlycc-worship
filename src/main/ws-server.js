@@ -11,6 +11,8 @@ const { validateWsMessage } = require('../core/validate');
 const REMOTE_HTML_PATH = path.join(__dirname, '..', 'remote', 'index.html');
 const REMOTE_LINK_JS_PATH = path.join(__dirname, '..', 'core', 'remote-link.js');
 const TAILSCALE_WARNING = 'Tailscale not detected - remote reachable from this PC only';
+const OFFLINE_WARNING = 'Offline / local network mode (hotspot/Bluetooth) — use only on a trusted network';
+const NO_PRIVATE_IP_WARNING = 'No private local network IP detected - remote reachable from this PC only';
 
 function safeEqual(a, b) {
   const bufA = Buffer.from(String(a || ''));
@@ -19,65 +21,106 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+function parseIpv4Octets(ip) {
+  if (typeof ip !== 'string') return null;
+  const parts = ip.trim().split('.');
+  if (parts.length !== 4) return null;
+  const nums = parts.map((p) => (/^\d+$/.test(p) ? Number(p) : NaN));
+  if (nums.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+  return nums;
+}
+
 /**
  * Returns true if `ip` is an IPv4 address in the Tailscale CGNAT range (100.64.0.0/10).
  */
 function isTailscaleIp(ip) {
-  if (typeof ip !== 'string') return false;
-  const parts = ip.trim().split('.');
-  if (parts.length !== 4) return false;
-  const nums = parts.map((p) => Number(p));
-  if (nums.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false;
+  const nums = parseIpv4Octets(ip);
+  if (!nums) return false;
   return nums[0] === 100 && nums[1] >= 64 && nums[1] <= 127;
 }
 
 /**
- * Selects the WS/HTTP bind address for the phone remote server.
- * Priority: Tailscale interface (100.64.0.0/10) -> LAN opt-in (0.0.0.0) -> loopback (127.0.0.1).
+ * Returns true if `ip` is an RFC1918 private IPv4 address (10/8, 172.16/12, 192.168/16).
+ * Rejects 0.0.0.0, loopback, link-local, Tailscale CGNAT, and public IPs.
  */
-function selectWsBindAddress({ interfaces = os.networkInterfaces(), allowLan = false } = {}) {
-  let tailscaleIp = '';
-  const lanIps = [];
+function isPrivateIpv4(ip) {
+  const nums = parseIpv4Octets(ip);
+  if (!nums) return false;
+  if (nums[0] === 10) return true;
+  if (nums[0] === 172 && nums[1] >= 16 && nums[1] <= 31) return true;
+  if (nums[0] === 192 && nums[1] === 168) return true;
+  return false;
+}
 
-  for (const entries of Object.values(interfaces || {})) {
+/**
+ * Selects the WS/HTTP bind address for the phone remote server.
+ * Priority: Tailscale (100.64.0.0/10) -> selected private IPv4 (when allowLocal/allowLan is ON)
+ * -> loopback (127.0.0.1) with warning. Never binds to 0.0.0.0.
+ */
+function selectWsBindAddress({
+  interfaces = os.networkInterfaces(),
+  allowLan = false,
+  allowLocal = false,
+  preferredInterface = '',
+} = {}) {
+  let tailscaleIp = '';
+  let tailscaleInterface = '';
+  const privateInterfaces = [];
+
+  for (const [name, entries] of Object.entries(interfaces || {})) {
     if (!Array.isArray(entries)) continue;
     for (const net of entries) {
       const isV4 = net && (net.family === 'IPv4' || net.family === 4);
       if (!isV4 || net.internal || !net.address) continue;
-      if (isTailscaleIp(net.address)) {
-        if (!tailscaleIp) tailscaleIp = net.address;
-      } else {
-        lanIps.push(net.address);
+      const addr = String(net.address).trim();
+      if (isTailscaleIp(addr)) {
+        if (!tailscaleIp) {
+          tailscaleIp = addr;
+          tailscaleInterface = name;
+        }
+      } else if (isPrivateIpv4(addr)) {
+        privateInterfaces.push({ name, address: addr });
       }
     }
   }
+
+  const lanIps = privateInterfaces.map((i) => i.address);
 
   if (tailscaleIp) {
     return {
       host: tailscaleIp,
       tailscaleIp,
+      selectedInterface: tailscaleInterface,
+      privateInterfaces,
       lanIps,
       mode: 'tailscale',
       warning: '',
     };
   }
 
-  if (allowLan) {
+  const localEnabled = Boolean(allowLocal || allowLan);
+  if (localEnabled && privateInterfaces.length > 0) {
+    const preferred = String(preferredInterface || '').trim();
+    const chosen = (preferred && privateInterfaces.find((i) => i.name === preferred)) || privateInterfaces[0];
     return {
-      host: '0.0.0.0',
+      host: chosen.address,
       tailscaleIp: '',
+      selectedInterface: chosen.name,
+      privateInterfaces,
       lanIps,
-      mode: 'lan',
-      warning: 'LAN mode enabled (less secure) — Tailscale not detected',
+      mode: 'offline',
+      warning: OFFLINE_WARNING,
     };
   }
 
   return {
     host: '127.0.0.1',
     tailscaleIp: '',
+    selectedInterface: '',
+    privateInterfaces,
     lanIps,
     mode: 'loopback',
-    warning: TAILSCALE_WARNING,
+    warning: localEnabled ? NO_PRIVATE_IP_WARNING : TAILSCALE_WARNING,
   };
 }
 
@@ -432,5 +475,8 @@ module.exports = {
   createWsControlServer,
   selectWsBindAddress,
   isTailscaleIp,
+  isPrivateIpv4,
   TAILSCALE_WARNING,
+  OFFLINE_WARNING,
+  NO_PRIVATE_IP_WARNING,
 };

@@ -36,12 +36,12 @@ Installers are currently **unsigned** (no paid code-signing certificate or Apple
 
 ## Phone remote
 
-Control My Worship from an Android phone over **Tailscale** (WireGuard-encrypted tailnet, no port forwarding, nothing exposed to the internet).
+Control My Worship from an Android phone over **Tailscale** (WireGuard-encrypted tailnet, no port forwarding) or **offline** via phone hotspot / Bluetooth tethering (no internet needed).
 
-1. Install Tailscale on this PC and on the Android phone, log in with the SAME account.
-2. Open **Remote** in My Worship and turn Remote **ON**.
-3. On the phone: install the `my-worship-remote-<version>.apk` from the **Releases** page (or open `http://<tailscale-ip>:<port>/` in Chrome).
-4. Enter this PC's Tailscale IP and the pairing code shown in My Worship.
+1. **Tailscale:** Install Tailscale on this PC and on the Android phone, log in with the SAME account.
+2. **No Wi-Fi?** Turn on the phone hotspot (or *Settings > Hotspot & tethering > Bluetooth tethering*), connect this PC to it, and turn on **Allow local network (hotspot / Bluetooth tethering)** in Remote settings.
+3. Open **Remote** in My Worship and turn Remote **ON**.
+4. Scan the QR code with your phone camera (or install `my-worship-remote-<version>.apk` from **Releases** / open `http://<ip>:<port>/` in Chrome and enter the pairing code).
 5. Tap **Go Live**.
 
 For sideloading the APK, enable **Install unknown apps** when Android prompts you. See [docs/REMOTE.md](docs/REMOTE.md) for troubleshooting and security details.

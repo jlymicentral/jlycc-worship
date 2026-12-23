@@ -869,18 +869,20 @@
   function buildPairingQrBlock(info, s) {
     const port = Number(info.port || s.wsPort || 8780);
     const tailscaleIp = info.tailscaleIp || '';
+    const offlineIp = info.mode === 'offline' ? (info.displayIp || info.host || '') : '';
+    const targetIp = tailscaleIp || offlineIp;
     const code = String(info.code || s.pairingCode || '');
-    const canShowQr = Boolean(info.running) && Boolean(tailscaleIp) && Boolean(code);
+    const canShowQr = Boolean(info.running) && Boolean(targetIp) && Boolean(code);
     const linkBuilder = (typeof window !== 'undefined' && window.RemoteLink && window.RemoteLink.buildPairingLink) || null;
     const qrRenderer = (typeof window !== 'undefined' && window.QrCode && window.QrCode.renderQrSvg) || null;
-    const pairingLink = canShowQr && linkBuilder ? linkBuilder({ ip: tailscaleIp, port, code }) : '';
+    const pairingLink = canShowQr && linkBuilder ? linkBuilder({ ip: targetIp, port, code }) : '';
 
     if (!canShowQr) {
       let reason = 'Turn Remote ON to show pairing QR code.';
-      if (info.running && !tailscaleIp) {
+      if (info.running && !targetIp) {
         reason = info.mode === 'lan'
-          ? 'QR code hidden in LAN mode (less secure). Install Tailscale for QR pairing.'
-          : 'QR code hidden: Tailscale IP not detected (localhost only).';
+          ? 'QR code hidden in LAN mode (less secure). Install Tailscale or enable local network for QR pairing.'
+          : 'QR code hidden: no Tailscale or private local network IP detected (localhost only).';
       } else if (info.running && !code) {
         reason = 'Set a pairing code to generate QR code.';
       }
@@ -903,22 +905,30 @@
   function buildRemoteInstructionsHtml(info, s) {
     const port = Number(info.port || s.wsPort || 8780);
     const tailscaleIp = info.tailscaleIp || '';
-    const displayIp = tailscaleIp || info.displayIp || '127.0.0.1';
-    const ipLabel = tailscaleIp || 'Tailscale not detected - install it';
+    const isOffline = info.mode === 'offline';
+    const targetIp = tailscaleIp || (isOffline ? (info.displayIp || info.host || '') : '');
+    const displayIp = targetIp || info.displayIp || '127.0.0.1';
+    const modeLabel = tailscaleIp
+      ? 'Tailscale'
+      : isOffline
+        ? 'Offline (hotspot/Bluetooth)'
+        : 'Localhost only';
+    const ipLabel = targetIp || 'Tailscale not detected - install it';
+    const ipFieldLabel = isOffline ? 'Local IP' : 'Tailscale IP';
     const fullUrl = info.url || `http://${displayIp}:${port}/`;
     const code = String(info.code || s.pairingCode || '');
     const connected = Number(info.connectedCount || 0);
     const remoteState = info.running ? 'ON' : 'OFF';
-    const warning = info.warning || (!tailscaleIp ? 'Tailscale not detected - remote reachable from this PC only' : '');
+    const warning = info.warning || (!targetIp ? 'Tailscale not detected - remote reachable from this PC only' : '');
 
     return `
       <div class="remote-guide" style="border:1px solid var(--border, #334155);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;">
         <div style="font-weight:700;">How to connect your phone</div>
-        <div class="muted">Status: <strong>Remote ${remoteState}</strong> · Connected phones: <strong>${connected}</strong></div>
+        <div class="muted">Status: <strong>Remote ${remoteState}</strong> · Mode: <strong>${escapeHtml(modeLabel)}</strong> · Connected phones: <strong>${connected}</strong></div>
         ${warning ? `<div style="color:#fbbf24;font-weight:600;">${escapeHtml(warning)}</div>` : ''}
         ${buildPairingQrBlock(info, s)}
         <div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;font-size:13px;">
-          <div>Tailscale IP: <code>${escapeHtml(ipLabel)}</code> · Port: <code>${port}</code></div>
+          <div>${ipFieldLabel}: <code>${escapeHtml(ipLabel)}</code> · Port: <code>${port}</code></div>
           <div></div>
           <div>Pairing code: <code id="m-ws-live-code">${escapeHtml(code || '(not set)')}</code></div>
           <button type="button" id="m-ws-copy-code">Copy Code</button>
@@ -932,9 +942,13 @@
           <li>Or open the URL in Chrome and enter the pairing code.</li>
           <li>Tap Go Live.</li>
         </ol>
+        <div style="font-size:12px;background:rgba(148,163,184,0.1);border-radius:6px;padding:8px;">
+          <strong>No Wi-Fi?</strong> Turn on the phone hotspot (or <em>Settings &gt; Hotspot &amp; tethering &gt; Bluetooth tethering</em>), connect this PC to it, turn on 'Allow local network', then scan the QR.
+        </div>
         <div class="muted" style="font-size:12px;">
           <strong>Troubleshooting:</strong>
-          Tailscale on both devices? Same account? Firewall prompt allowed?
+          Tailscale on both devices? Same account?
+          Hotspot/tethering: check AP isolation (disable it if enabled), confirm the right network interface is selected, allow the firewall prompt, and if the hotspot changes IP, re-scan the QR code.
           Pairing locked? Click <em>Re-enable Pairing &amp; Rotate Code</em>.
           Sideloading APK? Allow Android <em>Install unknown apps</em>.
         </div>
@@ -946,25 +960,41 @@
     const info = appState.wsInfo || {};
     const s = appState.settings || {};
     const initialCode = String(s.pairingCode || '');
+    const privateInterfaces = Array.isArray(info.privateInterfaces) ? info.privateInterfaces : [];
+    const selectedIface = s.wsPreferredInterface || info.selectedInterface || '';
+    const modeLabel = info.mode === 'tailscale'
+      ? 'Tailscale'
+      : info.mode === 'offline'
+        ? 'Offline (hotspot/Bluetooth)'
+        : 'Localhost only';
     const statusLabel = info.running
       ? info.lockedOut
         ? 'Running (pairing locked — existing remotes stay connected)'
         : 'Running'
       : 'Stopped';
 
+    const ifaceDropdownHtml = privateInterfaces.length > 1
+      ? `<div class="field"><label>Local network interface</label><select id="m-ws-interface">${privateInterfaces.map((item) => {
+          const val = String(item.name || '');
+          const label = `${val} (${item.address || ''})`;
+          return `<option value="${escapeHtml(val)}"${val === selectedIface ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+        }).join('')}</select></div>`
+      : '';
+
     const wrap = document.createElement('div');
     wrap.style.display = 'flex';
     wrap.style.flexDirection = 'column';
     wrap.style.gap = '10px';
     wrap.innerHTML = `
-      <div class="muted">Server: <strong>${escapeHtml(statusLabel)}</strong> · Mode: <code>${escapeHtml(info.mode || 'loopback')}</code></div>
+      <div class="muted">Server: <strong>${escapeHtml(statusLabel)}</strong> · Mode: <code>${escapeHtml(modeLabel)}</code></div>
       ${info.error ? `<div style="color:#f87171;">Error: ${escapeHtml(info.error)}</div>` : ''}
       <div class="field-row">
         <div class="field"><label>Port</label><input id="m-ws-port" type="number" min="1024" max="65535" value="${Number(s.wsPort || 8780)}" /></div>
         <div class="field"><label>Pairing Code (min 6 digits)</label><input id="m-ws-code" type="text" value="${escapeHtml(initialCode)}" /></div>
       </div>
       <label style="display:flex;align-items:center;gap:6px;"><input id="m-ws-enabled" type="checkbox"${s.wsEnabled === true ? ' checked' : ''} /> Turn Remote ON (WebSocket + phone web page, off by default)</label>
-      <label style="display:flex;align-items:center;gap:6px;"><input id="m-ws-allow-lan" type="checkbox"${s.wsAllowLan === true ? ' checked' : ''} /> Allow LAN (less secure)</label>
+      <label style="display:flex;align-items:center;gap:6px;"><input id="m-ws-allow-lan" type="checkbox"${s.wsAllowLan === true ? ' checked' : ''} /> Allow local network (hotspot / Bluetooth tethering)</label>
+      ${ifaceDropdownHtml}
       ${buildRemoteInstructionsHtml(info, s)}
       <div class="muted">JSON commands: <code>goLive, next, prev, nextItem, prevItem, clear, logo, black, getState</code>. Pass <code>{"cmd":"auth","code":"..."}</code> first.</div>
     `;
@@ -996,8 +1026,9 @@
       btn.addEventListener('click', () => {
         const portVal = Number(wrap.querySelector('#m-ws-port')?.value || info.port || s.wsPort || 8780);
         const codeVal = String(wrap.querySelector('#m-ws-code')?.value.trim() || info.code || s.pairingCode || '');
-        const link = window.RemoteLink && info.tailscaleIp
-          ? window.RemoteLink.buildPairingLink({ ip: info.tailscaleIp, port: portVal, code: codeVal })
+        const targetIp = info.tailscaleIp || (info.mode === 'offline' ? (info.displayIp || info.host || '') : '');
+        const link = window.RemoteLink && targetIp
+          ? window.RemoteLink.buildPairingLink({ ip: targetIp, port: portVal, code: codeVal })
           : '';
         copyText(link, 'Pairing link');
       });
@@ -1046,6 +1077,10 @@
           wsAllowLan: $('m-ws-allow-lan').checked,
           wsPort: Number($('m-ws-port').value),
         };
+        const ifaceEl = wrap.querySelector('#m-ws-interface');
+        if (ifaceEl) {
+          patch.wsPreferredInterface = ifaceEl.value;
+        }
         const editedCode = $('m-ws-code').value.trim();
         if (editedCode !== initialCode) {
           patch.pairingCode = editedCode;
@@ -1059,7 +1094,7 @@
         closeModal();
       },
     });
-    openModal('Remote Control (Tailscale / WebSocket)', wrap, actions);
+    openModal('Remote Control (Tailscale / Offline / WebSocket)', wrap, actions);
   }
 
   // --- Web MIDI runtime ---

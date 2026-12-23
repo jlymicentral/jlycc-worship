@@ -79,4 +79,35 @@
   - Android APK Gradle build (`assembleDebug` + `copySharedRemoteLink` task) — no Android SDK on R9.
   - Live Electron modal visual inspection of QR SVG and live input refresh.
 
+## OFFLINE (Hotspot / Bluetooth Tethering)
+- **Address selection (`src/main/ws-server.js`)**:
+  - Added `isPrivateIpv4(ip)` for RFC1918 IPv4 only (`10/8`, `172.16/12`, `192.168/16`; rejects `0.0.0.0`, loopback, Tailscale CGNAT, and public IPs).
+  - Updated `selectWsBindAddress()` with third mode `offline` (`Offline (hotspot/Bluetooth)`). Priority: Tailscale IP -> chosen private interface (when `wsAllowLan` / `allowLocal` is ON) -> `127.0.0.1` + warning. **Never** binds to `0.0.0.0`.
+  - Pairing code (`safeEqual`), per-IP/global throttling, lockout, and origin allow-list unchanged.
+- **Settings persistence (`src/core/defaults.js`, `src/main/commands.js`, `src/main/main.js`)**:
+  - Kept `wsAllowLan: false` (default OFF) for `"Allow local network (hotspot / Bluetooth tethering)"`.
+  - Added `wsPreferredInterface: ''` (sanitized in `commands.js`) so users can pick a specific interface when multiple private interfaces exist.
+- **UI & Docs (`src/renderer/app.js`, `README.md`, `docs/REMOTE.md`)**:
+  - Mode label shows `Tailscale` / `Offline (hotspot/Bluetooth)` / `Localhost only`.
+  - Shows interface dropdown (`#m-ws-interface`) when multiple private interfaces are detected.
+  - QR + Copy Link + Copy URL use the selected Tailscale or offline private IP.
+  - Added offline setup instructions (`No Wi-Fi? Turn on the phone hotspot (or Settings > Hotspot & tethering > Bluetooth tethering)...`) and troubleshooting (AP isolation, wrong interface, firewall prompt, hotspot IP change -> re-scan QR).
+- **Android APK (`android/app/src/main/java/org/jlycc/worshipremote/MainActivity.java`, `activity_main.xml`)**:
+  - Added `isAllowedRemoteIp()` accepting Tailscale (`100.64-127.x.x`) and private IPv4 (`10.x`, `172.16-31.x`, `192.168.x`).
+  - Added `WebViewClient.onReceivedError` handler returning to setup with `"Connection timed out. Is the hotspot on? Same network?"`.
+
+### OFFLINE TESTED vs NOT TESTED
+- **TESTED**:
+  - `npm test` — 66 tests, **65 passed**, **1 failed** (known env issue: `tests/ai-setup.test.js:114` `spawnSync ruby ENOENT`).
+  - All 11 tests in `tests/android-remote.test.js` passed:
+    - `isPrivateIpv4` boundaries (RFC1918 vs public / `0.0.0.0` / loopback / Tailscale).
+    - `selectWsBindAddress` matrix: Tailscale only, hotspot only, both (Tailscale wins), none, multiple private interfaces + `preferredInterface`, public IP + `0.0.0.0` rejected, toggle off, bind never `0.0.0.0`.
+    - `RemoteLink` build/parse round trip for `192.168.43.10`, `172.20.10.2`, `10.0.0.5`.
+    - UI instructions panel renders `Offline (hotspot/Bluetooth)`, QR SVG for private IP, Bluetooth tethering instructions, and AP isolation troubleshooting.
+  - `node --check` on all `src/renderer/*.js` and `src/main/**/*.js` passed (via `tests/fix-round1.test.js`).
+- **NOT TESTED**:
+  - Real phone hotspot / Android Bluetooth tethering connection (no phone/tethered device on R9).
+  - Android APK Gradle build (`assembleDebug`) — no Android SDK on R9.
+  - Live Electron modal visual inspection of interface dropdown and QR in offline mode.
+
 RESULT: DONE
