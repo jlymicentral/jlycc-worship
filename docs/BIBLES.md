@@ -1,6 +1,6 @@
 # Bundled Bible Translations & Licenses
 
-JLY Worship bundles two verified public-domain Bible translations in normalized JSON format under `assets/bibles/`, plus a runtime loader for user-supplied JSON files.
+My Worship bundles two verified public-domain Bible translations in normalized JSON format under `assets/bibles/`, plus a runtime loader for user-supplied JSON files.
 
 ## 1. King James Version (1769) — `assets/bibles/kjv.json`
 - **Short name**: `KJV`
@@ -21,6 +21,6 @@ JLY Worship bundles two verified public-domain Bible translations in normalized 
 
 ## User-Supplied Bibles
 Users can import additional Bible translations in the Scriptures tab using **Import Bible JSON**. Supported shapes:
-1. Canonical JLY Worship format: `{ id, name, shortName, language, books: [{ name, chapters: string[][] }] }`
+1. Canonical My Worship format: `{ id, name, shortName, language, books: [{ name, chapters: string[][] }] }`
 2. `thiagobodruk/bible` format: `[{ abbrev, name, chapters: string[][] }]`
 3. GetBible v2 format: `{ books: [{ nr, name, chapters: [{ chapter, verses: [{ verse, text }] }] }] }`

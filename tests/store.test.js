@@ -8,7 +8,7 @@ const path = require('node:path');
 const { createStore } = require('../src/db/store');
 
 test('store defaults wsPort to 8780 and persists songs, themes, and presentations', () => {
-  const dbPath = path.join(os.tmpdir(), `jly-worship-test-${Date.now()}-${Math.random()}.db`);
+  const dbPath = path.join(os.tmpdir(), `my-worship-test-${Date.now()}-${Math.random()}.db`);
   const store = createStore(dbPath);
   try {
     const settings = store.getSettings();

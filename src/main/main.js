@@ -191,7 +191,7 @@ function createMainWindow() {
     height: 860,
     minWidth: 1024,
     minHeight: 640,
-    title: 'JLY Worship',
+    title: 'My Worship',
     backgroundColor: '#0f172a',
     webPreferences: {
       contextIsolation: true,
@@ -219,7 +219,7 @@ function createOutputWindow(show = true) {
   outputWindow = new BrowserWindow({
     width: 800,
     height: 450,
-    title: 'JLY Worship Output',
+    title: 'My Worship Output',
     backgroundColor: '#000000',
     autoHideMenuBar: true,
     show: false,
@@ -340,7 +340,7 @@ async function openScheduleDialog(explicitPath) {
   if (!filePath) {
     const res = await dialog.showOpenDialog(mainWindow, {
       title: 'Open Schedule',
-      filters: [{ name: 'JLY Worship Schedule', extensions: ['jlyw', 'json'] }],
+      filters: [{ name: 'My Worship Schedule', extensions: ['jlyw', 'json'] }],
       properties: ['openFile'],
     });
     if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true };
@@ -360,7 +360,7 @@ async function saveScheduleDialog(saveAs = false) {
     const res = await dialog.showSaveDialog(mainWindow, {
       title: 'Save Schedule',
       defaultPath: `${snapshot.schedule.title || 'Sunday Service'}.jlyw`,
-      filters: [{ name: 'JLY Worship Schedule', extensions: ['jlyw'] }],
+      filters: [{ name: 'My Worship Schedule', extensions: ['jlyw'] }],
     });
     if (res.canceled || !res.filePath) return { ok: false, canceled: true };
     filePath = res.filePath.endsWith('.jlyw') ? res.filePath : `${res.filePath}.jlyw`;
@@ -777,8 +777,8 @@ function registerIpc() {
 
 async function boot() {
   const dbPath = IS_SMOKE
-    ? path.join(os.tmpdir(), `jly-worship-smoke-${Date.now()}.db`)
-    : path.join(app.getPath('userData'), 'jly-worship.db');
+    ? path.join(os.tmpdir(), `my-worship-smoke-${Date.now()}.db`)
+    : path.join(app.getPath('userData'), 'my-worship.db');
 
   store = createStore(dbPath);
 

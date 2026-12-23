@@ -119,7 +119,7 @@
         logoImg.style.display = 'block';
       } else {
         logoImg.style.display = 'none';
-        textBox.textContent = 'JLY Worship';
+        textBox.textContent = 'My Worship';
         autoFitText(72);
       }
       return;

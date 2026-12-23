@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * Minimal MCP (Model Context Protocol) stdio server for JLY Worship.
+ * Minimal MCP (Model Context Protocol) stdio server for My Worship.
  * Speaks JSON-RPC 2.0 (newline-delimited JSON) over stdin/stdout with zero external deps.
  *
  * Usage:
@@ -14,7 +14,7 @@
 const readline = require('node:readline');
 
 const PROTOCOL_VERSION = '2024-11-05';
-const SERVER_INFO = { name: 'jly-worship-mcp', version: '1.5.0' };
+const SERVER_INFO = { name: 'my-worship-mcp', version: '1.5.0' };
 
 function parseArgs(argv) {
   let apiUrl = 'http://127.0.0.1:8790';
@@ -39,12 +39,12 @@ function parseArgs(argv) {
 const TOOLS = [
   {
     name: 'get_state',
-    description: 'Get the current JLY Worship presentation state (schedule, preview, live, flags, alert, countdown).',
+    description: 'Get the current My Worship presentation state (schedule, preview, live, flags, alert, countdown).',
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'list_songs',
-    description: 'List or search songs in the JLY Worship library.',
+    description: 'List or search songs in the My Worship library.',
     inputSchema: {
       type: 'object',
       properties: {

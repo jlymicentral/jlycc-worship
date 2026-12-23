@@ -33,7 +33,7 @@ jobs:
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: jly-worship-win-x64
+          name: my-worship-win-x64
           path: |
             dist/*.exe
             dist/*.blockmap

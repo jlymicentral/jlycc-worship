@@ -83,7 +83,7 @@ function parseBatchSongsText(rawText) {
 }
 
 /**
- * Single source of truth for all JLY Worship actions.
+ * Single source of truth for all My Worship actions.
  * UI IPC, WebSocket control server, and REST API server all delegate here.
  */
 function createCommands({

@@ -1,5 +1,5 @@
 {
-  "name": "jly-worship",
+  "name": "my-worship",
   "version": "1.0.0",
   "description": "Clean-room church worship presentation desktop app for JLYCC",
   "main": "src/main/main.js",
@@ -20,8 +20,8 @@
     "electron-builder": "^26.18.0"
   },
   "build": {
-    "appId": "org.jlycc.jlyworship",
-    "productName": "JLY Worship",
+    "appId": "org.jlycc.myworship",
+    "productName": "My Worship",
     "directories": {
       "output": "dist",
       "buildResources": "build"

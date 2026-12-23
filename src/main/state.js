@@ -3,7 +3,7 @@
 const EventEmitter = require('node:events');
 
 /**
- * Central presentation state machine for JLY Worship.
+ * Central presentation state machine for My Worship.
  * Keeps schedule, preview, live, overlay flags, alert, and countdown in one place.
  */
 function createPresentationState(initialSchedule = null) {

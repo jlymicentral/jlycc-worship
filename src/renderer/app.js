@@ -90,7 +90,7 @@
           imgEl.style.display = 'block';
           textEl.textContent = '';
         } else {
-          textEl.textContent = 'JLY Worship';
+          textEl.textContent = 'My Worship';
         }
         return;
       }

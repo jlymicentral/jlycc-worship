@@ -36,7 +36,7 @@ function buildOpenApiSpec(port = 8790) {
   return {
     openapi: '3.0.3',
     info: {
-      title: 'JLY Worship Local API',
+      title: 'My Worship Local API',
       version: '1.5.0',
       description: 'Local REST API for AI-controlled setup and live worship presentation.',
     },

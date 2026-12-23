@@ -1,4 +1,4 @@
-# JLY Worship — Design
+# My Worship — Design
 
 - **Reuse map**: Pure JS modules shared by Electron main, unit tests, and renderer via preload bridge. No frontend framework.
 - **Single source of truth**: Slide/theme/schedule schemas live in `src/core/validate.js`; book aliases (EN + Tagalog) in `src/core/books.js`; defaults in `src/core/defaults.js`.

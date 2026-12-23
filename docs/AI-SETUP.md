@@ -1,6 +1,6 @@
-# JLY Worship — AI Setup & Control Guide
+# My Worship — AI Setup & Control Guide
 
-Let any AI agent (Claude Code, agy/Gemini CLI, Codex CLI, OpenCode, Hermes, or any HTTP client) set up and run JLY Worship over its local REST API or MCP stdio server.
+Let any AI agent (Claude Code, agy/Gemini CLI, Codex CLI, OpenCode, Hermes, or any HTTP client) set up and run My Worship over its local REST API or MCP stdio server.
 
 ## 1. Enable the Local API & Create a Token
 
@@ -70,7 +70,7 @@ Replace `/absolute/path/to/jly-worship/src/mcp/server.js` with the real path on 
 
 ### Claude Code (`claude mcp add`)
 ```bash
-claude mcp add jly-worship \
+claude mcp add my-worship \
   -e JLYW_TOKEN="$JLYW_TOKEN" \
   -- node /absolute/path/to/jly-worship/src/mcp/server.js \
   --api http://127.0.0.1:8790 \
@@ -81,7 +81,7 @@ claude mcp add jly-worship \
 ```json
 {
   "mcpServers": {
-    "jly-worship": {
+    "my-worship": {
       "command": "node",
       "args": [
         "/absolute/path/to/jly-worship/src/mcp/server.js",
@@ -100,7 +100,7 @@ claude mcp add jly-worship \
 
 ### Codex CLI (`config.toml` `[mcp_servers]`)
 ```toml
-[mcp_servers.jly-worship]
+[mcp_servers.my-worship]
 command = "node"
 args = [
   "/absolute/path/to/jly-worship/src/mcp/server.js",
@@ -110,7 +110,7 @@ args = [
   "JLYW_TOKEN"
 ]
 
-[mcp_servers.jly-worship.env]
+[mcp_servers.my-worship.env]
 JLYW_TOKEN = "jlyw_replace_with_your_token"
 ```
 
@@ -119,7 +119,7 @@ JLYW_TOKEN = "jlyw_replace_with_your_token"
 {
   // OpenCode MCP configuration
   "mcp": {
-    "jly-worship": {
+    "my-worship": {
       "type": "local",
       "command": [
         "node",
@@ -141,7 +141,7 @@ JLYW_TOKEN = "jlyw_replace_with_your_token"
 ### Hermes (`config.yaml` `mcp_servers`)
 ```yaml
 mcp_servers:
-  jly-worship:
+  my-worship:
     command: node
     args:
       - /absolute/path/to/jly-worship/src/mcp/server.js

@@ -47,7 +47,7 @@ test('mcp server lists tools and round-trips a tool call against ephemeral REST 
 
   try {
     const init = await rpc(1, 'initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
-    assert.equal(init.result.serverInfo.name, 'jly-worship-mcp');
+    assert.equal(init.result.serverInfo.name, 'my-worship-mcp');
 
     const list = await rpc(2, 'tools/list', {});
     const names = list.result.tools.map((t) => t.name);

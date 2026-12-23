@@ -24,7 +24,7 @@ function makeId(prefix) {
 }
 
 /**
- * Single SQLite persistence seam for JLY Worship using built-in node:sqlite.
+ * Single SQLite persistence seam for My Worship using built-in node:sqlite.
  * shortcut: uses node:sqlite DatabaseSync (synchronous local DB); upgrade to worker/async only if song library exceeds 50k rows.
  */
 function createStore(dbPath) {
