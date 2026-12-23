@@ -8,9 +8,15 @@
     settings: {},
     themes: [],
     songs: [],
+    collections: [],
+    activeCollectionId: 'all',
+    songSort: { key: 'title', dir: 'asc' },
+    selectedScheduleIndices: new Set(),
+    scheduleClipboard: [],
     media: [],
     presentations: [],
     bibles: [],
+    displays: [],
     wsInfo: { running: false, port: 8780, ips: [], code: '' },
     lastScripture: null,
     dragIndex: -1,
@@ -31,7 +37,31 @@
   function applyMode(mode) {
     const isLight = mode === 'light';
     document.body.classList.toggle('light', isLight);
-    $('btn-mode-toggle').textContent = isLight ? 'Dark' : 'Light';
+    const btn = $('btn-mode-toggle');
+    if (btn) btn.textContent = isLight ? 'Dark' : 'Light';
+  }
+
+  function applyLayout(layoutMode) {
+    const valid = ['split', 'combined', 'live-resource'];
+    const mode = valid.includes(layoutMode) ? layoutMode : 'split';
+    document.body.setAttribute('data-layout', mode);
+  }
+
+  function applyAccentColor(hex) {
+    if (typeof hex === 'string' && /^#[0-9a-fA-F]{6}$/.test(hex)) {
+      document.documentElement.style.setProperty('--accent', hex);
+    }
+  }
+
+  function sectionColorClass(label) {
+    const l = String(label || '').toLowerCase();
+    if (/pre[\s-]*chorus/.test(l)) return 'sec-prechorus';
+    if (/chorus|koro|refrain/.test(l)) return 'sec-chorus';
+    if (/verse|talata|\bv\s*\d/.test(l)) return 'sec-verse';
+    if (/bridge|tulay/.test(l)) return 'sec-bridge';
+    if (/intro/.test(l)) return 'sec-intro';
+    if (/outro|ending|tag|coda/.test(l)) return 'sec-outro';
+    return '';
   }
 
   function escapeHtml(str) {
@@ -125,6 +155,9 @@
     $('schedule-title').value = st.schedule.title || 'Sunday Service';
 
     const items = st.schedule.items || [];
+    for (const i of Array.from(appState.selectedScheduleIndices)) {
+      if (i < 0 || i >= items.length) appState.selectedScheduleIndices.delete(i);
+    }
     empty.style.display = items.length === 0 ? 'block' : 'none';
     list.innerHTML = '';
 
@@ -133,9 +166,11 @@
       li.className = 'schedule-item';
       if (idx === st.previewItemIndex) li.classList.add('is-preview');
       if (idx === st.liveItemIndex) li.classList.add('is-live');
+      if (appState.selectedScheduleIndices.has(idx)) li.classList.add('is-selected');
       li.draggable = true;
 
       li.innerHTML = `
+        <input type="checkbox" class="sched-chk" ${appState.selectedScheduleIndices.has(idx) ? 'checked' : ''} title="Select item" />
         <div style="min-width:0;">
           <div class="schedule-item-title">${escapeHtml(item.title)}</div>
           <div class="schedule-item-meta">${escapeHtml(item.type)}${item.slides ? ` · ${item.slides.length} slide${item.slides.length === 1 ? '' : 's'}` : ''}</div>
@@ -146,6 +181,14 @@
           <button class="small" data-act="rm" title="Remove">✕</button>
         </div>
       `;
+
+      const chk = li.querySelector('.sched-chk');
+      chk.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (chk.checked) appState.selectedScheduleIndices.add(idx);
+        else appState.selectedScheduleIndices.delete(idx);
+        li.classList.toggle('is-selected', chk.checked);
+      });
 
       li.addEventListener('click', (e) => {
         const act = e.target.getAttribute('data-act');
@@ -164,6 +207,14 @@
           window.jly.removeScheduleItem(idx);
           return;
         }
+        if (e.ctrlKey || e.metaKey) {
+          if (appState.selectedScheduleIndices.has(idx)) appState.selectedScheduleIndices.delete(idx);
+          else appState.selectedScheduleIndices.add(idx);
+          renderSchedule(appState.state);
+          return;
+        }
+        appState.selectedScheduleIndices.clear();
+        appState.selectedScheduleIndices.add(idx);
         window.jly.selectPreviewItem(idx, 0);
       });
 
@@ -202,17 +253,21 @@
       return;
     }
     item.slides.forEach((slide, idx) => {
-      const card = document.createElement('div');
-      card.className = `slide-card${idx === activeIndex ? ` ${activeClass}` : ''}`;
+      const row = document.createElement('div');
+      row.className = `slide-row${idx === activeIndex ? ` ${activeClass}` : ''}`;
       const label = slide.label || `Slide ${idx + 1}`;
+      const secCls = sectionColorClass(label);
       const body = slide.text || (slide.mediaType ? `[${slide.mediaType.toUpperCase()}]` : '');
-      card.innerHTML = `
-        <div class="slide-card-label">${escapeHtml(label)}</div>
-        <div class="slide-card-text">${escapeHtml(body)}</div>
+      row.innerHTML = `
+        <div class="slide-row-num">${idx + 1}</div>
+        <div class="slide-row-content">
+          <div class="slide-row-label ${secCls}">${escapeHtml(label)}</div>
+          <div class="slide-row-text">${escapeHtml(body)}</div>
+        </div>
       `;
-      card.addEventListener('click', () => onClick(idx));
-      if (onDblClick) card.addEventListener('dblclick', () => onDblClick(idx));
-      container.appendChild(card);
+      row.addEventListener('click', () => onClick(idx));
+      if (onDblClick) row.addEventListener('dblclick', () => onDblClick(idx));
+      container.appendChild(row);
     });
   }
 
@@ -223,7 +278,11 @@
     renderSchedule(st);
 
     // Preview
-    $('preview-item-title').textContent = st.previewItem ? st.previewItem.title : 'None selected';
+    const prevCount = st.previewItem && Array.isArray(st.previewItem.slides) ? st.previewItem.slides.length : 0;
+    const prevTitle = st.previewItem ? st.previewItem.title : 'None selected';
+    $('preview-header-title').textContent = st.previewItem ? `Preview - ${st.previewItem.title}` : 'Preview';
+    $('preview-item-title').textContent = prevTitle;
+    $('preview-counter').textContent = prevCount > 0 ? `Slide ${st.previewSlideIndex + 1} of ${prevCount}` : 'Slide 0 of 0';
     renderStage('preview', st.previewSlide, st.activeTheme, {});
     renderSlides(
       'preview-slides',
@@ -235,10 +294,15 @@
     );
 
     // Live
+    const liveCount = st.liveItem && Array.isArray(st.liveItem.slides) ? st.liveItem.slides.length : 0;
+    const liveTitle = st.liveItem ? st.liveItem.title : 'Standby';
     const badge = $('live-status');
     const isOnAir = st.liveItemIndex >= 0 || st.logo || st.black || st.clear;
     badge.textContent = st.black ? 'BLACK' : st.logo ? 'LOGO' : st.clear ? 'CLEAR' : isOnAir ? 'LIVE' : 'Standby';
     badge.className = `badge${isOnAir ? ' live' : ''}`;
+    $('live-header-title').textContent = st.liveItem ? `Live - ${st.liveItem.title}` : 'Live';
+    $('live-item-title').textContent = liveTitle;
+    $('live-counter').textContent = liveCount > 0 ? `Slide ${st.liveSlideIndex + 1} of ${liveCount}` : 'Slide 0 of 0';
 
     renderStage('live', st.liveSlide, st.activeTheme, {
       black: st.black,
@@ -256,31 +320,133 @@
     $('btn-logo').classList.toggle('active-flag', Boolean(st.logo));
     $('btn-clear').classList.toggle('active-flag', Boolean(st.clear));
     $('btn-black').classList.toggle('active-flag', Boolean(st.black));
+    const backBtn = $('btn-go-back');
+    if (backBtn) backBtn.disabled = !st.canGoBack;
   }
 
   // --- Resource Tabs ---
-  function renderSongs() {
-    const grid = $('songs-grid');
-    grid.innerHTML = '';
-    if (appState.songs.length === 0) {
-      grid.innerHTML = '<div class="empty-state">No songs found.</div>';
+  function getFilteredSortedSongs() {
+    let list = Array.isArray(appState.songs) ? [...appState.songs] : [];
+    const activeId = appState.activeCollectionId;
+    if (activeId && activeId !== 'all') {
+      if (activeId === 'sys-public-domain') {
+        list = list.filter((s) => /public domain/i.test(`${s.author || ''} ${s.copyright || ''}`));
+      } else {
+        const col = appState.collections.find((c) => c.id === activeId);
+        const ids = new Set(col && Array.isArray(col.songIds) ? col.songIds : []);
+        list = list.filter((s) => ids.has(s.id));
+      }
+    }
+    const { key, dir } = appState.songSort;
+    const mult = dir === 'desc' ? -1 : 1;
+    list.sort((a, b) => String(a[key] || '').toLowerCase().localeCompare(String(b[key] || '').toLowerCase()) * mult);
+    return list;
+  }
+
+  function renderCollectionsTree() {
+    const sysBox = $('tree-system-collections');
+    const usrBox = $('tree-user-collections');
+    if (!sysBox || !usrBox) return;
+
+    document.querySelectorAll('.tree-item[data-collection="all"]').forEach((el) => {
+      el.classList.toggle('active', appState.activeCollectionId === 'all');
+    });
+
+    sysBox.innerHTML = '';
+    const pdBtn = document.createElement('button');
+    pdBtn.className = `tree-item${appState.activeCollectionId === 'sys-public-domain' ? ' active' : ''}`;
+    pdBtn.dataset.collection = 'sys-public-domain';
+    pdBtn.textContent = 'Public Domain';
+    pdBtn.addEventListener('click', () => {
+      appState.activeCollectionId = 'sys-public-domain';
+      renderCollectionsTree();
+      renderSongs();
+    });
+    sysBox.appendChild(pdBtn);
+
+    usrBox.innerHTML = '';
+    const userCols = appState.collections.filter((c) => c.kind !== 'system');
+    if (userCols.length === 0) {
+      usrBox.innerHTML = '<div class="muted" style="padding:3px 16px;font-size:11px;">No collections</div>';
       return;
     }
-    appState.songs.forEach((song) => {
-      const card = document.createElement('div');
-      card.className = 'resource-card';
-      card.innerHTML = `
-        <div class="resource-card-main">
-          <div class="resource-card-title">${escapeHtml(song.title)}</div>
-          <div class="resource-card-sub">${escapeHtml(song.author || 'Unknown author')}</div>
-        </div>
-        <div class="resource-card-actions">
-          <button class="small primary" data-act="add">+ Sched</button>
-          <button class="small" data-act="edit">Edit</button>
-          <button class="small" data-act="del">✕</button>
-        </div>
+    userCols.forEach((col) => {
+      const btn = document.createElement('button');
+      btn.className = `tree-item${appState.activeCollectionId === col.id ? ' active' : ''}`;
+      btn.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(col.name)}</span><span class="tree-del" data-del-col="${escapeHtml(col.id)}" title="Delete collection">✕</span>`;
+      btn.addEventListener('click', (e) => {
+        if (e.target.getAttribute('data-del-col')) {
+          e.stopPropagation();
+          if (window.jly.deleteCollection) {
+            window.jly.deleteCollection(col.id).then(async () => {
+              if (appState.activeCollectionId === col.id) appState.activeCollectionId = 'all';
+              await refreshCollections();
+              renderSongs();
+            });
+          }
+          return;
+        }
+        appState.activeCollectionId = col.id;
+        renderCollectionsTree();
+        renderSongs();
+      });
+      usrBox.appendChild(btn);
+    });
+  }
+
+  function renderSongs() {
+    const tbody = $('songs-tbody');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+    const list = getFilteredSortedSongs();
+
+    // Update sort indicators
+    document.querySelectorAll('.songs-table thead th.sortable').forEach((th) => {
+      const ind = th.querySelector('.sort-ind');
+      if (!ind) return;
+      if (th.dataset.sort === appState.songSort.key) {
+        ind.textContent = appState.songSort.dir === 'asc' ? '▲' : '▼';
+      } else {
+        ind.textContent = '';
+      }
+    });
+
+    const countEl = $('songs-count');
+    if (countEl) countEl.textContent = `${list.length} song${list.length === 1 ? '' : 's'}`;
+    const colLabelEl = $('songs-collection-label');
+    if (colLabelEl) {
+      if (appState.activeCollectionId === 'all') colLabelEl.textContent = 'All Songs';
+      else if (appState.activeCollectionId === 'sys-public-domain') colLabelEl.textContent = 'Public Domain';
+      else {
+        const col = appState.collections.find((c) => c.id === appState.activeCollectionId);
+        colLabelEl.textContent = col ? col.name : 'Collection';
+      }
+    }
+
+    if (list.length === 0) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = '<td colspan="4" class="empty-state">No songs found.</td>';
+      tbody.appendChild(tr);
+      return;
+    }
+
+    list.forEach((song) => {
+      const tr = document.createElement('tr');
+      const copyrightText = song.copyright || (/public domain/i.test(song.author || '') ? 'Public Domain' : '');
+      tr.innerHTML = `
+        <td title="${escapeHtml(song.title)}">${escapeHtml(song.title)}</td>
+        <td title="${escapeHtml(song.author || '')}">${escapeHtml(song.author || '')}</td>
+        <td title="${escapeHtml(copyrightText)}">${escapeHtml(copyrightText)}</td>
+        <td>
+          <div class="song-row-actions">
+            <button class="small primary" data-act="add" title="Add to Schedule">+</button>
+            <button class="small" data-act="col" title="Add to Collection">☆</button>
+            <button class="small" data-act="edit" title="Edit Song">Edit</button>
+            <button class="small" data-act="del" title="Delete Song">✕</button>
+          </div>
+        </td>
       `;
-      card.querySelector('[data-act="add"]').addEventListener('click', async () => {
+      const addToSchedule = async () => {
         const slides = await window.jly.parseLyrics(song.lyrics);
         await window.jly.addScheduleItem({
           id: `item-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
@@ -291,13 +457,17 @@
           slides,
         });
         toast(`Added "${song.title}" to schedule`);
-      });
-      card.querySelector('[data-act="edit"]').addEventListener('click', () => openSongModal(song));
-      card.querySelector('[data-act="del"]').addEventListener('click', async () => {
+      };
+      tr.addEventListener('dblclick', addToSchedule);
+      tr.querySelector('[data-act="add"]').addEventListener('click', (e) => { e.stopPropagation(); addToSchedule(); });
+      tr.querySelector('[data-act="col"]').addEventListener('click', (e) => { e.stopPropagation(); openAssignCollectionModal(song); });
+      tr.querySelector('[data-act="edit"]').addEventListener('click', (e) => { e.stopPropagation(); openSongModal(song); });
+      tr.querySelector('[data-act="del"]').addEventListener('click', async (e) => {
+        e.stopPropagation();
         await window.jly.deleteSong(song.id);
         await refreshSongs();
       });
-      grid.appendChild(card);
+      tbody.appendChild(tr);
     });
   }
 
@@ -307,6 +477,15 @@
     if (Array.isArray(res)) {
       appState.songs = res;
       renderSongs();
+    }
+  }
+
+  async function refreshCollections() {
+    if (!window.jly.listCollections) return;
+    const res = await window.jly.listCollections();
+    if (Array.isArray(res)) {
+      appState.collections = res;
+      renderCollectionsTree();
     }
   }
 
@@ -515,6 +694,7 @@
       <div class="field-row">
         <div class="field"><label>Title</label><input id="m-song-title" type="text" value="${escapeHtml(song ? song.title : '')}" /></div>
         <div class="field"><label>Author</label><input id="m-song-author" type="text" value="${escapeHtml(song ? song.author : '')}" /></div>
+        <div class="field"><label>Copyright</label><input id="m-song-copyright" type="text" value="${escapeHtml(song ? (song.copyright || '') : '')}" placeholder="e.g. Public Domain" /></div>
       </div>
       <div class="field">
         <label>Lyrics (separate slides with a blank line; Verse 1 / Chorus / Koro labels supported)</label>
@@ -531,6 +711,7 @@
             id: song ? song.id : '',
             title: $('m-song-title').value,
             author: $('m-song-author').value,
+            copyright: $('m-song-copyright').value,
             lyrics: $('m-song-lyrics').value,
           });
           if (res && res.ok === false) {
@@ -1066,11 +1247,26 @@
     });
 
     // Topbar controls
+    $('btn-tb-new').addEventListener('click', () => window.jly.newSchedule());
+    $('btn-tb-open').addEventListener('click', () => window.jly.openSchedule());
+    $('btn-tb-save').addEventListener('click', () => window.jly.saveSchedule(false));
     $('btn-prev-item').addEventListener('click', () => window.jly.command('prevItem'));
     $('btn-prev-slide').addEventListener('click', () => window.jly.command('prev'));
     $('btn-go-live').addEventListener('click', () => window.jly.goLive());
+    $('btn-go-back').addEventListener('click', () => window.jly.command('back'));
     $('btn-next-slide').addEventListener('click', () => window.jly.command('next'));
     $('btn-next-item').addEventListener('click', () => window.jly.command('nextItem'));
+    $('btn-preview-prev').addEventListener('click', () => {
+      const st = appState.state;
+      if (!st || !st.previewItem) return;
+      if (st.previewSlideIndex > 0) window.jly.selectPreviewSlide(st.previewSlideIndex - 1);
+    });
+    $('btn-preview-next').addEventListener('click', () => {
+      const st = appState.state;
+      if (!st || !st.previewItem) return;
+      const max = Math.max(0, (st.previewItem.slides || []).length - 1);
+      if (st.previewSlideIndex < max) window.jly.selectPreviewSlide(st.previewSlideIndex + 1);
+    });
     $('btn-logo').addEventListener('click', () => window.jly.command('logo'));
     $('btn-clear').addEventListener('click', () => window.jly.command('clear'));
     $('btn-black').addEventListener('click', () => window.jly.command('black'));
@@ -1078,16 +1274,49 @@
     $('btn-ws-open').addEventListener('click', openWsModal);
     $('btn-api-open').addEventListener('click', openApiModal);
     $('btn-midi-open').addEventListener('click', openMidiModal);
+    $('btn-settings-open').addEventListener('click', openSettingsModal);
     $('btn-mode-toggle').addEventListener('click', () => {
       const next = appState.settings.themeMode === 'light' ? 'dark' : 'light';
       window.jly.updateSettings({ themeMode: next });
     });
 
     // Schedule controls
-    $('btn-sched-new').addEventListener('click', () => window.jly.newSchedule());
-    $('btn-sched-open').addEventListener('click', () => window.jly.openSchedule());
-    $('btn-sched-save').addEventListener('click', () => window.jly.saveSchedule(false));
+    $('btn-sched-recent').addEventListener('click', openRecentModal);
+    $('btn-sched-saveas').addEventListener('click', () => window.jly.saveSchedule(true));
+    $('btn-sched-close').addEventListener('click', () => {
+      if (window.jly.closeSchedule) window.jly.closeSchedule();
+      else window.jly.newSchedule();
+      appState.selectedScheduleIndices.clear();
+    });
+    $('btn-edit-cut').addEventListener('click', editCut);
+    $('btn-edit-copy').addEventListener('click', editCopy);
+    $('btn-edit-paste').addEventListener('click', editPaste);
+    $('btn-edit-del').addEventListener('click', editDelete);
+    $('btn-edit-all').addEventListener('click', editSelectAll);
     $('schedule-title').addEventListener('change', (e) => window.jly.setScheduleTitle(e.target.value));
+
+    // Songs tree & table sorting
+    document.querySelectorAll('.tree-item[data-collection="all"]').forEach((el) => {
+      el.addEventListener('click', () => {
+        appState.activeCollectionId = 'all';
+        renderCollectionsTree();
+        renderSongs();
+      });
+    });
+    $('btn-collection-new').addEventListener('click', openNewCollectionModal);
+    $('btn-quick-add').addEventListener('click', () => openSongModal(null));
+    document.querySelectorAll('.songs-table thead th.sortable').forEach((th) => {
+      th.addEventListener('click', () => {
+        const key = th.dataset.sort;
+        if (appState.songSort.key === key) {
+          appState.songSort.dir = appState.songSort.dir === 'asc' ? 'desc' : 'asc';
+        } else {
+          appState.songSort.key = key;
+          appState.songSort.dir = 'asc';
+        }
+        renderSongs();
+      });
+    });
 
     // Songs
     let searchTimer = null;
@@ -1194,6 +1423,234 @@
     });
   }
 
+  // --- Schedule Edit Clipboard (Cut / Copy / Paste / Delete / Select All) ---
+  function getSelectedScheduleIndicesSorted() {
+    const items = (appState.state && appState.state.schedule && appState.state.schedule.items) || [];
+    const selected = Array.from(appState.selectedScheduleIndices).filter((i) => i >= 0 && i < items.length);
+    if (selected.length === 0 && appState.state && appState.state.previewItemIndex >= 0 && appState.state.previewItemIndex < items.length) {
+      return [appState.state.previewItemIndex];
+    }
+    return selected.sort((a, b) => a - b);
+  }
+
+  function editCopy() {
+    const items = (appState.state && appState.state.schedule && appState.state.schedule.items) || [];
+    const idxs = getSelectedScheduleIndicesSorted();
+    if (idxs.length === 0) return;
+    appState.scheduleClipboard = idxs.map((i) => JSON.parse(JSON.stringify(items[i])));
+    toast(`Copied ${appState.scheduleClipboard.length} item(s)`);
+  }
+
+  async function editCut() {
+    const idxs = getSelectedScheduleIndicesSorted();
+    if (idxs.length === 0) return;
+    editCopy();
+    for (let i = idxs.length - 1; i >= 0; i -= 1) {
+      await window.jly.removeScheduleItem(idxs[i]);
+    }
+    appState.selectedScheduleIndices.clear();
+  }
+
+  async function editPaste() {
+    if (!appState.scheduleClipboard.length) {
+      toast('Clipboard is empty', 'error');
+      return;
+    }
+    for (const item of appState.scheduleClipboard) {
+      const clone = JSON.parse(JSON.stringify(item));
+      clone.id = `item-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`;
+      await window.jly.addScheduleItem(clone);
+    }
+    toast(`Pasted ${appState.scheduleClipboard.length} item(s)`);
+  }
+
+  async function editDelete() {
+    const idxs = getSelectedScheduleIndicesSorted();
+    if (idxs.length === 0) return;
+    for (let i = idxs.length - 1; i >= 0; i -= 1) {
+      await window.jly.removeScheduleItem(idxs[i]);
+    }
+    appState.selectedScheduleIndices.clear();
+    toast(`Deleted ${idxs.length} item(s)`);
+  }
+
+  function editSelectAll() {
+    const items = (appState.state && appState.state.schedule && appState.state.schedule.items) || [];
+    appState.selectedScheduleIndices.clear();
+    items.forEach((_, i) => appState.selectedScheduleIndices.add(i));
+    if (appState.state) renderSchedule(appState.state);
+  }
+
+  // --- Collections Modals ---
+  function openNewCollectionModal() {
+    const wrap = document.createElement('div');
+    wrap.className = 'field';
+    wrap.innerHTML = '<label>Collection Name</label><input id="m-col-name" type="text" placeholder="e.g. Praise &amp; Worship" />';
+    openModal('New Collection', wrap, [
+      { label: 'Cancel', onClick: closeModal },
+      {
+        label: 'Create',
+        className: 'primary',
+        onClick: async () => {
+          const name = wrap.querySelector('#m-col-name').value.trim();
+          if (!name) {
+            toast('Collection name required', 'error');
+            return;
+          }
+          if (!window.jly.saveCollection) return;
+          const res = await window.jly.saveCollection({ name, kind: 'user', songIds: [] });
+          if (res && res.ok === false) {
+            toast(res.error, 'error');
+            return;
+          }
+          await refreshCollections();
+          closeModal();
+          toast(`Created collection "${name}"`);
+        },
+      },
+    ]);
+  }
+
+  function openAssignCollectionModal(song) {
+    const userCols = appState.collections.filter((c) => c.kind !== 'system');
+    const wrap = document.createElement('div');
+    wrap.style.display = 'flex';
+    wrap.style.flexDirection = 'column';
+    wrap.style.gap = '6px';
+    if (userCols.length === 0) {
+      wrap.innerHTML = '<div class="muted">Create a collection under MY COLLECTIONS first.</div>';
+    } else {
+      wrap.innerHTML = `<div class="muted">Toggle collections for <strong>${escapeHtml(song.title)}</strong>:</div>`;
+      userCols.forEach((col) => {
+        const has = Array.isArray(col.songIds) && col.songIds.includes(song.id);
+        const label = document.createElement('label');
+        label.style.display = 'flex';
+        label.style.alignItems = 'center';
+        label.style.gap = '8px';
+        label.innerHTML = `<input type="checkbox" data-col-id="${escapeHtml(col.id)}" ${has ? 'checked' : ''} /> ${escapeHtml(col.name)}`;
+        wrap.appendChild(label);
+      });
+    }
+    openModal('Song Collections', wrap, [
+      { label: 'Close', onClick: closeModal },
+      ...(userCols.length > 0 ? [{
+        label: 'Save',
+        className: 'primary',
+        onClick: async () => {
+          const checks = wrap.querySelectorAll('input[data-col-id]');
+          for (const chk of checks) {
+            const colId = chk.dataset.colId;
+            const col = appState.collections.find((c) => c.id === colId);
+            if (!col) continue;
+            const set = new Set(Array.isArray(col.songIds) ? col.songIds : []);
+            if (chk.checked) set.add(song.id);
+            else set.delete(song.id);
+            await window.jly.saveCollection({ id: col.id, name: col.name, kind: col.kind, songIds: Array.from(set) });
+          }
+          await refreshCollections();
+          renderSongs();
+          closeModal();
+          toast('Collections updated');
+        },
+      }] : []),
+    ]);
+  }
+
+  function openRecentModal() {
+    const recents = Array.isArray(appState.settings.recentFiles) ? appState.settings.recentFiles : [];
+    const wrap = document.createElement('div');
+    wrap.className = 'recent-list';
+    if (recents.length === 0) {
+      wrap.innerHTML = '<div class="muted">No recent schedules yet.</div>';
+    } else {
+      recents.forEach((fp) => {
+        const btn = document.createElement('button');
+        btn.className = 'recent-item';
+        const name = fp.split(/[\\/]/).pop();
+        btn.innerHTML = `<span><strong>${escapeHtml(name)}</strong></span><span class="muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:340px;">${escapeHtml(fp)}</span>`;
+        btn.addEventListener('click', async () => {
+          closeModal();
+          const res = await window.jly.openSchedule(fp);
+          if (res && res.ok === false && !res.canceled) toast(res.error || 'Failed to open schedule', 'error');
+        });
+        wrap.appendChild(btn);
+      });
+    }
+    openModal('Open Recent Schedule', wrap, [{ label: 'Close', onClick: closeModal }]);
+  }
+
+  async function openSettingsModal() {
+    const s = appState.settings || {};
+    const displays = (await window.jly.getDisplays()) || appState.displays || [];
+    const wrap = document.createElement('div');
+    wrap.style.display = 'flex';
+    wrap.style.flexDirection = 'column';
+    wrap.style.gap = '10px';
+    wrap.innerHTML = `
+      <div class="field-row">
+        <div class="field">
+          <label>Theme Mode</label>
+          <select id="m-set-mode">
+            <option value="dark"${s.themeMode !== 'light' ? ' selected' : ''}>Dark</option>
+            <option value="light"${s.themeMode === 'light' ? ' selected' : ''}>Light</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Layout Mode</label>
+          <select id="m-set-layout">
+            <option value="split"${!s.layoutMode || s.layoutMode === 'split' ? ' selected' : ''}>Preview and Live</option>
+            <option value="combined"${s.layoutMode === 'combined' ? ' selected' : ''}>Preview and Live Combined</option>
+            <option value="live-resource"${s.layoutMode === 'live-resource' ? ' selected' : ''}>Live with Resource Preview</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Interface Color</label>
+          <input id="m-set-accent" type="color" value="${escapeHtml(s.accentColor || '#3b82f6')}" />
+        </div>
+      </div>
+      <div class="field">
+        <label>Output Display</label>
+        <select id="m-set-display">
+          ${displays.map((d) => `<option value="${escapeHtml(d.id)}"${s.outputDisplayId === d.id || (s.outputDisplayId === null && d.isPrimary) ? ' selected' : ''}>${escapeHtml(d.label)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="toolbar-row">
+        <button id="m-set-logo" type="button" class="small">Set Logo Image...</button>
+        <button id="m-set-export" type="button" class="small">Export Standalone Schedule...</button>
+        <span class="muted">${s.logoPath ? escapeHtml(s.logoPath.split(/[\\/]/).pop()) : 'Default text logo'}</span>
+      </div>
+    `;
+    wrap.querySelector('#m-set-logo').addEventListener('click', async () => {
+      const res = await window.jly.pickLogo();
+      if (res && res.ok) toast('Logo updated');
+    });
+    wrap.querySelector('#m-set-export').addEventListener('click', async () => {
+      if (!window.jly.exportStandaloneSchedule) return;
+      const res = await window.jly.exportStandaloneSchedule();
+      if (res && res.ok) toast(`Exported standalone schedule (${res.embeddedCount} embedded, ${res.missingCount} listed)`);
+      else if (res && !res.canceled) toast(res.error || 'Export failed', 'error');
+    });
+    openModal('Settings', wrap, [
+      { label: 'Cancel', onClick: closeModal },
+      {
+        label: 'Save',
+        className: 'primary',
+        onClick: async () => {
+          const patch = {
+            themeMode: wrap.querySelector('#m-set-mode').value,
+            layoutMode: wrap.querySelector('#m-set-layout').value,
+            accentColor: wrap.querySelector('#m-set-accent').value,
+          };
+          await window.jly.updateSettings(patch);
+          const displayId = Number(wrap.querySelector('#m-set-display').value);
+          if (Number.isFinite(displayId)) await window.jly.setOutputDisplay(displayId);
+          closeModal();
+          toast('Settings saved');
+        },
+      },
+    ]);
+  }
+
   // --- Bootstrap & IPC listeners ---
   async function init() {
     wireEvents();
@@ -1202,6 +1659,8 @@
     window.jly.onSettings((settings) => {
       appState.settings = settings || {};
       applyMode(appState.settings.themeMode);
+      applyLayout(appState.settings.layoutMode);
+      applyAccentColor(appState.settings.accentColor);
       renderThemes();
     });
     window.jly.onThemes((themes) => {
@@ -1213,7 +1672,18 @@
       else if (name === 'api') openApiModal();
       else if (name === 'midi') openMidiModal();
       else if (name === 'connector') openConnectorModal();
+      else if (name === 'settings') openSettingsModal();
+      else if (name === 'recent') openRecentModal();
     });
+    if (window.jly.onEditAction) {
+      window.jly.onEditAction((action) => {
+        if (action === 'cut') editCut();
+        else if (action === 'copy') editCopy();
+        else if (action === 'paste') editPaste();
+        else if (action === 'delete') editDelete();
+        else if (action === 'selectAll') editSelectAll();
+      });
+    }
     window.jly.onToast((t) => {
       if (t && t.message) toast(t.message, t.kind);
     });
@@ -1227,9 +1697,11 @@
     appState.settings = boot.settings || {};
     appState.themes = boot.themes || [];
     appState.songs = boot.songs || [];
+    appState.collections = boot.collections || [];
     appState.media = boot.media || [];
     appState.presentations = boot.presentations || [];
     appState.bibles = boot.bibles || [];
+    appState.displays = boot.displays || [];
     appState.wsInfo = boot.wsInfo || {};
     appState.apiInfo = boot.apiInfo || {};
     appState.midiActions = boot.midiActions || [];
@@ -1237,7 +1709,10 @@
     initWebMidi();
 
     applyMode(appState.settings.themeMode);
+    applyLayout(appState.settings.layoutMode);
+    applyAccentColor(appState.settings.accentColor);
     renderState(boot.state);
+    renderCollectionsTree();
     renderSongs();
     renderBibles();
     renderMedia();

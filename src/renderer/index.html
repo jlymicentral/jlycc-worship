@@ -7,48 +7,73 @@
   <title>My Worship</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body>
+<body data-layout="split">
   <div class="app-shell">
-    <!-- Top Live Control Toolbar -->
+    <!-- Top Toolbar (EW-style icon+label left, live controls right) -->
     <header class="topbar">
-      <div class="topbar-group">
-        <div class="brand">
+      <div class="topbar-group topbar-tools">
+        <div class="brand" title="My Worship">
           <span class="brand-dot"></span>
-          <span>My Worship</span>
+          <span class="brand-name">My Worship</span>
         </div>
-        <button id="btn-prev-item" title="Previous Schedule Item">⏮ Item</button>
-        <button id="btn-prev-slide" title="Previous Slide (Up/Left/PageUp)">◀ Prev</button>
-        <button id="btn-go-live" class="primary" title="Send Preview to Live">Go Live</button>
-        <button id="btn-next-slide" title="Next Slide (Down/Right/PageDown)">Next ▶</button>
-        <button id="btn-next-item" title="Next Schedule Item">Item ⏭</button>
+        <button id="btn-tb-new" class="tool-btn" title="New Schedule (Ctrl+N)">
+          <span class="tool-icon" aria-hidden="true">＋</span>
+          <span class="tool-label">New</span>
+        </button>
+        <button id="btn-tb-open" class="tool-btn" title="Open Schedule (Ctrl+O)">
+          <span class="tool-icon" aria-hidden="true">📂</span>
+          <span class="tool-label">Open</span>
+        </button>
+        <button id="btn-tb-save" class="tool-btn" title="Save Schedule (Ctrl+S)">
+          <span class="tool-icon" aria-hidden="true">💾</span>
+          <span class="tool-label">Save</span>
+        </button>
+        <button id="btn-api-open" class="tool-btn" title="Web / Local REST API &amp; Tokens">
+          <span class="tool-icon" aria-hidden="true">🌐</span>
+          <span class="tool-label">Web</span>
+        </button>
+        <button id="btn-ws-open" class="tool-btn" title="WebSocket Remote Control">
+          <span class="tool-icon" aria-hidden="true">📡</span>
+          <span class="tool-label">Remote</span>
+        </button>
       </div>
 
-      <div class="topbar-group">
+      <div class="topbar-group topbar-live">
+        <button id="btn-go-back" title="Go Back to Previous Live Step">↩ Back</button>
+        <button id="btn-go-live" class="primary" title="Send Preview to Live">Go Live</button>
+        <div class="topbar-sep"></div>
         <button id="btn-logo" title="Toggle Logo (L)">Logo</button>
         <button id="btn-clear" title="Toggle Clear Text (C)">Clear</button>
         <button id="btn-black" title="Toggle Black Screen (B)">Black</button>
-        <button id="btn-output-toggle" title="Show/Hide Output Window">Output</button>
-        <button id="btn-ws-open" title="WebSocket Remote Settings">Remote</button>
-        <button id="btn-api-open" title="Local REST API & Tokens">API</button>
+        <button id="btn-output-toggle" title="Show/Hide Live Output Window">Output</button>
+        <div class="topbar-sep"></div>
         <button id="btn-midi-open" title="MIDI Map Settings">MIDI</button>
+        <button id="btn-settings-open" title="Settings">Settings</button>
         <button id="btn-mode-toggle" title="Dark / Light Mode">Light</button>
       </div>
     </header>
 
-    <!-- Main 3-panel area -->
-    <main class="workspace">
+    <!-- Main 3-panel workspace -->
+    <main class="workspace" id="workspace">
       <!-- Schedule (left) -->
-      <section class="panel">
+      <section class="panel panel-schedule">
         <div class="panel-header">
           <span>Schedule</span>
-          <div style="display:flex;gap:4px;">
-            <button id="btn-sched-open" class="small">Open</button>
-            <button id="btn-sched-save" class="small">Save</button>
+          <div class="panel-header-actions">
+            <button id="btn-sched-recent" class="small" title="Open Recent Schedule">Recent</button>
+            <button id="btn-sched-saveas" class="small" title="Save Schedule As">Save As</button>
           </div>
         </div>
         <div class="schedule-title-row">
           <input id="schedule-title" type="text" placeholder="Service title" />
-          <button id="btn-sched-new" class="small">New</button>
+          <button id="btn-sched-close" class="small" title="Close Schedule">Close</button>
+        </div>
+        <div class="schedule-edit-row">
+          <button id="btn-edit-cut" class="small" title="Cut selected (Ctrl+X)">Cut</button>
+          <button id="btn-edit-copy" class="small" title="Copy selected (Ctrl+C)">Copy</button>
+          <button id="btn-edit-paste" class="small" title="Paste copied items (Ctrl+V)">Paste</button>
+          <button id="btn-edit-del" class="small" title="Delete selected">Del</button>
+          <button id="btn-edit-all" class="small" title="Select all schedule items">All</button>
         </div>
         <div class="panel-body">
           <ul id="schedule-list" class="schedule-list"></ul>
@@ -56,39 +81,68 @@
         </div>
       </section>
 
-      <!-- Preview (middle) -->
-      <section class="panel">
+      <!-- Preview (center) -->
+      <section class="panel panel-preview">
         <div class="panel-header preview-head">
-          <span>Preview</span>
-          <span id="preview-item-title" class="muted">None selected</span>
+          <span class="panel-title-ellipsis" id="preview-header-title">Preview</span>
+          <div class="panel-header-actions">
+            <button id="btn-prev-item" class="small" title="Previous Schedule Item">⏮ Item</button>
+            <button id="btn-next-item" class="small" title="Next Schedule Item">Item ⏭</button>
+          </div>
         </div>
-        <div class="panel-body">
-          <div class="monitor-split">
-            <div id="preview-stage" class="stage-box">
+        <div class="panel-body slide-list-body">
+          <div id="preview-slides" class="slide-rows"></div>
+        </div>
+        <div class="output-strip">
+          <div class="output-strip-label">Preview Output</div>
+          <div class="output-strip-row">
+            <div id="preview-stage" class="stage-thumb">
               <img id="preview-img" class="stage-media" style="display:none;" alt="" />
               <video id="preview-video" class="stage-media" style="display:none;" muted loop></video>
               <div id="preview-text" class="stage-text"></div>
             </div>
-            <div id="preview-slides" class="slide-list"></div>
+            <div class="output-strip-meta">
+              <div id="preview-item-title" class="output-strip-title">None selected</div>
+              <div class="output-strip-nav">
+                <span id="preview-counter" class="output-counter">Slide 0 of 0</span>
+                <div class="nav-pair">
+                  <button id="btn-preview-prev" class="nav-btn" title="Previous Preview Slide">‹</button>
+                  <button id="btn-preview-next" class="nav-btn" title="Next Preview Slide">›</button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
       <!-- Live (right) -->
-      <section class="panel">
+      <section class="panel panel-live">
         <div class="panel-header live-head">
-          <span>Live</span>
+          <span class="panel-title-ellipsis" id="live-header-title">Live</span>
           <span id="live-status" class="badge">Standby</span>
         </div>
-        <div class="panel-body">
-          <div class="monitor-split">
-            <div id="live-stage" class="stage-box">
+        <div class="panel-body slide-list-body">
+          <div id="live-slides" class="slide-rows"></div>
+        </div>
+        <div class="output-strip">
+          <div class="output-strip-label">Live Output</div>
+          <div class="output-strip-row">
+            <div id="live-stage" class="stage-thumb">
               <img id="live-img" class="stage-media" style="display:none;" alt="" />
               <video id="live-video" class="stage-media" style="display:none;" muted loop></video>
               <div id="live-text" class="stage-text"></div>
               <div id="live-flag" class="stage-overlay-flag" style="display:none;"></div>
             </div>
-            <div id="live-slides" class="slide-list"></div>
+            <div class="output-strip-meta">
+              <div id="live-item-title" class="output-strip-title">Standby</div>
+              <div class="output-strip-nav">
+                <span id="live-counter" class="output-counter">Slide 0 of 0</span>
+                <div class="nav-pair">
+                  <button id="btn-prev-slide" class="nav-btn" title="Previous Slide (Up/Left/PageUp)">‹</button>
+                  <button id="btn-next-slide" class="nav-btn" title="Next Slide (Down/Right/PageDown)">›</button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -103,15 +157,57 @@
         <button class="tab-btn" data-tab="presentations">Presentations</button>
         <button class="tab-btn" data-tab="themes">Themes</button>
         <button class="tab-btn" data-tab="overlays">Alerts &amp; Clock</button>
+        <div class="tabs-spacer"></div>
+        <button id="btn-quick-add" class="small" title="New Song">+ Song</button>
       </div>
 
-      <!-- Songs Tab -->
-      <div id="tab-songs" class="tab-pane active">
-        <div class="toolbar-row">
-          <input id="song-search" type="search" placeholder="Search songs by title, author, or lyrics..." />
-          <button id="btn-song-new" class="primary">+ New Song</button>
+      <!-- Songs Tab (EW-style split: left tree + sortable table + footer count) -->
+      <div id="tab-songs" class="tab-pane active tab-songs-split">
+        <div class="songs-tree">
+          <div class="tree-section">
+            <div class="tree-heading">SONGS</div>
+            <button class="tree-item active" data-collection="all">All Songs</button>
+          </div>
+          <div class="tree-section">
+            <div class="tree-heading">ONLINE</div>
+            <button class="tree-item disabled" disabled title="SongSelect integration not built">SongSelect (offline)</button>
+          </div>
+          <div class="tree-section">
+            <div class="tree-heading">COLLECTIONS</div>
+            <div id="tree-system-collections"></div>
+          </div>
+          <div class="tree-section">
+            <div class="tree-heading tree-heading-row">
+              <span>MY COLLECTIONS</span>
+              <button id="btn-collection-new" class="tree-add-btn" title="New Collection">＋</button>
+            </div>
+            <div id="tree-user-collections"></div>
+          </div>
         </div>
-        <div id="songs-grid" class="resource-grid"></div>
+
+        <div class="songs-main">
+          <div class="songs-toolbar">
+            <input id="song-search" type="search" placeholder="Search songs by title, author, copyright, or lyrics..." />
+            <button id="btn-song-new" class="primary small">+ New Song</button>
+          </div>
+          <div class="songs-table-wrap">
+            <table class="songs-table">
+              <thead>
+                <tr>
+                  <th class="sortable" data-sort="title">Title <span class="sort-ind"></span></th>
+                  <th class="sortable" data-sort="author">Author <span class="sort-ind"></span></th>
+                  <th class="sortable" data-sort="copyright">Copyright <span class="sort-ind"></span></th>
+                  <th class="col-actions">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="songs-tbody"></tbody>
+            </table>
+          </div>
+          <div class="songs-footer">
+            <span id="songs-count">0 songs</span>
+            <span id="songs-collection-label" class="muted">All Songs</span>
+          </div>
+        </div>
       </div>
 
       <!-- Scriptures Tab -->
