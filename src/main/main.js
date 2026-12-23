@@ -44,6 +44,23 @@ function readCliArg(flag, fallback = '') {
   return match ? match.slice(prefix.length) : fallback;
 }
 
+const CLI_USER_DATA_DIR = readCliArg('--user-data-dir', '');
+if (CLI_USER_DATA_DIR) {
+  app.setPath('userData', path.resolve(CLI_USER_DATA_DIR));
+}
+
+function getApiRuntimeOverrides() {
+  const enabledFlag = process.argv.includes('--api-enabled') || process.env.JLYW_API_ENABLED === '1';
+  const allowLanFlag = process.argv.includes('--api-allow-lan') || process.env.JLYW_API_ALLOW_LAN === '1';
+  const portRaw = readCliArg('--api-port', process.env.JLYW_API_PORT || '');
+  const hasPort = portRaw !== '' && /^\d+$/.test(portRaw);
+  return {
+    enabled: enabledFlag ? true : null,
+    allowLan: allowLanFlag ? true : null,
+    port: hasPort ? Number(portRaw) : null,
+  };
+}
+
 function getLocalIps() {
   const nets = os.networkInterfaces();
   const ips = [];
@@ -259,10 +276,17 @@ async function startApiServer() {
     apiServer = null;
   }
   const settings = store.getSettings();
-  const port = IS_SMOKE ? 0 : Number(settings.apiPort) || 8790;
-  const host = settings.apiAllowLan ? '0.0.0.0' : '127.0.0.1';
-  if (!settings.apiEnabled || IS_SMOKE) {
-    return { running: false, host, port, allowLan: Boolean(settings.apiAllowLan), ips: getLocalIps() };
+  const overrides = getApiRuntimeOverrides();
+  const apiEnabled = overrides.enabled !== null ? overrides.enabled : Boolean(settings.apiEnabled);
+  const apiAllowLan = overrides.allowLan !== null ? overrides.allowLan : Boolean(settings.apiAllowLan);
+  const port = IS_SMOKE
+    ? 0
+    : overrides.port !== null
+      ? overrides.port
+      : Number(settings.apiPort) || 8790;
+  const host = apiAllowLan ? '0.0.0.0' : '127.0.0.1';
+  if (!apiEnabled || IS_SMOKE) {
+    return { running: false, host, port, allowLan: apiAllowLan, ips: getLocalIps() };
   }
 
   apiServer = createApiServer({
@@ -279,11 +303,12 @@ async function startApiServer() {
 
   try {
     const info = await apiServer.start();
+    console.log(`[api] listening http://${info.host}:${info.port} (allowLan=${apiAllowLan})`);
     return {
       running: true,
       host: info.host,
       port: info.port,
-      allowLan: Boolean(settings.apiAllowLan),
+      allowLan: apiAllowLan,
       ips: getLocalIps(),
     };
   } catch (err) {
@@ -292,7 +317,7 @@ async function startApiServer() {
       running: false,
       host,
       port,
-      allowLan: Boolean(settings.apiAllowLan),
+      allowLan: apiAllowLan,
       error: err.message,
       ips: getLocalIps(),
     };
