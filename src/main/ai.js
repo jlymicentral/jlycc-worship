@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 const DEFAULT_REGION = 'us-central1';
 const DEFAULT_MODEL = 'gemini-2.5-flash';
 const MAX_SA_JSON_BYTES = 20 * 1024;
+const MAX_ENCRYPTED_CRED_BYTES = 64 * 1024;
 const REQUIRED_TOKEN_URI = 'https://oauth2.googleapis.com/token';
 const CLOUD_SCOPE = 'https://www.googleapis.com/auth/cloud-platform';
 const TOKEN_EXPIRY_BUFFER_MS = 60 * 1000;
@@ -15,6 +16,7 @@ const ENCRYPTED_FILENAME = 'ai-service-account.enc';
 const O_NOFOLLOW = fs.constants.O_NOFOLLOW || 0;
 const REGION_RE = /^[a-z0-9-]{2,40}$/;
 const MODEL_RE = /^[a-zA-Z0-9._-]{2,80}$/;
+const PROJECT_ID_RE = /^[a-z][a-z0-9-]{2,62}$/;
 
 function base64UrlEncode(input) {
   const buf = Buffer.isBuffer(input) ? input : Buffer.from(String(input), 'utf8');
@@ -37,7 +39,7 @@ function validateAiConfig({ region = DEFAULT_REGION, model = DEFAULT_MODEL } = {
   if (!REGION_RE.test(cleanRegion)) {
     return { ok: false, error: `Invalid region "${cleanRegion}".` };
   }
-  if (!MODEL_RE.test(cleanModel)) {
+  if (!MODEL_RE.test(cleanModel) || cleanModel.includes('..')) {
     return { ok: false, error: `Invalid model "${cleanModel}".` };
   }
   return { ok: true, region: cleanRegion, model: cleanModel };
@@ -74,8 +76,8 @@ function validateServiceAccountJson(input) {
   if (obj.type !== 'service_account') {
     return { ok: false, error: 'JSON type must be "service_account".' };
   }
-  if (typeof obj.project_id !== 'string' || !obj.project_id.trim()) {
-    return { ok: false, error: 'Missing required field: project_id.' };
+  if (typeof obj.project_id !== 'string' || !PROJECT_ID_RE.test(obj.project_id.trim())) {
+    return { ok: false, error: 'Missing or invalid field: project_id.' };
   }
   if (typeof obj.client_email !== 'string' || !obj.client_email.includes('@')) {
     return { ok: false, error: 'Missing or invalid field: client_email.' };
@@ -86,6 +88,11 @@ function validateServiceAccountJson(input) {
     !obj.private_key.includes('END PRIVATE KEY')
   ) {
     return { ok: false, error: 'Missing or invalid field: private_key (PEM PRIVATE KEY expected).' };
+  }
+  try {
+    crypto.createPrivateKey(obj.private_key);
+  } catch {
+    return { ok: false, error: 'Invalid private_key PEM content.' };
   }
   if (obj.token_uri !== REQUIRED_TOKEN_URI) {
     return { ok: false, error: `token_uri must be "${REQUIRED_TOKEN_URI}".` };
@@ -131,6 +138,9 @@ function buildVertexEndpoint({ region = DEFAULT_REGION, projectId, model = DEFAU
 function readJsonFileSafe(filePath) {
   const resolved = path.resolve(String(filePath || ''));
   if (!resolved) throw new Error('File path is required.');
+  if (path.extname(resolved).toLowerCase() !== '.json') {
+    throw new Error('Only .json service-account files are allowed.');
+  }
   let fd;
   try {
     fd = fs.openSync(resolved, fs.constants.O_RDONLY | O_NOFOLLOW);
@@ -158,7 +168,7 @@ function writeBufferNoFollow(filePath, buf) {
     fd = fs.openSync(filePath, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | O_NOFOLLOW, 0o600);
   } catch (err) {
     if (err && err.code === 'ELOOP') throw new Error('Symlinks are not allowed.');
-    throw err;
+    throw new Error('Failed to write file safely.');
   }
   try {
     let offset = 0;
@@ -168,6 +178,79 @@ function writeBufferNoFollow(filePath, buf) {
   } finally {
     fs.closeSync(fd);
   }
+}
+
+async function exchangeAccessToken(sa, { fetchImpl = (...args) => globalThis.fetch(...args), nowSec = Math.floor(Date.now() / 1000) } = {}) {
+  const assertion = buildJwtAssertion(sa, nowSec);
+  const body = new URLSearchParams({
+    grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+    assertion,
+  }).toString();
+
+  const res = await fetchImpl(sa.token_uri, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body,
+  });
+
+  if (!res.ok) {
+    throw new Error(`Token exchange failed (HTTP ${res.status}).`);
+  }
+
+  const data = await res.json();
+  if (!data || typeof data.access_token !== 'string' || !data.access_token) {
+    throw new Error('Token exchange response missing access_token.');
+  }
+  const expiresInSec = Number(data.expires_in) > 0 ? Number(data.expires_in) : 3600;
+  return { accessToken: data.access_token, expiresInSec };
+}
+
+async function callVertexGenerateContent({
+  sa,
+  accessToken,
+  region = DEFAULT_REGION,
+  model = DEFAULT_MODEL,
+  prompt,
+  systemInstruction = '',
+  temperature = 0.2,
+  maxOutputTokens = 2048,
+  responseMimeType = '',
+  fetchImpl = (...args) => globalThis.fetch(...args),
+}) {
+  const url = buildVertexEndpoint({ region, projectId: sa.project_id, model });
+  const reqBody = {
+    contents: [{ role: 'user', parts: [{ text: String(prompt || '') }] }],
+    generationConfig: {
+      temperature,
+      maxOutputTokens,
+    },
+  };
+  if (systemInstruction) {
+    reqBody.systemInstruction = { parts: [{ text: String(systemInstruction) }] };
+  }
+  if (responseMimeType) {
+    reqBody.generationConfig.responseMimeType = responseMimeType;
+  }
+
+  const res = await fetchImpl(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(reqBody),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Vertex AI request failed (HTTP ${res.status}).`);
+  }
+
+  const data = await res.json();
+  return {
+    ok: true,
+    status: res.status,
+    text: extractCandidateText(data),
+  };
 }
 
 function extractCandidateText(data) {
@@ -205,6 +288,8 @@ function createAiClient({
       const fd = fs.openSync(credPath, fs.constants.O_RDONLY | O_NOFOLLOW);
       let raw;
       try {
+        const stat = fs.fstatSync(fd);
+        if (!stat.isFile() || stat.size > MAX_ENCRYPTED_CRED_BYTES) return;
         raw = fs.readFileSync(fd);
       } finally {
         fs.closeSync(fd);
@@ -317,30 +402,12 @@ function createAiClient({
       return tokenCache.accessToken;
     }
 
-    const assertion = buildJwtAssertion(state.sa, Math.floor(nowMs / 1000));
-    const body = new URLSearchParams({
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion,
-    }).toString();
-
-    const res = await fetchImpl(state.sa.token_uri, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body,
+    const { accessToken, expiresInSec } = await exchangeAccessToken(state.sa, {
+      fetchImpl,
+      nowSec: Math.floor(nowMs / 1000),
     });
-
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      throw new Error(`Token exchange failed (HTTP ${res.status})${errText ? `: ${errText.slice(0, 160)}` : ''}`);
-    }
-
-    const data = await res.json();
-    if (!data || typeof data.access_token !== 'string' || !data.access_token) {
-      throw new Error('Token exchange response missing access_token.');
-    }
-    const expiresInSec = Number(data.expires_in) > 0 ? Number(data.expires_in) : 3600;
     tokenCache = {
-      accessToken: data.access_token,
+      accessToken,
       expiresAtMs: nowMs + expiresInSec * 1000,
     };
     return tokenCache.accessToken;
@@ -354,47 +421,19 @@ function createAiClient({
     responseMimeType = '',
   } = {}) {
     if (!state) throw new Error('AI is not connected. Add a Google Cloud service-account JSON in Settings.');
-    const token = await getAccessToken();
-    const url = buildVertexEndpoint({
+    const accessToken = await getAccessToken();
+    return callVertexGenerateContent({
+      sa: state.sa,
+      accessToken,
       region: state.region,
-      projectId: state.sa.project_id,
       model: state.model,
+      prompt,
+      systemInstruction,
+      temperature,
+      maxOutputTokens,
+      responseMimeType,
+      fetchImpl,
     });
-
-    const reqBody = {
-      contents: [{ role: 'user', parts: [{ text: String(prompt || '') }] }],
-      generationConfig: {
-        temperature,
-        maxOutputTokens,
-      },
-    };
-    if (systemInstruction) {
-      reqBody.systemInstruction = { parts: [{ text: String(systemInstruction) }] };
-    }
-    if (responseMimeType) {
-      reqBody.generationConfig.responseMimeType = responseMimeType;
-    }
-
-    const res = await fetchImpl(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(reqBody),
-    });
-
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      throw new Error(`Vertex AI request failed (HTTP ${res.status})${errText ? `: ${errText.slice(0, 160)}` : ''}`);
-    }
-
-    const data = await res.json();
-    return {
-      ok: true,
-      status: res.status,
-      text: extractCandidateText(data),
-    };
   }
 
   async function testConnection() {
@@ -438,5 +477,9 @@ module.exports = {
   validateServiceAccountJson,
   buildJwtAssertion,
   buildVertexEndpoint,
+  readJsonFileSafe,
+  writeBufferNoFollow,
+  exchangeAccessToken,
+  callVertexGenerateContent,
   createAiClient,
 };

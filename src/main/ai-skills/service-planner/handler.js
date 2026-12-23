@@ -51,22 +51,22 @@ function validate(data, { input, commands } = {}) {
       });
     } else if (type === 'scripture') {
       const ref = typeof raw.reference === 'string' ? raw.reference.trim() : '';
+      const entryBibleId = (typeof raw.bibleId === 'string' && raw.bibleId.trim()) || bibleId;
       if (!ref) continue;
-      if (commands && typeof commands.lookupScripture === 'function') {
-        const check = commands.lookupScripture({ bibleId, reference: ref });
-        if (!check || !check.ok) {
-          dropped.push(ref);
-          continue;
-        }
-        items.push({
-          type: 'scripture',
-          reference: check.reference || ref,
-          bibleId: check.bible ? check.bible.id : bibleId,
-          notes,
-        });
-      } else {
-        items.push({ type: 'scripture', reference: ref, bibleId, notes });
+      if (!(commands && typeof commands.lookupScripture === 'function')) {
+        return { ok: false, error: 'Local Bible lookup is unavailable; cannot verify scripture references.' };
       }
+      const check = commands.lookupScripture({ bibleId: entryBibleId, reference: ref });
+      if (!check || !check.ok) {
+        dropped.push(ref);
+        continue;
+      }
+      items.push({
+        type: 'scripture',
+        reference: check.reference || ref,
+        bibleId: check.bible ? check.bible.id : entryBibleId,
+        notes,
+      });
     } else if (type === 'announcement') {
       const annTitle = typeof raw.title === 'string' && raw.title.trim() ? raw.title.trim().slice(0, 120) : 'Announcement';
       const annText = typeof raw.text === 'string' ? raw.text.trim().slice(0, 500) : '';
@@ -78,7 +78,7 @@ function validate(data, { input, commands } = {}) {
     return { ok: false, error: 'No valid schedule items produced.' };
   }
 
-  return { ok: true, preview: { title, items, dropped } };
+  return { ok: true, preview: { title, items, droppedCount: dropped.length } };
 }
 
 function apply(preview, commands) {

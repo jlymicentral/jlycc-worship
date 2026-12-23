@@ -37,11 +37,13 @@ function createPresentationState(initialSchedule = null) {
 
   function pushLiveHistory() {
     if (state.liveItemIndex < 0) return;
+    const item = getItemAt(state.liveItemIndex);
+    const itemId = item && item.id ? item.id : null;
     const prev = state.liveHistory[state.liveHistory.length - 1];
-    if (prev && prev.itemIndex === state.liveItemIndex && prev.slideIndex === state.liveSlideIndex) {
+    if (prev && prev.itemIndex === state.liveItemIndex && prev.slideIndex === state.liveSlideIndex && prev.itemId === itemId) {
       return;
     }
-    state.liveHistory.push({ itemIndex: state.liveItemIndex, slideIndex: state.liveSlideIndex });
+    state.liveHistory.push({ itemId, itemIndex: state.liveItemIndex, slideIndex: state.liveSlideIndex });
     if (state.liveHistory.length > MAX_LIVE_HISTORY) {
       state.liveHistory.shift();
     }
@@ -129,12 +131,14 @@ function createPresentationState(initialSchedule = null) {
 
     removeScheduleItem(index) {
       if (index < 0 || index >= state.schedule.items.length) return;
-      state.schedule.items.splice(index, 1);
+      const [removed] = state.schedule.items.splice(index, 1);
+      const removedId = removed && removed.id ? removed.id : null;
       if (state.schedule.items.length === 0) {
         state.previewItemIndex = -1;
         state.liveItemIndex = -1;
         state.previewSlideIndex = 0;
         state.liveSlideIndex = 0;
+        state.liveHistory = [];
       } else {
         if (state.previewItemIndex >= state.schedule.items.length) {
           state.previewItemIndex = state.schedule.items.length - 1;
@@ -146,6 +150,12 @@ function createPresentationState(initialSchedule = null) {
         } else if (state.liveItemIndex > index) {
           state.liveItemIndex -= 1;
         }
+        state.liveHistory = state.liveHistory
+          .filter((entry) => (removedId && entry.itemId ? entry.itemId !== removedId : entry.itemIndex !== index))
+          .map((entry) => ({
+            ...entry,
+            itemIndex: entry.itemIndex > index ? entry.itemIndex - 1 : entry.itemIndex,
+          }));
       }
       emitChange();
     },
@@ -164,6 +174,10 @@ function createPresentationState(initialSchedule = null) {
       };
       state.previewItemIndex = remap(state.previewItemIndex);
       state.liveItemIndex = remap(state.liveItemIndex);
+      state.liveHistory = state.liveHistory.map((entry) => ({
+        ...entry,
+        itemIndex: remap(entry.itemIndex),
+      }));
       emitChange();
     },
 
@@ -203,10 +217,14 @@ function createPresentationState(initialSchedule = null) {
     goBack() {
       while (state.liveHistory.length > 0) {
         const entry = state.liveHistory.pop();
-        const item = getItemAt(entry.itemIndex);
+        let resolvedIndex = entry.itemIndex;
+        if (entry.itemId) {
+          resolvedIndex = state.schedule.items.findIndex((it) => it && it.id === entry.itemId);
+        }
+        const item = getItemAt(resolvedIndex);
         if (!item) continue;
         const maxSlide = Math.max(0, (item.slides || []).length - 1);
-        state.liveItemIndex = entry.itemIndex;
+        state.liveItemIndex = resolvedIndex;
         state.liveSlideIndex = Math.max(0, Math.min(entry.slideIndex, maxSlide));
         state.black = false;
         state.clear = false;

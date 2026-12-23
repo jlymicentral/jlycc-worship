@@ -69,7 +69,8 @@
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   function applyStageTheme(stageEl, textEl, theme) {
@@ -1638,8 +1639,7 @@
           </div>
         </div>
         <div id="ai-dropzone" class="ai-dropzone">
-          <div>Drop Google Cloud service-account <code>.json</code> here, or click <strong>Choose JSON</strong></div>
-          <input id="ai-file-input" type="file" accept=".json,application/json" style="display:none;" />
+          <div>Click <strong>Choose JSON</strong> to select your Google Cloud service-account <code>.json</code> securely</div>
         </div>
         <div class="toolbar-row">
           <button id="ai-choose-btn" type="button" class="small">Choose JSON</button>
@@ -1675,35 +1675,32 @@
       }
     };
 
-    const connectWithFile = async (file) => {
-      if (!file || !window.jly.aiConnect) return;
+    const connectViaDialog = async () => {
+      if (!window.jly.aiConnect) return;
       try {
-        const jsonText = await file.text();
         const res = await window.jly.aiConnect({
-          jsonText,
+          choose: true,
           region: wrap.querySelector('#ai-region').value.trim() || 'us-central1',
           model: wrap.querySelector('#ai-model').value.trim() || 'gemini-2.5-flash',
         });
-        if (!res || res.ok === false) {
-          toast((res && res.error) || 'Failed to connect AI', 'error');
+        if (!res || res.canceled) return;
+        if (res.ok === false) {
+          toast(res.error || 'Failed to connect AI', 'error');
         } else {
           toast(`AI connected: ${res.project_id}`);
         }
         await refreshAiStatusUi();
       } catch (err) {
-        toast(err.message || 'Could not read JSON file', 'error');
+        toast(err.message || 'Could not connect AI', 'error');
       }
     };
 
     const dropzone = wrap.querySelector('#ai-dropzone');
-    const fileInput = wrap.querySelector('#ai-file-input');
-    wrap.querySelector('#ai-choose-btn').addEventListener('click', () => fileInput.click());
-    dropzone.addEventListener('click', () => fileInput.click());
-    fileInput.addEventListener('change', (e) => {
-      const f = e.target.files && e.target.files[0];
-      if (f) connectWithFile(f);
-      e.target.value = '';
+    wrap.querySelector('#ai-choose-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      connectViaDialog();
     });
+    dropzone.addEventListener('click', () => connectViaDialog());
     dropzone.addEventListener('dragover', (e) => {
       e.preventDefault();
       dropzone.classList.add('dragover');
@@ -1712,8 +1709,7 @@
     dropzone.addEventListener('drop', (e) => {
       e.preventDefault();
       dropzone.classList.remove('dragover');
-      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-      if (f) connectWithFile(f);
+      toast('Click Choose JSON to select your service-account file securely.');
     });
     wrap.querySelector('#ai-test-btn').addEventListener('click', async () => {
       toast('Testing Vertex AI connection...');
@@ -1727,7 +1723,6 @@
       toast('AI disconnected');
     });
     refreshAiStatusUi();
-    `;
     wrap.querySelector('#m-set-logo').addEventListener('click', async () => {
       const res = await window.jly.pickLogo();
       if (res && res.ok) toast('Logo updated');

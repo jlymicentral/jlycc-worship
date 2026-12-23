@@ -3,8 +3,8 @@
 ## DESIGN
 - **Reuse map**:
   - `src/renderer/index.html:1`, `src/renderer/styles.css:1`, `src/renderer/app.js:1`: restructured into EW8 layout (top icon+label toolbar, Schedule | Preview | Live, output thumbnail strips, bottom library tabs with Songs left tree + sortable table).
-  - `src/db/store.js:36`: reused existing SQLite store; added `copyright` column (with `PRAGMA table_info` migration) and `collections` table.
-  - `src/core/validate.js:230`: extended `validateSong` with optional `copyright`; added `validateCollection`.
+  - `src/db/store.js:38`: reused existing SQLite store; added `copyright` column (with `PRAGMA table_info` migration) and `collections` table.
+  - `src/core/validate.js:274`: extended `validateSong` with optional `copyright`; added `validateCollection`.
   - `src/core/schedule.js:125`: reused `serializeSchedule` inside new `serializeStandaloneSchedule` (embeds media inside `mediaDir` as base64 data URIs or records in `missingMedia`).
   - `src/core/recent.js:1`: extracted pure `pushRecentFile(list, filePath, max = 8)` helper; reused by `src/main/main.js`.
   - `src/core/defaults.js:98`: added `layoutMode: 'split'` and `accentColor: '#3b82f6'`.
@@ -67,5 +67,42 @@ RESULT: DONE
   - Live Vertex AI API call (no real Google Cloud service-account JSON available in container). Run `npm run ai:smoke -- <path.json>` with a real key to verify live connectivity.
   - Interactive manual drag-drop and OS keychain (`safeStorage`) round-trip inside a real desktop session.
   - `tests/ai-setup.test.js:114` Hermes YAML check (missing `ruby` in container).
+
+RESULT: DONE
+
+---
+
+## FIX ROUND 1
+
+### Changes
+- **Gate A Must #1 / Gate B Must #4 (SyntaxError)**: Removed stray `` `; `` after `refreshAiStatusUi();` in `src/renderer/app.js`. Added `tests/fix-round1.test.js` running `node --check` on every `src/renderer/*.js` and `src/main/**/*.js`.
+- **Gate A Must #2 (dropzone click bubbling)**: Removed nested `<input id="ai-file-input">` from `#ai-dropzone`; stopped propagation on `#ai-choose-btn`.
+- **Gate B Must #1 & #2 (no service-account key / arbitrary `filePath` in renderer or `ai:connect` IPC)**:
+  - `src/renderer/app.js` no longer reads `file.text()` or sends `jsonText`/`filePath`. Dropzone and `Choose JSON` trigger `window.jly.aiConnect({ choose: true, region, model })`.
+  - `src/main/main.js` `handleAiConnect()` rejects any payload containing `jsonText` or `filePath` and opens `dialog.showOpenDialog` in the main process only.
+  - `src/main/ai.js` `readJsonFileSafe()` additionally enforces `.json` extension.
+- **Gate B Must #3 (`schedule:open` confinement)**: `schedule:open` IPC now checks `isAllowedRecentSchedule(fp, store.getSettings().recentFiles)` before opening any renderer-supplied path.
+- **Gate A Should #1 / Gate B Should #1 (bounded standalone export)**: `readMediaFileBounded()` opens media with `O_RDONLY | O_NOFOLLOW`, verifies `isFile()` and `size <= 10 MB` before reading; writes export output with `writeBufferNoFollow()`.
+- **Gate A Should #2 (DRY)**: Exported `readJsonFileSafe`, `exchangeAccessToken`, and `callVertexGenerateContent` from `src/main/ai.js` and reused them in `scripts/ai-smoke.js` (with `validateAiConfig`). Extracted `toggleOutputWindow()` and `setLayoutMode()` in `src/main/main.js`.
+- **Gate A Should #3 (KISS)**: Simplified dead ternary in `src/main/ai-skills/song-slides/handler.js`.
+- **Gate A Should #4 (`liveHistory`)**: Stored `itemId` alongside `itemIndex` in `src/main/state.js`; filtered/remapped history on `removeScheduleItem()` and `moveScheduleItem()`, resolved by `itemId` in `goBack()`.
+- **Gate A Should #5 (tooltip mismatch)**: Removed `(Ctrl+X)/(Ctrl+C)/(Ctrl+V)` from Edit button tooltips in `src/renderer/index.html`.
+- **Gate A Should #6 (tests & DESIGN drift)**: Fixed line refs (`src/core/validate.js:274`, `src/db/store.js:38`). Added unit tests for `song-slides`, `lyric-translate`, `service-planner`, and `tests/fix-round1.test.js`.
+- **Gate B Should #2 (Electron window hardening)**: Added `sandbox: true`, `will-navigate` deny, and `setWindowOpenHandler(() => ({ action: 'deny' }))` on both `mainWindow` and `outputWindow`. Added minimal `src/main/output-preload.js` exposing only `getBootstrap` and `onState` for `outputWindow`.
+- **Gate B Should #3 (AI validation & sanitized errors)**: Added `PROJECT_ID_RE`, `crypto.createPrivateKey()`, `..` rejection in `MODEL_RE`, `isFile()` + byte cap in `loadSaved()`, sanitized HTTP/fs error messages, and `MAX_SKILL_INPUT_CHARS` (16,000) in `runSkill`.
+- **Gate B Should #4 (fail-closed scripture verification)**: `scripture-finder` and `service-planner` now fail closed if `commands.lookupScripture` is missing, respect per-entry `bibleId`, and return `droppedCount` instead of `dropped` ref lists.
+- **Gate B Should #5 (XSS defense-in-depth)**: Added `.replace(/'/g, '&#39;')` to `escapeHtml()` in `src/renderer/app.js`.
+
+### Test Changes
+- Updated `tests/ai-quickconnect.test.js` assertion from `assert.deepEqual(res.preview.dropped, ['Hezekiah 9:9'])` to `assert.equal(res.preview.droppedCount, 1)` + `assert.equal('dropped' in res.preview, false)` to verify unverified refs are still dropped without leaking unverified ref strings to the renderer. All other existing assertions preserved.
+
+### Verification
+- **TESTED**:
+  - `node --check scripts/ai-smoke.js && npm test`: **54/55 pass** (only failure is pre-existing `tests/ai-setup.test.js:114` `spawnSync ruby ENOENT`).
+  - `xvfb-run -a npx electron . --smoke --no-sandbox`: `SMOKE OK` (exit 0).
+- **NOT TESTED**:
+  - Live Vertex AI API call (no real Google Cloud service-account JSON in container).
+  - Real multi-monitor desktop interactive check of native file dialog and `safeStorage` round-trip.
+  - `tests/ai-setup.test.js:114` Hermes YAML check (missing `ruby`).
 
 RESULT: DONE

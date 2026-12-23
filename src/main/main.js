@@ -12,7 +12,7 @@ const { createPresentationState } = require('./state');
 const { createWsControlServer } = require('./ws-server');
 const { createApiServer } = require('./api-server');
 const { createCommands } = require('./commands');
-const { createAiClient } = require('./ai');
+const { createAiClient, writeBufferNoFollow } = require('./ai');
 const { runSkill, applySkillPreview } = require('./ai-skills');
 const { parseLyrics } = require('../core/lyrics');
 const { normalizeBibleJson } = require('../core/scripture');
@@ -166,6 +166,79 @@ const MIME_BY_EXT = {
   '.mov': 'video/quicktime',
 };
 
+const MAX_STANDALONE_EMBED_BYTES = 10 * 1024 * 1024;
+const O_NOFOLLOW = fs.constants.O_NOFOLLOW || 0;
+
+function readMediaFileBounded(filePath, maxBytes = MAX_STANDALONE_EMBED_BYTES) {
+  let fd;
+  try {
+    fd = fs.openSync(filePath, fs.constants.O_RDONLY | O_NOFOLLOW);
+  } catch {
+    return null;
+  }
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.size > maxBytes) return null;
+    return fs.readFileSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function isAllowedRecentSchedule(filePath, recentFiles) {
+  if (typeof filePath !== 'string' || !filePath.trim()) return false;
+  if (!Array.isArray(recentFiles) || recentFiles.length === 0) return false;
+  const resolved = path.resolve(filePath);
+  return recentFiles.some((entry) => typeof entry === 'string' && path.resolve(entry) === resolved);
+}
+
+function attachWindowSecurityGuards(win) {
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (event) => {
+    event.preventDefault();
+  });
+}
+
+function toggleOutputWindow() {
+  if (outputWindow && !outputWindow.isDestroyed() && outputWindow.isVisible()) {
+    outputWindow.hide();
+    return { ok: true, visible: false };
+  }
+  const win = createOutputWindow(true);
+  positionOutputWindow(win, store.getSettings().outputDisplayId);
+  win.show();
+  return { ok: true, visible: true };
+}
+
+function setLayoutMode(layoutMode) {
+  const updated = store.updateSettings({ layoutMode });
+  broadcast('event:settings', updated);
+  buildMenu();
+}
+
+async function handleAiConnect(payload) {
+  if (payload !== undefined && payload !== null && !isPlainObject(payload)) {
+    return { ok: false, error: 'Invalid AI connect payload.' };
+  }
+  const opts = isPlainObject(payload) ? payload : {};
+  if ('jsonText' in opts || 'filePath' in opts) {
+    return { ok: false, error: 'Service-account files must be selected via the native file dialog.' };
+  }
+  const res = await dialog.showOpenDialog(mainWindow, {
+    title: 'Select Google Cloud Service-Account JSON',
+    filters: [{ name: 'JSON', extensions: ['json'] }],
+    properties: ['openFile'],
+  });
+  if (res.canceled || !res.filePaths || res.filePaths.length === 0) {
+    return { ok: false, canceled: true };
+  }
+  return aiClient.connect({
+    filePath: res.filePaths[0],
+    region: typeof opts.region === 'string' ? opts.region : undefined,
+    model: typeof opts.model === 'string' ? opts.model : undefined,
+  });
+}
+
 async function exportStandaloneScheduleDialog() {
   const snapshot = presState.getSnapshot();
   const res = await dialog.showSaveDialog(mainWindow, {
@@ -188,14 +261,15 @@ async function exportStandaloneScheduleDialog() {
       const byId = mediaList.find((m) => m.id === ref);
       const target = byId ? byId.filePath : ref;
       const safe = resolveSafePath(mediaDir, target, { allowMissing: false });
-      const data = fs.readFileSync(safe);
+      const data = readMediaFileBounded(safe, MAX_STANDALONE_EMBED_BYTES);
+      if (!data) return null;
       const ext = path.extname(safe).toLowerCase();
       return { data, mimeType: MIME_BY_EXT[ext] || 'application/octet-stream' };
     },
   });
 
   const parsed = JSON.parse(json);
-  fs.writeFileSync(res.filePath, json, 'utf8');
+  writeBufferNoFollow(res.filePath, Buffer.from(json, 'utf8'));
   return {
     ok: true,
     filePath: res.filePath,
@@ -240,10 +314,12 @@ function createMainWindow() {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
       preload: path.join(__dirname, 'preload.js'),
     },
   });
 
+  attachWindowSecurityGuards(mainWindow);
   mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -270,10 +346,12 @@ function createOutputWindow(show = true) {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
-      preload: path.join(__dirname, 'preload.js'),
+      sandbox: true,
+      preload: path.join(__dirname, 'output-preload.js'),
     },
   });
 
+  attachWindowSecurityGuards(outputWindow);
   outputWindow.setMenuBarVisibility(false);
   outputWindow.loadFile(path.join(__dirname, '..', 'renderer', 'output.html'));
   outputWindow.once('ready-to-show', () => {
@@ -518,15 +596,7 @@ function buildMenu() {
         { type: 'separator' },
         {
           label: 'Show Live Output',
-          click: () => {
-            if (outputWindow && !outputWindow.isDestroyed() && outputWindow.isVisible()) {
-              outputWindow.hide();
-            } else {
-              const win = createOutputWindow(true);
-              positionOutputWindow(win, store.getSettings().outputDisplayId);
-              win.show();
-            }
-          },
+          click: () => toggleOutputWindow(),
         },
       ],
     },
@@ -537,31 +607,19 @@ function buildMenu() {
           label: 'Preview and Live',
           type: 'radio',
           checked: !settings.layoutMode || settings.layoutMode === 'split',
-          click: () => {
-            const updated = store.updateSettings({ layoutMode: 'split' });
-            broadcast('event:settings', updated);
-            buildMenu();
-          },
+          click: () => setLayoutMode('split'),
         },
         {
           label: 'Preview and Live Combined',
           type: 'radio',
           checked: settings.layoutMode === 'combined',
-          click: () => {
-            const updated = store.updateSettings({ layoutMode: 'combined' });
-            broadcast('event:settings', updated);
-            buildMenu();
-          },
+          click: () => setLayoutMode('combined'),
         },
         {
           label: 'Live with Resource Preview',
           type: 'radio',
           checked: settings.layoutMode === 'live-resource',
-          click: () => {
-            const updated = store.updateSettings({ layoutMode: 'live-resource' });
-            broadcast('event:settings', updated);
-            buildMenu();
-          },
+          click: () => setLayoutMode('live-resource'),
         },
         { type: 'separator' },
         {
@@ -579,15 +637,7 @@ function buildMenu() {
         },
         {
           label: 'Toggle Output Window',
-          click: () => {
-            if (outputWindow && !outputWindow.isDestroyed() && outputWindow.isVisible()) {
-              outputWindow.hide();
-            } else {
-              const win = createOutputWindow(true);
-              positionOutputWindow(win, store.getSettings().outputDisplayId);
-              win.show();
-            }
-          },
+          click: () => toggleOutputWindow(),
         },
         { type: 'separator' },
         { role: 'reload' },
@@ -813,7 +863,18 @@ function registerIpc() {
     presState.setSchedule({ title: 'Sunday Service', items: [] }, '');
     return { ok: true };
   });
-  handle('schedule:open', (fp) => openScheduleDialog(typeof fp === 'string' && fp ? fp : undefined));
+  handle('schedule:open', (fp) => {
+    if (fp === undefined || fp === null || fp === '') {
+      return openScheduleDialog(undefined);
+    }
+    if (typeof fp !== 'string') {
+      return { ok: false, error: 'Invalid schedule path.' };
+    }
+    if (!isAllowedRecentSchedule(fp, store.getSettings().recentFiles)) {
+      return { ok: false, error: 'Schedule path is not in Recent Files.' };
+    }
+    return openScheduleDialog(fp);
+  });
   handle('schedule:save', (saveAs) => saveScheduleDialog(Boolean(saveAs)));
   handle('schedule:exportStandalone', () => exportStandaloneScheduleDialog());
   handle('schedule:title', (title) => {
@@ -855,16 +916,7 @@ function registerIpc() {
     buildMenu();
     return res;
   });
-  handle('output:toggle', () => {
-    if (outputWindow && !outputWindow.isDestroyed() && outputWindow.isVisible()) {
-      outputWindow.hide();
-      return { ok: true, visible: false };
-    }
-    const win = createOutputWindow(true);
-    positionOutputWindow(win, store.getSettings().outputDisplayId);
-    win.show();
-    return { ok: true, visible: true };
-  });
+  handle('output:toggle', () => toggleOutputWindow());
   handle('output:displays', () => getDisplaysInfo());
   handle('settings:pickLogo', () => handlePickLogo());
   handle('ws:restart', async () => {
@@ -923,7 +975,7 @@ function registerIpc() {
   handle('connector:pull', async (payload) => commands.pullJlycc(payload));
 
   // AI Quick Connect (strictly main-process only; status never returns secrets)
-  handle('ai:connect', (payload) => aiClient.connect(payload));
+  handle('ai:connect', (payload) => handleAiConnect(payload));
   handle('ai:status', () => aiClient.getStatus());
   handle('ai:test', () => aiClient.testConnection());
   handle('ai:disconnect', () => aiClient.disconnect());

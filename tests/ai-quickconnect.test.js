@@ -11,11 +11,12 @@ const {
   MAX_SA_JSON_BYTES,
   REQUIRED_TOKEN_URI,
   CLOUD_SCOPE,
+  validateAiConfig,
   validateServiceAccountJson,
   buildJwtAssertion,
   createAiClient,
 } = require('../src/main/ai');
-const { parseModelJson, runSkill } = require('../src/main/ai-skills');
+const { parseModelJson, runSkill, applySkillPreview } = require('../src/main/ai-skills');
 
 function makeTempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'myworship-ai-'));
@@ -70,6 +71,19 @@ test('validateServiceAccountJson accepts good key and rejects bad variants', () 
   const oversize = validateServiceAccountJson('x'.repeat(MAX_SA_JSON_BYTES + 1));
   assert.equal(oversize.ok, false);
   assert.match(oversize.error, /20 KB/i);
+
+  const badProject = validateServiceAccountJson({ ...good, project_id: 'BAD PROJECT!' });
+  assert.equal(badProject.ok, false);
+  assert.match(badProject.error, /project_id/i);
+
+  const fakePem = validateServiceAccountJson({
+    ...good,
+    private_key: '-----BEGIN PRIVATE KEY-----\nNOT_REAL_KEY\n-----END PRIVATE KEY-----\n',
+  });
+  assert.equal(fakePem.ok, false);
+  assert.match(fakePem.error, /private_key/i);
+
+  assert.equal(validateAiConfig({ region: 'us-central1', model: 'gemini..evil' }).ok, false);
 });
 
 test('buildJwtAssertion creates verifiable RS256 JWT with expected claims', () => {
@@ -224,7 +238,28 @@ test('skill handlers reject malformed JSON and scripture-finder drops missing lo
   assert.equal(res.ok, true);
   assert.equal(res.preview.references.length, 1);
   assert.equal(res.preview.references[0].reference, 'John 3:16');
-  assert.deepEqual(res.preview.dropped, ['Hezekiah 9:9']);
+  assert.equal(res.preview.droppedCount, 1);
+  assert.equal('dropped' in res.preview, false);
+
+  // Fail-closed when lookupScripture is missing
+  const noLookupRes = await runSkill({
+    skillId: 'scripture-finder',
+    input: { text: 'hope' },
+    aiClient: mockAi,
+    commands: {},
+  });
+  assert.equal(noLookupRes.ok, false);
+  assert.match(noLookupRes.error, /unavailable|verify/i);
+
+  // Oversized input rejected before calling model
+  const hugeInputRes = await runSkill({
+    skillId: 'announcement-writer',
+    input: { text: 'x'.repeat(16001) },
+    aiClient: mockAi,
+    commands: mockCommands,
+  });
+  assert.equal(hugeInputRes.ok, false);
+  assert.match(hugeInputRes.error, /limit/i);
 
   // Malformed announcement (>80 chars) rejected
   const badAlertAi = {
@@ -242,4 +277,94 @@ test('skill handlers reject malformed JSON and scripture-finder drops missing lo
   });
   assert.equal(badAlert.ok, false);
   assert.match(badAlert.error, /80/);
+});
+
+test('song-slides, lyric-translate, and service-planner handlers validate and apply', async () => {
+  const savedSongs = [];
+  const addedItems = [];
+  const mockCommands = {
+    saveSong: (song) => {
+      savedSongs.push(song);
+      return { id: 'song-1', ...song };
+    },
+    listSongs: () => [{ id: 's1', title: 'Amazing Grace' }],
+    lookupScripture: ({ reference }) =>
+      reference === 'Psalm 23:1'
+        ? { ok: true, bible: { id: 'kjv' }, reference: 'Psalm 23:1', verses: [{ verse: 1, text: 'The Lord is my shepherd.' }] }
+        : { ok: false },
+    addScheduleItem: (item) => {
+      addedItems.push(item);
+      return { ok: true };
+    },
+  };
+
+  // song-slides
+  const slideAi = {
+    getStatus: () => ({ connected: true }),
+    generateContent: async () => ({
+      ok: true,
+      text: JSON.stringify({
+        title: 'Test Song',
+        author: 'Author',
+        sections: [{ label: 'Verse 1', slides: ['Line 1\nLine 2'] }],
+      }),
+    }),
+  };
+  const slideRun = await runSkill({ skillId: 'song-slides', input: { text: 'Line 1\nLine 2' }, aiClient: slideAi, commands: mockCommands });
+  assert.equal(slideRun.ok, true);
+  const slideApply = applySkillPreview({ skillId: 'song-slides', preview: slideRun.preview, commands: mockCommands });
+  assert.equal(slideApply.ok, true);
+  assert.equal(savedSongs.length, 1);
+
+  // lyric-translate
+  const trAi = {
+    getStatus: () => ({ connected: true }),
+    generateContent: async () => ({
+      ok: true,
+      text: JSON.stringify({
+        title: 'Amazing Grace (TL)',
+        sourceLang: 'English',
+        targetLang: 'Tagalog',
+        pairs: [{ label: 'Verse 1', source: 'Amazing grace', translated: 'Kamangha-manghang biyaya' }],
+      }),
+    }),
+  };
+  const trRun = await runSkill({ skillId: 'lyric-translate', input: { text: 'Amazing grace', targetLang: 'Tagalog' }, aiClient: trAi, commands: mockCommands });
+  assert.equal(trRun.ok, true);
+  const trApply = applySkillPreview({ skillId: 'lyric-translate', preview: trRun.preview, commands: mockCommands });
+  assert.equal(trApply.ok, true);
+  assert.equal(savedSongs.length, 2);
+
+  // service-planner
+  const planAi = {
+    getStatus: () => ({ connected: true }),
+    generateContent: async () => ({
+      ok: true,
+      text: JSON.stringify({
+        title: 'Sunday Worship',
+        items: [
+          { type: 'song', title: 'Amazing Grace' },
+          { type: 'scripture', reference: 'Psalm 23:1' },
+          { type: 'scripture', reference: 'Fake 1:1' },
+        ],
+      }),
+    }),
+  };
+  const planRun = await runSkill({ skillId: 'service-planner', input: { text: 'Gratitude, 60 min' }, aiClient: planAi, commands: mockCommands });
+  assert.equal(planRun.ok, true);
+  assert.equal(planRun.preview.items.length, 2);
+  assert.equal(planRun.preview.droppedCount, 1);
+  assert.equal('dropped' in planRun.preview, false);
+  const planApply = applySkillPreview({ skillId: 'service-planner', preview: planRun.preview, commands: mockCommands });
+  assert.equal(planApply.ok, true);
+  assert.equal(addedItems.length, 2);
+
+  // service-planner fails closed without lookupScripture
+  const planFailClosed = await runSkill({
+    skillId: 'service-planner',
+    input: { text: 'Gratitude' },
+    aiClient: planAi,
+    commands: { listSongs: () => [] },
+  });
+  assert.equal(planFailClosed.ok, false);
 });

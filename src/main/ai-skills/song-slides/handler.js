@@ -58,8 +58,7 @@ function apply(preview, commands) {
   const blocks = [];
   for (const sec of preview.sections) {
     for (let i = 0; i < sec.slides.length; i += 1) {
-      const label = sec.slides.length > 1 ? `${sec.label}` : sec.label;
-      blocks.push(`${label}\n${sec.slides[i]}`);
+      blocks.push(`${sec.label}\n${sec.slides[i]}`);
     }
   }
   const song = commands.saveSong({

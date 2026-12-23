@@ -60,11 +60,18 @@ function loadSkillPrompt(skill) {
   return fs.readFileSync(skill.promptPath, 'utf8');
 }
 
+const MAX_SKILL_INPUT_CHARS = 16000;
+
 async function runSkill({ skillId, input, aiClient, commands }) {
   const skill = getSkill(skillId);
   if (!skill) return { ok: false, error: `Unknown AI skill: "${skillId}".` };
   if (!aiClient || !aiClient.getStatus().connected) {
     return { ok: false, error: 'AI is not connected. Add a service-account JSON in Settings > AI Quick Connect.' };
+  }
+
+  const rawText = typeof input === 'string' ? input : (input && typeof input === 'object' && typeof input.text === 'string' ? input.text : '');
+  if (rawText.length > MAX_SKILL_INPUT_CHARS) {
+    return { ok: false, error: `Input exceeds ${MAX_SKILL_INPUT_CHARS} character limit.` };
   }
 
   const userPrompt = skill.buildPrompt(input, commands);
