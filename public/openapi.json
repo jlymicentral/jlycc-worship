@@ -862,6 +862,88 @@
           "seconds"
         ]
       },
+      "Action_video_mark_add": {
+        "type": "object",
+        "description": "Video mark add.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "video_mark_add"
+          },
+          "path": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "time": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "duration": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "action",
+          "time"
+        ]
+      },
+      "Action_video_mark_jump": {
+        "type": "object",
+        "description": "Video mark jump.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "video_mark_jump"
+          },
+          "id": {
+            "type": "string"
+          },
+          "markId": {
+            "type": "string"
+          },
+          "time": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_video_mark_loop": {
+        "type": "object",
+        "description": "Video mark loop.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "video_mark_loop"
+          },
+          "path": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "startTime": {
+            "type": "string"
+          },
+          "endTime": {
+            "type": "string"
+          },
+          "loopOn": {
+            "type": "boolean"
+          },
+          "duration": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
       "Action_id_start_effect": {
         "type": "object",
         "description": "Id start effect.",
@@ -3105,6 +3187,15 @@
                     "$ref": "#/components/schemas/Action_video_seekto"
                   },
                   {
+                    "$ref": "#/components/schemas/Action_video_mark_add"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_video_mark_jump"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_video_mark_loop"
+                  },
+                  {
                     "$ref": "#/components/schemas/Action_id_start_effect"
                   },
                   {
@@ -4269,6 +4360,80 @@
         "required": [
           "seconds"
         ]
+      }
+    },
+    {
+      "name": "video_mark_add",
+      "description": "Video mark add.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "time": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "duration": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "time"
+        ]
+      }
+    },
+    {
+      "name": "video_mark_jump",
+      "description": "Video mark jump.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "markId": {
+            "type": "string"
+          },
+          "time": {
+            "type": "number"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "video_mark_loop",
+      "description": "Video mark loop.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "startTime": {
+            "type": "string"
+          },
+          "endTime": {
+            "type": "string"
+          },
+          "loopOn": {
+            "type": "boolean"
+          },
+          "duration": {
+            "type": "number"
+          }
+        },
+        "required": []
       }
     },
     {

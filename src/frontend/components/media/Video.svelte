@@ -5,6 +5,7 @@
     import { findGroupRendererId, getMirrorVideo, MirrorCloneDrawer, MirrorRegistration, mirrorRegistryTick, mirrorVideoKey } from "./video/mirrorVideoRegistry"
     import { enableSubtitle, encodeFilePath, isVideoSupported } from "../helpers/media"
     import { SoftLoopSync } from "./video/softLoop"
+    import { nextTime } from "./video/videoMarks"
     import { clampPlaybackRate, clearVideoSyncState, syncVideoToAudio, videoSync } from "./video/videoSync"
 
     export let outputId: string
@@ -184,12 +185,24 @@
         hasLoaded = false
 
         // has custom start time
-        const customStart = Math.max(startAt, mediaStyle.fromTime || 0) || 0
+        const customStart = Math.max(startAt, mediaStyle.fromTime || 0, $media[path]?.startOffset || 0) || 0
         if (customStart === 0) return
 
         // go to custom start time
         videoTime = customStart
         startAt = 0
+    }
+
+    function handleTimeUpdate() {
+        if (!video || mirror || pauseCenter || !path) return
+        const meta = $media[path]
+        if (!meta?.loopOn) return
+        const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0
+        const target = nextTime(video.currentTime, meta.fromTime ?? null, meta.toTime ?? null, dur, true)
+        if (target !== null) {
+            video.currentTime = target
+            videoTime = target
+        }
     }
 
     $: targetPlaybackRate = Number(mediaStyle.speed) || 1
@@ -264,7 +277,7 @@
         {#if mediaStyle.fit === "blur" && !perfectFit}
             <video class="media" style={mediaStyleBlurString} src={encodeFilePath(path)} bind:this={blurVideo} muted loop={videoData.loop} />
         {/if}
-        <video class="media" style={mediaStyleString} bind:this={video} on:loadedmetadata={loaded} on:playing={playing} on:error bind:currentTime={videoTime} muted src={encodeFilePath(path)} loop={videoData.loop}>
+        <video class="media" style={mediaStyleString} bind:this={video} on:loadedmetadata={loaded} on:playing={playing} on:timeupdate={handleTimeUpdate} on:error bind:currentTime={videoTime} muted src={encodeFilePath(path)} loop={videoData.loop}>
             {#each tracks as track}
                 <track label={track.name} srclang={track.lang} kind="subtitles" src="data:text/vtt;charset=utf-8,{encodeURIComponent(track.vtt)}" />
             {/each}
