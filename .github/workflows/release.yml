@@ -49,3 +49,42 @@ jobs:
           draft: true
           generate_release_notes: true
           files: dist/*.exe
+
+  build-macos:
+    name: Build macOS DMG (arm64 + x64, unsigned)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      # node-gyp for native modules breaks on newer Python
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - name: Package macOS DMG
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --config config/building/electron-builder.yaml --mac dmg --arm64 --x64 --publish never
+
+      - run: ls -lh dist/*.dmg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: My-Worship-macOS
+          path: dist/*.dmg
+
+      - name: Attach DMG to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: dist/*.dmg
