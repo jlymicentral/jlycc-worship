@@ -103,7 +103,7 @@ export class NemotronTranscriber {
         try {
             const { utilityProcess } = require("electron") as typeof import("electron")
             if (!utilityProcess?.fork) return false
-            child = utilityProcess.fork(path.join(__dirname, "./nemotronWorker.js"), [], { serviceName: "FreeShow AI transcription", env: getSherpaWorkerEnv(this.runtimeDir) })
+            child = utilityProcess.fork(path.join(__dirname, "./nemotronWorker.js"), [], { serviceName: "My Worship AI transcription", env: getSherpaWorkerEnv(this.runtimeDir) })
         } catch (err) {
             console.error("[nemotron] Could not spawn the decode process:", err)
             return false

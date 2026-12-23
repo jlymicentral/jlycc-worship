@@ -75,7 +75,7 @@ export async function setupCloudSync(auto: boolean = false, providerId: SyncProv
         return
     }
 
-    if (auto && providerId === "churchApps" && !(await confirmCustom("You can sync your data with FreeShow Cloud! Do you want to enable cloud sync now?"))) {
+    if (auto && providerId === "churchApps" && !(await confirmCustom("You can sync your data with Cloud Sync! Do you want to enable cloud sync now?"))) {
         syncFinished()
         return
     }

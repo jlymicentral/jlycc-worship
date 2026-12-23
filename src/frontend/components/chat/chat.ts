@@ -103,7 +103,7 @@ export function respondToChatMessage(messageId: string, value: string) {
     })
 }
 
-export function sendOutgoingChatMessage(text: string, sender = "FreeShow"): ChatMessage | null {
+export function sendOutgoingChatMessage(text: string, sender = "My Worship"): ChatMessage | null {
     const trimmed = text.trim()
     if (!trimmed) return null
 

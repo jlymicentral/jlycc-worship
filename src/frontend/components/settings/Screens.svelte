@@ -258,7 +258,7 @@
     {/key}
 
     {#if $os.wayland}
-        <Tip type="warning" value="Wayland restricts automatic output positioning. Launch FreeShow with --ozone-platform=x11 for better output control." bottom={20} />
+        <Tip type="warning" value="Wayland restricts automatic output positioning. Launch My Worship with --ozone-platform=x11 for better output control." bottom={20} />
     {/if}
 
     <MaterialButton variant="outlined" style="width: 100%;" icon="edit" disabled={currentScreen.boundsLocked} on:click={() => activePopup.set("change_output_values")} title={activateOutput ? "popup.change_output_values" : "settings.manual_input_hint"}>

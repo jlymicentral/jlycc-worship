@@ -136,7 +136,7 @@
 {:else}
     <MaterialButton class="popup-options {options ? 'active' : ''}" icon="options" iconSize={1.3} title={options ? "actions.close" : "create_show.more_options"} on:click={() => (options = !options)} white />
 
-    <MaterialButton class="popup-reset" icon="help" iconSize={1.1} title="titlebar.help" on:click={() => sendMain(Main.URL, "https://freeshow.app/docs/connecting")} white />
+    <MaterialButton class="popup-reset" icon="help" iconSize={1.1} title="titlebar.help" white />
 {/if}
 
 {#if options}
@@ -168,11 +168,11 @@
 {:else}
     <div on:mouseup={mouseup}>
         {#if id === "companion"}
-            <Link url="https://freeshow.app/api">
+            <Link url="">
                 API Docs
                 <Icon id="launch" white />
             </Link>
-            <Link url="https://freeshow.app/docs/companion">
+            <Link url="">
                 Bitfocus Companion Connection
                 <Icon id="launch" white />
             </Link>

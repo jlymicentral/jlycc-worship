@@ -226,7 +226,7 @@ export class WebRtcHost {
         /* eslint-disable no-useless-escape */
         return `<!DOCTYPE html>
 <html>
-<head><meta charset="UTF-8"><title>FreeShow WebRTC WHIP Host</title></head>
+<head><meta charset="UTF-8"><title>My Worship WebRTC WHIP Host</title></head>
 <body>
 <div id="canvases" style="display:none"></div>
 <script>
@@ -388,7 +388,7 @@ function waitForIceGathering(pc, timeoutMs) {
 
 let audioLogCount = 0;
 
-// Receive dynamic interleaved signed Int16 PCM system audio buffers from FreeShow
+// Receive dynamic interleaved signed Int16 PCM system audio buffers from My Worship
 host.on("WEBRTC_AUDIO", ({ buffer, sampleRate, channelCount }) => {
     const streamKeys = Object.keys(streams);
     if (streamKeys.length === 0) return;
