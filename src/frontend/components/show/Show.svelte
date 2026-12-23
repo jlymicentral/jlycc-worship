@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { activeProject, activeShow, autoOpenedTimeline, outLocked, projects, resized, showsCache, special, templateApplied } from "../../stores"
+    import { activeEdit, activePage, activeProject, activeShow, autoOpenedTimeline, outLocked, projects, resized, showsCache, special, templateApplied } from "../../stores"
     import { DEFAULT_WIDTH } from "../../utils/common"
     import Capture from "../drawer/live/Capture.svelte"
     import NdiStream from "../drawer/live/NDIStream.svelte"
@@ -90,11 +90,19 @@
         updateOut("active", clampedPreviewIndex, previewRef)
         setOutput("slide", { id: show.id, layout: currentShow?.settings?.activeLayout, index: clampedPreviewIndex, line: 0 })
     }
+    function openPreviewEditor() {
+        if (!isShowItem || !show?.id) return
+        activeEdit.set({ type: "show", slide: clampedPreviewIndex, items: [], showId: show.id })
+        activePage.set("edit")
+    }
 </script>
 
 <div class="double">
     <div class="ew-col-header">
         <span class="ew-col-title">{previewHeaderTitle}</span>
+        {#if isShowItem && show?.id}
+            <button type="button" class="ew-header-edit" title="Edit song in Song Editor" on:click={openPreviewEditor}>Edit</button>
+        {/if}
     </div>
     <div id="showArea" class="main" class:highlight={$templateApplied}>
         {#if show}
@@ -226,12 +234,29 @@
         padding: 0 10px;
         display: flex;
         align-items: center;
+        justify-content: space-between;
+        gap: 8px;
         background-color: #363636;
         border-bottom: 1px solid #1e1e1e;
         color: #d4d4d4;
         font-size: 12px;
         font-weight: 600;
         flex-shrink: 0;
+    }
+    .ew-header-edit {
+        height: 20px;
+        padding: 0 8px;
+        border: 1px solid #525252;
+        border-radius: 3px;
+        background: #424242;
+        color: #f1f5f9;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+        flex-shrink: 0;
+    }
+    .ew-header-edit:hover {
+        background: #525252;
     }
     .ew-col-title {
         overflow: hidden;
