@@ -62,18 +62,20 @@
         flex-direction: column;
         height: 100%;
         overflow: auto;
+        background: #252627;
     }
 
     .main :global(#button) {
-        padding: 0.3em 0.8em;
+        padding: 0.35em 0.9em;
         width: 100%;
     }
 
     .main :global(button:nth-child(even)) {
-        background-color: rgb(0 0 20 / 0.08);
+        background-color: rgb(255 255 255 / 0.03);
     }
 
     .main :global(button.active) {
-        background-color: var(--primary-darker);
+        background-color: #3b78e7;
+        color: #fff;
     }
 </style>
