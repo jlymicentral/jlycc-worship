@@ -728,6 +728,304 @@
     ]);
   }
 
+  // --- Web MIDI runtime ---
+  let midiLearnAction = null;
+  let midiLearnCallback = null;
+  let midiStatusText = 'Not initialized';
+
+  async function initWebMidi() {
+    if (!navigator.requestMIDIAccess) {
+      midiStatusText = 'Web MIDI unavailable in this runtime';
+      return;
+    }
+    try {
+      const access = await navigator.requestMIDIAccess();
+      const bindInputs = () => {
+        const inputs = Array.from(access.inputs.values());
+        midiStatusText = inputs.length > 0
+          ? `Connected (${inputs.map((i) => i.name || 'MIDI Input').join(', ')})`
+          : 'No MIDI input devices detected';
+        for (const input of inputs) {
+          input.onmidimessage = async (event) => {
+            const bytes = Array.from(event.data || []);
+            if (midiLearnAction && midiLearnCallback) {
+              const parsed = await window.jly.parseMidi(bytes);
+              if (parsed) {
+                const cb = midiLearnCallback;
+                const action = midiLearnAction;
+                midiLearnAction = null;
+                midiLearnCallback = null;
+                cb(action, parsed);
+              }
+              return;
+            }
+            if (appState.settings.midiEnabled !== false) {
+              const res = await window.jly.triggerMidi(bytes);
+              if (res && res.ok && res.action) {
+                toast(`MIDI: ${res.action}`);
+              }
+            }
+          };
+        }
+      };
+      bindInputs();
+      access.onstatechange = bindInputs;
+    } catch (err) {
+      midiStatusText = `Web MIDI error: ${err.message}`;
+    }
+  }
+
+  function formatBindingLabel(binding) {
+    if (!binding) return 'Unbound';
+    const ch = binding.channel === null || binding.channel === undefined ? 'Omni' : `Ch ${binding.channel + 1}`;
+    if (binding.type === 'cc') return `CC ${binding.number} (${ch})`;
+    const notes = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    const oct = Math.floor(binding.number / 12) - 1;
+    return `${notes[binding.number % 12]}${oct} / #${binding.number} (${ch})`;
+  }
+
+  async function openApiModal() {
+    const statusRes = await window.jly.getApiStatus();
+    const tokensRes = await window.jly.listTokens();
+    const info = (statusRes && statusRes.apiInfo) || appState.apiInfo || {};
+    const s = appState.settings || {};
+    const tokens = (tokensRes && tokensRes.tokens) || [];
+
+    const wrap = document.createElement('div');
+    wrap.style.display = 'flex';
+    wrap.style.flexDirection = 'column';
+    wrap.style.gap = '10px';
+
+    const renderBody = (tokenList, createdRawToken = '') => {
+      const bindHost = info.allowLan ? '0.0.0.0' : '127.0.0.1';
+      wrap.innerHTML = `
+        <div class="muted">Status: <strong>${info.running ? 'Running' : 'Stopped'}</strong> · Bind: <code>http://${escapeHtml(bindHost)}:${Number(info.port || s.apiPort || 8790)}</code></div>
+        ${info.error ? `<div style="color:#f87171;">Error: ${escapeHtml(info.error)}</div>` : ''}
+        <div class="field-row">
+          <div class="field"><label>Port</label><input id="m-api-port" type="number" min="1024" max="65535" value="${Number(s.apiPort || 8790)}" /></div>
+          <div class="field" style="justify-content:flex-end;">
+            <label style="display:flex;align-items:center;gap:6px;"><input id="m-api-enabled" type="checkbox"${s.apiEnabled ? ' checked' : ''} /> Enable Local REST API</label>
+            <label style="display:flex;align-items:center;gap:6px;"><input id="m-api-lan" type="checkbox"${s.apiAllowLan ? ' checked' : ''} /> Allow LAN (0.0.0.0)</label>
+          </div>
+        </div>
+        <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;" />
+        <div><strong>API Tokens</strong> <span class="muted">(stored SHA-256 hashed, shown once)</span></div>
+        ${createdRawToken ? `<div style="padding:8px;border:1px solid var(--ok);border-radius:6px;background:rgba(34,197,94,0.12);">
+          <div class="muted">Copy this token now (it will NOT be shown again):</div>
+          <code style="word-break:break-all;user-select:all;">${escapeHtml(createdRawToken)}</code>
+        </div>` : ''}
+        <div class="field-row">
+          <div class="field"><label>Token Name</label><input id="m-tok-name" type="text" placeholder="e.g. agy-agent" /></div>
+          <div class="field"><label>Scope</label>
+            <select id="m-tok-scope">
+              <option value="read">read</option>
+              <option value="live">live</option>
+              <option value="write" selected>write</option>
+            </select>
+          </div>
+          <div class="field" style="justify-content:flex-end;flex:0 0 auto;">
+            <button id="m-tok-create" type="button" class="primary">Create Token</button>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:4px;max-height:160px;overflow-y:auto;">
+          ${tokenList.length === 0 ? '<div class="muted">No tokens yet.</div>' : tokenList.map((t) => `
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 6px;border:1px solid var(--border);border-radius:6px;">
+              <div><strong>${escapeHtml(t.name)}</strong> <span class="badge">${escapeHtml(t.scope)}</span> ${t.revokedAt ? '<span class="muted">(revoked)</span>' : ''}</div>
+              ${t.revokedAt ? '' : `<button type="button" class="small danger" data-revoke-id="${escapeHtml(t.id)}">Revoke</button>`}
+            </div>
+          `).join('')}
+        </div>
+      `;
+
+      wrap.querySelector('#m-tok-create').addEventListener('click', async () => {
+        const name = wrap.querySelector('#m-tok-name').value.trim();
+        const scope = wrap.querySelector('#m-tok-scope').value;
+        if (!name) {
+          toast('Token name required', 'error');
+          return;
+        }
+        const created = await window.jly.createToken({ name, scope });
+        if (created && created.ok) {
+          const refreshed = await window.jly.listTokens();
+          renderBody((refreshed && refreshed.tokens) || [], created.token.token);
+          toast(`Created token "${name}"`);
+        } else {
+          toast((created && created.error) || 'Failed to create token', 'error');
+        }
+      });
+
+      wrap.querySelectorAll('[data-revoke-id]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = btn.getAttribute('data-revoke-id');
+          await window.jly.revokeToken(id);
+          const refreshed = await window.jly.listTokens();
+          renderBody((refreshed && refreshed.tokens) || [], '');
+          toast('Token revoked');
+        });
+      });
+    };
+
+    renderBody(tokens);
+
+    openModal('Local API & Tokens', wrap, [
+      { label: 'Close', onClick: closeModal },
+      {
+        label: 'Save & Restart',
+        className: 'primary',
+        onClick: async () => {
+          await window.jly.updateSettings({
+            apiEnabled: wrap.querySelector('#m-api-enabled').checked,
+            apiPort: Number(wrap.querySelector('#m-api-port').value),
+            apiAllowLan: wrap.querySelector('#m-api-lan').checked,
+          });
+          const restarted = await window.jly.restartApi();
+          if (restarted && restarted.ok) {
+            appState.apiInfo = restarted.apiInfo;
+            toast(
+              restarted.apiInfo.running
+                ? `REST API running on ${restarted.apiInfo.host}:${restarted.apiInfo.port}`
+                : 'REST API stopped'
+            );
+          }
+          closeModal();
+        },
+      },
+    ]);
+  }
+
+  async function openMidiModal() {
+    const res = await window.jly.getMidiMap();
+    const midiMap = JSON.parse(JSON.stringify((res && res.midiMap) || { channel: 0, mappings: {} }));
+    const actions = (res && res.actions) || appState.midiActions || [];
+    const s = appState.settings || {};
+
+    const wrap = document.createElement('div');
+    wrap.style.display = 'flex';
+    wrap.style.flexDirection = 'column';
+    wrap.style.gap = '10px';
+
+    const renderRows = () => {
+      wrap.innerHTML = `
+        <div class="muted">Web MIDI: <strong>${escapeHtml(midiStatusText)}</strong></div>
+        <label style="display:flex;align-items:center;gap:6px;"><input id="m-midi-enabled" type="checkbox"${s.midiEnabled !== false ? ' checked' : ''} /> Enable MIDI input</label>
+        <div style="display:flex;flex-direction:column;gap:4px;max-height:280px;overflow-y:auto;">
+          ${actions.map((a) => {
+            const binding = (midiMap.mappings || {})[a.id];
+            const isLearning = midiLearnAction === a.id;
+            return `
+              <div style="display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;padding:5px 8px;border:1px solid var(--border);border-radius:6px;">
+                <div><strong>${escapeHtml(a.label)}</strong> <span class="muted">(${escapeHtml(a.id)})</span></div>
+                <code>${escapeHtml(isLearning ? 'Press MIDI key...' : formatBindingLabel(binding))}</code>
+                <button type="button" class="small${isLearning ? ' primary' : ''}" data-learn="${escapeHtml(a.id)}">${isLearning ? 'Listening...' : 'Learn'}</button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      wrap.querySelectorAll('[data-learn]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const actionId = btn.getAttribute('data-learn');
+          if (midiLearnAction === actionId) {
+            midiLearnAction = null;
+            midiLearnCallback = null;
+          } else {
+            midiLearnAction = actionId;
+            midiLearnCallback = (id, parsed) => {
+              midiMap.mappings = midiMap.mappings || {};
+              midiMap.mappings[id] = { type: parsed.type, number: parsed.number, channel: parsed.channel };
+              renderRows();
+              toast(`Learned ${id}: ${formatBindingLabel(midiMap.mappings[id])}`);
+            };
+          }
+          renderRows();
+        });
+      });
+    };
+
+    renderRows();
+
+    openModal('MIDI Map Settings', wrap, [
+      {
+        label: 'Reset Defaults',
+        onClick: async () => {
+          midiLearnAction = null;
+          midiLearnCallback = null;
+          const reset = await window.jly.resetMidiMap();
+          if (reset && reset.ok) {
+            Object.assign(midiMap, reset.midiMap);
+            renderRows();
+            toast('MIDI map reset to defaults');
+          }
+        },
+      },
+      {
+        label: 'Close',
+        onClick: () => {
+          midiLearnAction = null;
+          midiLearnCallback = null;
+          closeModal();
+        },
+      },
+      {
+        label: 'Save',
+        className: 'primary',
+        onClick: async () => {
+          midiLearnAction = null;
+          midiLearnCallback = null;
+          const enabledEl = wrap.querySelector('#m-midi-enabled');
+          await window.jly.updateSettings({ midiEnabled: enabledEl ? enabledEl.checked : true });
+          const saved = await window.jly.setMidiMap(midiMap);
+          if (saved && saved.ok) {
+            toast('MIDI map saved');
+            closeModal();
+          } else {
+            toast((saved && saved.error) || 'Failed to save MIDI map', 'error');
+          }
+        },
+      },
+    ]);
+  }
+
+  function openConnectorModal() {
+    const s = appState.settings || {};
+    const wrap = document.createElement('div');
+    wrap.style.display = 'flex';
+    wrap.style.flexDirection = 'column';
+    wrap.style.gap = '10px';
+    wrap.innerHTML = `
+      <div class="muted">Read-only adapter for <code>app.jlycc.org</code>. Note: live HTTP API schema is NOT wired yet.</div>
+      <div class="field"><label>Base URL</label><input id="m-conn-url" type="text" placeholder="https://app.jlycc.org" value="${escapeHtml(s.jlyccBaseUrl || '')}" /></div>
+      <div class="field"><label>Token (leave unchanged to keep current)</label><input id="m-conn-tok" type="text" placeholder="${s.jlyccToken ? 'Token saved (masked)' : 'Enter read-only token'}" value="" /></div>
+      <div class="field"><label>Service Date (for Pull Now)</label><input id="m-conn-date" type="text" placeholder="YYYY-MM-DD" value="${new Date().toISOString().slice(0, 10)}" /></div>
+    `;
+
+    openModal('JLYCC App Connector (Read-Only)', wrap, [
+      { label: 'Close', onClick: closeModal },
+      {
+        label: 'Pull Now',
+        onClick: async () => {
+          const date = wrap.querySelector('#m-conn-date').value.trim();
+          const res = await window.jly.pullJlycc({ date });
+          if (res && res.ok) toast(`Pulled ${res.addedCount} item(s)`);
+          else toast((res && res.error) || 'Connector pull failed', 'error');
+        },
+      },
+      {
+        label: 'Save',
+        className: 'primary',
+        onClick: async () => {
+          const patch = { jlyccBaseUrl: wrap.querySelector('#m-conn-url').value.trim() };
+          const tok = wrap.querySelector('#m-conn-tok').value.trim();
+          if (tok) patch.jlyccToken = tok;
+          await window.jly.updateSettings(patch);
+          toast('Connector settings saved');
+          closeModal();
+        },
+      },
+    ]);
+  }
+
   // --- Wire UI events ---
   function wireEvents() {
     $('modal-close').addEventListener('click', closeModal);
@@ -755,6 +1053,8 @@
     $('btn-black').addEventListener('click', () => window.jly.command('black'));
     $('btn-output-toggle').addEventListener('click', () => window.jly.toggleOutputWindow());
     $('btn-ws-open').addEventListener('click', openWsModal);
+    $('btn-api-open').addEventListener('click', openApiModal);
+    $('btn-midi-open').addEventListener('click', openMidiModal);
     $('btn-mode-toggle').addEventListener('click', () => {
       const next = appState.settings.themeMode === 'light' ? 'dark' : 'light';
       window.jly.updateSettings({ themeMode: next });
@@ -887,6 +1187,9 @@
     });
     window.jly.onOpenModal((name) => {
       if (name === 'ws') openWsModal();
+      else if (name === 'api') openApiModal();
+      else if (name === 'midi') openMidiModal();
+      else if (name === 'connector') openConnectorModal();
     });
     window.jly.onToast((t) => {
       if (t && t.message) toast(t.message, t.kind);
@@ -905,6 +1208,10 @@
     appState.presentations = boot.presentations || [];
     appState.bibles = boot.bibles || [];
     appState.wsInfo = boot.wsInfo || {};
+    appState.apiInfo = boot.apiInfo || {};
+    appState.midiActions = boot.midiActions || [];
+
+    initWebMidi();
 
     applyMode(appState.settings.themeMode);
     renderState(boot.state);

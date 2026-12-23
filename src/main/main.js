@@ -9,17 +9,19 @@ const { app, BrowserWindow, Menu, dialog, ipcMain, screen } = require('electron'
 const { createStore } = require('../db/store');
 const { createPresentationState } = require('./state');
 const { createWsControlServer } = require('./ws-server');
+const { createApiServer } = require('./api-server');
+const { createCommands } = require('./commands');
 const { parseLyrics } = require('../core/lyrics');
-const { parseReference, formatReference, lookupVerses, normalizeBibleJson } = require('../core/scripture');
-const { serializeSchedule, parseSchedule, normalizeScheduleItem } = require('../core/schedule');
+const { normalizeBibleJson } = require('../core/scripture');
+const { serializeSchedule, parseSchedule } = require('../core/schedule');
+const { MIDI_ACTIONS, cloneDefaultMidiMap, parseMidiBytes, resolveMidi } = require('../core/midi');
 const {
   isPlainObject,
   cleanString,
-  validateAlert,
-  validateCountdown,
 } = require('../core/validate');
 
 const IS_SMOKE = process.argv.includes('--smoke');
+const IS_CREATE_TOKEN = process.argv.includes('--create-token');
 const APP_ROOT = path.resolve(__dirname, '../..');
 const BUNDLED_BIBLES_DIR = path.join(APP_ROOT, 'assets', 'bibles');
 
@@ -27,8 +29,20 @@ let mainWindow = null;
 let outputWindow = null;
 let store = null;
 let presState = null;
+let commands = null;
 let wsServer = null;
+let apiServer = null;
 const bibleCache = new Map();
+
+function readCliArg(flag, fallback = '') {
+  const idx = process.argv.indexOf(flag);
+  if (idx !== -1 && process.argv[idx + 1] && !process.argv[idx + 1].startsWith('--')) {
+    return process.argv[idx + 1];
+  }
+  const prefix = `${flag}=`;
+  const match = process.argv.find((a) => a.startsWith(prefix));
+  return match ? match.slice(prefix.length) : fallback;
+}
 
 function getLocalIps() {
   const nets = os.networkInterfaces();
@@ -104,36 +118,8 @@ function getActiveTheme() {
   return found ? { ...found, bgImageUrl: getFileUrl(found.bgImage) } : null;
 }
 
-function buildEnrichedState(snapshot = presState.getSnapshot()) {
-  const settings = store.getSettings();
-  const mapSlide = (slide) => {
-    if (!slide) return null;
-    return {
-      ...slide,
-      mediaUrl: slide.mediaPath ? getFileUrl(slide.mediaPath) : '',
-    };
-  };
-  const mapItem = (item) => {
-    if (!item) return null;
-    return {
-      ...item,
-      slides: (item.slides || []).map(mapSlide),
-    };
-  };
-
-  return {
-    ...snapshot,
-    previewItem: mapItem(snapshot.previewItem),
-    previewSlide: mapSlide(snapshot.previewSlide),
-    liveItem: mapItem(snapshot.liveItem),
-    liveSlide: mapSlide(snapshot.liveSlide),
-    schedule: {
-      ...snapshot.schedule,
-      items: snapshot.schedule.items.map(mapItem),
-    },
-    activeTheme: getActiveTheme(),
-    logoUrl: getFileUrl(settings.logoPath),
-  };
+function buildEnrichedState() {
+  return commands.getState();
 }
 
 function broadcast(channel, payload) {
@@ -255,6 +241,7 @@ async function startWsServer() {
     port,
     getPairingCode: () => store.getSettings().pairingCode,
     presentationState: presState,
+    commands,
   });
 
   try {
@@ -264,6 +251,63 @@ async function startWsServer() {
     console.error('WS server failed to start:', err.message);
     return { running: false, port, error: err.message, ips: getLocalIps(), code: settings.pairingCode };
   }
+}
+
+async function startApiServer() {
+  if (apiServer) {
+    await apiServer.stop();
+    apiServer = null;
+  }
+  const settings = store.getSettings();
+  const port = IS_SMOKE ? 0 : Number(settings.apiPort) || 8790;
+  const host = settings.apiAllowLan ? '0.0.0.0' : '127.0.0.1';
+  if (!settings.apiEnabled || IS_SMOKE) {
+    return { running: false, host, port, allowLan: Boolean(settings.apiAllowLan), ips: getLocalIps() };
+  }
+
+  apiServer = createApiServer({
+    host,
+    port,
+    store,
+    commands,
+    onSettingsChanged: (updated) => {
+      broadcast('event:settings', updated);
+      pushState();
+      buildMenu();
+    },
+  });
+
+  try {
+    const info = await apiServer.start();
+    return {
+      running: true,
+      host: info.host,
+      port: info.port,
+      allowLan: Boolean(settings.apiAllowLan),
+      ips: getLocalIps(),
+    };
+  } catch (err) {
+    console.error('REST API server failed to start:', err.message);
+    return {
+      running: false,
+      host,
+      port,
+      allowLan: Boolean(settings.apiAllowLan),
+      error: err.message,
+      ips: getLocalIps(),
+    };
+  }
+}
+
+function getApiInfo() {
+  const settings = store.getSettings();
+  return {
+    running: Boolean(apiServer),
+    host: apiServer ? apiServer.getHost() : settings.apiAllowLan ? '0.0.0.0' : '127.0.0.1',
+    port: apiServer ? apiServer.getPort() : Number(settings.apiPort) || 8790,
+    allowLan: Boolean(settings.apiAllowLan),
+    ips: getLocalIps(),
+  };
 }
 
 async function openScheduleDialog(explicitPath) {
@@ -403,6 +447,18 @@ function buildMenu() {
           label: 'Remote Control (WebSocket)...',
           click: () => broadcast('event:openModal', 'ws'),
         },
+        {
+          label: 'Local API & Tokens...',
+          click: () => broadcast('event:openModal', 'api'),
+        },
+        {
+          label: 'MIDI Map...',
+          click: () => broadcast('event:openModal', 'midi'),
+        },
+        {
+          label: 'JLYCC App Connector...',
+          click: () => broadcast('event:openModal', 'connector'),
+        },
       ],
     },
   ];
@@ -455,38 +511,32 @@ function registerIpc() {
       presentations: store.listPresentations(),
       bibles: listBibleMeta(),
       displays: getDisplaysInfo(),
+      midiActions: MIDI_ACTIONS,
       wsInfo: {
         running: Boolean(wsServer),
         port: wsServer ? wsServer.getPort() : settings.wsPort,
         ips: getLocalIps(),
         code: settings.pairingCode,
       },
+      apiInfo: getApiInfo(),
     };
   });
 
   // Songs
-  handle('songs:list', (query) => store.listSongs(cleanString(query, 200)));
-  handle('songs:save', (song) => store.saveSong(song));
-  handle('songs:delete', (id) => store.deleteSong(cleanString(id, 100)));
-  handle('songs:parse', (text) => parseLyrics(typeof text === 'string' ? text : ''));
+  handle('songs:list', (query) => commands.listSongs(query));
+  handle('songs:save', (song) => commands.saveSong(song));
+  handle('songs:delete', (id) => commands.deleteSong(id));
+  handle('songs:parse', (text) => commands.parseLyrics(text));
+  handle('songs:import', (payload) => commands.importSongs(payload));
 
   // Bibles / Scriptures
-  handle('bibles:list', () => listBibleMeta());
+  handle('bibles:list', () => commands.listBibles());
   handle('bibles:lookup', (payload) => {
     if (!isPlainObject(payload)) return { ok: false, error: 'Invalid lookup payload.' };
-    const bibleId = cleanString(payload.bibleId, 64) || 'kjv';
-    const bible = bibleCache.get(bibleId) || bibleCache.values().next().value;
-    if (!bible) return { ok: false, error: 'No Bible translation loaded.' };
-    const parsed = parseReference(payload.reference);
-    if (!parsed.ok) return parsed;
-    const found = lookupVerses(bible, parsed);
-    if (!found.ok) return found;
-    return {
-      ok: true,
-      bible: { id: bible.id, shortName: bible.shortName, name: bible.name },
-      reference: formatReference(parsed),
-      verses: found.verses,
-    };
+    return commands.lookupScripture({
+      bibleId: payload.bibleId || 'kjv',
+      reference: payload.reference || '',
+    });
   });
   handle('bibles:import', async () => {
     const res = await dialog.showOpenDialog(mainWindow, {
@@ -569,19 +619,14 @@ function registerIpc() {
   handle('presentations:delete', (id) => store.deletePresentation(cleanString(id, 100)));
 
   // Schedule
-  handle('schedule:add', (item) => {
-    const normalized = normalizeScheduleItem(item, presState.getSnapshot().schedule.items.length);
-    presState.addScheduleItem(normalized);
-    return { ok: true };
-  });
-  handle('schedule:remove', (index) => {
-    presState.removeScheduleItem(Number(index));
-    return { ok: true };
-  });
+  handle('schedule:add', (item) => commands.addScheduleItem(item));
+  handle('schedule:remove', (index) => commands.removeScheduleItem(index));
   handle('schedule:move', (payload) => {
     if (!isPlainObject(payload)) return { ok: false, error: 'Invalid move payload.' };
-    presState.moveScheduleItem(Number(payload.fromIndex), Number(payload.toIndex));
-    return { ok: true };
+    return commands.reorderSchedule({
+      fromIndex: Number(payload.fromIndex),
+      toIndex: Number(payload.toIndex),
+    });
   });
   handle('schedule:new', () => {
     presState.setSchedule({ title: 'Sunday Service', items: [] }, '');
@@ -614,47 +659,15 @@ function registerIpc() {
     presState.setLiveSlide(Number(idx));
     return { ok: true };
   });
-  handle('control:command', (cmd) => {
-    const ok = presState.handleCommand(cleanString(cmd, 32));
-    return ok ? { ok: true } : { ok: false, error: `Unknown command: ${cmd}` };
-  });
-  handle('control:setAlert', (payload) => {
-    const res = validateAlert(payload);
-    if (!res.ok) return res;
-    presState.setAlert(res.value.text);
-    return { ok: true };
-  });
-  handle('control:clearAlert', () => {
-    presState.clearAlert();
-    return { ok: true };
-  });
-  handle('control:startCountdown', (payload) => {
-    const res = validateCountdown(payload);
-    if (!res.ok) return res;
-    presState.startCountdown(res.value);
-    return { ok: true };
-  });
-  handle('control:clearCountdown', () => {
-    presState.clearCountdown();
-    return { ok: true };
-  });
+  handle('control:command', (cmd) => commands.liveCommand(cmd));
+  handle('control:setAlert', (payload) => commands.setAlert(payload));
+  handle('control:clearAlert', () => commands.setAlert({ text: '' }));
+  handle('control:startCountdown', (payload) => commands.startTimer(payload));
+  handle('control:clearCountdown', () => commands.startTimer({ minutes: 0, label: '' }));
 
   // Settings & output
   handle('settings:update', (patch) => {
-    if (!isPlainObject(patch)) return { ok: false, error: 'Invalid settings patch.' };
-    const cleanPatch = {};
-    if (patch.themeMode === 'dark' || patch.themeMode === 'light') cleanPatch.themeMode = patch.themeMode;
-    if (typeof patch.activeThemeId === 'string') cleanPatch.activeThemeId = cleanString(patch.activeThemeId, 100);
-    if (typeof patch.wsPort === 'number' || typeof patch.wsPort === 'string') {
-      const p = Number.parseInt(patch.wsPort, 10);
-      if (Number.isInteger(p) && p >= 1024 && p <= 65535) cleanPatch.wsPort = p;
-    }
-    if (typeof patch.wsEnabled === 'boolean') cleanPatch.wsEnabled = patch.wsEnabled;
-    if (typeof patch.pairingCode === 'string') {
-      const c = cleanString(patch.pairingCode, 20);
-      if (c.length >= 4) cleanPatch.pairingCode = c;
-    }
-    const updated = store.updateSettings(cleanPatch);
+    const updated = commands.updateSettings(patch);
     broadcast('event:settings', updated);
     pushState();
     buildMenu();
@@ -662,12 +675,10 @@ function registerIpc() {
   });
   handle('output:setDisplay', (displayId) => {
     const id = displayId === null ? null : Number(displayId);
-    const updated = store.updateSettings({ outputDisplayId: id });
-    const win = createOutputWindow(true);
-    positionOutputWindow(win, id);
-    broadcast('event:settings', updated);
+    const res = commands.setOutputDisplay(id);
+    broadcast('event:settings', store.getSettings());
     buildMenu();
-    return { ok: true };
+    return res;
   });
   handle('output:toggle', () => {
     if (outputWindow && !outputWindow.isDestroyed() && outputWindow.isVisible()) {
@@ -685,6 +696,58 @@ function registerIpc() {
     const info = await startWsServer();
     return { ok: true, wsInfo: info };
   });
+
+  // Phase 1.5 REST API, Tokens, Audit Log
+  handle('api:status', () => ({ ok: true, apiInfo: getApiInfo() }));
+  handle('api:restart', async () => {
+    const info = await startApiServer();
+    return { ok: true, apiInfo: info };
+  });
+  handle('tokens:list', () => ({ ok: true, tokens: store.listTokens() }));
+  handle('tokens:create', (payload) => ({ ok: true, token: store.createToken(payload) }));
+  handle('tokens:revoke', (id) => store.revokeToken(id));
+  handle('audit:list', (limit) => ({ ok: true, entries: store.listAuditLog(limit) }));
+
+  // Phase 1.5 MIDI map & execution (single source of truth in src/core/midi.js)
+  handle('midi:getMap', () => ({ ok: true, midiMap: commands.getMidiMap(), actions: MIDI_ACTIONS }));
+  handle('midi:setMap', (map) => {
+    const res = commands.setMidiMap(map);
+    broadcast('event:settings', store.getSettings());
+    return res;
+  });
+  handle('midi:resetMap', () => {
+    const res = commands.setMidiMap(cloneDefaultMidiMap());
+    broadcast('event:settings', store.getSettings());
+    return res;
+  });
+  handle('midi:parse', (bytes) => parseMidiBytes(bytes));
+  handle('midi:trigger', (bytes) => {
+    const settings = store.getSettings();
+    if (!settings.midiEnabled) return { ok: false, ignored: true };
+    const midiMap = commands.getMidiMap();
+    const action = resolveMidi(midiMap, bytes);
+    if (!action) return { ok: false, action: null };
+
+    const alertMatch = action.match(/^alert\((\d+)\)$/);
+    if (alertMatch) {
+      const text = (midiMap.alertPresets && midiMap.alertPresets[alertMatch[1]]) || '';
+      return { ...commands.setAlert({ text }), action };
+    }
+    const timerMatch = action.match(/^timer\((\d+)\)$/);
+    if (timerMatch) {
+      const preset = (midiMap.timerPresets && midiMap.timerPresets[timerMatch[1]]) || { minutes: 5, label: '' };
+      return { ...commands.startTimer(preset), action };
+    }
+    return { ...commands.liveCommand(action), action };
+  });
+
+  // Phase 1.5 Bootstrap & JLYCC App connector
+  handle('setup:bootstrap', (payload) => {
+    const res = commands.bootstrap(payload);
+    broadcast('event:settings', store.getSettings());
+    return res;
+  });
+  handle('connector:pull', async (payload) => commands.pullJlycc(payload));
 }
 
 async function boot() {
@@ -693,9 +756,41 @@ async function boot() {
     : path.join(app.getPath('userData'), 'jly-worship.db');
 
   store = createStore(dbPath);
+
+  if (IS_CREATE_TOKEN) {
+    const name = readCliArg('--name', 'cli-agent');
+    const scope = readCliArg('--scope', 'write');
+    try {
+      const created = store.createToken({ name, scope });
+      console.log(created.token);
+      store.close();
+      app.exit(0);
+    } catch (err) {
+      console.error(`Failed to create token: ${err.message}`);
+      store.close();
+      app.exit(1);
+    }
+    return;
+  }
+
   loadBibles();
 
   presState = createPresentationState();
+  commands = createCommands({
+    store,
+    presState,
+    getBible: (id) => bibleCache.get(id) || bibleCache.values().next().value || null,
+    listBibles: listBibleMeta,
+    getDisplays: getDisplaysInfo,
+    setOutputDisplay: (displayId) => {
+      if (outputWindow && !outputWindow.isDestroyed()) {
+        positionOutputWindow(outputWindow, displayId);
+      }
+      return { ok: true };
+    },
+    getFileUrl,
+  });
+
   // Seed one starter song in the schedule so first launch feels immediately usable.
   const firstSong = store.listSongs()[0];
   if (firstSong) {
@@ -713,12 +808,14 @@ async function boot() {
   registerIpc();
   buildMenu();
   await startWsServer();
+  await startApiServer();
   createMainWindow();
   createOutputWindow(!IS_SMOKE);
 
   if (IS_SMOKE) {
     setTimeout(async () => {
       try {
+        if (apiServer) await apiServer.stop();
         if (wsServer) await wsServer.stop();
         if (store) store.close();
         try {
@@ -746,6 +843,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', async () => {
+  if (apiServer) await apiServer.stop();
   if (wsServer) await wsServer.stop();
   if (store) store.close();
 });

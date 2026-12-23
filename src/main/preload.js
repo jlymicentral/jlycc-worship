@@ -68,6 +68,25 @@ contextBridge.exposeInMainWorld('jly', {
   getDisplays: () => ipcRenderer.invoke('output:displays'),
   restartWs: () => ipcRenderer.invoke('ws:restart'),
 
+  // Phase 1.5 REST API, tokens, audit
+  getApiStatus: () => ipcRenderer.invoke('api:status'),
+  restartApi: () => ipcRenderer.invoke('api:restart'),
+  listTokens: () => ipcRenderer.invoke('tokens:list'),
+  createToken: (payload) => ipcRenderer.invoke('tokens:create', payload),
+  revokeToken: (id) => ipcRenderer.invoke('tokens:revoke', id),
+  listAuditLog: (limit) => ipcRenderer.invoke('audit:list', limit),
+
+  // Phase 1.5 MIDI map
+  getMidiMap: () => ipcRenderer.invoke('midi:getMap'),
+  setMidiMap: (map) => ipcRenderer.invoke('midi:setMap', map),
+  resetMidiMap: () => ipcRenderer.invoke('midi:resetMap'),
+  parseMidi: (bytes) => ipcRenderer.invoke('midi:parse', bytes),
+  triggerMidi: (bytes) => ipcRenderer.invoke('midi:trigger', bytes),
+
+  // Phase 1.5 Setup & Connector
+  bootstrap: (payload) => ipcRenderer.invoke('setup:bootstrap', payload),
+  pullJlycc: (payload) => ipcRenderer.invoke('connector:pull', payload),
+
   // Events
   onState: (cb) => subscribe('event:state', cb),
   onSettings: (cb) => subscribe('event:settings', cb),
