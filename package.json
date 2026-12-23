@@ -10,7 +10,8 @@
     "smoke": "electron . --smoke",
     "test": "node --test tests/*.test.js",
     "build:win": "electron-builder --win nsis --publish never",
-    "build:win:dir": "electron-builder --win dir"
+    "build:win:dir": "electron-builder --win dir",
+    "build:mac": "electron-builder --mac dmg --publish never"
   },
   "dependencies": {
     "ws": "^8.23.4"
@@ -22,6 +23,7 @@
   "build": {
     "appId": "org.jlycc.myworship",
     "productName": "My Worship",
+    "artifactName": "My-Worship-${version}-${os}-${arch}.${ext}",
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -37,6 +39,19 @@
         {
           "target": "nsis",
           "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "identity": null,
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
             "x64"
           ]
         }
