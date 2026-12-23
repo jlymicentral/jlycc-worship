@@ -21,16 +21,28 @@
       textBox.style.color = '#ffffff';
       textBox.style.fontFamily = '"Segoe UI", Arial, sans-serif';
       textBox.style.textAlign = 'center';
+      textBox.style.alignItems = 'center';
+      textBox.style.padding = '40px';
       textBox.style.textShadow = '0 3px 14px rgba(0,0,0,0.85)';
       return;
     }
     stage.style.backgroundColor = theme.bgColor || '#0b1020';
-    stage.style.backgroundImage = theme.bgImageUrl ? `url("${theme.bgImageUrl}")` : 'none';
+    if (theme.bgImageUrl) {
+      stage.style.backgroundImage = `url("${theme.bgImageUrl}")`;
+    } else if (theme.bgGradient) {
+      stage.style.backgroundImage = theme.bgGradient;
+    } else {
+      stage.style.backgroundImage = 'none';
+    }
     textBox.style.color = theme.fontColor || '#ffffff';
     textBox.style.fontFamily = theme.fontFamily || '"Segoe UI", Arial, sans-serif';
     textBox.style.textAlign = theme.align || 'center';
     textBox.style.justifyContent =
       theme.align === 'left' ? 'flex-start' : theme.align === 'right' ? 'flex-end' : 'center';
+    textBox.style.alignItems =
+      theme.verticalAlign === 'top' ? 'flex-start' : theme.verticalAlign === 'bottom' ? 'flex-end' : 'center';
+    const pad = Number.isFinite(Number(theme.padding)) ? Number(theme.padding) : 40;
+    textBox.style.padding = `${pad}px`;
     textBox.style.textShadow = theme.textShadow ? '0 4px 18px rgba(0,0,0,0.9)' : 'none';
   }
 
@@ -83,7 +95,8 @@
     currentState = state;
     if (!state) return;
 
-    applyTheme(state.activeTheme);
+    const theme = state.liveTheme || state.activeTheme;
+    applyTheme(theme);
 
     // Alert & countdown overlays persist across slide changes
     if (state.alertText) {
@@ -158,13 +171,14 @@
 
     textBox.textContent = slide.text || '';
     if (slide.text) {
-      autoFitText(state.activeTheme ? state.activeTheme.fontSize : 56);
+      autoFitText(theme ? theme.fontSize : 56);
     }
   }
 
   window.addEventListener('resize', () => {
     if (currentState && currentState.liveSlide && currentState.liveSlide.text) {
-      autoFitText(currentState.activeTheme ? currentState.activeTheme.fontSize : 56);
+      const theme = currentState.liveTheme || currentState.activeTheme;
+      autoFitText(theme ? theme.fontSize : 56);
     }
   });
 

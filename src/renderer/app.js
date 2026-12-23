@@ -10,58 +10,63 @@
     songs: [],
     collections: [],
     activeCollectionId: 'all',
+    activeTab: 'songs',
     songSort: { key: 'title', dir: 'asc' },
+    selectedSongId: '',
     selectedScheduleIndices: new Set(),
     scheduleClipboard: [],
+    previewViewMode: 'auto', // 'auto' | 'list' | 'grid'
+    liveViewMode: 'auto',
     media: [],
+    mediaFilter: 'all',
+    selectedMediaId: '',
     presentations: [],
+    selectedPresId: '',
+    activeThemeCategory: 'song',
+    selectedThemeId: '',
     bibles: [],
+    bibleBooks: [],
+    selectedBook: 'Genesis',
+    selectedChapter: 1,
+    scriptureVerses: [],
+    selectedVerseIdx: -1,
     displays: [],
     wsInfo: { running: false, port: 8780, ips: [], code: '' },
+    apiInfo: {},
+    midiActions: [],
     lastScripture: null,
     dragIndex: -1,
+    dragPayload: null,
+    presTimer: null,
+    presElapsed: 0,
+    presPlaying: false,
+    presAutoAdvance: true,
   };
 
   let toastTimer = null;
 
   function toast(message, kind = 'info') {
     const el = $('toast');
+    if (!el) return;
     el.textContent = message;
     el.className = `toast${kind === 'error' ? ' error' : ''}`;
     if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      el.classList.add('hidden');
-    }, 3200);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
   }
 
   function applyMode(mode) {
-    const isLight = mode === 'light';
-    document.body.classList.toggle('light', isLight);
-    const btn = $('btn-mode-toggle');
-    if (btn) btn.textContent = isLight ? 'Dark' : 'Light';
+    document.body.classList.toggle('light', mode === 'light');
   }
 
   function applyLayout(layoutMode) {
     const valid = ['split', 'combined', 'live-resource'];
-    const mode = valid.includes(layoutMode) ? layoutMode : 'split';
-    document.body.setAttribute('data-layout', mode);
+    document.body.setAttribute('data-layout', valid.includes(layoutMode) ? layoutMode : 'split');
   }
 
   function applyAccentColor(hex) {
     if (typeof hex === 'string' && /^#[0-9a-fA-F]{6}$/.test(hex)) {
       document.documentElement.style.setProperty('--accent', hex);
     }
-  }
-
-  function sectionColorClass(label) {
-    const l = String(label || '').toLowerCase();
-    if (/pre[\s-]*chorus/.test(l)) return 'sec-prechorus';
-    if (/chorus|koro|refrain/.test(l)) return 'sec-chorus';
-    if (/verse|talata|\bv\s*\d/.test(l)) return 'sec-verse';
-    if (/bridge|tulay/.test(l)) return 'sec-bridge';
-    if (/intro/.test(l)) return 'sec-intro';
-    if (/outro|ending|tag|coda/.test(l)) return 'sec-outro';
-    return '';
   }
 
   function escapeHtml(str) {
@@ -73,21 +78,115 @@
       .replace(/'/g, '&#39;');
   }
 
+  function sectionColorClass(label, itemType = '') {
+    if (itemType === 'scripture') return 'sec-scripture';
+    const l = String(label || '').toLowerCase();
+    if (/pre[\s-]*chorus/.test(l)) return 'sec-prechorus';
+    if (/chorus|koro|refrain/.test(l)) return 'sec-chorus';
+    if (/verse|talata|\bv\s*\d/.test(l)) return 'sec-verse';
+    if (/bridge|tulay/.test(l)) return 'sec-bridge';
+    if (/intro/.test(l)) return 'sec-intro';
+    if (/outro|ending|tag|coda/.test(l)) return 'sec-outro';
+    return '';
+  }
+
+  function formatTime(sec) {
+    const s = Math.max(0, Math.floor(Number(sec) || 0));
+    const m = Math.floor(s / 60);
+    return `${m}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  function formatBadgeTime(sec) {
+    const s = Math.max(0, Math.floor(Number(sec) || 0));
+    const m = Math.floor(s / 60);
+    return `${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  function updateRemoteIndicator() {
+    const btn = $('btn-ws-open');
+    if (btn) btn.classList.toggle('remote-on', Boolean(appState.wsInfo && appState.wsInfo.running));
+  }
+
+  // --- Popovers & Context Menu ---
+  function closeMenus() {
+    const dd = $('schedule-gear-menu');
+    if (dd) dd.classList.add('hidden');
+    const pop = $('alerts-popover');
+    if (pop) pop.classList.add('hidden');
+    const cm = $('context-menu');
+    if (cm) cm.classList.add('hidden');
+  }
+
+  function showContextMenu(x, y, items) {
+    closeMenus();
+    const menu = $('context-menu');
+    if (!menu) return;
+    menu.innerHTML = '';
+    items.forEach((it) => {
+      if (it.sep) {
+        const d = document.createElement('div');
+        d.className = 'dd-sep';
+        menu.appendChild(d);
+        return;
+      }
+      const btn = document.createElement('button');
+      btn.textContent = it.label;
+      if (it.disabled) btn.disabled = true;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeMenus();
+        if (it.onClick) it.onClick();
+      });
+      menu.appendChild(btn);
+    });
+    menu.classList.remove('hidden');
+    const maxX = Math.max(8, window.innerWidth - 190);
+    const maxY = Math.max(8, window.innerHeight - Math.max(100, items.length * 28));
+    menu.style.left = `${Math.min(x, maxX)}px`;
+    menu.style.top = `${Math.min(y, maxY)}px`;
+  }
+
+  function renderAlertHistory() {
+    const box = $('alert-history');
+    if (!box) return;
+    const hist = Array.isArray(appState.settings.alertHistory) ? appState.settings.alertHistory : [];
+    box.innerHTML = '';
+    if (hist.length === 0) {
+      box.innerHTML = '<div class="muted" style="font-size:10.5px;">No recent alerts.</div>';
+      return;
+    }
+    hist.forEach((txt) => {
+      const btn = document.createElement('button');
+      btn.className = 'alert-history-item';
+      btn.textContent = txt;
+      btn.title = txt;
+      btn.addEventListener('click', () => {
+        $('alert-input').value = txt;
+        window.jly.setAlert(txt);
+        toast('Alert updated');
+      });
+      box.appendChild(btn);
+    });
+  }
+
+  // --- Stage Rendering ---
   function applyStageTheme(stageEl, textEl, theme) {
     if (!theme) {
-      stageEl.style.backgroundColor = '#0b1020';
+      stageEl.style.backgroundColor = '#000000';
       stageEl.style.backgroundImage = 'none';
       textEl.style.color = '#ffffff';
       textEl.style.textAlign = 'center';
       textEl.style.textShadow = '0 2px 8px rgba(0,0,0,0.8)';
       return;
     }
-    stageEl.style.backgroundColor = theme.bgColor || '#0b1020';
-    stageEl.style.backgroundImage = theme.bgImageUrl ? `url("${theme.bgImageUrl}")` : 'none';
+    stageEl.style.backgroundColor = theme.bgColor || '#000000';
+    if (theme.bgImageUrl) stageEl.style.backgroundImage = `url("${theme.bgImageUrl}")`;
+    else if (theme.bgGradient) stageEl.style.backgroundImage = theme.bgGradient;
+    else stageEl.style.backgroundImage = 'none';
     textEl.style.color = theme.fontColor || '#ffffff';
     textEl.style.fontFamily = theme.fontFamily || 'inherit';
     textEl.style.textAlign = theme.align || 'center';
-    textEl.style.textShadow = theme.textShadow ? '0 2px 10px rgba(0,0,0,0.85)' : 'none';
+    textEl.style.textShadow = theme.textShadow ? '0 2px 8px rgba(0,0,0,0.85)' : 'none';
     textEl.style.fontSize = `${Math.max(5, Math.min(8, Math.round((theme.fontSize || 54) * 0.11)))}px`;
   }
 
@@ -99,6 +198,10 @@
     const flagEl = prefix === 'live' ? $('live-flag') : null;
 
     applyStageTheme(stageEl, textEl, theme);
+    if (slide && slide.bgColor) {
+      stageEl.style.backgroundColor = slide.bgColor;
+      stageEl.style.backgroundImage = 'none';
+    }
 
     imgEl.style.display = 'none';
     vidEl.pause();
@@ -150,10 +253,80 @@
     textEl.textContent = slide.text || '';
   }
 
+  // --- Presentation Timeline Playback ---
+  function stopPresTimer() {
+    if (appState.presTimer) {
+      clearInterval(appState.presTimer);
+      appState.presTimer = null;
+    }
+    appState.presPlaying = false;
+    const playBtn = $('btn-pres-play');
+    if (playBtn) playBtn.textContent = '▶';
+  }
+
+  function updatePresTimelineUi() {
+    const st = appState.state;
+    const stdNav = $('preview-std-nav');
+    const presNav = $('preview-pres-nav');
+    if (!stdNav || !presNav) return;
+    const isPres = Boolean(st && st.previewItem && st.previewItem.type === 'presentation');
+    stdNav.classList.toggle('hidden', isPres);
+    presNav.classList.toggle('hidden', !isPres);
+    if (!isPres) {
+      stopPresTimer();
+      return;
+    }
+    const slide = st.previewSlide;
+    const dur = Math.max(1, Number((slide && slide.durationSec) || 5));
+    const seek = $('pres-seek');
+    if (seek) {
+      seek.max = String(dur);
+      seek.value = String(Math.min(dur, appState.presElapsed));
+    }
+    const lbl = $('pres-time-label');
+    if (lbl) lbl.textContent = `${formatTime(appState.presElapsed)} / ${formatTime(dur)}`;
+    const autoBtn = $('btn-pres-auto');
+    if (autoBtn) autoBtn.classList.toggle('active', appState.presAutoAdvance);
+  }
+
+  function togglePresPlay() {
+    const st = appState.state;
+    if (!st || !st.previewItem || st.previewItem.type !== 'presentation') return;
+    if (appState.presPlaying) {
+      stopPresTimer();
+      return;
+    }
+    appState.presPlaying = true;
+    const playBtn = $('btn-pres-play');
+    if (playBtn) playBtn.textContent = '❚❚';
+    appState.presTimer = setInterval(() => {
+      const cur = appState.state;
+      if (!cur || !cur.previewItem || cur.previewItem.type !== 'presentation') {
+        stopPresTimer();
+        return;
+      }
+      const dur = Math.max(1, Number((cur.previewSlide && cur.previewSlide.durationSec) || 5));
+      appState.presElapsed += 0.1;
+      if (appState.presElapsed >= dur) {
+        appState.presElapsed = 0;
+        const slides = cur.previewItem.slides || [];
+        if (appState.presAutoAdvance && slides.length > 1) {
+          const next = (cur.previewSlideIndex + 1) % slides.length;
+          window.jly.selectPreviewSlide(next);
+        } else {
+          stopPresTimer();
+        }
+      }
+      updatePresTimelineUi();
+    }, 100);
+  }
+
+  // --- Schedule Rendering ---
   function renderSchedule(st) {
     const list = $('schedule-list');
     const empty = $('schedule-empty');
-    $('schedule-title').value = st.schedule.title || 'Sunday Service';
+    const hdrLabel = $('schedule-header-label');
+    if (hdrLabel) hdrLabel.textContent = st.schedule.title ? `Schedule — ${st.schedule.title}` : 'Schedule';
 
     const items = st.schedule.items || [];
     for (const i of Array.from(appState.selectedScheduleIndices)) {
@@ -171,43 +344,15 @@
       li.draggable = true;
 
       li.innerHTML = `
-        <input type="checkbox" class="sched-chk" ${appState.selectedScheduleIndices.has(idx) ? 'checked' : ''} title="Select item" />
+        <span class="sched-type-dot ${escapeHtml(item.type)}" title="${escapeHtml(item.type)}"></span>
         <div style="min-width:0;">
           <div class="schedule-item-title">${escapeHtml(item.title)}</div>
-          <div class="schedule-item-meta">${escapeHtml(item.type)}${item.slides ? ` · ${item.slides.length} slide${item.slides.length === 1 ? '' : 's'}` : ''}</div>
+          <div class="schedule-item-meta">${escapeHtml(item.type)} · ${(item.slides || []).length} slide${(item.slides || []).length === 1 ? '' : 's'}</div>
         </div>
-        <div class="schedule-item-actions">
-          <button class="small" data-act="up" title="Move up">↑</button>
-          <button class="small" data-act="down" title="Move down">↓</button>
-          <button class="small" data-act="rm" title="Remove">✕</button>
-        </div>
+        <span class="muted" style="font-size:10px;">${idx === st.liveItemIndex ? 'LIVE' : ''}</span>
       `;
 
-      const chk = li.querySelector('.sched-chk');
-      chk.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (chk.checked) appState.selectedScheduleIndices.add(idx);
-        else appState.selectedScheduleIndices.delete(idx);
-        li.classList.toggle('is-selected', chk.checked);
-      });
-
       li.addEventListener('click', (e) => {
-        const act = e.target.getAttribute('data-act');
-        if (act === 'up') {
-          e.stopPropagation();
-          if (idx > 0) window.jly.moveScheduleItem(idx, idx - 1);
-          return;
-        }
-        if (act === 'down') {
-          e.stopPropagation();
-          if (idx < items.length - 1) window.jly.moveScheduleItem(idx, idx + 1);
-          return;
-        }
-        if (act === 'rm') {
-          e.stopPropagation();
-          window.jly.removeScheduleItem(idx);
-          return;
-        }
         if (e.ctrlKey || e.metaKey) {
           if (appState.selectedScheduleIndices.has(idx)) appState.selectedScheduleIndices.delete(idx);
           else appState.selectedScheduleIndices.add(idx);
@@ -216,27 +361,47 @@
         }
         appState.selectedScheduleIndices.clear();
         appState.selectedScheduleIndices.add(idx);
+        appState.presElapsed = 0;
         window.jly.selectPreviewItem(idx, 0);
       });
 
-      li.addEventListener('dblclick', () => {
-        window.jly.goLive(idx, 0);
+      li.addEventListener('dblclick', () => window.jly.goLive(idx, 0));
+
+      li.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        appState.selectedScheduleIndices.clear();
+        appState.selectedScheduleIndices.add(idx);
+        renderSchedule(appState.state);
+        showContextMenu(e.clientX, e.clientY, [
+          { label: 'Preview', onClick: () => window.jly.selectPreviewItem(idx, 0) },
+          { label: 'Go Live', onClick: () => window.jly.goLive(idx, 0) },
+          { sep: true },
+          { label: 'Move Up', disabled: idx === 0, onClick: () => window.jly.moveScheduleItem(idx, idx - 1) },
+          { label: 'Move Down', disabled: idx >= items.length - 1, onClick: () => window.jly.moveScheduleItem(idx, idx + 1) },
+          { sep: true },
+          { label: 'Cut', onClick: editCut },
+          { label: 'Copy', onClick: editCopy },
+          { label: 'Delete', onClick: () => window.jly.removeScheduleItem(idx) },
+        ]);
       });
 
       li.addEventListener('dragstart', () => {
         appState.dragIndex = idx;
+        appState.dragPayload = null;
       });
       li.addEventListener('dragover', (e) => {
         e.preventDefault();
         li.classList.add('drag-over');
       });
-      li.addEventListener('dragleave', () => {
-        li.classList.remove('drag-over');
-      });
-      li.addEventListener('drop', (e) => {
+      li.addEventListener('dragleave', () => li.classList.remove('drag-over'));
+      li.addEventListener('drop', async (e) => {
         e.preventDefault();
+        e.stopPropagation();
         li.classList.remove('drag-over');
-        if (appState.dragIndex >= 0 && appState.dragIndex !== idx) {
+        if (appState.dragPayload) {
+          await addDraggedItemToSchedule(appState.dragPayload);
+          appState.dragPayload = null;
+        } else if (appState.dragIndex >= 0 && appState.dragIndex !== idx) {
           window.jly.moveScheduleItem(appState.dragIndex, idx);
         }
         appState.dragIndex = -1;
@@ -246,23 +411,74 @@
     });
   }
 
-  function renderSlides(containerId, item, activeIndex, activeClass, onClick, onDblClick) {
+  async function addDraggedItemToSchedule(payload) {
+    if (!payload) return;
+    if (payload.kind === 'song') {
+      await addSongToSchedule(payload.song);
+    } else if (payload.kind === 'media') {
+      await addMediaToSchedule(payload.media);
+    } else if (payload.kind === 'presentation') {
+      await addPresentationToSchedule(payload.pres);
+    } else if (payload.kind === 'scripture') {
+      await addVerseToSchedule(payload.verse);
+    }
+  }
+
+  function renderSlides(containerId, item, activeIndex, activeClass, viewMode, onClick, onDblClick) {
     const container = $(containerId);
     container.innerHTML = '';
     if (!item || !Array.isArray(item.slides) || item.slides.length === 0) {
+      container.className = 'slide-rows';
       container.innerHTML = '<div class="empty-state">No slides.</div>';
       return;
     }
+
+    const useGrid = viewMode === 'grid' || (viewMode === 'auto' && item.type === 'presentation');
+    container.className = useGrid ? 'slide-rows grid-mode' : 'slide-rows';
+
+    if (useGrid) {
+      item.slides.forEach((slide, idx) => {
+        const card = document.createElement('div');
+        card.className = `pres-slide-card${idx === activeIndex ? ` ${activeClass}` : ''}`;
+        const label = slide.label || `Slide ${idx + 1}`;
+        const dur = Number(slide.durationSec) > 0 ? formatBadgeTime(slide.durationSec) : '00:05';
+        const thumbInner = slide.mediaUrl && slide.mediaType === 'image'
+          ? `<img src="${escapeHtml(slide.mediaUrl)}" alt="" />`
+          : `<div class="pres-slide-thumb-text">${escapeHtml(slide.text || label)}</div>`;
+        card.innerHTML = `
+          <div class="pres-slide-card-num">${idx + 1}</div>
+          <div class="pres-slide-card-body">
+            <div class="pres-slide-thumb" style="${slide.bgColor ? `background:${escapeHtml(slide.bgColor)};` : ''}">
+              ${thumbInner}
+              ${item.type === 'presentation' ? `<span class="pres-slide-badge">${dur}</span>` : ''}
+            </div>
+            <div class="pres-slide-caption">${escapeHtml(label)}</div>
+          </div>
+        `;
+        card.addEventListener('click', () => onClick(idx));
+        if (onDblClick) card.addEventListener('dblclick', () => onDblClick(idx));
+        container.appendChild(card);
+      });
+      return;
+    }
+
     item.slides.forEach((slide, idx) => {
       const row = document.createElement('div');
-      row.className = `slide-row${idx === activeIndex ? ` ${activeClass}` : ''}`;
       const label = slide.label || `Slide ${idx + 1}`;
-      const secCls = sectionColorClass(label);
+      const secCls = sectionColorClass(label, item.type);
+      const groupCls = secCls === 'sec-chorus'
+        ? 'sec-group-chorus'
+        : secCls === 'sec-verse'
+          ? 'sec-group-verse'
+          : secCls === 'sec-scripture'
+            ? 'sec-group-scripture'
+            : '';
+      row.className = `slide-row ${groupCls}${idx === activeIndex ? ` ${activeClass}` : ''}`;
       const body = slide.text || (slide.mediaType ? `[${slide.mediaType.toUpperCase()}]` : '');
       row.innerHTML = `
         <div class="slide-row-num">${idx + 1}</div>
         <div class="slide-row-content">
-          <div class="slide-row-label ${secCls}">${escapeHtml(label)}</div>
+          <div class="slide-row-label ${secCls}"><span class="mini-slide-icon"></span><span>${escapeHtml(label)}</span></div>
           <div class="slide-row-text">${escapeHtml(body)}</div>
         </div>
       `;
@@ -274,38 +490,40 @@
 
   function renderState(st) {
     if (!st) return;
-    appState.state = st;
+    const prevKey = appState.state ? `${appState.state.previewItemIndex}:${appState.state.previewSlideIndex}` : '';
+    const nextKey = `${st.previewItemIndex}:${st.previewSlideIndex}`;
+    if (prevKey !== nextKey) appState.presElapsed = 0;
 
+    appState.state = st;
     renderSchedule(st);
 
-    // Preview
     const prevCount = st.previewItem && Array.isArray(st.previewItem.slides) ? st.previewItem.slides.length : 0;
     const prevTitle = st.previewItem ? st.previewItem.title : 'None selected';
     $('preview-header-title').textContent = st.previewItem ? `Preview - ${st.previewItem.title}` : 'Preview';
     $('preview-item-title').textContent = prevTitle;
     $('preview-counter').textContent = prevCount > 0 ? `Slide ${st.previewSlideIndex + 1} of ${prevCount}` : 'Slide 0 of 0';
-    renderStage('preview', st.previewSlide, st.activeTheme, {});
+    renderStage('preview', st.previewSlide, st.previewTheme || st.activeTheme, {});
     renderSlides(
       'preview-slides',
       st.previewItem,
       st.previewSlideIndex,
       'active-preview',
-      (idx) => window.jly.selectPreviewSlide(idx),
+      appState.previewViewMode,
+      (idx) => {
+        appState.presElapsed = 0;
+        window.jly.selectPreviewSlide(idx);
+      },
       (idx) => window.jly.goLive(st.previewItemIndex, idx)
     );
+    updatePresTimelineUi();
 
-    // Live
     const liveCount = st.liveItem && Array.isArray(st.liveItem.slides) ? st.liveItem.slides.length : 0;
     const liveTitle = st.liveItem ? st.liveItem.title : 'Standby';
-    const badge = $('live-status');
-    const isOnAir = st.liveItemIndex >= 0 || st.logo || st.black || st.clear;
-    badge.textContent = st.black ? 'BLACK' : st.logo ? 'LOGO' : st.clear ? 'CLEAR' : isOnAir ? 'LIVE' : 'Standby';
-    badge.className = `badge${isOnAir ? ' live' : ''}`;
     $('live-header-title').textContent = st.liveItem ? `Live - ${st.liveItem.title}` : 'Live';
     $('live-item-title').textContent = liveTitle;
     $('live-counter').textContent = liveCount > 0 ? `Slide ${st.liveSlideIndex + 1} of ${liveCount}` : 'Slide 0 of 0';
 
-    renderStage('live', st.liveSlide, st.activeTheme, {
+    renderStage('live', st.liveSlide, st.liveTheme || st.activeTheme, {
       black: st.black,
       logo: st.logo,
       clear: st.clear,
@@ -315,6 +533,7 @@
       st.liveItem,
       st.liveSlideIndex,
       'active-live',
+      appState.liveViewMode,
       (idx) => window.jly.setLiveSlide(idx)
     );
 
@@ -325,7 +544,7 @@
     if (backBtn) backBtn.disabled = !st.canGoBack;
   }
 
-  // --- Resource Tabs ---
+  // --- Songs Tab ---
   function getFilteredSortedSongs() {
     let list = Array.isArray(appState.songs) ? [...appState.songs] : [];
     const activeId = appState.activeCollectionId;
@@ -356,7 +575,6 @@
     sysBox.innerHTML = '';
     const pdBtn = document.createElement('button');
     pdBtn.className = `tree-item${appState.activeCollectionId === 'sys-public-domain' ? ' active' : ''}`;
-    pdBtn.dataset.collection = 'sys-public-domain';
     pdBtn.textContent = 'Public Domain';
     pdBtn.addEventListener('click', () => {
       appState.activeCollectionId = 'sys-public-domain';
@@ -368,7 +586,7 @@
     usrBox.innerHTML = '';
     const userCols = appState.collections.filter((c) => c.kind !== 'system');
     if (userCols.length === 0) {
-      usrBox.innerHTML = '<div class="muted" style="padding:3px 16px;font-size:11px;">No collections</div>';
+      usrBox.innerHTML = '<div class="muted" style="padding:2px 14px;font-size:10.5px;">No collections</div>';
       return;
     }
     userCols.forEach((col) => {
@@ -378,13 +596,11 @@
       btn.addEventListener('click', (e) => {
         if (e.target.getAttribute('data-del-col')) {
           e.stopPropagation();
-          if (window.jly.deleteCollection) {
-            window.jly.deleteCollection(col.id).then(async () => {
-              if (appState.activeCollectionId === col.id) appState.activeCollectionId = 'all';
-              await refreshCollections();
-              renderSongs();
-            });
-          }
+          window.jly.deleteCollection(col.id).then(async () => {
+            if (appState.activeCollectionId === col.id) appState.activeCollectionId = 'all';
+            await refreshCollections();
+            renderSongs();
+          });
           return;
         }
         appState.activeCollectionId = col.id;
@@ -395,78 +611,88 @@
     });
   }
 
+  async function addSongToSchedule(song) {
+    if (!song) return null;
+    const slides = await window.jly.parseLyrics(song.lyrics);
+    const item = {
+      id: `item-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+      type: 'song',
+      refId: song.id,
+      title: song.title,
+      subtitle: song.author || '',
+      slides,
+    };
+    await window.jly.addScheduleItem(item);
+    toast(`Added "${song.title}" to schedule`);
+    return item;
+  }
+
   function renderSongs() {
     const tbody = $('songs-tbody');
     if (!tbody) return;
     tbody.innerHTML = '';
     const list = getFilteredSortedSongs();
 
-    // Update sort indicators
-    document.querySelectorAll('.songs-table thead th.sortable').forEach((th) => {
+    document.querySelectorAll('#tab-songs thead th.sortable').forEach((th) => {
       const ind = th.querySelector('.sort-ind');
       if (!ind) return;
-      if (th.dataset.sort === appState.songSort.key) {
-        ind.textContent = appState.songSort.dir === 'asc' ? '▲' : '▼';
-      } else {
-        ind.textContent = '';
-      }
+      ind.textContent = th.dataset.sort === appState.songSort.key
+        ? (appState.songSort.dir === 'asc' ? ' ▲' : ' ▼')
+        : '';
     });
 
     const countEl = $('songs-count');
     if (countEl) countEl.textContent = `${list.length} song${list.length === 1 ? '' : 's'}`;
-    const colLabelEl = $('songs-collection-label');
-    if (colLabelEl) {
-      if (appState.activeCollectionId === 'all') colLabelEl.textContent = 'All Songs';
-      else if (appState.activeCollectionId === 'sys-public-domain') colLabelEl.textContent = 'Public Domain';
-      else {
-        const col = appState.collections.find((c) => c.id === appState.activeCollectionId);
-        colLabelEl.textContent = col ? col.name : 'Collection';
-      }
-    }
 
     if (list.length === 0) {
-      const tr = document.createElement('tr');
-      tr.innerHTML = '<td colspan="4" class="empty-state">No songs found.</td>';
-      tbody.appendChild(tr);
+      tbody.innerHTML = '<tr><td colspan="3" class="empty-state">No songs found.</td></tr>';
       return;
     }
 
     list.forEach((song) => {
       const tr = document.createElement('tr');
+      if (song.id === appState.selectedSongId) tr.classList.add('is-selected');
+      tr.draggable = true;
       const copyrightText = song.copyright || (/public domain/i.test(song.author || '') ? 'Public Domain' : '');
       tr.innerHTML = `
         <td title="${escapeHtml(song.title)}">${escapeHtml(song.title)}</td>
         <td title="${escapeHtml(song.author || '')}">${escapeHtml(song.author || '')}</td>
         <td title="${escapeHtml(copyrightText)}">${escapeHtml(copyrightText)}</td>
-        <td>
-          <div class="song-row-actions">
-            <button class="small primary" data-act="add" title="Add to Schedule">+</button>
-            <button class="small" data-act="col" title="Add to Collection">☆</button>
-            <button class="small" data-act="edit" title="Edit Song">Edit</button>
-            <button class="small" data-act="del" title="Delete Song">✕</button>
-          </div>
-        </td>
       `;
-      const addToSchedule = async () => {
-        const slides = await window.jly.parseLyrics(song.lyrics);
-        await window.jly.addScheduleItem({
-          id: `item-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
-          type: 'song',
-          refId: song.id,
-          title: song.title,
-          subtitle: song.author || '',
-          slides,
-        });
-        toast(`Added "${song.title}" to schedule`);
-      };
-      tr.addEventListener('dblclick', addToSchedule);
-      tr.querySelector('[data-act="add"]').addEventListener('click', (e) => { e.stopPropagation(); addToSchedule(); });
-      tr.querySelector('[data-act="col"]').addEventListener('click', (e) => { e.stopPropagation(); openAssignCollectionModal(song); });
-      tr.querySelector('[data-act="edit"]').addEventListener('click', (e) => { e.stopPropagation(); openSongModal(song); });
-      tr.querySelector('[data-act="del"]').addEventListener('click', async (e) => {
-        e.stopPropagation();
-        await window.jly.deleteSong(song.id);
-        await refreshSongs();
+      tr.addEventListener('click', () => {
+        appState.selectedSongId = song.id;
+        renderSongs();
+      });
+      tr.addEventListener('dblclick', () => addSongToSchedule(song));
+      tr.addEventListener('dragstart', () => {
+        appState.dragPayload = { kind: 'song', song };
+      });
+      tr.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        appState.selectedSongId = song.id;
+        renderSongs();
+        showContextMenu(e.clientX, e.clientY, [
+          { label: 'Add to Schedule', onClick: () => addSongToSchedule(song) },
+          {
+            label: 'Go Live',
+            onClick: async () => {
+              const idx = appState.state.schedule.items.length;
+              await addSongToSchedule(song);
+              await window.jly.goLive(idx, 0);
+            },
+          },
+          { sep: true },
+          { label: 'Edit Song...', onClick: () => openSongModal(song) },
+          { label: 'Add to Collection...', onClick: () => openAssignCollectionModal(song) },
+          { sep: true },
+          {
+            label: 'Delete Song',
+            onClick: async () => {
+              await window.jly.deleteSong(song.id);
+              await refreshSongs();
+            },
+          },
+        ]);
       });
       tbody.appendChild(tr);
     });
@@ -490,6 +716,7 @@
     }
   }
 
+  // --- Scriptures Tab ---
   function renderBibles() {
     const sel = $('bible-select');
     const prev = sel.value;
@@ -503,26 +730,120 @@
     if (prev && appState.bibles.some((b) => b.id === prev)) sel.value = prev;
   }
 
+  async function loadBibleBooks() {
+    if (!window.jly.listBibleBooks) return;
+    const bibleId = $('bible-select').value || 'kjv';
+    const res = await window.jly.listBibleBooks(bibleId);
+    if (res && res.ok && Array.isArray(res.books)) {
+      appState.bibleBooks = res.books;
+      if (!appState.bibleBooks.some((b) => b.name === appState.selectedBook) && appState.bibleBooks[0]) {
+        appState.selectedBook = appState.bibleBooks[0].name;
+      }
+      renderBibleBooks();
+    }
+  }
+
+  function renderBibleBooks() {
+    const box = $('scripture-books-list');
+    if (!box) return;
+    box.innerHTML = '';
+    appState.bibleBooks.forEach((bk) => {
+      const btn = document.createElement('button');
+      btn.className = `tree-item${bk.name === appState.selectedBook ? ' active' : ''}`;
+      btn.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;">${escapeHtml(bk.name)}</span><span class="muted" style="margin-left:auto;font-size:9.5px;">${bk.chapterCount}</span>`;
+      btn.addEventListener('click', () => {
+        appState.selectedBook = bk.name;
+        appState.selectedChapter = 1;
+        $('scripture-chapter-input').value = '1';
+        renderBibleBooks();
+        loadBibleChapter(bk.name, 1);
+      });
+      box.appendChild(btn);
+    });
+  }
+
+  async function loadBibleChapter(book, chapter) {
+    if (!window.jly.getBibleChapter) return;
+    const bibleId = $('bible-select').value || 'kjv';
+    const res = await window.jly.getBibleChapter({ bibleId, book, chapter });
+    if (res && res.ok) {
+      $('scripture-error').textContent = '';
+      appState.lastScripture = res;
+      appState.scriptureVerses = res.verses || [];
+      appState.selectedVerseIdx = appState.scriptureVerses.length > 0 ? 0 : -1;
+      renderScriptureTable();
+    } else {
+      $('scripture-error').textContent = (res && res.error) || 'Chapter not found.';
+    }
+  }
+
+  function renderScriptureTable() {
+    const tbody = $('scripture-tbody');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+    const countEl = $('scripture-count');
+    const refEl = $('scripture-ref-label');
+    if (countEl) countEl.textContent = `${appState.scriptureVerses.length} verse${appState.scriptureVerses.length === 1 ? '' : 's'}`;
+    if (refEl) refEl.textContent = appState.lastScripture ? appState.lastScripture.reference : '';
+
+    if (appState.scriptureVerses.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="2" class="empty-state">Pick a book/chapter or search a verse.</td></tr>';
+      return;
+    }
+
+    appState.scriptureVerses.forEach((v, idx) => {
+      const tr = document.createElement('tr');
+      if (idx === appState.selectedVerseIdx) tr.classList.add('is-selected');
+      tr.draggable = true;
+      tr.innerHTML = `
+        <td class="scripture-ref-cell">${escapeHtml(v.reference)}</td>
+        <td title="${escapeHtml(v.text)}">${escapeHtml(v.text)}</td>
+      `;
+      tr.addEventListener('click', () => {
+        appState.selectedVerseIdx = idx;
+        renderScriptureTable();
+      });
+      tr.addEventListener('dblclick', () => addVerseToSchedule(v));
+      tr.addEventListener('dragstart', () => {
+        appState.dragPayload = { kind: 'scripture', verse: v };
+      });
+      tr.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        appState.selectedVerseIdx = idx;
+        renderScriptureTable();
+        showContextMenu(e.clientX, e.clientY, [
+          { label: 'Add Verse to Schedule', onClick: () => addVerseToSchedule(v) },
+          {
+            label: 'Go Live with Verse',
+            onClick: async () => {
+              const nextIdx = appState.state.schedule.items.length;
+              await addVerseToSchedule(v);
+              await window.jly.goLive(nextIdx, 0);
+            },
+          },
+          { sep: true },
+          { label: 'Add All Shown Verses', onClick: addCurrentScriptureToSchedule },
+        ]);
+      });
+      tbody.appendChild(tr);
+    });
+  }
+
   function renderScriptureResults(res) {
     const errEl = $('scripture-error');
-    const box = $('scripture-results');
-    box.innerHTML = '';
     if (!res || !res.ok) {
       errEl.textContent = res && res.error ? res.error : 'Search failed.';
       appState.lastScripture = null;
+      appState.scriptureVerses = [];
+      appState.selectedVerseIdx = -1;
+      renderScriptureTable();
       return;
     }
     errEl.textContent = '';
     appState.lastScripture = res;
-    res.verses.forEach((v) => {
-      const row = document.createElement('div');
-      row.className = 'verse-row';
-      row.innerHTML = `
-        <div class="verse-ref">${escapeHtml(v.reference)}</div>
-        <div>${escapeHtml(v.text)}</div>
-      `;
-      box.appendChild(row);
-    });
+    appState.scriptureVerses = res.verses || [];
+    appState.selectedVerseIdx = appState.scriptureVerses.length > 0 ? 0 : -1;
+    renderScriptureTable();
   }
 
   function buildScriptureItem(res) {
@@ -539,126 +860,251 @@
     };
   }
 
-  function renderMedia() {
-    const grid = $('media-grid');
-    grid.innerHTML = '';
-    if (appState.media.length === 0) {
-      grid.innerHTML = '<div class="empty-state">No media imported yet.</div>';
+  async function addVerseToSchedule(verse) {
+    const bible = (appState.lastScripture && appState.lastScripture.bible) || { id: $('bible-select').value, shortName: 'KJV', name: 'Bible' };
+    const item = {
+      id: `item-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+      type: 'scripture',
+      refId: `${bible.id}:${verse.reference}`,
+      title: `${verse.reference} (${bible.shortName})`,
+      subtitle: bible.name,
+      slides: [{ label: `${verse.reference} (${bible.shortName})`, text: verse.text }],
+    };
+    await window.jly.addScheduleItem(item);
+    toast(`Added ${item.title} to schedule`);
+  }
+
+  async function addCurrentScriptureToSchedule() {
+    if (appState.selectedVerseIdx >= 0 && appState.scriptureVerses[appState.selectedVerseIdx]) {
+      await addVerseToSchedule(appState.scriptureVerses[appState.selectedVerseIdx]);
       return;
     }
-    appState.media.forEach((m) => {
+    if (!appState.lastScripture) return;
+    const item = buildScriptureItem(appState.lastScripture);
+    await window.jly.addScheduleItem(item);
+    toast(`Added ${item.title} to schedule`);
+  }
+
+  // --- Media Tab ---
+  async function addMediaToSchedule(m) {
+    if (!m) return;
+    await window.jly.addScheduleItem({
+      id: `item-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+      type: 'media',
+      refId: m.id,
+      title: m.name,
+      subtitle: m.mediaType,
+      slides: [{ label: m.mediaType.toUpperCase(), text: m.mediaType === 'audio' ? `♪ ${m.name}` : '', mediaPath: m.id, mediaType: m.mediaType }],
+    });
+    toast(`Added "${m.name}" to schedule`);
+  }
+
+  function renderMedia() {
+    const grid = $('media-grid');
+    if (!grid) return;
+    const q = ($('media-search') && $('media-search').value.trim().toLowerCase()) || '';
+    const filtered = appState.media.filter((m) => {
+      if (appState.mediaFilter !== 'all' && m.mediaType !== appState.mediaFilter) return false;
+      if (q && !String(m.name || '').toLowerCase().includes(q)) return false;
+      return true;
+    });
+    const countEl = $('media-count');
+    if (countEl) countEl.textContent = `${filtered.length} item${filtered.length === 1 ? '' : 's'}`;
+    grid.innerHTML = '';
+    if (filtered.length === 0) {
+      grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1;">No media found. Click ＋ to import images, video, or audio.</div>';
+      return;
+    }
+    filtered.forEach((m) => {
       const card = document.createElement('div');
-      card.className = 'resource-card';
-      const thumb = m.mediaType === 'image'
-        ? `<img class="media-thumb" src="${escapeHtml(m.url)}" alt="" />`
-        : `<div class="media-thumb" style="display:flex;align-items:center;justify-content:center;color:#fff;font-size:10px;">VIDEO</div>`;
+      card.className = `ew-card${m.id === appState.selectedMediaId ? ' is-selected' : ''}`;
+      card.draggable = true;
+      const thumbInner = m.mediaType === 'image'
+        ? `<img src="${escapeHtml(m.url)}" alt="" />`
+        : m.mediaType === 'audio'
+          ? `<div style="font-size:18px;color:#93c5fd;">♪</div>`
+          : `<div style="font-size:11px;color:#e5e7eb;">▶ VIDEO</div>`;
       card.innerHTML = `
-        ${thumb}
-        <div class="resource-card-main">
-          <div class="resource-card-title">${escapeHtml(m.name)}</div>
-          <div class="resource-card-sub">${escapeHtml(m.mediaType)}</div>
-        </div>
-        <div class="resource-card-actions">
-          <button class="small primary" data-act="add">+ Sched</button>
-          <button class="small" data-act="del">✕</button>
-        </div>
+        <div class="ew-card-thumb">${thumbInner}<span class="ew-card-sub-badge">${escapeHtml(m.mediaType)}</span></div>
+        <div class="ew-card-label" title="${escapeHtml(m.name)}">${escapeHtml(m.name)}</div>
       `;
-      card.querySelector('[data-act="add"]').addEventListener('click', async () => {
-        await window.jly.addScheduleItem({
-          id: `item-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
-          type: 'media',
-          refId: m.id,
-          title: m.name,
-          subtitle: m.mediaType,
-          slides: [{ label: m.mediaType.toUpperCase(), text: '', mediaPath: m.id, mediaType: m.mediaType }],
-        });
-        toast(`Added "${m.name}" to schedule`);
+      card.addEventListener('click', () => {
+        appState.selectedMediaId = m.id;
+        renderMedia();
       });
-      card.querySelector('[data-act="del"]').addEventListener('click', async () => {
-        await window.jly.deleteMedia(m.id);
-        const list = await window.jly.listMedia();
-        if (Array.isArray(list)) {
-          appState.media = list;
-          renderMedia();
-        }
+      card.addEventListener('dblclick', () => addMediaToSchedule(m));
+      card.addEventListener('dragstart', () => {
+        appState.dragPayload = { kind: 'media', media: m };
+      });
+      card.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        appState.selectedMediaId = m.id;
+        renderMedia();
+        showContextMenu(e.clientX, e.clientY, [
+          { label: 'Add to Schedule', onClick: () => addMediaToSchedule(m) },
+          { sep: true },
+          {
+            label: 'Delete Media',
+            onClick: async () => {
+              await window.jly.deleteMedia(m.id);
+              const list = await window.jly.listMedia();
+              if (Array.isArray(list)) { appState.media = list; renderMedia(); }
+            },
+          },
+        ]);
       });
       grid.appendChild(card);
     });
+  }
+
+  // --- Presentations Tab ---
+  async function addPresentationToSchedule(p) {
+    if (!p) return;
+    await window.jly.addScheduleItem({
+      id: `item-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+      type: 'presentation',
+      refId: p.id,
+      title: p.title,
+      subtitle: `${(p.slides || []).length} slides`,
+      slides: p.slides || [],
+    });
+    toast(`Added "${p.title}" to schedule`);
   }
 
   function renderPresentations() {
     const grid = $('pres-grid');
+    if (!grid) return;
+    const q = ($('pres-search') && $('pres-search').value.trim().toLowerCase()) || '';
+    const filtered = appState.presentations.filter((p) => !q || String(p.title || '').toLowerCase().includes(q));
+    const countEl = $('pres-count');
+    if (countEl) countEl.textContent = `${filtered.length} presentation${filtered.length === 1 ? '' : 's'}`;
     grid.innerHTML = '';
-    if (appState.presentations.length === 0) {
-      grid.innerHTML = '<div class="empty-state">No presentations yet.</div>';
+    if (filtered.length === 0) {
+      grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1;">No presentations yet. Click ＋ to create or import PNG/JPG slides.</div>';
       return;
     }
-    appState.presentations.forEach((p) => {
+    filtered.forEach((p) => {
       const card = document.createElement('div');
-      card.className = 'resource-card';
+      card.className = `ew-card${p.id === appState.selectedPresId ? ' is-selected' : ''}`;
+      card.draggable = true;
+      const first = (p.slides || [])[0];
+      const thumbInner = first && first.mediaUrl && first.mediaType === 'image'
+        ? `<img src="${escapeHtml(first.mediaUrl)}" alt="" />`
+        : `<div class="ew-theme-preview-text" style="color:#d4d4d4;">${escapeHtml((first && first.text) || p.title)}</div>`;
       card.innerHTML = `
-        <div class="resource-card-main">
-          <div class="resource-card-title">${escapeHtml(p.title)}</div>
-          <div class="resource-card-sub">${(p.slides || []).length} slide${(p.slides || []).length === 1 ? '' : 's'}</div>
+        <div class="ew-card-thumb" style="background:repeating-conic-gradient(#1f1f1f 0% 25%, #121212 0% 50%) 50%/10px 10px;">
+          ${thumbInner}
+          <span class="ew-card-sub-badge">${(p.slides || []).length}</span>
         </div>
-        <div class="resource-card-actions">
-          <button class="small primary" data-act="add">+ Sched</button>
-          <button class="small" data-act="edit">Edit</button>
-          <button class="small" data-act="del">✕</button>
-        </div>
+        <div class="ew-card-label" title="${escapeHtml(p.title)}">${escapeHtml(p.title)}</div>
       `;
-      card.querySelector('[data-act="add"]').addEventListener('click', async () => {
-        await window.jly.addScheduleItem({
-          id: `item-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
-          type: 'presentation',
-          refId: p.id,
-          title: p.title,
-          subtitle: `${(p.slides || []).length} slides`,
-          slides: p.slides || [],
-        });
-        toast(`Added "${p.title}" to schedule`);
+      card.addEventListener('click', () => {
+        appState.selectedPresId = p.id;
+        renderPresentations();
       });
-      card.querySelector('[data-act="edit"]').addEventListener('click', () => openPresentationModal(p));
-      card.querySelector('[data-act="del"]').addEventListener('click', async () => {
-        await window.jly.deletePresentation(p.id);
-        const list = await window.jly.listPresentations();
-        if (Array.isArray(list)) {
-          appState.presentations = list;
-          renderPresentations();
-        }
+      card.addEventListener('dblclick', () => addPresentationToSchedule(p));
+      card.addEventListener('dragstart', () => {
+        appState.dragPayload = { kind: 'presentation', pres: p };
+      });
+      card.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        appState.selectedPresId = p.id;
+        renderPresentations();
+        showContextMenu(e.clientX, e.clientY, [
+          { label: 'Add to Schedule', onClick: () => addPresentationToSchedule(p) },
+          { label: 'Edit Presentation...', onClick: () => openPresentationModal(p) },
+          { sep: true },
+          {
+            label: 'Delete Presentation',
+            onClick: async () => {
+              await window.jly.deletePresentation(p.id);
+              const list = await window.jly.listPresentations();
+              if (Array.isArray(list)) { appState.presentations = list; renderPresentations(); }
+            },
+          },
+        ]);
       });
       grid.appendChild(card);
     });
   }
 
+  // --- Themes Tab (37 original generated-gradient themes) ---
+  function getActiveThemeForCategory(cat) {
+    if (cat === 'scripture') return appState.settings.activeScriptureThemeId || appState.settings.activeThemeId;
+    if (cat === 'presentation') return appState.settings.activePresentationThemeId || appState.settings.activeThemeId;
+    return appState.settings.activeSongThemeId || appState.settings.activeThemeId;
+  }
+
+  async function applyThemeForCategory(theme, cat) {
+    const patch = { activeThemeId: theme.id };
+    if (cat === 'scripture') patch.activeScriptureThemeId = theme.id;
+    else if (cat === 'presentation') patch.activePresentationThemeId = theme.id;
+    else patch.activeSongThemeId = theme.id;
+    await window.jly.updateSettings(patch);
+    toast(`Applied "${theme.name}" to ${cat}s`);
+  }
+
   function renderThemes() {
     const grid = $('themes-grid');
+    if (!grid) return;
+    const cat = appState.activeThemeCategory || 'song';
+    const q = ($('theme-search') && $('theme-search').value.trim().toLowerCase()) || '';
+    const activeId = getActiveThemeForCategory(cat);
+    const list = appState.themes.filter((t) => {
+      if (t.category && t.category !== 'all' && t.category !== cat) return false;
+      if (q && !String(t.name || '').toLowerCase().includes(q)) return false;
+      return true;
+    });
+    const countEl = $('themes-count');
+    if (countEl) countEl.textContent = `${list.length} theme${list.length === 1 ? '' : 's'}`;
     grid.innerHTML = '';
-    const activeId = appState.settings.activeThemeId;
-    appState.themes.forEach((t) => {
+
+    const sampleText = cat === 'scripture'
+      ? 'In the beginning God created the heaven and the earth.'
+      : cat === 'presentation'
+        ? 'Title Slide\nPresentation Preview'
+        : 'Amazing grace,\nhow sweet the sound';
+
+    list.forEach((t) => {
       const card = document.createElement('div');
-      card.className = 'resource-card';
-      if (t.id === activeId) card.style.borderColor = 'var(--accent)';
+      card.className = `ew-card${(appState.selectedThemeId === t.id || (!appState.selectedThemeId && t.id === activeId)) ? ' is-selected' : ''}`;
+      const bgStyle = t.bgImageUrl
+        ? `background-image:url('${escapeHtml(t.bgImageUrl)}');background-color:${escapeHtml(t.bgColor || '#000')};`
+        : t.bgGradient
+          ? `background-image:${escapeHtml(t.bgGradient)};background-color:${escapeHtml(t.bgColor || '#000')};`
+          : `background-color:${escapeHtml(t.bgColor || '#000')};`;
+      const textStyle = `color:${escapeHtml(t.fontColor || '#fff')};font-family:${escapeHtml(t.fontFamily || 'inherit')};text-align:${escapeHtml(t.align || 'center')};${t.textShadow ? 'text-shadow:0 1px 3px rgba(0,0,0,0.9);' : ''}`;
       card.innerHTML = `
-        <div class="theme-swatch" style="background:${escapeHtml(t.bgColor)};color:${escapeHtml(t.fontColor)};">Aa</div>
-        <div class="resource-card-main">
-          <div class="resource-card-title">${escapeHtml(t.name)}</div>
-          <div class="resource-card-sub">${t.fontSize}px · ${escapeHtml(t.align)}</div>
+        <div class="ew-card-thumb" style="${bgStyle}">
+          <div class="ew-theme-preview-text" style="${textStyle}">${escapeHtml(sampleText)}</div>
+          ${t.id === activeId ? '<span class="ew-card-sub-badge">Active</span>' : ''}
         </div>
-        <div class="resource-card-actions">
-          <button class="small primary" data-act="use">${t.id === activeId ? 'Active' : 'Use'}</button>
-          <button class="small" data-act="edit">Edit</button>
-          <button class="small" data-act="del">✕</button>
-        </div>
+        <div class="ew-card-label" title="${escapeHtml(t.name)}">${escapeHtml(t.name)}</div>
       `;
-      card.querySelector('[data-act="use"]').addEventListener('click', async () => {
-        await window.jly.updateSettings({ activeThemeId: t.id });
-        toast(`Theme set to "${t.name}"`);
+      card.addEventListener('click', () => {
+        appState.selectedThemeId = t.id;
+        renderThemes();
       });
-      card.querySelector('[data-act="edit"]').addEventListener('click', () => openThemeModal(t));
-      card.querySelector('[data-act="del"]').addEventListener('click', async () => {
-        const res = await window.jly.deleteTheme(t.id);
-        if (res && res.ok === false) toast(res.error, 'error');
+      card.addEventListener('dblclick', () => applyThemeForCategory(t, cat));
+      card.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        appState.selectedThemeId = t.id;
+        renderThemes();
+        showContextMenu(e.clientX, e.clientY, [
+          { label: `Apply to ${cat[0].toUpperCase() + cat.slice(1)}s`, onClick: () => applyThemeForCategory(t, cat) },
+          { label: 'Apply to All', onClick: () => window.jly.updateSettings({ activeThemeId: t.id, activeSongThemeId: t.id, activeScriptureThemeId: t.id, activePresentationThemeId: t.id }) },
+          { sep: true },
+          { label: 'Edit Theme...', onClick: () => openThemeModal(t) },
+          { label: 'Duplicate Theme', onClick: () => openThemeModal({ ...t, id: '', name: `${t.name} Copy` }) },
+          { sep: true },
+          {
+            label: 'Delete Theme',
+            onClick: async () => {
+              const res = await window.jly.deleteTheme(t.id);
+              if (res && res.ok === false) toast(res.error, 'error');
+            },
+          },
+        ]);
       });
       grid.appendChild(card);
     });
@@ -715,10 +1161,7 @@
             copyright: $('m-song-copyright').value,
             lyrics: $('m-song-lyrics').value,
           });
-          if (res && res.ok === false) {
-            toast(res.error, 'error');
-            return;
-          }
+          if (res && res.ok === false) { toast(res.error, 'error'); return; }
           closeModal();
           await refreshSongs();
           toast('Song saved');
@@ -729,8 +1172,16 @@
 
   function openPresentationModal(pres = null) {
     const slides = pres && Array.isArray(pres.slides) && pres.slides.length > 0
-      ? pres.slides.map((s) => ({ label: s.label || '', text: s.text || '' }))
-      : [{ label: 'Slide 1', text: '' }];
+      ? pres.slides.map((s) => ({
+          label: s.label || '',
+          text: s.text || '',
+          mediaPath: s.mediaPath || '',
+          mediaType: s.mediaType || '',
+          durationSec: Number(s.durationSec) >= 0 ? Number(s.durationSec) : 5,
+          autoAdvance: Boolean(s.autoAdvance),
+          bgColor: s.bgColor || '',
+        }))
+      : [{ label: 'Slide 1', text: '', mediaPath: '', mediaType: '', durationSec: 5, autoAdvance: false, bgColor: '' }];
 
     const wrap = document.createElement('div');
     wrap.style.display = 'flex';
@@ -738,7 +1189,7 @@
     wrap.style.gap = '10px';
     wrap.innerHTML = `
       <div class="field"><label>Title</label><input id="m-pres-title" type="text" value="${escapeHtml(pres ? pres.title : '')}" /></div>
-      <div id="m-pres-slides" style="display:flex;flex-direction:column;gap:6px;"></div>
+      <div id="m-pres-slides" style="display:flex;flex-direction:column;gap:6px;max-height:360px;overflow-y:auto;"></div>
       <button id="m-pres-add-slide" class="small" style="align-self:flex-start;">+ Add Slide</button>
     `;
 
@@ -750,23 +1201,26 @@
         row.className = 'pres-slide-row';
         row.innerHTML = `
           <div style="display:flex;flex-direction:column;gap:4px;flex:1;">
-            <input type="text" value="${escapeHtml(s.label || `Slide ${idx + 1}`)}" placeholder="Label" />
-            <textarea placeholder="Slide text...">${escapeHtml(s.text)}</textarea>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input type="text" class="ps-lbl" style="flex:1;" value="${escapeHtml(s.label || `Slide ${idx + 1}`)}" placeholder="Label" />
+              <label class="muted" style="display:flex;align-items:center;gap:3px;">Sec <input type="number" class="ps-dur" min="0" max="3600" value="${s.durationSec}" style="width:52px;" /></label>
+              <label class="muted" style="display:flex;align-items:center;gap:3px;"><input type="checkbox" class="ps-auto"${s.autoAdvance ? ' checked' : ''} /> Auto</label>
+            </div>
+            <textarea class="ps-txt" placeholder="Slide text...">${escapeHtml(s.text)}</textarea>
           </div>
           <button class="small" type="button">✕</button>
         `;
-        row.querySelector('input').addEventListener('input', (e) => { slides[idx].label = e.target.value; });
-        row.querySelector('textarea').addEventListener('input', (e) => { slides[idx].text = e.target.value; });
-        row.querySelector('button').addEventListener('click', () => {
-          slides.splice(idx, 1);
-          drawSlides();
-        });
+        row.querySelector('.ps-lbl').addEventListener('input', (e) => { slides[idx].label = e.target.value; });
+        row.querySelector('.ps-dur').addEventListener('input', (e) => { slides[idx].durationSec = Number(e.target.value) || 0; });
+        row.querySelector('.ps-auto').addEventListener('change', (e) => { slides[idx].autoAdvance = e.target.checked; });
+        row.querySelector('.ps-txt').addEventListener('input', (e) => { slides[idx].text = e.target.value; });
+        row.querySelector('button').addEventListener('click', () => { slides.splice(idx, 1); drawSlides(); });
         box.appendChild(row);
       });
     };
 
     wrap.querySelector('#m-pres-add-slide').addEventListener('click', () => {
-      slides.push({ label: `Slide ${slides.length + 1}`, text: '' });
+      slides.push({ label: `Slide ${slides.length + 1}`, text: '', mediaPath: '', mediaType: '', durationSec: 5, autoAdvance: false, bgColor: '' });
       drawSlides();
     });
     drawSlides();
@@ -782,16 +1236,10 @@
             title: $('m-pres-title').value,
             slides,
           });
-          if (res && res.ok === false) {
-            toast(res.error, 'error');
-            return;
-          }
+          if (res && res.ok === false) { toast(res.error, 'error'); return; }
           closeModal();
           const list = await window.jly.listPresentations();
-          if (Array.isArray(list)) {
-            appState.presentations = list;
-            renderPresentations();
-          }
+          if (Array.isArray(list)) { appState.presentations = list; renderPresentations(); }
           toast('Presentation saved');
         },
       },
@@ -800,45 +1248,69 @@
 
   function openThemeModal(theme = null) {
     let bgImage = theme ? theme.bgImage || '' : '';
+    let bgVideo = theme ? theme.bgVideo || '' : '';
     const wrap = document.createElement('div');
     wrap.style.display = 'flex';
     wrap.style.flexDirection = 'column';
-    wrap.style.gap = '10px';
+    wrap.style.gap = '9px';
     wrap.innerHTML = `
-      <div class="field"><label>Name</label><input id="m-th-name" type="text" value="${escapeHtml(theme ? theme.name : '')}" /></div>
+      <div class="field-row">
+        <div class="field"><label>Name</label><input id="m-th-name" type="text" value="${escapeHtml(theme ? theme.name : '')}" /></div>
+        <div class="field"><label>Category</label>
+          <select id="m-th-cat">
+            <option value="all"${!theme || !theme.category || theme.category === 'all' ? ' selected' : ''}>All Types</option>
+            <option value="song"${theme && theme.category === 'song' ? ' selected' : ''}>Song</option>
+            <option value="scripture"${theme && theme.category === 'scripture' ? ' selected' : ''}>Scripture</option>
+            <option value="presentation"${theme && theme.category === 'presentation' ? ' selected' : ''}>Presentation</option>
+          </select>
+        </div>
+      </div>
       <div class="field-row">
         <div class="field"><label>Background Color</label><input id="m-th-bg" type="color" value="${escapeHtml(theme ? theme.bgColor : '#0b1020')}" /></div>
         <div class="field"><label>Font Color</label><input id="m-th-fg" type="color" value="${escapeHtml(theme ? theme.fontColor : '#ffffff')}" /></div>
         <div class="field"><label>Font Size (px)</label><input id="m-th-size" type="number" min="16" max="140" value="${theme ? theme.fontSize : 54}" /></div>
-        <div class="field"><label>Alignment</label>
+        <div class="field"><label>Padding (px)</label><input id="m-th-pad" type="number" min="0" max="160" value="${theme && Number.isFinite(Number(theme.padding)) ? theme.padding : 40}" /></div>
+      </div>
+      <div class="field"><label>CSS Gradient (optional, e.g. linear-gradient(135deg, #0f172a, #1d4ed8))</label><input id="m-th-grad" type="text" value="${escapeHtml(theme ? (theme.bgGradient || '') : '')}" placeholder="linear-gradient(135deg, #1e293b 0%, #3b82f6 100%)" /></div>
+      <div class="field-row">
+        <div class="field"><label>Font Family</label><input id="m-th-font" type="text" value="${escapeHtml(theme ? theme.fontFamily : 'Segoe UI, Inter, Arial, sans-serif')}" /></div>
+        <div class="field"><label>Horizontal Align</label>
           <select id="m-th-align">
             <option value="left"${theme && theme.align === 'left' ? ' selected' : ''}>Left</option>
             <option value="center"${!theme || theme.align === 'center' ? ' selected' : ''}>Center</option>
             <option value="right"${theme && theme.align === 'right' ? ' selected' : ''}>Right</option>
           </select>
         </div>
+        <div class="field"><label>Vertical Position</label>
+          <select id="m-th-valign">
+            <option value="top"${theme && theme.verticalAlign === 'top' ? ' selected' : ''}>Top</option>
+            <option value="middle"${!theme || !theme.verticalAlign || theme.verticalAlign === 'middle' ? ' selected' : ''}>Middle</option>
+            <option value="bottom"${theme && theme.verticalAlign === 'bottom' ? ' selected' : ''}>Bottom</option>
+          </select>
+        </div>
       </div>
-      <div class="field"><label>Font Family</label><input id="m-th-font" type="text" value="${escapeHtml(theme ? theme.fontFamily : 'Segoe UI, Inter, Arial, sans-serif')}" /></div>
       <div class="toolbar-row">
-        <label style="display:flex;align-items:center;gap:6px;"><input id="m-th-shadow" type="checkbox"${!theme || theme.textShadow ? ' checked' : ''} /> Text shadow</label>
-        <button id="m-th-pickbg" class="small" type="button">Pick Background Image...</button>
-        <button id="m-th-clearbg" class="small" type="button">Clear Image</button>
-        <span id="m-th-bgname" class="muted">${bgImage ? escapeHtml(bgImage.split(/[\\/]/).pop()) : 'No image'}</span>
+        <label style="display:flex;align-items:center;gap:5px;"><input id="m-th-shadow" type="checkbox"${!theme || theme.textShadow ? ' checked' : ''} /> Text shadow</label>
+        <button id="m-th-pickbg" class="small" type="button">Pick Image...</button>
+        <button id="m-th-pickvid" class="small" type="button">Pick Video...</button>
+        <button id="m-th-clearbg" class="small" type="button">Clear Media</button>
+        <span id="m-th-bgname" class="muted">${bgImage ? escapeHtml(bgImage.split(/[\\/]/).pop()) : bgVideo ? escapeHtml(bgVideo.split(/[\\/]/).pop()) : 'No media'}</span>
       </div>
     `;
     wrap.querySelector('#m-th-pickbg').addEventListener('click', async () => {
       const res = await window.jly.pickBackgroundImage();
-      if (res && res.ok) {
-        bgImage = res.filePath;
-        wrap.querySelector('#m-th-bgname').textContent = bgImage.split(/[\\/]/).pop();
-      }
+      if (res && res.ok) { bgImage = res.filePath; bgVideo = ''; wrap.querySelector('#m-th-bgname').textContent = bgImage.split(/[\\/]/).pop(); }
+    });
+    wrap.querySelector('#m-th-pickvid').addEventListener('click', async () => {
+      if (!window.jly.pickBackgroundVideo) return;
+      const res = await window.jly.pickBackgroundVideo();
+      if (res && res.ok) { bgVideo = res.filePath; bgImage = ''; wrap.querySelector('#m-th-bgname').textContent = bgVideo.split(/[\\/]/).pop(); }
     });
     wrap.querySelector('#m-th-clearbg').addEventListener('click', () => {
-      bgImage = '';
-      wrap.querySelector('#m-th-bgname').textContent = 'No image';
+      bgImage = ''; bgVideo = ''; wrap.querySelector('#m-th-bgname').textContent = 'No media';
     });
 
-    openModal(theme ? 'Edit Theme' : 'New Theme', wrap, [
+    openModal(theme && theme.id ? 'Edit Theme' : 'New Theme', wrap, [
       { label: 'Cancel', onClick: closeModal },
       {
         label: 'Save Theme',
@@ -847,18 +1319,20 @@
           const res = await window.jly.saveTheme({
             id: theme ? theme.id : '',
             name: $('m-th-name').value,
+            category: $('m-th-cat').value,
             bgColor: $('m-th-bg').value,
+            bgGradient: $('m-th-grad').value,
             bgImage,
+            bgVideo,
             fontFamily: $('m-th-font').value,
             fontSize: Number($('m-th-size').value),
             fontColor: $('m-th-fg').value,
             textShadow: $('m-th-shadow').checked,
             align: $('m-th-align').value,
+            verticalAlign: $('m-th-valign').value,
+            padding: Number($('m-th-pad').value),
           });
-          if (res && res.ok === false) {
-            toast(res.error, 'error');
-            return;
-          }
+          if (res && res.ok === false) { toast(res.error, 'error'); return; }
           closeModal();
           toast('Theme saved');
         },
@@ -962,22 +1436,12 @@
     const initialCode = String(s.pairingCode || '');
     const privateInterfaces = Array.isArray(info.privateInterfaces) ? info.privateInterfaces : [];
     const selectedIface = s.wsPreferredInterface || info.selectedInterface || '';
-    const modeLabel = info.mode === 'tailscale'
-      ? 'Tailscale'
-      : info.mode === 'offline'
-        ? 'Offline (hotspot/Bluetooth)'
-        : 'Localhost only';
-    const statusLabel = info.running
-      ? info.lockedOut
-        ? 'Running (pairing locked — existing remotes stay connected)'
-        : 'Running'
-      : 'Stopped';
-
+    const modeLabel = info.mode === 'tailscale' ? 'Tailscale' : info.mode === 'offline' ? 'Offline (hotspot/Bluetooth)' : 'Localhost only';
+    const statusLabel = info.running ? (info.lockedOut ? 'Running (pairing locked)' : 'Running') : 'Stopped';
     const ifaceDropdownHtml = privateInterfaces.length > 1
       ? `<div class="field"><label>Local network interface</label><select id="m-ws-interface">${privateInterfaces.map((item) => {
           const val = String(item.name || '');
-          const label = `${val} (${item.address || ''})`;
-          return `<option value="${escapeHtml(val)}"${val === selectedIface ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+          return `<option value="${escapeHtml(val)}"${val === selectedIface ? ' selected' : ''}>${escapeHtml(`${val} (${item.address || ''})`)}</option>`;
         }).join('')}</select></div>`
       : '';
 
@@ -996,29 +1460,17 @@
       <label style="display:flex;align-items:center;gap:6px;"><input id="m-ws-allow-lan" type="checkbox"${s.wsAllowLan === true ? ' checked' : ''} /> Allow local network (hotspot / Bluetooth tethering)</label>
       ${ifaceDropdownHtml}
       ${buildRemoteInstructionsHtml(info, s)}
-      <div class="muted">JSON commands: <code>goLive, next, prev, nextItem, prevItem, clear, logo, black, getState</code>. Pass <code>{"cmd":"auth","code":"..."}</code> first.</div>
     `;
 
     const copyText = async (text, label) => {
-      if (!text) {
-        toast(`No ${label} to copy yet`);
-        return;
-      }
-      try {
-        await navigator.clipboard.writeText(text);
-        toast(`${label} copied`);
-      } catch {
-        toast(`Copy failed — select and copy manually`);
-      }
+      if (!text) { toast(`No ${label} to copy yet`); return; }
+      try { await navigator.clipboard.writeText(text); toast(`${label} copied`); }
+      catch { toast('Copy failed — select and copy manually'); }
     };
     const copyCodeBtn = wrap.querySelector('#m-ws-copy-code');
-    if (copyCodeBtn) {
-      copyCodeBtn.addEventListener('click', () => copyText(String(wrap.querySelector('#m-ws-code')?.value.trim() || info.code || s.pairingCode || ''), 'Pairing code'));
-    }
+    if (copyCodeBtn) copyCodeBtn.addEventListener('click', () => copyText(String(wrap.querySelector('#m-ws-code')?.value.trim() || info.code || s.pairingCode || ''), 'Pairing code'));
     const copyUrlBtn = wrap.querySelector('#m-ws-copy-url');
-    if (copyUrlBtn) {
-      copyUrlBtn.addEventListener('click', () => copyText(String(info.url || ''), 'URL'));
-    }
+    if (copyUrlBtn) copyUrlBtn.addEventListener('click', () => copyText(String(info.url || ''), 'URL'));
 
     const bindCopyLink = () => {
       const btn = wrap.querySelector('#m-ws-copy-link');
@@ -1027,9 +1479,7 @@
         const portVal = Number(wrap.querySelector('#m-ws-port')?.value || info.port || s.wsPort || 8780);
         const codeVal = String(wrap.querySelector('#m-ws-code')?.value.trim() || info.code || s.pairingCode || '');
         const targetIp = info.tailscaleIp || (info.mode === 'offline' ? (info.displayIp || info.host || '') : '');
-        const link = window.RemoteLink && targetIp
-          ? window.RemoteLink.buildPairingLink({ ip: targetIp, port: portVal, code: codeVal })
-          : '';
+        const link = window.RemoteLink && targetIp ? window.RemoteLink.buildPairingLink({ ip: targetIp, port: portVal, code: codeVal }) : '';
         copyText(link, 'Pairing link');
       });
     };
@@ -1040,19 +1490,15 @@
       if (!qrBox) return;
       const portVal = Number(wrap.querySelector('#m-ws-port')?.value || info.port || s.wsPort || 8780);
       const codeVal = String(wrap.querySelector('#m-ws-code')?.value.trim() || '');
-      const liveInfo = { ...info, port: portVal, code: codeVal };
       const tmp = document.createElement('div');
-      tmp.innerHTML = buildPairingQrBlock(liveInfo, s);
-      const nextBox = tmp.firstElementChild;
-      if (nextBox) qrBox.replaceWith(nextBox);
+      tmp.innerHTML = buildPairingQrBlock({ ...info, port: portVal, code: codeVal }, s);
+      if (tmp.firstElementChild) qrBox.replaceWith(tmp.firstElementChild);
       const liveCodeEl = wrap.querySelector('#m-ws-live-code');
       if (liveCodeEl) liveCodeEl.textContent = codeVal || '(not set)';
       bindCopyLink();
     };
-    const portInputEl = wrap.querySelector('#m-ws-port');
-    const codeInputEl = wrap.querySelector('#m-ws-code');
-    if (portInputEl) portInputEl.addEventListener('input', refreshQrPreview);
-    if (codeInputEl) codeInputEl.addEventListener('input', refreshQrPreview);
+    wrap.querySelector('#m-ws-port')?.addEventListener('input', refreshQrPreview);
+    wrap.querySelector('#m-ws-code')?.addEventListener('input', refreshQrPreview);
 
     const actions = [{ label: 'Close', onClick: closeModal }];
     if (info.running && info.lockedOut) {
@@ -1060,10 +1506,7 @@
         label: 'Re-enable Pairing & Rotate Code',
         onClick: async () => {
           const res = await window.jly.reenableWsPairing();
-          if (res && res.ok) {
-            appState.wsInfo = res.wsInfo;
-            toast(`Pairing re-enabled. New code: ${res.pairingCode}`);
-          }
+          if (res && res.ok) { appState.wsInfo = res.wsInfo; updateRemoteIndicator(); toast(`Pairing re-enabled. New code: ${res.pairingCode}`); }
           closeModal();
         },
       });
@@ -1078,17 +1521,14 @@
           wsPort: Number($('m-ws-port').value),
         };
         const ifaceEl = wrap.querySelector('#m-ws-interface');
-        if (ifaceEl) {
-          patch.wsPreferredInterface = ifaceEl.value;
-        }
+        if (ifaceEl) patch.wsPreferredInterface = ifaceEl.value;
         const editedCode = $('m-ws-code').value.trim();
-        if (editedCode !== initialCode) {
-          patch.pairingCode = editedCode;
-        }
+        if (editedCode !== initialCode) patch.pairingCode = editedCode;
         await window.jly.updateSettings(patch);
         const restarted = await window.jly.restartWs();
         if (restarted && restarted.ok) {
           appState.wsInfo = restarted.wsInfo;
+          updateRemoteIndicator();
           toast(restarted.wsInfo.running ? `Remote running on port ${restarted.wsInfo.port}` : 'Remote stopped');
         }
         closeModal();
@@ -1097,42 +1537,33 @@
     openModal('Remote Control (Tailscale / Offline / WebSocket)', wrap, actions);
   }
 
-  // --- Web MIDI runtime ---
+  // --- API, MIDI, Connector, AI ---
   let midiLearnAction = null;
   let midiLearnCallback = null;
   let midiStatusText = 'Not initialized';
 
   async function initWebMidi() {
-    if (!navigator.requestMIDIAccess) {
-      midiStatusText = 'Web MIDI unavailable in this runtime';
-      return;
-    }
+    if (!navigator.requestMIDIAccess) { midiStatusText = 'Web MIDI unavailable'; return; }
     try {
       const access = await navigator.requestMIDIAccess();
       const bindInputs = () => {
         const inputs = Array.from(access.inputs.values());
-        midiStatusText = inputs.length > 0
-          ? `Connected (${inputs.map((i) => i.name || 'MIDI Input').join(', ')})`
-          : 'No MIDI input devices detected';
+        midiStatusText = inputs.length > 0 ? `Connected (${inputs.map((i) => i.name || 'MIDI').join(', ')})` : 'No MIDI devices';
         for (const input of inputs) {
           input.onmidimessage = async (event) => {
             const bytes = Array.from(event.data || []);
             if (midiLearnAction && midiLearnCallback) {
               const parsed = await window.jly.parseMidi(bytes);
               if (parsed) {
-                const cb = midiLearnCallback;
-                const action = midiLearnAction;
-                midiLearnAction = null;
-                midiLearnCallback = null;
+                const cb = midiLearnCallback; const action = midiLearnAction;
+                midiLearnAction = null; midiLearnCallback = null;
                 cb(action, parsed);
               }
               return;
             }
             if (appState.settings.midiEnabled !== false) {
               const res = await window.jly.triggerMidi(bytes);
-              if (res && res.ok && res.action) {
-                toast(`MIDI: ${res.action}`);
-              }
+              if (res && res.ok && res.action) toast(`MIDI: ${res.action}`);
             }
           };
         }
@@ -1149,8 +1580,7 @@
     const ch = binding.channel === null || binding.channel === undefined ? 'Omni' : `Ch ${binding.channel + 1}`;
     if (binding.type === 'cc') return `CC ${binding.number} (${ch})`;
     const notes = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-    const oct = Math.floor(binding.number / 12) - 1;
-    return `${notes[binding.number % 12]}${oct} / #${binding.number} (${ch})`;
+    return `${notes[binding.number % 12]}${Math.floor(binding.number / 12) - 1} / #${binding.number} (${ch})`;
   }
 
   async function openApiModal() {
@@ -1159,84 +1589,55 @@
     const info = (statusRes && statusRes.apiInfo) || appState.apiInfo || {};
     const s = appState.settings || {};
     const tokens = (tokensRes && tokensRes.tokens) || [];
-
     const wrap = document.createElement('div');
     wrap.style.display = 'flex';
     wrap.style.flexDirection = 'column';
     wrap.style.gap = '10px';
 
     const renderBody = (tokenList, createdRawToken = '') => {
-      const bindHost = info.allowLan ? '0.0.0.0' : '127.0.0.1';
       wrap.innerHTML = `
-        <div class="muted">Status: <strong>${info.running ? 'Running' : 'Stopped'}</strong> · Bind: <code>http://${escapeHtml(bindHost)}:${Number(info.port || s.apiPort || 8790)}</code></div>
-        ${info.error ? `<div style="color:#f87171;">Error: ${escapeHtml(info.error)}</div>` : ''}
+        <div class="muted">Status: <strong>${info.running ? 'Running' : 'Stopped'}</strong> · Bind: <code>http://${info.allowLan ? '0.0.0.0' : '127.0.0.1'}:${Number(info.port || s.apiPort || 8790)}</code></div>
         <div class="field-row">
           <div class="field"><label>Port</label><input id="m-api-port" type="number" min="1024" max="65535" value="${Number(s.apiPort || 8790)}" /></div>
           <div class="field" style="justify-content:flex-end;">
-            <label style="display:flex;align-items:center;gap:6px;"><input id="m-api-enabled" type="checkbox"${s.apiEnabled ? ' checked' : ''} /> Enable Local REST API</label>
+            <label style="display:flex;align-items:center;gap:6px;"><input id="m-api-enabled" type="checkbox"${s.apiEnabled ? ' checked' : ''} /> Enable REST API</label>
             <label style="display:flex;align-items:center;gap:6px;"><input id="m-api-lan" type="checkbox"${s.apiAllowLan ? ' checked' : ''} /> Allow LAN (0.0.0.0)</label>
           </div>
         </div>
-        <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;" />
-        <div><strong>API Tokens</strong> <span class="muted">(stored SHA-256 hashed, shown once)</span></div>
-        ${createdRawToken ? `<div style="padding:8px;border:1px solid var(--ok);border-radius:6px;background:rgba(34,197,94,0.12);">
-          <div class="muted">Copy this token now (it will NOT be shown again):</div>
-          <code style="word-break:break-all;user-select:all;">${escapeHtml(createdRawToken)}</code>
-        </div>` : ''}
+        ${createdRawToken ? `<div style="padding:8px;border:1px solid var(--ok);border-radius:6px;"><code style="word-break:break-all;user-select:all;">${escapeHtml(createdRawToken)}</code></div>` : ''}
         <div class="field-row">
-          <div class="field"><label>Token Name</label><input id="m-tok-name" type="text" placeholder="e.g. agy-agent" /></div>
-          <div class="field"><label>Scope</label>
-            <select id="m-tok-scope">
-              <option value="read">read</option>
-              <option value="live">live</option>
-              <option value="write" selected>write</option>
-            </select>
-          </div>
-          <div class="field" style="justify-content:flex-end;flex:0 0 auto;">
-            <button id="m-tok-create" type="button" class="primary">Create Token</button>
-          </div>
+          <div class="field"><label>Token Name</label><input id="m-tok-name" type="text" placeholder="e.g. operator-agent" /></div>
+          <div class="field"><label>Scope</label><select id="m-tok-scope"><option value="read">read</option><option value="live">live</option><option value="write" selected>write</option></select></div>
+          <div class="field" style="justify-content:flex-end;flex:0 0 auto;"><button id="m-tok-create" type="button" class="primary">Create</button></div>
         </div>
-        <div style="display:flex;flex-direction:column;gap:4px;max-height:160px;overflow-y:auto;">
+        <div style="display:flex;flex-direction:column;gap:4px;max-height:150px;overflow-y:auto;">
           ${tokenList.length === 0 ? '<div class="muted">No tokens yet.</div>' : tokenList.map((t) => `
-            <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 6px;border:1px solid var(--border);border-radius:6px;">
-              <div><strong>${escapeHtml(t.name)}</strong> <span class="badge">${escapeHtml(t.scope)}</span> ${t.revokedAt ? '<span class="muted">(revoked)</span>' : ''}</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 6px;border:1px solid var(--border);border-radius:4px;">
+              <div><strong>${escapeHtml(t.name)}</strong> <span class="badge">${escapeHtml(t.scope)}</span> ${t.revokedAt ? '(revoked)' : ''}</div>
               ${t.revokedAt ? '' : `<button type="button" class="small danger" data-revoke-id="${escapeHtml(t.id)}">Revoke</button>`}
-            </div>
-          `).join('')}
+            </div>`).join('')}
         </div>
       `;
-
       wrap.querySelector('#m-tok-create').addEventListener('click', async () => {
         const name = wrap.querySelector('#m-tok-name').value.trim();
         const scope = wrap.querySelector('#m-tok-scope').value;
-        if (!name) {
-          toast('Token name required', 'error');
-          return;
-        }
+        if (!name) { toast('Token name required', 'error'); return; }
         const created = await window.jly.createToken({ name, scope });
         if (created && created.ok) {
           const refreshed = await window.jly.listTokens();
           renderBody((refreshed && refreshed.tokens) || [], created.token.token);
-          toast(`Created token "${name}"`);
-        } else {
-          toast((created && created.error) || 'Failed to create token', 'error');
         }
       });
-
       wrap.querySelectorAll('[data-revoke-id]').forEach((btn) => {
         btn.addEventListener('click', async () => {
-          const id = btn.getAttribute('data-revoke-id');
-          await window.jly.revokeToken(id);
+          await window.jly.revokeToken(btn.getAttribute('data-revoke-id'));
           const refreshed = await window.jly.listTokens();
           renderBody((refreshed && refreshed.tokens) || [], '');
-          toast('Token revoked');
         });
       });
     };
-
     renderBody(tokens);
-
-    openModal('Local API & Tokens', wrap, [
+    openModal('Local REST API & Tokens', wrap, [
       { label: 'Close', onClick: closeModal },
       {
         label: 'Save & Restart',
@@ -1250,11 +1651,7 @@
           const restarted = await window.jly.restartApi();
           if (restarted && restarted.ok) {
             appState.apiInfo = restarted.apiInfo;
-            toast(
-              restarted.apiInfo.running
-                ? `REST API running on ${restarted.apiInfo.host}:${restarted.apiInfo.port}`
-                : 'REST API stopped'
-            );
+            toast(restarted.apiInfo.running ? `API running on port ${restarted.apiInfo.port}` : 'API stopped');
           }
           closeModal();
         },
@@ -1267,12 +1664,10 @@
     const midiMap = JSON.parse(JSON.stringify((res && res.midiMap) || { channel: 0, mappings: {} }));
     const actions = (res && res.actions) || appState.midiActions || [];
     const s = appState.settings || {};
-
     const wrap = document.createElement('div');
     wrap.style.display = 'flex';
     wrap.style.flexDirection = 'column';
     wrap.style.gap = '10px';
-
     const renderRows = () => {
       wrap.innerHTML = `
         <div class="muted">Web MIDI: <strong>${escapeHtml(midiStatusText)}</strong></div>
@@ -1281,76 +1676,42 @@
           ${actions.map((a) => {
             const binding = (midiMap.mappings || {})[a.id];
             const isLearning = midiLearnAction === a.id;
-            return `
-              <div style="display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;padding:5px 8px;border:1px solid var(--border);border-radius:6px;">
-                <div><strong>${escapeHtml(a.label)}</strong> <span class="muted">(${escapeHtml(a.id)})</span></div>
-                <code>${escapeHtml(isLearning ? 'Press MIDI key...' : formatBindingLabel(binding))}</code>
-                <button type="button" class="small${isLearning ? ' primary' : ''}" data-learn="${escapeHtml(a.id)}">${isLearning ? 'Listening...' : 'Learn'}</button>
-              </div>
-            `;
+            return `<div style="display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;padding:4px 8px;border:1px solid var(--border);border-radius:4px;">
+              <div><strong>${escapeHtml(a.label)}</strong></div>
+              <code>${escapeHtml(isLearning ? 'Press MIDI...' : formatBindingLabel(binding))}</code>
+              <button type="button" class="small${isLearning ? ' primary' : ''}" data-learn="${escapeHtml(a.id)}">${isLearning ? 'Stop' : 'Learn'}</button>
+            </div>`;
           }).join('')}
-        </div>
-      `;
-
+        </div>`;
       wrap.querySelectorAll('[data-learn]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const actionId = btn.getAttribute('data-learn');
-          if (midiLearnAction === actionId) {
-            midiLearnAction = null;
-            midiLearnCallback = null;
-          } else {
+          if (midiLearnAction === actionId) { midiLearnAction = null; midiLearnCallback = null; }
+          else {
             midiLearnAction = actionId;
             midiLearnCallback = (id, parsed) => {
               midiMap.mappings = midiMap.mappings || {};
               midiMap.mappings[id] = { type: parsed.type, number: parsed.number, channel: parsed.channel };
               renderRows();
-              toast(`Learned ${id}: ${formatBindingLabel(midiMap.mappings[id])}`);
             };
           }
           renderRows();
         });
       });
     };
-
     renderRows();
-
     openModal('MIDI Map Settings', wrap, [
-      {
-        label: 'Reset Defaults',
-        onClick: async () => {
-          midiLearnAction = null;
-          midiLearnCallback = null;
-          const reset = await window.jly.resetMidiMap();
-          if (reset && reset.ok) {
-            Object.assign(midiMap, reset.midiMap);
-            renderRows();
-            toast('MIDI map reset to defaults');
-          }
-        },
-      },
-      {
-        label: 'Close',
-        onClick: () => {
-          midiLearnAction = null;
-          midiLearnCallback = null;
-          closeModal();
-        },
-      },
+      { label: 'Reset Defaults', onClick: async () => { const r = await window.jly.resetMidiMap(); if (r && r.ok) { Object.assign(midiMap, r.midiMap); renderRows(); } } },
+      { label: 'Close', onClick: () => { midiLearnAction = null; midiLearnCallback = null; closeModal(); } },
       {
         label: 'Save',
         className: 'primary',
         onClick: async () => {
-          midiLearnAction = null;
-          midiLearnCallback = null;
-          const enabledEl = wrap.querySelector('#m-midi-enabled');
-          await window.jly.updateSettings({ midiEnabled: enabledEl ? enabledEl.checked : true });
-          const saved = await window.jly.setMidiMap(midiMap);
-          if (saved && saved.ok) {
-            toast('MIDI map saved');
-            closeModal();
-          } else {
-            toast((saved && saved.error) || 'Failed to save MIDI map', 'error');
-          }
+          midiLearnAction = null; midiLearnCallback = null;
+          await window.jly.updateSettings({ midiEnabled: wrap.querySelector('#m-midi-enabled')?.checked !== false });
+          await window.jly.setMidiMap(midiMap);
+          toast('MIDI map saved');
+          closeModal();
         },
       },
     ]);
@@ -1363,23 +1724,12 @@
     wrap.style.flexDirection = 'column';
     wrap.style.gap = '10px';
     wrap.innerHTML = `
-      <div class="muted">Read-only adapter for <code>app.jlycc.org</code>. Note: live HTTP API schema is NOT wired yet.</div>
-      <div class="field"><label>Base URL</label><input id="m-conn-url" type="text" placeholder="https://app.jlycc.org" value="${escapeHtml(s.jlyccBaseUrl || '')}" /></div>
-      <div class="field"><label>Token (leave unchanged to keep current)</label><input id="m-conn-tok" type="text" placeholder="${s.jlyccToken ? 'Token saved (masked)' : 'Enter read-only token'}" value="" /></div>
-      <div class="field"><label>Service Date (for Pull Now)</label><input id="m-conn-date" type="text" placeholder="YYYY-MM-DD" value="${new Date().toISOString().slice(0, 10)}" /></div>
+      <div class="muted">Read-only adapter for <code>app.jlycc.org</code>.</div>
+      <div class="field"><label>Base URL</label><input id="m-conn-url" type="text" value="${escapeHtml(s.jlyccBaseUrl || '')}" /></div>
+      <div class="field"><label>Token</label><input id="m-conn-tok" type="text" placeholder="${s.jlyccToken ? 'Saved (masked)' : 'Enter token'}" /></div>
     `;
-
-    openModal('JLYCC App Connector (Read-Only)', wrap, [
+    openModal('JLYCC App Connector', wrap, [
       { label: 'Close', onClick: closeModal },
-      {
-        label: 'Pull Now',
-        onClick: async () => {
-          const date = wrap.querySelector('#m-conn-date').value.trim();
-          const res = await window.jly.pullJlycc({ date });
-          if (res && res.ok) toast(`Pulled ${res.addedCount} item(s)`);
-          else toast((res && res.error) || 'Connector pull failed', 'error');
-        },
-      },
       {
         label: 'Save',
         className: 'primary',
@@ -1388,267 +1738,13 @@
           const tok = wrap.querySelector('#m-conn-tok').value.trim();
           if (tok) patch.jlyccToken = tok;
           await window.jly.updateSettings(patch);
-          toast('Connector settings saved');
+          toast('Connector saved');
           closeModal();
         },
       },
     ]);
   }
 
-  // --- Wire UI events ---
-  function wireEvents() {
-    $('modal-close').addEventListener('click', closeModal);
-    $('modal-backdrop').addEventListener('click', (e) => {
-      if (e.target === $('modal-backdrop')) closeModal();
-    });
-
-    // Tabs
-    document.querySelectorAll('.tab-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const target = btn.getAttribute('data-tab');
-        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
-        document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('active', p.id === `tab-${target}`));
-      });
-    });
-
-    // Topbar controls
-    $('btn-tb-new').addEventListener('click', () => window.jly.newSchedule());
-    $('btn-tb-open').addEventListener('click', () => window.jly.openSchedule());
-    $('btn-tb-save').addEventListener('click', () => window.jly.saveSchedule(false));
-    $('btn-prev-item').addEventListener('click', () => window.jly.command('prevItem'));
-    $('btn-prev-slide').addEventListener('click', () => window.jly.command('prev'));
-    $('btn-go-live').addEventListener('click', () => window.jly.goLive());
-    $('btn-go-back').addEventListener('click', () => window.jly.command('back'));
-    $('btn-next-slide').addEventListener('click', () => window.jly.command('next'));
-    $('btn-next-item').addEventListener('click', () => window.jly.command('nextItem'));
-    $('btn-preview-prev').addEventListener('click', () => {
-      const st = appState.state;
-      if (!st || !st.previewItem) return;
-      if (st.previewSlideIndex > 0) window.jly.selectPreviewSlide(st.previewSlideIndex - 1);
-    });
-    $('btn-preview-next').addEventListener('click', () => {
-      const st = appState.state;
-      if (!st || !st.previewItem) return;
-      const max = Math.max(0, (st.previewItem.slides || []).length - 1);
-      if (st.previewSlideIndex < max) window.jly.selectPreviewSlide(st.previewSlideIndex + 1);
-    });
-    $('btn-logo').addEventListener('click', () => window.jly.command('logo'));
-    $('btn-clear').addEventListener('click', () => window.jly.command('clear'));
-    $('btn-black').addEventListener('click', () => window.jly.command('black'));
-    $('btn-output-toggle').addEventListener('click', () => window.jly.toggleOutputWindow());
-    $('btn-ws-open').addEventListener('click', openWsModal);
-    $('btn-api-open').addEventListener('click', openApiModal);
-    $('btn-midi-open').addEventListener('click', openMidiModal);
-    $('btn-settings-open').addEventListener('click', openSettingsModal);
-    $('btn-mode-toggle').addEventListener('click', () => {
-      const next = appState.settings.themeMode === 'light' ? 'dark' : 'light';
-      window.jly.updateSettings({ themeMode: next });
-    });
-
-    // Schedule controls
-    $('btn-sched-recent').addEventListener('click', openRecentModal);
-    $('btn-sched-saveas').addEventListener('click', () => window.jly.saveSchedule(true));
-    $('btn-sched-close').addEventListener('click', () => {
-      if (window.jly.closeSchedule) window.jly.closeSchedule();
-      else window.jly.newSchedule();
-      appState.selectedScheduleIndices.clear();
-    });
-    $('btn-edit-cut').addEventListener('click', editCut);
-    $('btn-edit-copy').addEventListener('click', editCopy);
-    $('btn-edit-paste').addEventListener('click', editPaste);
-    $('btn-edit-del').addEventListener('click', editDelete);
-    $('btn-edit-all').addEventListener('click', editSelectAll);
-    $('schedule-title').addEventListener('change', (e) => window.jly.setScheduleTitle(e.target.value));
-
-    // Songs tree & table sorting
-    document.querySelectorAll('.tree-item[data-collection="all"]').forEach((el) => {
-      el.addEventListener('click', () => {
-        appState.activeCollectionId = 'all';
-        renderCollectionsTree();
-        renderSongs();
-      });
-    });
-    $('btn-collection-new').addEventListener('click', openNewCollectionModal);
-    $('btn-quick-add').addEventListener('click', () => openSongModal(null));
-    document.querySelectorAll('.songs-table thead th.sortable').forEach((th) => {
-      th.addEventListener('click', () => {
-        const key = th.dataset.sort;
-        if (appState.songSort.key === key) {
-          appState.songSort.dir = appState.songSort.dir === 'asc' ? 'desc' : 'asc';
-        } else {
-          appState.songSort.key = key;
-          appState.songSort.dir = 'asc';
-        }
-        renderSongs();
-      });
-    });
-
-    // Songs
-    let searchTimer = null;
-    $('song-search').addEventListener('input', () => {
-      if (searchTimer) clearTimeout(searchTimer);
-      searchTimer = setTimeout(refreshSongs, 120);
-    });
-    $('btn-song-new').addEventListener('click', () => openSongModal(null));
-
-    // Scriptures
-    const doScriptureSearch = async () => {
-      const reference = $('scripture-query').value.trim();
-      if (!reference) return;
-      const res = await window.jly.lookupScripture({ bibleId: $('bible-select').value, reference });
-      renderScriptureResults(res);
-    };
-    $('btn-scripture-search').addEventListener('click', doScriptureSearch);
-    $('scripture-query').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') doScriptureSearch();
-    });
-    $('btn-scripture-add').addEventListener('click', async () => {
-      if (!appState.lastScripture) await doScriptureSearch();
-      if (!appState.lastScripture) return;
-      const item = buildScriptureItem(appState.lastScripture);
-      await window.jly.addScheduleItem(item);
-      toast(`Added ${item.title} to schedule`);
-    });
-    $('btn-scripture-live').addEventListener('click', async () => {
-      if (!appState.lastScripture) await doScriptureSearch();
-      if (!appState.lastScripture) return;
-      const item = buildScriptureItem(appState.lastScripture);
-      const nextIdx = appState.state.schedule.items.length;
-      await window.jly.addScheduleItem(item);
-      await window.jly.goLive(nextIdx, 0);
-    });
-    $('btn-bible-import').addEventListener('click', async () => {
-      const res = await window.jly.importBible();
-      if (res && res.ok) {
-        appState.bibles = res.bibles;
-        renderBibles();
-        toast(`Imported Bible "${res.imported}"`);
-      } else if (res && !res.canceled) {
-        toast(res.error || 'Import failed', 'error');
-      }
-    });
-
-    // Media
-    $('btn-media-import').addEventListener('click', async () => {
-      const res = await window.jly.importMedia();
-      if (res && res.ok) {
-        const list = await window.jly.listMedia();
-        if (Array.isArray(list)) {
-          appState.media = list;
-          renderMedia();
-        }
-        toast(`Imported ${res.added.length} file(s)`);
-      } else if (res && !res.canceled) {
-        toast(res.error || 'Import failed', 'error');
-      }
-    });
-
-    // Presentations & Themes
-    $('btn-pres-new').addEventListener('click', () => openPresentationModal(null));
-    $('btn-theme-new').addEventListener('click', () => openThemeModal(null));
-    const aiBtn = $('btn-ai-open');
-    if (aiBtn) aiBtn.addEventListener('click', () => openAiAssistantModal());
-
-    // Overlays (Alert + Countdown)
-    $('btn-alert-show').addEventListener('click', () => {
-      window.jly.setAlert($('alert-input').value);
-      toast('Alert updated');
-    });
-    $('btn-alert-clear').addEventListener('click', () => {
-      $('alert-input').value = '';
-      window.jly.clearAlert();
-    });
-    $('btn-countdown-start').addEventListener('click', () => {
-      const minutes = Number($('countdown-minutes').value);
-      const label = $('countdown-label').value;
-      window.jly.startCountdown({ minutes, label });
-      toast(`Countdown started (${minutes}m)`);
-    });
-    $('btn-countdown-clear').addEventListener('click', () => {
-      window.jly.clearCountdown();
-    });
-
-    // Global hotkeys (ignored when typing inside inputs/textareas/selects)
-    document.addEventListener('keydown', (e) => {
-      const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
-      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.metaKey || e.ctrlKey || e.altKey) {
-        return;
-      }
-      if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown') {
-        e.preventDefault();
-        window.jly.command('next');
-      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') {
-        e.preventDefault();
-        window.jly.command('prev');
-      } else if (e.key === 'b' || e.key === 'B') {
-        window.jly.command('black');
-      } else if (e.key === 'c' || e.key === 'C') {
-        window.jly.command('clear');
-      } else if (e.key === 'l' || e.key === 'L') {
-        window.jly.command('logo');
-      }
-    });
-  }
-
-  // --- Schedule Edit Clipboard (Cut / Copy / Paste / Delete / Select All) ---
-  function getSelectedScheduleIndicesSorted() {
-    const items = (appState.state && appState.state.schedule && appState.state.schedule.items) || [];
-    const selected = Array.from(appState.selectedScheduleIndices).filter((i) => i >= 0 && i < items.length);
-    if (selected.length === 0 && appState.state && appState.state.previewItemIndex >= 0 && appState.state.previewItemIndex < items.length) {
-      return [appState.state.previewItemIndex];
-    }
-    return selected.sort((a, b) => a - b);
-  }
-
-  function editCopy() {
-    const items = (appState.state && appState.state.schedule && appState.state.schedule.items) || [];
-    const idxs = getSelectedScheduleIndicesSorted();
-    if (idxs.length === 0) return;
-    appState.scheduleClipboard = idxs.map((i) => JSON.parse(JSON.stringify(items[i])));
-    toast(`Copied ${appState.scheduleClipboard.length} item(s)`);
-  }
-
-  async function editCut() {
-    const idxs = getSelectedScheduleIndicesSorted();
-    if (idxs.length === 0) return;
-    editCopy();
-    for (let i = idxs.length - 1; i >= 0; i -= 1) {
-      await window.jly.removeScheduleItem(idxs[i]);
-    }
-    appState.selectedScheduleIndices.clear();
-  }
-
-  async function editPaste() {
-    if (!appState.scheduleClipboard.length) {
-      toast('Clipboard is empty', 'error');
-      return;
-    }
-    for (const item of appState.scheduleClipboard) {
-      const clone = JSON.parse(JSON.stringify(item));
-      clone.id = `item-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`;
-      await window.jly.addScheduleItem(clone);
-    }
-    toast(`Pasted ${appState.scheduleClipboard.length} item(s)`);
-  }
-
-  async function editDelete() {
-    const idxs = getSelectedScheduleIndicesSorted();
-    if (idxs.length === 0) return;
-    for (let i = idxs.length - 1; i >= 0; i -= 1) {
-      await window.jly.removeScheduleItem(idxs[i]);
-    }
-    appState.selectedScheduleIndices.clear();
-    toast(`Deleted ${idxs.length} item(s)`);
-  }
-
-  function editSelectAll() {
-    const items = (appState.state && appState.state.schedule && appState.state.schedule.items) || [];
-    appState.selectedScheduleIndices.clear();
-    items.forEach((_, i) => appState.selectedScheduleIndices.add(i));
-    if (appState.state) renderSchedule(appState.state);
-  }
-
-  // --- Collections Modals ---
   function openNewCollectionModal() {
     const wrap = document.createElement('div');
     wrap.className = 'field';
@@ -1660,19 +1756,11 @@
         className: 'primary',
         onClick: async () => {
           const name = wrap.querySelector('#m-col-name').value.trim();
-          if (!name) {
-            toast('Collection name required', 'error');
-            return;
-          }
-          if (!window.jly.saveCollection) return;
+          if (!name) { toast('Collection name required', 'error'); return; }
           const res = await window.jly.saveCollection({ name, kind: 'user', songIds: [] });
-          if (res && res.ok === false) {
-            toast(res.error, 'error');
-            return;
-          }
+          if (res && res.ok === false) { toast(res.error, 'error'); return; }
           await refreshCollections();
           closeModal();
-          toast(`Created collection "${name}"`);
         },
       },
     ]);
@@ -1684,18 +1772,15 @@
     wrap.style.display = 'flex';
     wrap.style.flexDirection = 'column';
     wrap.style.gap = '6px';
-    if (userCols.length === 0) {
-      wrap.innerHTML = '<div class="muted">Create a collection under MY COLLECTIONS first.</div>';
-    } else {
-      wrap.innerHTML = `<div class="muted">Toggle collections for <strong>${escapeHtml(song.title)}</strong>:</div>`;
+    if (userCols.length === 0) wrap.innerHTML = '<div class="muted">Create a collection first.</div>';
+    else {
+      wrap.innerHTML = `<div class="muted">Collections for <strong>${escapeHtml(song.title)}</strong>:</div>`;
       userCols.forEach((col) => {
         const has = Array.isArray(col.songIds) && col.songIds.includes(song.id);
-        const label = document.createElement('label');
-        label.style.display = 'flex';
-        label.style.alignItems = 'center';
-        label.style.gap = '8px';
-        label.innerHTML = `<input type="checkbox" data-col-id="${escapeHtml(col.id)}" ${has ? 'checked' : ''} /> ${escapeHtml(col.name)}`;
-        wrap.appendChild(label);
+        const lbl = document.createElement('label');
+        lbl.style.display = 'flex'; lbl.style.alignItems = 'center'; lbl.style.gap = '8px';
+        lbl.innerHTML = `<input type="checkbox" data-col-id="${escapeHtml(col.id)}" ${has ? 'checked' : ''} /> ${escapeHtml(col.name)}`;
+        wrap.appendChild(lbl);
       });
     }
     openModal('Song Collections', wrap, [
@@ -1704,20 +1789,16 @@
         label: 'Save',
         className: 'primary',
         onClick: async () => {
-          const checks = wrap.querySelectorAll('input[data-col-id]');
-          for (const chk of checks) {
-            const colId = chk.dataset.colId;
-            const col = appState.collections.find((c) => c.id === colId);
+          for (const chk of wrap.querySelectorAll('input[data-col-id]')) {
+            const col = appState.collections.find((c) => c.id === chk.dataset.colId);
             if (!col) continue;
             const set = new Set(Array.isArray(col.songIds) ? col.songIds : []);
-            if (chk.checked) set.add(song.id);
-            else set.delete(song.id);
+            if (chk.checked) set.add(song.id); else set.delete(song.id);
             await window.jly.saveCollection({ id: col.id, name: col.name, kind: col.kind, songIds: Array.from(set) });
           }
           await refreshCollections();
           renderSongs();
           closeModal();
-          toast('Collections updated');
         },
       }] : []),
     ]);
@@ -1727,84 +1808,106 @@
     const recents = Array.isArray(appState.settings.recentFiles) ? appState.settings.recentFiles : [];
     const wrap = document.createElement('div');
     wrap.className = 'recent-list';
-    if (recents.length === 0) {
-      wrap.innerHTML = '<div class="muted">No recent schedules yet.</div>';
-    } else {
-      recents.forEach((fp) => {
-        const btn = document.createElement('button');
-        btn.className = 'recent-item';
-        const name = fp.split(/[\\/]/).pop();
-        btn.innerHTML = `<span><strong>${escapeHtml(name)}</strong></span><span class="muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:340px;">${escapeHtml(fp)}</span>`;
-        btn.addEventListener('click', async () => {
-          closeModal();
-          const res = await window.jly.openSchedule(fp);
-          if (res && res.ok === false && !res.canceled) toast(res.error || 'Failed to open schedule', 'error');
-        });
-        wrap.appendChild(btn);
-      });
-    }
+    if (recents.length === 0) wrap.innerHTML = '<div class="muted">No recent schedules yet.</div>';
+    else recents.forEach((fp) => {
+      const btn = document.createElement('button');
+      btn.className = 'recent-item';
+      btn.innerHTML = `<strong>${escapeHtml(fp.split(/[\\/]/).pop())}</strong><span class="muted">${escapeHtml(fp)}</span>`;
+      btn.addEventListener('click', async () => { closeModal(); await window.jly.openSchedule(fp); });
+      wrap.appendChild(btn);
+    });
     openModal('Open Recent Schedule', wrap, [{ label: 'Close', onClick: closeModal }]);
   }
 
+  function openRenameScheduleModal() {
+    const cur = (appState.state && appState.state.schedule && appState.state.schedule.title) || 'Sunday Service';
+    const wrap = document.createElement('div');
+    wrap.className = 'field';
+    wrap.innerHTML = `<label>Schedule Title</label><input id="m-sched-title" type="text" value="${escapeHtml(cur)}" />`;
+    openModal('Rename Schedule', wrap, [
+      { label: 'Cancel', onClick: closeModal },
+      {
+        label: 'Save',
+        className: 'primary',
+        onClick: () => { window.jly.setScheduleTitle(wrap.querySelector('#m-sched-title').value); closeModal(); },
+      },
+    ]);
+  }
+
+  function openReportsModal() {
+    const items = (appState.state && appState.state.schedule && appState.state.schedule.items) || [];
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `
+      <div class="muted">Schedule summary (${items.length} items). Full CCLI online reporting is not built in offline mode.</div>
+      <div style="max-height:260px;overflow-y:auto;border:1px solid var(--border);border-radius:4px;padding:8px;background:#222;">
+        ${items.length === 0 ? '<div class="muted">Schedule is empty.</div>' : items.map((it, i) => `<div>${i + 1}. <strong>${escapeHtml(it.title)}</strong> <span class="muted">(${escapeHtml(it.type)}, ${(it.slides || []).length} slides)</span></div>`).join('')}
+      </div>`;
+    openModal('Reports and Printing', wrap, [
+      { label: 'Close', onClick: closeModal },
+      { label: 'Print', className: 'primary', onClick: () => { window.print(); closeModal(); } },
+    ]);
+  }
+
+  function openHelpModal() {
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `
+      <div><strong>My Worship — Keyboard Shortcuts</strong></div>
+      <div style="display:grid;grid-template-columns:140px 1fr;gap:4px 10px;font-size:12px;">
+        <code>F5</code><span>Go Live with Preview</span>
+        <code>Alt+Left</code><span>Go Back to previous live slide</span>
+        <code>Arrow / PgUp / PgDn</code><span>Previous / Next Live Slide</span>
+        <code>L / B / C</code><span>Toggle Logo / Black / Clear Text</span>
+        <code>Ctrl+N / O / S</code><span>New / Open / Save Schedule</span>
+        <code>Double-click</code><span>Add library item to schedule or apply theme</span>
+        <code>Right-click</code><span>Open context menu on any item</span>
+      </div>`;
+    openModal('My Worship Help', wrap, [{ label: 'Close', onClick: closeModal }]);
+  }
+
+  // --- Tabbed Settings Modal ---
   async function openSettingsModal() {
     const s = appState.settings || {};
     const displays = (await window.jly.getDisplays()) || appState.displays || [];
     const wrap = document.createElement('div');
-    wrap.style.display = 'flex';
-    wrap.style.flexDirection = 'column';
-    wrap.style.gap = '10px';
     wrap.innerHTML = `
-      <div class="field-row">
-        <div class="field">
-          <label>Theme Mode</label>
-          <select id="m-set-mode">
-            <option value="dark"${s.themeMode !== 'light' ? ' selected' : ''}>Dark</option>
-            <option value="light"${s.themeMode === 'light' ? ' selected' : ''}>Light</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>Layout Mode</label>
-          <select id="m-set-layout">
-            <option value="split"${!s.layoutMode || s.layoutMode === 'split' ? ' selected' : ''}>Preview and Live</option>
-            <option value="combined"${s.layoutMode === 'combined' ? ' selected' : ''}>Preview and Live Combined</option>
-            <option value="live-resource"${s.layoutMode === 'live-resource' ? ' selected' : ''}>Live with Resource Preview</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>Interface Color</label>
-          <input id="m-set-accent" type="color" value="${escapeHtml(s.accentColor || '#3b82f6')}" />
-        </div>
+      <div class="modal-tabs">
+        <button class="modal-tab-btn active" data-mt="general">General</button>
+        <button class="modal-tab-btn" data-mt="displays">Displays</button>
+        <button class="modal-tab-btn" data-mt="live">Live &amp; Output</button>
+        <button class="modal-tab-btn" data-mt="remote">Remote / API</button>
+        <button class="modal-tab-btn" data-mt="ai">AI</button>
       </div>
-      <div class="field">
-        <label>Output Display</label>
-        <select id="m-set-display">
-          ${displays.map((d) => `<option value="${escapeHtml(d.id)}"${s.outputDisplayId === d.id || (s.outputDisplayId === null && d.isPrimary) ? ' selected' : ''}>${escapeHtml(d.label)}</option>`).join('')}
-        </select>
-      </div>
-      <div class="toolbar-row">
-        <button id="m-set-logo" type="button" class="small">Set Logo Image...</button>
-        <button id="m-set-export" type="button" class="small">Export Standalone Schedule...</button>
-        <span class="muted">${s.logoPath ? escapeHtml(s.logoPath.split(/[\\/]/).pop()) : 'Default text logo'}</span>
-      </div>
-      <div class="ai-section">
-        <strong>AI Quick Connect (Google Cloud Service Account JSON)</strong>
-        <div class="ai-status-line">
-          <span id="ai-status-badge" class="badge">Not connected</span>
-          <span id="ai-status-detail" class="muted"></span>
-        </div>
+      <div class="modal-tab-pane active" data-mp="general">
         <div class="field-row">
-          <div class="field">
-            <label>Region</label>
-            <input id="ai-region" type="text" value="us-central1" placeholder="us-central1" />
-          </div>
-          <div class="field">
-            <label>Model</label>
-            <input id="ai-model" type="text" value="gemini-2.5-flash" placeholder="gemini-2.5-flash" />
-          </div>
+          <div class="field"><label>Theme Mode</label><select id="m-set-mode"><option value="dark"${s.themeMode !== 'light' ? ' selected' : ''}>Dark</option><option value="light"${s.themeMode === 'light' ? ' selected' : ''}>Light</option></select></div>
+          <div class="field"><label>Layout Mode</label><select id="m-set-layout"><option value="split"${!s.layoutMode || s.layoutMode === 'split' ? ' selected' : ''}>Preview and Live</option><option value="combined"${s.layoutMode === 'combined' ? ' selected' : ''}>Preview and Live Combined</option><option value="live-resource"${s.layoutMode === 'live-resource' ? ' selected' : ''}>Live with Resource Preview</option></select></div>
+          <div class="field"><label>Interface Color</label><input id="m-set-accent" type="color" value="${escapeHtml(s.accentColor || '#3f76c7')}" /></div>
         </div>
-        <div id="ai-dropzone" class="ai-dropzone">
-          <div>Click <strong>Choose JSON</strong> to select your Google Cloud service-account <code>.json</code> securely</div>
+      </div>
+      <div class="modal-tab-pane" data-mp="displays">
+        <div class="field"><label>Output Display</label><select id="m-set-display">${displays.map((d) => `<option value="${escapeHtml(d.id)}"${s.outputDisplayId === d.id || (s.outputDisplayId === null && d.isPrimary) ? ' selected' : ''}>${escapeHtml(d.label)}</option>`).join('')}</select></div>
+      </div>
+      <div class="modal-tab-pane" data-mp="live">
+        <div class="toolbar-row">
+          <button id="m-set-logo" type="button" class="small">Set Logo Image...</button>
+          <button id="m-set-export" type="button" class="small">Export Standalone Schedule...</button>
+          <span class="muted">${s.logoPath ? escapeHtml(s.logoPath.split(/[\\/]/).pop()) : 'Default text logo'}</span>
         </div>
+      </div>
+      <div class="modal-tab-pane" data-mp="remote">
+        <div class="toolbar-row">
+          <button id="m-open-ws" type="button" class="small">Open Remote Control (WebSocket)...</button>
+          <button id="m-open-api" type="button" class="small">Open Local REST API &amp; Tokens...</button>
+          <button id="m-open-midi" type="button" class="small">Open MIDI Map...</button>
+        </div>
+      </div>
+      <div class="modal-tab-pane" data-mp="ai">
+        <div class="ai-status-line"><span id="ai-status-badge" class="badge">Not connected</span><span id="ai-status-detail" class="muted"></span></div>
+        <div class="field-row">
+          <div class="field"><label>Region</label><input id="ai-region" type="text" value="us-central1" /></div>
+          <div class="field"><label>Model</label><input id="ai-model" type="text" value="gemini-2.5-flash" /></div>
+        </div>
+        <div id="ai-dropzone" class="ai-dropzone">Click <strong>Choose JSON</strong> to select your service-account <code>.json</code> securely</div>
         <div class="toolbar-row">
           <button id="ai-choose-btn" type="button" class="small">Choose JSON</button>
           <button id="ai-test-btn" type="button" class="small">Test</button>
@@ -1813,102 +1916,59 @@
       </div>
     `;
 
+    wrap.querySelectorAll('.modal-tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const t = btn.dataset.mt;
+        wrap.querySelectorAll('.modal-tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        wrap.querySelectorAll('.modal-tab-pane').forEach((p) => p.classList.toggle('active', p.dataset.mp === t));
+      });
+    });
+
+    wrap.querySelector('#m-set-logo').addEventListener('click', async () => { const r = await window.jly.pickLogo(); if (r && r.ok) toast('Logo updated'); });
+    wrap.querySelector('#m-set-export').addEventListener('click', async () => { const r = await window.jly.exportStandaloneSchedule(); if (r && r.ok) toast(`Exported (${r.embeddedCount} embedded)`); });
+    wrap.querySelector('#m-open-ws').addEventListener('click', openWsModal);
+    wrap.querySelector('#m-open-api').addEventListener('click', openApiModal);
+    wrap.querySelector('#m-open-midi').addEventListener('click', openMidiModal);
+
     const refreshAiStatusUi = async () => {
       if (!window.jly.aiStatus) return;
       const st = await window.jly.aiStatus();
       const badge = wrap.querySelector('#ai-status-badge');
       const detail = wrap.querySelector('#ai-status-detail');
-      const regionIn = wrap.querySelector('#ai-region');
-      const modelIn = wrap.querySelector('#ai-model');
-      const testBtn = wrap.querySelector('#ai-test-btn');
-      const discBtn = wrap.querySelector('#ai-disconnect-btn');
       if (st && st.connected) {
         badge.textContent = `Connected: ${st.project_id}`;
         badge.classList.add('live');
-        detail.textContent = `${st.region} · ${st.model} · ${st.client_email_masked}`;
-        regionIn.value = st.region || 'us-central1';
-        modelIn.value = st.model || 'gemini-2.5-flash';
-        testBtn.disabled = false;
-        discBtn.disabled = false;
+        detail.textContent = `${st.region} · ${st.model}`;
       } else {
         badge.textContent = 'Not connected';
         badge.classList.remove('live');
         detail.textContent = '';
-        testBtn.disabled = true;
-        discBtn.disabled = true;
       }
     };
-
     const connectViaDialog = async () => {
       if (!window.jly.aiConnect) return;
-      try {
-        const res = await window.jly.aiConnect({
-          choose: true,
-          region: wrap.querySelector('#ai-region').value.trim() || 'us-central1',
-          model: wrap.querySelector('#ai-model').value.trim() || 'gemini-2.5-flash',
-        });
-        if (!res || res.canceled) return;
-        if (res.ok === false) {
-          toast(res.error || 'Failed to connect AI', 'error');
-        } else {
-          toast(`AI connected: ${res.project_id}`);
-        }
-        await refreshAiStatusUi();
-      } catch (err) {
-        toast(err.message || 'Could not connect AI', 'error');
-      }
-    };
-
-    const dropzone = wrap.querySelector('#ai-dropzone');
-    wrap.querySelector('#ai-choose-btn').addEventListener('click', (e) => {
-      e.stopPropagation();
-      connectViaDialog();
-    });
-    dropzone.addEventListener('click', () => connectViaDialog());
-    dropzone.addEventListener('dragover', (e) => {
-      e.preventDefault();
-      dropzone.classList.add('dragover');
-    });
-    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
-    dropzone.addEventListener('drop', (e) => {
-      e.preventDefault();
-      dropzone.classList.remove('dragover');
-      toast('Click Choose JSON to select your service-account file securely.');
-    });
-    wrap.querySelector('#ai-test-btn').addEventListener('click', async () => {
-      toast('Testing Vertex AI connection...');
-      const res = await window.jly.aiTest();
-      if (res && res.ok) toast(`AI OK (${res.project_id}): ${res.preview || 'connected'}`);
-      else toast((res && res.error) || 'AI test failed', 'error');
-    });
-    wrap.querySelector('#ai-disconnect-btn').addEventListener('click', async () => {
-      await window.jly.aiDisconnect();
+      const res = await window.jly.aiConnect({ choose: true, region: wrap.querySelector('#ai-region').value.trim() || 'us-central1', model: wrap.querySelector('#ai-model').value.trim() || 'gemini-2.5-flash' });
+      if (res && res.ok) toast(`AI connected: ${res.project_id}`);
+      else if (res && !res.canceled) toast(res.error || 'AI connect failed', 'error');
       await refreshAiStatusUi();
-      toast('AI disconnected');
-    });
+    };
+    wrap.querySelector('#ai-choose-btn').addEventListener('click', connectViaDialog);
+    wrap.querySelector('#ai-dropzone').addEventListener('click', connectViaDialog);
+    wrap.querySelector('#ai-test-btn').addEventListener('click', async () => { const r = await window.jly.aiTest(); toast(r && r.ok ? `AI OK (${r.project_id})` : ((r && r.error) || 'Failed'), r && r.ok ? 'info' : 'error'); });
+    wrap.querySelector('#ai-disconnect-btn').addEventListener('click', async () => { await window.jly.aiDisconnect(); await refreshAiStatusUi(); toast('AI disconnected'); });
     refreshAiStatusUi();
-    wrap.querySelector('#m-set-logo').addEventListener('click', async () => {
-      const res = await window.jly.pickLogo();
-      if (res && res.ok) toast('Logo updated');
-    });
-    wrap.querySelector('#m-set-export').addEventListener('click', async () => {
-      if (!window.jly.exportStandaloneSchedule) return;
-      const res = await window.jly.exportStandaloneSchedule();
-      if (res && res.ok) toast(`Exported standalone schedule (${res.embeddedCount} embedded, ${res.missingCount} listed)`);
-      else if (res && !res.canceled) toast(res.error || 'Export failed', 'error');
-    });
+
     openModal('Settings', wrap, [
       { label: 'Cancel', onClick: closeModal },
       {
         label: 'Save',
         className: 'primary',
         onClick: async () => {
-          const patch = {
+          await window.jly.updateSettings({
             themeMode: wrap.querySelector('#m-set-mode').value,
             layoutMode: wrap.querySelector('#m-set-layout').value,
             accentColor: wrap.querySelector('#m-set-accent').value,
-          };
-          await window.jly.updateSettings(patch);
+          });
           const displayId = Number(wrap.querySelector('#m-set-display').value);
           if (Number.isFinite(displayId)) await window.jly.setOutputDisplay(displayId);
           closeModal();
@@ -1918,139 +1978,376 @@
     ]);
   }
 
-  const AI_SKILLS = [
-    { id: 'song-slides', label: 'Song Slides Formatter', placeholder: 'Paste song lyrics to split into slides (max 4 lines)...' },
-    { id: 'scripture-finder', label: 'Scripture Finder', placeholder: 'Topic or question (e.g. comfort in grief, pag-asa sa gitna ng pagsubok)...' },
-    { id: 'announcement-writer', label: 'Announcement Writer', placeholder: 'Paste announcement text to shorten into an alert (<= 80 chars)...' },
-    { id: 'lyric-translate', label: 'Lyric Translator', placeholder: 'Paste lyrics to translate side by side (default target: Tagalog)...' },
-    { id: 'service-planner', label: 'Service Planner', placeholder: 'Theme + length (e.g. Sunday Worship: Gratitude, 60 min)...' },
-  ];
-
-  async function openAiAssistantModal() {
-    const status = window.jly.aiStatus ? await window.jly.aiStatus() : { connected: false };
-    let lastPreview = null;
-    let lastSkillId = AI_SKILLS[0].id;
-
-    const wrap = document.createElement('div');
-    wrap.style.display = 'flex';
-    wrap.style.flexDirection = 'column';
-    wrap.style.gap = '10px';
-    wrap.innerHTML = `
-      <div class="ai-status-line">
-        <span class="badge ${status.connected ? 'live' : ''}">${status.connected ? `Connected: ${escapeHtml(status.project_id)}` : 'Not connected'}</span>
-        <span class="muted">${status.connected ? escapeHtml(`${status.region} · ${status.model}`) : 'Connect a Google Cloud JSON in Settings > AI Quick Connect to enable.'}</span>
-      </div>
-      <div class="field-row">
-        <div class="field">
-          <label>Skill</label>
-          <select id="ai-skill-select">
-            ${AI_SKILLS.map((sk) => `<option value="${sk.id}">${escapeHtml(sk.label)}</option>`).join('')}
-          </select>
-        </div>
-        <div class="field" id="ai-target-lang-wrap" style="display:none;">
-          <label>Target Language</label>
-          <input id="ai-target-lang" type="text" value="Tagalog" placeholder="Tagalog / English / Cebuano" />
-        </div>
-      </div>
-      <div class="field">
-        <label>Input</label>
-        <textarea id="ai-input" rows="5" placeholder="${escapeHtml(AI_SKILLS[0].placeholder)}"></textarea>
-      </div>
-      <div class="toolbar-row">
-        <button id="ai-run-btn" type="button" class="primary" ${status.connected ? '' : 'disabled'}>Run</button>
-        <span id="ai-run-hint" class="muted">${status.connected ? 'Results are previewed before changing any app data.' : 'Disabled: connect AI in Settings first.'}</span>
-      </div>
-      <div id="ai-preview-wrap" style="display:none;flex-direction:column;gap:6px;">
-        <strong>Preview Result</strong>
-        <pre id="ai-preview-box" class="ai-preview-box"></pre>
-        <div class="toolbar-row">
-          <button id="ai-confirm-btn" type="button" class="primary">Confirm &amp; Apply</button>
-          <button id="ai-discard-btn" type="button">Discard</button>
-        </div>
-      </div>
-    `;
-
-    const sel = wrap.querySelector('#ai-skill-select');
-    const langWrap = wrap.querySelector('#ai-target-lang-wrap');
-    const inputEl = wrap.querySelector('#ai-input');
-    const runBtn = wrap.querySelector('#ai-run-btn');
-    const previewWrap = wrap.querySelector('#ai-preview-wrap');
-    const previewBox = wrap.querySelector('#ai-preview-box');
-
-    sel.addEventListener('change', () => {
-      const sk = AI_SKILLS.find((x) => x.id === sel.value) || AI_SKILLS[0];
-      inputEl.placeholder = sk.placeholder;
-      langWrap.style.display = sk.id === 'lyric-translate' ? 'flex' : 'none';
-      previewWrap.style.display = 'none';
-      lastPreview = null;
-    });
-
-    runBtn.addEventListener('click', async () => {
-      const text = inputEl.value.trim();
-      if (!text) {
-        toast('Enter input first', 'error');
-        return;
-      }
-      runBtn.disabled = true;
-      runBtn.textContent = 'Running...';
-      try {
-        lastSkillId = sel.value;
-        const payload = { text };
-        if (lastSkillId === 'lyric-translate') {
-          payload.targetLang = wrap.querySelector('#ai-target-lang').value.trim() || 'Tagalog';
-        }
-        const bibleSel = $('bible-select');
-        if (bibleSel && bibleSel.value) payload.bibleId = bibleSel.value;
-
-        const res = await window.jly.aiRun(lastSkillId, payload);
-        if (!res || res.ok === false) {
-          toast((res && res.error) || 'AI run failed', 'error');
-          return;
-        }
-        lastPreview = res.preview;
-        previewBox.textContent = JSON.stringify(res.preview, null, 2);
-        previewWrap.style.display = 'flex';
-      } finally {
-        runBtn.disabled = !status.connected;
-        runBtn.textContent = 'Run';
-      }
-    });
-
-    wrap.querySelector('#ai-discard-btn').addEventListener('click', () => {
-      lastPreview = null;
-      previewWrap.style.display = 'none';
-    });
-
-    wrap.querySelector('#ai-confirm-btn').addEventListener('click', async () => {
-      if (!lastPreview) return;
-      const res = await window.jly.aiRun(lastSkillId, { confirm: true, preview: lastPreview });
-      if (!res || res.ok === false) {
-        toast((res && res.error) || 'Failed to apply AI result', 'error');
-        return;
-      }
-      if (res.applied === 'song') {
-        const list = await window.jly.listSongs();
-        if (Array.isArray(list)) {
-          appState.songs = list;
-          renderSongs();
-        }
-        toast(`Saved song: ${res.song.title}`);
-      } else if (res.applied === 'alert') {
-        toast(`Alert updated: ${res.alertText}`);
-      } else if (res.applied === 'scriptures') {
-        toast(`Added ${res.added.length} verified scripture(s) to schedule`);
-      } else if (res.applied === 'schedule') {
-        toast(`Added ${res.added.length} item(s) to schedule`);
-      }
-      closeModal();
-    });
-
-    openModal('AI Assistant', wrap, [
-      { label: 'Close', onClick: closeModal },
-    ]);
+  // --- Schedule Edit Clipboard ---
+  function getSelectedScheduleIndicesSorted() {
+    const items = (appState.state && appState.state.schedule && appState.state.schedule.items) || [];
+    const sel = Array.from(appState.selectedScheduleIndices).filter((i) => i >= 0 && i < items.length);
+    if (sel.length === 0 && appState.state && appState.state.previewItemIndex >= 0 && appState.state.previewItemIndex < items.length) {
+      return [appState.state.previewItemIndex];
+    }
+    return sel.sort((a, b) => a - b);
+  }
+  function editCopy() {
+    const items = (appState.state && appState.state.schedule && appState.state.schedule.items) || [];
+    const idxs = getSelectedScheduleIndicesSorted();
+    if (!idxs.length) return;
+    appState.scheduleClipboard = idxs.map((i) => JSON.parse(JSON.stringify(items[i])));
+    toast(`Copied ${appState.scheduleClipboard.length} item(s)`);
+  }
+  async function editCut() {
+    const idxs = getSelectedScheduleIndicesSorted();
+    if (!idxs.length) return;
+    editCopy();
+    for (let i = idxs.length - 1; i >= 0; i -= 1) await window.jly.removeScheduleItem(idxs[i]);
+    appState.selectedScheduleIndices.clear();
+  }
+  async function editPaste() {
+    if (!appState.scheduleClipboard.length) { toast('Clipboard is empty', 'error'); return; }
+    for (const item of appState.scheduleClipboard) {
+      const clone = JSON.parse(JSON.stringify(item));
+      clone.id = `item-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`;
+      await window.jly.addScheduleItem(clone);
+    }
+    toast(`Pasted ${appState.scheduleClipboard.length} item(s)`);
+  }
+  async function editDelete() {
+    const idxs = getSelectedScheduleIndicesSorted();
+    if (!idxs.length) return;
+    for (let i = idxs.length - 1; i >= 0; i -= 1) await window.jly.removeScheduleItem(idxs[i]);
+    appState.selectedScheduleIndices.clear();
+  }
+  function editSelectAll() {
+    const items = (appState.state && appState.state.schedule && appState.state.schedule.items) || [];
+    appState.selectedScheduleIndices.clear();
+    items.forEach((_, i) => appState.selectedScheduleIndices.add(i));
+    if (appState.state) renderSchedule(appState.state);
   }
 
-  // --- Bootstrap & IPC listeners ---
+  // --- Event Wiring ---
+  function switchTab(target) {
+    appState.activeTab = target;
+    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === target));
+    document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('active', p.id === `tab-${target}`));
+    if (target === 'scriptures' && appState.bibleBooks.length === 0) {
+      loadBibleBooks().then(() => loadBibleChapter(appState.selectedBook, appState.selectedChapter));
+    }
+  }
+
+  function wireEvents() {
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#alerts-popover') && !e.target.closest('#btn-alerts-dropdown')
+        && !e.target.closest('#schedule-gear-menu') && !e.target.closest('#btn-sched-gear')
+        && !e.target.closest('#context-menu')) {
+        closeMenus();
+      }
+    });
+
+    $('modal-close').addEventListener('click', closeModal);
+    $('modal-backdrop').addEventListener('click', (e) => { if (e.target === $('modal-backdrop')) closeModal(); });
+
+    // Tabs
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+    $('btn-bin-add').addEventListener('click', () => {
+      if (appState.activeTab === 'songs') openSongModal(null);
+      else if (appState.activeTab === 'media') $('btn-media-import').click();
+      else if (appState.activeTab === 'presentations') openPresentationModal(null);
+      else if (appState.activeTab === 'themes') openThemeModal(null);
+      else if (appState.activeTab === 'scriptures') addCurrentScriptureToSchedule();
+    });
+    $('btn-bin-live').addEventListener('click', async () => {
+      if (appState.activeTab === 'songs' && appState.selectedSongId) {
+        const song = appState.songs.find((s) => s.id === appState.selectedSongId);
+        if (song) {
+          const idx = appState.state.schedule.items.length;
+          await addSongToSchedule(song);
+          await window.jly.goLive(idx, 0);
+        }
+      } else if (appState.activeTab === 'scriptures' && appState.selectedVerseIdx >= 0) {
+        const idx = appState.state.schedule.items.length;
+        await addCurrentScriptureToSchedule();
+        await window.jly.goLive(idx, 0);
+      } else {
+        await window.jly.goLive();
+      }
+    });
+
+    // Topbar
+    $('btn-tb-new').addEventListener('click', () => window.jly.newSchedule());
+    $('btn-tb-open').addEventListener('click', () => window.jly.openSchedule());
+    $('btn-tb-save').addEventListener('click', () => window.jly.saveSchedule(false));
+    $('btn-api-open').addEventListener('click', openApiModal);
+    $('btn-ws-open').addEventListener('click', openWsModal);
+    $('btn-go-live').addEventListener('click', () => window.jly.goLive());
+    $('btn-go-back').addEventListener('click', () => window.jly.command('back'));
+    $('btn-logo').addEventListener('click', () => window.jly.command('logo'));
+    $('btn-black').addEventListener('click', () => window.jly.command('black'));
+    $('btn-clear').addEventListener('click', () => window.jly.command('clear'));
+    $('btn-output-toggle').addEventListener('click', () => window.jly.toggleOutputWindow());
+
+    // Alerts popover
+    $('btn-alerts-dropdown').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const pop = $('alerts-popover');
+      const wasHidden = pop.classList.contains('hidden');
+      closeMenus();
+      if (wasHidden) {
+        renderAlertHistory();
+        pop.classList.remove('hidden');
+        $('alert-input').focus();
+      }
+    });
+    $('btn-alert-show').addEventListener('click', async () => {
+      const txt = $('alert-input').value.trim();
+      window.jly.setAlert(txt);
+      if (txt) {
+        const prev = Array.isArray(appState.settings.alertHistory) ? appState.settings.alertHistory : [];
+        const next = [txt, ...prev.filter((x) => x !== txt)].slice(0, 12);
+        await window.jly.updateSettings({ alertHistory: next });
+        renderAlertHistory();
+      }
+      toast('Alert updated');
+    });
+    $('btn-alert-clear').addEventListener('click', () => { $('alert-input').value = ''; window.jly.clearAlert(); });
+    $('btn-countdown-start').addEventListener('click', () => {
+      const minutes = Number($('countdown-minutes').value);
+      window.jly.startCountdown({ minutes, label: $('countdown-label').value });
+      toast(`Countdown started (${minutes}m)`);
+    });
+    $('btn-countdown-clear').addEventListener('click', () => window.jly.clearCountdown());
+
+    // Schedule gear menu & dropzone
+    $('btn-sched-gear').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const dd = $('schedule-gear-menu');
+      const wasHidden = dd.classList.contains('hidden');
+      closeMenus();
+      if (wasHidden) dd.classList.remove('hidden');
+    });
+    $('schedule-gear-menu').addEventListener('click', (e) => {
+      const act = e.target.getAttribute('data-sm');
+      if (!act) return;
+      closeMenus();
+      if (act === 'rename') openRenameScheduleModal();
+      else if (act === 'recent') openRecentModal();
+      else if (act === 'saveas') window.jly.saveSchedule(true);
+      else if (act === 'export') window.jly.exportStandaloneSchedule();
+      else if (act === 'cut') editCut();
+      else if (act === 'copy') editCopy();
+      else if (act === 'paste') editPaste();
+      else if (act === 'del') editDelete();
+      else if (act === 'all') editSelectAll();
+      else if (act === 'close') { window.jly.closeSchedule(); appState.selectedScheduleIndices.clear(); }
+    });
+    const dz = $('schedule-dropzone');
+    dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('drag-over'); });
+    dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+    dz.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      dz.classList.remove('drag-over');
+      if (appState.dragPayload) { await addDraggedItemToSchedule(appState.dragPayload); appState.dragPayload = null; }
+    });
+
+    // View mode toggles
+    $('btn-preview-view').addEventListener('click', () => {
+      appState.previewViewMode = appState.previewViewMode === 'grid' ? 'list' : 'grid';
+      if (appState.state) renderState(appState.state);
+    });
+    $('btn-live-view').addEventListener('click', () => {
+      appState.liveViewMode = appState.liveViewMode === 'grid' ? 'list' : 'grid';
+      if (appState.state) renderState(appState.state);
+    });
+
+    // Output strip nav
+    const prevPreview = () => {
+      const st = appState.state;
+      if (st && st.previewItem && st.previewSlideIndex > 0) window.jly.selectPreviewSlide(st.previewSlideIndex - 1);
+    };
+    const nextPreview = () => {
+      const st = appState.state;
+      if (st && st.previewItem) {
+        const max = Math.max(0, (st.previewItem.slides || []).length - 1);
+        if (st.previewSlideIndex < max) window.jly.selectPreviewSlide(st.previewSlideIndex + 1);
+      }
+    };
+    $('btn-preview-prev').addEventListener('click', prevPreview);
+    $('btn-preview-next').addEventListener('click', nextPreview);
+    $('btn-preview-prev-p').addEventListener('click', prevPreview);
+    $('btn-preview-next-p').addEventListener('click', nextPreview);
+    $('btn-prev-slide').addEventListener('click', () => window.jly.command('prev'));
+    $('btn-next-slide').addEventListener('click', () => window.jly.command('next'));
+
+    // Presentation timeline controls
+    $('btn-pres-play').addEventListener('click', togglePresPlay);
+    $('btn-pres-rew').addEventListener('click', () => { appState.presElapsed = 0; updatePresTimelineUi(); });
+    $('btn-pres-fwd').addEventListener('click', () => {
+      const st = appState.state;
+      if (!st || !st.previewItem) return;
+      const slides = st.previewItem.slides || [];
+      if (slides.length > 0) {
+        appState.presElapsed = 0;
+        window.jly.selectPreviewSlide((st.previewSlideIndex + 1) % slides.length);
+      }
+    });
+    $('btn-pres-auto').addEventListener('click', () => {
+      appState.presAutoAdvance = !appState.presAutoAdvance;
+      updatePresTimelineUi();
+    });
+    $('pres-seek').addEventListener('input', (e) => {
+      appState.presElapsed = Number(e.target.value) || 0;
+      updatePresTimelineUi();
+    });
+
+    // Songs
+    document.querySelectorAll('.tree-item[data-collection="all"]').forEach((el) => {
+      el.addEventListener('click', () => { appState.activeCollectionId = 'all'; renderCollectionsTree(); renderSongs(); });
+    });
+    $('btn-collection-new').addEventListener('click', openNewCollectionModal);
+    $('btn-song-new').addEventListener('click', () => openSongModal(null));
+    $('btn-song-gear').addEventListener('click', () => {
+      const s = appState.songs.find((x) => x.id === appState.selectedSongId);
+      if (s) openSongModal(s); else openSettingsModal();
+    });
+    $('btn-songs-settings').addEventListener('click', openSettingsModal);
+    document.querySelectorAll('#tab-songs thead th.sortable').forEach((th) => {
+      th.addEventListener('click', () => {
+        const key = th.dataset.sort;
+        appState.songSort.dir = appState.songSort.key === key && appState.songSort.dir === 'asc' ? 'desc' : 'asc';
+        appState.songSort.key = key;
+        renderSongs();
+      });
+    });
+    let searchTimer = null;
+    $('song-search').addEventListener('input', () => {
+      if (searchTimer) clearTimeout(searchTimer);
+      searchTimer = setTimeout(refreshSongs, 120);
+    });
+
+    // Scriptures
+    const doScriptureSearch = async () => {
+      const q = $('scripture-query').value.trim();
+      if (!q) { loadBibleChapter(appState.selectedBook, appState.selectedChapter); return; }
+      const bibleId = $('bible-select').value;
+      const lookup = await window.jly.lookupScripture({ bibleId, reference: q });
+      if (lookup && lookup.ok) { renderScriptureResults(lookup); return; }
+      if (window.jly.searchScriptureText) {
+        const txt = await window.jly.searchScriptureText({ bibleId, query: q });
+        renderScriptureResults(txt);
+      } else {
+        renderScriptureResults(lookup);
+      }
+    };
+    $('bible-select').addEventListener('change', () => {
+      loadBibleBooks().then(() => loadBibleChapter(appState.selectedBook, appState.selectedChapter));
+    });
+    $('btn-scripture-load-ch').addEventListener('click', () => {
+      appState.selectedChapter = Math.max(1, Number($('scripture-chapter-input').value) || 1);
+      loadBibleChapter(appState.selectedBook, appState.selectedChapter);
+    });
+    $('btn-scripture-search').addEventListener('click', doScriptureSearch);
+    $('scripture-query').addEventListener('keydown', (e) => { if (e.key === 'Enter') doScriptureSearch(); });
+    $('btn-scripture-add').addEventListener('click', addCurrentScriptureToSchedule);
+    $('btn-scripture-live').addEventListener('click', async () => {
+      const idx = appState.state.schedule.items.length;
+      await addCurrentScriptureToSchedule();
+      await window.jly.goLive(idx, 0);
+    });
+    $('btn-bible-import').addEventListener('click', async () => {
+      const res = await window.jly.importBible();
+      if (res && res.ok) { appState.bibles = res.bibles; renderBibles(); toast(`Imported "${res.imported}"`); }
+      else if (res && !res.canceled) toast(res.error || 'Import failed', 'error');
+    });
+
+    // Media
+    document.querySelectorAll('[data-media-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        appState.mediaFilter = btn.dataset.mediaFilter;
+        document.querySelectorAll('[data-media-filter]').forEach((b) => b.classList.toggle('active', b === btn));
+        renderMedia();
+      });
+    });
+    $('media-search').addEventListener('input', renderMedia);
+    const importMedia = async () => {
+      const res = await window.jly.importMedia();
+      if (res && res.ok) {
+        const list = await window.jly.listMedia();
+        if (Array.isArray(list)) { appState.media = list; renderMedia(); }
+        toast(`Imported ${res.added.length} file(s)`);
+      }
+    };
+    $('btn-media-import').addEventListener('click', importMedia);
+    $('btn-media-add-bottom').addEventListener('click', importMedia);
+    $('btn-media-del-bottom').addEventListener('click', async () => {
+      if (!appState.selectedMediaId) return;
+      await window.jly.deleteMedia(appState.selectedMediaId);
+      appState.selectedMediaId = '';
+      const list = await window.jly.listMedia();
+      if (Array.isArray(list)) { appState.media = list; renderMedia(); }
+    });
+
+    // Presentations
+    $('pres-search').addEventListener('input', renderPresentations);
+    $('btn-pres-new').addEventListener('click', () => openPresentationModal(null));
+    $('btn-pres-new-sb').addEventListener('click', () => openPresentationModal(null));
+    $('btn-pres-gear').addEventListener('click', () => {
+      const p = appState.presentations.find((x) => x.id === appState.selectedPresId);
+      if (p) openPresentationModal(p);
+    });
+    $('btn-pres-import-img').addEventListener('click', async () => {
+      if (!window.jly.importPresentationImages) return;
+      const res = await window.jly.importPresentationImages('');
+      if (res && res.ok) {
+        const list = await window.jly.listPresentations();
+        if (Array.isArray(list)) { appState.presentations = list; renderPresentations(); }
+        toast(`Imported "${res.presentation.title}"`);
+      }
+    });
+
+    // Themes
+    document.querySelectorAll('[data-theme-cat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        appState.activeThemeCategory = btn.dataset.themeCat;
+        appState.selectedThemeId = '';
+        document.querySelectorAll('[data-theme-cat]').forEach((b) => b.classList.toggle('active', b === btn));
+        renderThemes();
+      });
+    });
+    $('theme-search').addEventListener('input', renderThemes);
+    $('btn-theme-new').addEventListener('click', () => openThemeModal(null));
+    $('btn-theme-new-sb').addEventListener('click', () => openThemeModal(null));
+    const editSelectedTheme = () => {
+      const t = appState.themes.find((x) => x.id === appState.selectedThemeId) || appState.themes[0];
+      if (t) openThemeModal(t);
+    };
+    $('btn-theme-gear').addEventListener('click', editSelectedTheme);
+    $('btn-theme-gear-sb').addEventListener('click', editSelectedTheme);
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e) => {
+      const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.metaKey || e.ctrlKey) return;
+      if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); window.jly.command('back'); return; }
+      if (e.altKey) return;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown') {
+        e.preventDefault(); window.jly.command('next');
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') {
+        e.preventDefault(); window.jly.command('prev');
+      } else if (e.key === 'F5') {
+        e.preventDefault(); window.jly.goLive();
+      } else if (e.key === 'b' || e.key === 'B') {
+        window.jly.command('black');
+      } else if (e.key === 'c' || e.key === 'C') {
+        window.jly.command('clear');
+      } else if (e.key === 'l' || e.key === 'L') {
+        window.jly.command('logo');
+      } else if (e.key === 'Escape') {
+        closeMenus();
+      }
+    });
+  }
+
+  // --- Bootstrap ---
   async function init() {
     wireEvents();
 
@@ -2073,6 +2370,8 @@
       else if (name === 'connector') openConnectorModal();
       else if (name === 'settings') openSettingsModal();
       else if (name === 'recent') openRecentModal();
+      else if (name === 'reports') openReportsModal();
+      else if (name === 'help') openHelpModal();
     });
     if (window.jly.onEditAction) {
       window.jly.onEditAction((action) => {
@@ -2083,9 +2382,7 @@
         else if (action === 'selectAll') editSelectAll();
       });
     }
-    window.jly.onToast((t) => {
-      if (t && t.message) toast(t.message, t.kind);
-    });
+    window.jly.onToast((t) => { if (t && t.message) toast(t.message, t.kind); });
 
     const boot = await window.jly.getBootstrap();
     if (!boot || !boot.ok) {
@@ -2106,6 +2403,7 @@
     appState.midiActions = boot.midiActions || [];
 
     initWebMidi();
+    updateRemoteIndicator();
 
     applyMode(appState.settings.themeMode);
     applyLayout(appState.settings.layoutMode);
@@ -2117,6 +2415,8 @@
     renderMedia();
     renderPresentations();
     renderThemes();
+    if (appState.songs[0]) appState.selectedSongId = appState.songs[0].id;
+    renderSongs();
   }
 
   init();
