@@ -1,7 +1,7 @@
 {
     "$schema": "https://json.schemastore.org/web-manifest-combined.json",
-    "name": "RemoteShow",
-    "short_name": "RemoteShow",
+    "name": "My Worship Remote",
+    "short_name": "My Worship",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#242832",
