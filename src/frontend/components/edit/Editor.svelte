@@ -1,7 +1,7 @@
 <script lang="ts">
     import { onMount } from "svelte"
     import type { TabsObj } from "../../../types/Tabs"
-    import { activeEdit, activePopup, activeShow, cloudUsers, drawer, drawerOpenedInEdit, editMode, focusMode, refreshEditSlide, showsCache, slideNotesActive, special } from "../../stores"
+    import { activeEdit, activePage, activePopup, activeShow, cloudUsers, drawer, drawerOpenedInEdit, editMode, focusMode, refreshEditSlide, showsCache, slideNotesActive, special, templates } from "../../stores"
     import { isActiveShowInUseByCloudUser } from "../../utils/cloudSync"
     import { getAccess } from "../../utils/profile"
     import Icon from "../helpers/Icon.svelte"
@@ -19,6 +19,9 @@
     import SceneEditor from "./editors/SceneEditor.svelte"
     import SlideEditor from "./editors/SlideEditor.svelte"
     import TemplateEditor from "./editors/TemplateEditor.svelte"
+    import { clone } from "../helpers/array"
+    import { history } from "../helpers/history"
+    import EwEditorModal from "./EwEditorModal.svelte"
     import ItemAddMenu from "./ItemAddMenu.svelte"
     import { getSlideChords } from "./scripts/chords"
     import { getSlideText } from "./scripts/textStyle"
@@ -65,6 +68,76 @@
     })
 
     let hideCloudConflict = false
+    let ewApplyToSchedule = true
+    let ewZoom = 100
+    let songSnapshot: any = null
+    let themeSnapshot: any = null
+
+    $: if (currentShow && !songSnapshot && $activeEdit.slide !== undefined) {
+        songSnapshot = clone(currentShow)
+    }
+    $: if ($activeEdit.type === "template" && $activeEdit.id && !themeSnapshot && $templates[$activeEdit.id]) {
+        themeSnapshot = clone($templates[$activeEdit.id])
+    }
+
+    $: ewSections =
+        $activeEdit.type === "template"
+            ? [{ index: 0, label: "Master", preview: $templates[$activeEdit.id || ""]?.name || "" }]
+            : ref.map((r: any, idx: number) => {
+                  const s = currentShow?.slides?.[r.id]
+                  return { index: idx, label: s?.group || `Slide ${idx + 1}`, preview: s ? getSlideText(s).replace(/\s+/g, " ").slice(0, 48) : "" }
+              })
+
+    function handleEwMeta(e: CustomEvent<{ title: string; author: string; copyright: string }>) {
+        const { title, author, copyright } = e.detail
+        if ($activeEdit.type === "template" && $activeEdit.id) {
+            history({ id: "UPDATE", newData: { data: title, key: "name" }, oldData: { id: $activeEdit.id }, location: { page: "edit", id: "template" } })
+            return
+        }
+        if (currentShowId) {
+            showsCache.update((a) => {
+                if (!a[currentShowId]) return a
+                a[currentShowId].name = title
+                a[currentShowId].meta = { ...(a[currentShowId].meta || {}), author, copyright }
+                return a
+            })
+        }
+    }
+
+    function handleEwTool(e: CustomEvent<string>) {
+        if (e.detail === "text") editMode.set("text_edit")
+        else if (e.detail === "format") editMode.set("default")
+    }
+
+    function handleEwLeftTab(e: CustomEvent<"words" | "slides">) {
+        editMode.set(e.detail === "words" ? "text_edit" : "default")
+    }
+
+    function handleEwSelectSection(e: CustomEvent<number>) {
+        if ($activeEdit.type === "template") return
+        activeEdit.update((a) => ({ ...a, slide: e.detail, items: [] }))
+    }
+
+    function closeEwModal() {
+        songSnapshot = null
+        themeSnapshot = null
+        activePage.set("show")
+    }
+
+    function cancelEwModal() {
+        if ($activeEdit.type === "template" && $activeEdit.id && themeSnapshot) {
+            templates.update((a) => {
+                a[$activeEdit.id!] = themeSnapshot
+                return a
+            })
+        } else if (currentShowId && songSnapshot) {
+            showsCache.update((a) => {
+                a[currentShowId] = songSnapshot
+                return a
+            })
+        }
+        closeEwModal()
+    }
 </script>
 
 <div class="editor">
@@ -74,9 +147,23 @@
 
             <ItemAddMenu />
         {:else if $activeEdit.type === "template"}
-            <TemplateEditor />
-
-            <ItemAddMenu />
+            <EwEditorModal
+                kind="theme"
+                title={$templates[$activeEdit.id || ""]?.name || "Untitled"}
+                sections={ewSections}
+                bind:applyToSchedule={ewApplyToSchedule}
+                bind:zoom={ewZoom}
+                on:metaChange={handleEwMeta}
+                on:tool={handleEwTool}
+                on:leftTab={handleEwLeftTab}
+                on:selectSection={handleEwSelectSection}
+                on:apply={() => {}}
+                on:ok={closeEwModal}
+                on:cancel={cancelEwModal}
+            >
+                <TemplateEditor />
+                <ItemAddMenu />
+            </EwEditorModal>
         {:else if $activeEdit.type === "scene"}
             <SceneEditor />
         {:else if $activeEdit.type === "effect"}
@@ -106,30 +193,45 @@
         {:else if $activeEdit.type === "audio"}
             <AudioEditor />
         {:else if $activeEdit.slide !== undefined}
-            {#if !hideCloudConflict && isActiveShowInUseByCloudUser({ $activeShow, $cloudUsers })}
-                <div class="darken">
-                    <p style="text-align: center;font-size: 1.5em;display: block;background-color: black;padding: 10px;border-radius: 4px;">
-                        Currently in use on another computer!<br />
-                        <MaterialButton variant="outlined" icon="check" on:click={() => (hideCloudConflict = true)} />
-                    </p>
-                </div>
-            {/if}
-
-            {#if !$focusMode}
-                <Tabs tabs={editTabs} bind:active={$editMode} />
-            {/if}
-
-            <div class="content">
-                {#if $editMode === "text_edit" && !$focusMode}
-                    <TextEditor currentShow={$showsCache[$activeShow?.id || ""]} />
-                {:else}
-                    <SlideEditor />
-
-                    {#if $editMode === "default" && !$slideNotesActive && !$special.slideTimelineActive && !$focusMode}
-                        <ItemAddMenu {isLocked} />
-                    {/if}
+            <EwEditorModal
+                kind="song"
+                title={currentShow?.name || "Untitled"}
+                author={currentShow?.meta?.author || ""}
+                copyright={currentShow?.meta?.copyright || ""}
+                sections={ewSections}
+                activeSection={$activeEdit.slide ?? 0}
+                activeLeftTab={$editMode === "text_edit" ? "words" : "slides"}
+                bind:applyToSchedule={ewApplyToSchedule}
+                bind:zoom={ewZoom}
+                on:metaChange={handleEwMeta}
+                on:tool={handleEwTool}
+                on:leftTab={handleEwLeftTab}
+                on:selectSection={handleEwSelectSection}
+                on:apply={() => {}}
+                on:ok={closeEwModal}
+                on:cancel={cancelEwModal}
+            >
+                {#if !hideCloudConflict && isActiveShowInUseByCloudUser({ $activeShow, $cloudUsers })}
+                    <div class="darken">
+                        <p style="text-align: center;font-size: 1.5em;display: block;background-color: black;padding: 10px;border-radius: 4px;">
+                            Currently in use on another computer!<br />
+                            <MaterialButton variant="outlined" icon="check" on:click={() => (hideCloudConflict = true)} />
+                        </p>
+                    </div>
                 {/if}
-            </div>
+
+                <div class="content">
+                    {#if $editMode === "text_edit" && !$focusMode}
+                        <TextEditor currentShow={$showsCache[$activeShow?.id || ""]} />
+                    {:else}
+                        <SlideEditor />
+
+                        {#if $editMode === "default" && !$slideNotesActive && !$special.slideTimelineActive && !$focusMode}
+                            <ItemAddMenu {isLocked} />
+                        {/if}
+                    {/if}
+                </div>
+            </EwEditorModal>
         {:else}
             <Splash />
         {/if}
