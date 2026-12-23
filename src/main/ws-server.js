@@ -86,12 +86,9 @@ function createWsControlServer({
   function triggerLockout() {
     if (lockedOut) return;
     lockedOut = true;
-    for (const ws of authedClients) {
-      if (ws.readyState === ws.OPEN) {
-        ws.close(1008, 'Pairing locked');
-      }
-    }
-    authedClients.clear();
+    // Keep already-paired authed sockets connected and their current pairing
+    // code valid; only block new pairing attempts until the operator re-enables
+    // pairing in the UI (which rotates the code).
     if (typeof onLockout === 'function') {
       try {
         onLockout();

@@ -691,41 +691,64 @@
       .map((ip) => `ws://${ip}:${info.port || s.wsPort || 8780}`)
       .join(', ');
 
+    const initialCode = String(s.pairingCode || '');
+    const statusLabel = info.running
+      ? info.lockedOut
+        ? 'Running (pairing locked — existing remotes stay connected)'
+        : 'Running'
+      : 'Stopped';
+
     const wrap = document.createElement('div');
     wrap.style.display = 'flex';
     wrap.style.flexDirection = 'column';
     wrap.style.gap = '10px';
     wrap.innerHTML = `
-      <div class="muted">Status: <strong>${info.running ? 'Running' : 'Stopped'}</strong> · Endpoints: <code>${escapeHtml(ipsText)}</code></div>
+      <div class="muted">Status: <strong>${escapeHtml(statusLabel)}</strong> · Endpoints: <code>${escapeHtml(ipsText)}</code></div>
       ${info.error ? `<div style="color:#f87171;">Error: ${escapeHtml(info.error)}</div>` : ''}
       <div class="field-row">
         <div class="field"><label>Port</label><input id="m-ws-port" type="number" min="1024" max="65535" value="${Number(s.wsPort || 8780)}" /></div>
-        <div class="field"><label>Pairing Code (min 6 digits)</label><input id="m-ws-code" type="text" value="${escapeHtml(s.pairingCode || '')}" /></div>
+        <div class="field"><label>Pairing Code (min 6 digits)</label><input id="m-ws-code" type="text" value="${escapeHtml(initialCode)}" /></div>
       </div>
       <label style="display:flex;align-items:center;gap:6px;"><input id="m-ws-enabled" type="checkbox"${s.wsEnabled === true ? ' checked' : ''} /> Enable LAN WebSocket server (off by default)</label>
       <div class="muted">JSON commands: <code>next, prev, nextItem, prevItem, clear, logo, black, getState</code>. Pass <code>{"cmd":"auth","code":"..."}</code> first.</div>
     `;
 
-    openModal('Remote Control (WebSocket)', wrap, [
-      { label: 'Close', onClick: closeModal },
-      {
-        label: 'Save & Restart',
-        className: 'primary',
+    const actions = [{ label: 'Close', onClick: closeModal }];
+    if (info.running && info.lockedOut) {
+      actions.push({
+        label: 'Re-enable Pairing & Rotate Code',
         onClick: async () => {
-          await window.jly.updateSettings({
-            wsEnabled: $('m-ws-enabled').checked,
-            wsPort: Number($('m-ws-port').value),
-            pairingCode: $('m-ws-code').value.trim(),
-          });
-          const restarted = await window.jly.restartWs();
-          if (restarted && restarted.ok) {
-            appState.wsInfo = restarted.wsInfo;
-            toast(restarted.wsInfo.running ? `WS running on port ${restarted.wsInfo.port}` : 'WS stopped');
+          const res = await window.jly.reenableWsPairing();
+          if (res && res.ok) {
+            appState.wsInfo = res.wsInfo;
+            toast(`Pairing re-enabled. New code: ${res.pairingCode}`);
           }
           closeModal();
         },
+      });
+    }
+    actions.push({
+      label: 'Save & Restart',
+      className: 'primary',
+      onClick: async () => {
+        const patch = {
+          wsEnabled: $('m-ws-enabled').checked,
+          wsPort: Number($('m-ws-port').value),
+        };
+        const editedCode = $('m-ws-code').value.trim();
+        if (editedCode !== initialCode) {
+          patch.pairingCode = editedCode;
+        }
+        await window.jly.updateSettings(patch);
+        const restarted = await window.jly.restartWs();
+        if (restarted && restarted.ok) {
+          appState.wsInfo = restarted.wsInfo;
+          toast(restarted.wsInfo.running ? `WS running on port ${restarted.wsInfo.port}` : 'WS stopped');
+        }
+        closeModal();
       },
-    ]);
+    });
+    openModal('Remote Control (WebSocket)', wrap, actions);
   }
 
   // --- Web MIDI runtime ---

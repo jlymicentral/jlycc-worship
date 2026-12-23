@@ -67,6 +67,7 @@ contextBridge.exposeInMainWorld('jly', {
   pickLogo: () => ipcRenderer.invoke('settings:pickLogo'),
   getDisplays: () => ipcRenderer.invoke('output:displays'),
   restartWs: () => ipcRenderer.invoke('ws:restart'),
+  reenableWsPairing: () => ipcRenderer.invoke('ws:reenablePairing'),
 
   // Phase 1.5 REST API, tokens, audit
   getApiStatus: () => ipcRenderer.invoke('api:status'),

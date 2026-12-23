@@ -286,3 +286,84 @@ test('ws-server global failed-attempt cap locks pairing and invokes onLockout', 
     await server.stop();
   }
 });
+
+test('ws-server lockout keeps already-paired client connected, blocks new clients, and re-enable rotates code', async () => {
+  const presState = createPresentationState();
+  presState.addScheduleItem({
+    id: 'item-1',
+    type: 'song',
+    title: 'Amazing Grace',
+    slides: [
+      { label: 'V1', text: 'Slide 1' },
+      { label: 'V2', text: 'Slide 2' },
+    ],
+  });
+
+  let pairingCode = '112233';
+  let lockoutCount = 0;
+  const server = createWsControlServer({
+    host: '127.0.0.1',
+    port: 0,
+    getPairingCode: () => pairingCode,
+    presentationState: presState,
+    maxFailedAttempts: 10,
+    maxGlobalFailedAttempts: 3,
+    throttleWindowMs: 60_000,
+    onLockout: () => {
+      lockoutCount += 1;
+    },
+  });
+  const { port } = await server.start();
+
+  try {
+    // 1. Pair a legitimate remote before lockout
+    const paired = await connectClient(port);
+    const authPaired = await sendAndWait(paired, { cmd: 'auth', code: pairingCode });
+    assert.equal(authPaired.ok, true);
+
+    // 2. Trigger global lockout from an unauthenticated attacker socket
+    const attacker = await connectClient(port);
+    const attackerClosed = new Promise((resolve) => attacker.once('close', (code) => resolve(code)));
+    assert.equal((await sendAndWait(attacker, { cmd: 'auth', code: '999991' })).ok, false);
+    assert.equal((await sendAndWait(attacker, { cmd: 'auth', code: '999992' })).ok, false);
+    const third = await sendAndWait(attacker, { cmd: 'auth', code: '999993' });
+    assert.equal(third.ok, false);
+    assert.match(third.error, /locked/i);
+    assert.equal(await attackerClosed, 1008);
+    assert.equal(server.isLockedOut(), true);
+    assert.equal(lockoutCount, 1);
+
+    // 3. Pairing code was NOT rotated during lockout
+    assert.equal(pairingCode, '112233');
+
+    // 4. Already-paired client survives lockout and can still control slides
+    assert.equal(paired.readyState, WebSocket.OPEN);
+    assert.equal(server.getConnectedCount(), 1);
+    const liveRes = await sendAndWait(paired, { cmd: 'next' });
+    assert.equal(liveRes.ok, true);
+    assert.equal(liveRes.state.liveSlideIndex, 0);
+
+    // 5. New client is rejected during lockout
+    await assert.rejects(() => connectClient(port), /429/);
+
+    // 6. Operator re-enables pairing: rotate code and unlock
+    pairingCode = '445566';
+    server.unlock();
+    assert.equal(server.isLockedOut(), false);
+
+    // Old code no longer works for a new client
+    const newClient = await connectClient(port);
+    const oldCodeAuth = await sendAndWait(newClient, { cmd: 'auth', code: '112233' });
+    assert.equal(oldCodeAuth.ok, false);
+    assert.match(oldCodeAuth.error, /pairing code/i);
+
+    // Rotated code works for a new client
+    const newCodeAuth = await sendAndWait(newClient, { cmd: 'auth', code: '445566' });
+    assert.equal(newCodeAuth.ok, true);
+
+    newClient.close();
+    paired.close();
+  } finally {
+    await server.stop();
+  }
+});

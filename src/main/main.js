@@ -233,13 +233,24 @@ function createOutputWindow(show = true) {
   return outputWindow;
 }
 
+function getWsInfo() {
+  const settings = store.getSettings();
+  return {
+    running: Boolean(wsServer),
+    port: wsServer ? wsServer.getPort() : settings.wsPort,
+    ips: getLocalIps(),
+    code: settings.pairingCode,
+    lockedOut: Boolean(wsServer && wsServer.isLockedOut()),
+  };
+}
+
 async function startWsServer() {
   if (wsServer) {
     await wsServer.stop();
     wsServer = null;
   }
   const settings = store.getSettings();
-  if (!settings.wsEnabled) return { running: false, port: settings.wsPort, ips: getLocalIps() };
+  if (!settings.wsEnabled) return { running: false, port: settings.wsPort, ips: getLocalIps(), lockedOut: false };
 
   const port = IS_SMOKE ? 0 : Number(settings.wsPort) || 8780;
   wsServer = createWsControlServer({
@@ -249,24 +260,23 @@ async function startWsServer() {
     presentationState: presState,
     commands,
     onLockout: () => {
-      const nextCode = String(crypto.randomInt(100000, 1000000));
-      const updated = store.updateSettings({ wsEnabled: false, pairingCode: nextCode });
-      broadcast('event:settings', updated);
-      sendToast('Remote WS locked after too many failed pairing attempts. Pairing code rotated.', 'error');
-      const stopping = wsServer;
-      wsServer = null;
-      if (stopping) {
-        stopping.stop().catch(() => {});
-      }
+      // Keep already-paired sockets connected and keep the current pairing code
+      // valid for them. New pairing attempts are blocked until the operator
+      // re-enables pairing in the UI, which rotates the code.
+      broadcast('event:settings', store.getSettings());
+      sendToast(
+        'Remote WS pairing locked after too many failed attempts. Paired remotes stay connected. Re-enable pairing in Remote Control to rotate the code.',
+        'error'
+      );
     },
   });
 
   try {
     const info = await wsServer.start();
-    return { running: true, port: info.port, ips: getLocalIps(), code: settings.pairingCode };
+    return { running: true, port: info.port, ips: getLocalIps(), code: settings.pairingCode, lockedOut: false };
   } catch (err) {
     console.error('WS server failed to start:', err.message);
-    return { running: false, port, error: err.message, ips: getLocalIps(), code: settings.pairingCode };
+    return { running: false, port, error: err.message, ips: getLocalIps(), code: settings.pairingCode, lockedOut: false };
   }
 }
 
@@ -534,12 +544,7 @@ function registerIpc() {
       bibles: listBibleMeta(),
       displays: getDisplaysInfo(),
       midiActions: MIDI_ACTIONS,
-      wsInfo: {
-        running: Boolean(wsServer),
-        port: wsServer ? wsServer.getPort() : settings.wsPort,
-        ips: getLocalIps(),
-        code: settings.pairingCode,
-      },
+      wsInfo: getWsInfo(),
       apiInfo: getApiInfo(),
     };
   });
@@ -709,6 +714,15 @@ function registerIpc() {
   handle('ws:restart', async () => {
     const info = await startWsServer();
     return { ok: true, wsInfo: info };
+  });
+  handle('ws:reenablePairing', () => {
+    const nextCode = String(crypto.randomInt(100000, 1000000));
+    const updated = store.updateSettings({ pairingCode: nextCode });
+    if (wsServer) {
+      wsServer.unlock();
+    }
+    broadcast('event:settings', updated);
+    return { ok: true, pairingCode: nextCode, wsInfo: getWsInfo() };
   });
 
   // Phase 1.5 REST API, Tokens, Audit Log
