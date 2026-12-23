@@ -44,3 +44,28 @@
   - `tests/ai-setup.test.js:114` Hermes YAML check (missing `ruby` in container).
 
 RESULT: DONE
+
+---
+
+## AI Quick Connect (Google Cloud JSON -> Vertex AI / Gemini)
+
+### DESIGN
+- **Reuse map**:
+  - `src/main/ai.js`: pure Node (`node:crypto`, `node:fs`, `node:path`, global `fetch`) — validates service-account JSON (<=20 KB, `service_account`, `project_id`, `client_email`, PEM `private_key`, `token_uri == https://oauth2.googleapis.com/token`), builds RS256 JWT assertions, exchanges & caches OAuth tokens until 60s before expiry, encrypts credentials with Electron `safeStorage` into `userData/ai-service-account.enc` (`O_NOFOLLOW`, `0o600`; refuses plaintext if `safeStorage` unavailable), returns only `{ connected, project_id, client_email_masked, region, model }`.
+  - `src/main/ai-skills/`: 5 bundled skills (`song-slides`, `scripture-finder`, `announcement-writer`, `lyric-translate`, `service-planner`), each with `SKILL.md` guardrails + strict `handler.js` validator/applier calling existing `commands.saveSong`, `commands.lookupScripture`, `commands.setAlert`, `commands.addScheduleItem`, and `commands.listSongs`.
+  - `src/main/main.js` & `src/main/preload.js`: added only the 5 requested IPC channels (`ai:connect`, `ai:status`, `ai:test`, `ai:disconnect`, `ai:run`) exposed via `window.jly.{aiConnect,aiStatus,aiTest,aiDisconnect,aiRun}`.
+  - `src/renderer/index.html`, `src/renderer/styles.css`, `src/renderer/app.js`: added **AI Quick Connect** section inside Settings modal (drag-drop + Choose JSON, region/model defaults `us-central1`/`gemini-2.5-flash`, status badge, Test, Disconnect) and toolbar `AI` button opening the **AI Assistant** modal (skill selector, input box, Run disabled with hint when disconnected, preview box, Confirm & Apply / Discard).
+  - `scripts/ai-smoke.js` + `package.json`: added `npm run ai:smoke -- <path.json> [region] [model]` (prints only HTTP status + first 80 chars).
+- **NOT built** (per brief): OAuth user login, other AI providers, streaming responses.
+
+### Verification
+- **TESTED**:
+  - `rtk npm test`: **47/48 pass** (+4 new tests in `tests/ai-quickconnect.test.js` covering JSON validation, RS256 JWT header/claims/signature verification with generated RSA key, token cache & expiry + mocked fetch lifecycle + `safeStorage` refusal + `private_key` exclusion, skill malformed JSON rejection, and `scripture-finder` dropping refs not in local Bible). Only failure is pre-existing `tests/ai-setup.test.js:114` (`spawnSync ruby ENOENT`).
+  - `xvfb-run -a npx electron . --smoke --no-sandbox`: `SMOKE OK` (exit 0).
+  - No new npm dependencies added; `.build-briefs/` not staged.
+- **NOT TESTED**:
+  - Live Vertex AI API call (no real Google Cloud service-account JSON available in container). Run `npm run ai:smoke -- <path.json>` with a real key to verify live connectivity.
+  - Interactive manual drag-drop and OS keychain (`safeStorage`) round-trip inside a real desktop session.
+  - `tests/ai-setup.test.js:114` Hermes YAML check (missing `ruby` in container).
+
+RESULT: DONE
