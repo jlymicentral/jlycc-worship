@@ -17,21 +17,335 @@ function hasScope(tokenScope, requiredScope) {
   return Boolean(granted && granted.has(requiredScope));
 }
 
+function compileRoutePattern(openApiPath) {
+  const paramNames = [];
+  const regexStr = openApiPath
+    .split('/')
+    .map((seg) => {
+      const m = seg.match(/^\{([a-zA-Z0-9_]+)\}$/);
+      if (m) {
+        paramNames.push(m[1]);
+        return '([^/]+)';
+      }
+      return seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    })
+    .join('/');
+  return { regex: new RegExp(`^${regexStr}$`), paramNames };
+}
+
+/**
+ * Single route table driving both request matching and OpenAPI generation.
+ */
+function buildRouteTable(deps = {}) {
+  const {
+    commands = null,
+    store = null,
+    getActualPort = () => 8790,
+    onSettingsChanged = () => {},
+  } = deps;
+
+  const liveCmds = ['next', 'prev', 'nextItem', 'prevItem', 'clear', 'logo', 'black'];
+  const liveSummaries = {
+    next: 'Advance to next slide',
+    prev: 'Go to previous slide',
+    nextItem: 'Go to next schedule item',
+    prevItem: 'Go to previous schedule item',
+    clear: 'Toggle clear text overlay',
+    logo: 'Toggle logo overlay',
+    black: 'Toggle black screen',
+  };
+
+  const rawRoutes = [
+    {
+      method: 'GET',
+      path: '/openapi.json',
+      scope: 'read',
+      summary: 'Get OpenAPI specification',
+      handler: async () => ({ status: 200, body: buildOpenApiSpec(getActualPort()) }),
+    },
+    {
+      method: 'GET',
+      path: '/state',
+      scope: 'read',
+      summary: 'Get current presentation state',
+      handler: async () => ({ status: 200, body: { ok: true, state: commands.getState() } }),
+    },
+    {
+      method: 'GET',
+      path: '/songs',
+      scope: 'read',
+      summary: 'List or search songs',
+      handler: async ({ url }) => ({
+        status: 200,
+        body: { ok: true, songs: commands.listSongs(url.searchParams.get('q') || '') },
+      }),
+    },
+    {
+      method: 'POST',
+      path: '/songs',
+      scope: 'write',
+      summary: 'Create song',
+      handler: async ({ body }) => ({ status: 201, body: { ok: true, song: commands.saveSong(body) } }),
+    },
+    {
+      method: 'POST',
+      path: '/songs/import',
+      scope: 'write',
+      summary: 'Batch import songs from lyrics text or JSON array',
+      handler: async ({ body }) => ({ status: 201, body: commands.importSongs(body) }),
+    },
+    {
+      method: 'GET',
+      path: '/songs/{id}',
+      scope: 'read',
+      summary: 'Get song by ID',
+      handler: async ({ params }) => {
+        const song = commands.getSong(params.id);
+        return song
+          ? { status: 200, body: { ok: true, song } }
+          : { status: 404, body: { ok: false, error: 'Song not found.' } };
+      },
+    },
+    {
+      method: 'PUT',
+      path: '/songs/{id}',
+      scope: 'write',
+      summary: 'Update song by ID',
+      handler: async ({ params, body }) => ({
+        status: 200,
+        body: { ok: true, song: commands.saveSong({ ...body, id: params.id }) },
+      }),
+    },
+    {
+      method: 'DELETE',
+      path: '/songs/{id}',
+      scope: 'write',
+      summary: 'Delete song by ID',
+      handler: async ({ params }) => ({ status: 200, body: commands.deleteSong(params.id) }),
+    },
+    {
+      method: 'GET',
+      path: '/scripture',
+      scope: 'read',
+      summary: 'Lookup scripture reference (e.g. ?ref=John 3:16&bible=kjv)',
+      handler: async ({ url }) => {
+        const ref = url.searchParams.get('ref') || '';
+        const bibleId = url.searchParams.get('bible') || 'kjv';
+        const res = commands.lookupScripture({ bibleId, reference: ref });
+        return { status: res.ok ? 200 : 400, body: res };
+      },
+    },
+    {
+      method: 'GET',
+      path: '/schedule',
+      scope: 'read',
+      summary: 'Get current schedule',
+      handler: async () => ({ status: 200, body: { ok: true, schedule: commands.getSchedule() } }),
+    },
+    {
+      method: 'PUT',
+      path: '/schedule',
+      scope: 'write',
+      summary: 'Replace current schedule',
+      handler: async ({ body }) => ({ status: 200, body: { ok: true, schedule: commands.setSchedule(body) } }),
+    },
+    {
+      method: 'POST',
+      path: '/schedule/items',
+      scope: 'write',
+      summary: 'Append schedule item (song|scripture|media|presentation)',
+      handler: async ({ body }) => ({ status: 201, body: commands.addScheduleItem(body) }),
+    },
+    {
+      method: 'DELETE',
+      path: '/schedule/items/{index}',
+      scope: 'write',
+      summary: 'Remove schedule item by index',
+      handler: async ({ params }) => {
+        if (!/^\d+$/.test(params.index)) {
+          const err = new Error('Schedule item index must be a non-negative integer.');
+          err.statusCode = 400;
+          throw err;
+        }
+        return { status: 200, body: commands.removeScheduleItem(Number(params.index)) };
+      },
+    },
+    {
+      method: 'POST',
+      path: '/schedule/reorder',
+      scope: 'write',
+      summary: 'Reorder schedule item',
+      handler: async ({ body }) => ({ status: 200, body: commands.reorderSchedule(body) }),
+    },
+    {
+      method: 'POST',
+      path: '/schedule/save',
+      scope: 'write',
+      summary: 'Save current schedule to .jlyw file inside schedules directory',
+      handler: async ({ body }) => ({ status: 200, body: commands.saveScheduleToPath(body.filePath) }),
+    },
+    {
+      method: 'POST',
+      path: '/schedule/open',
+      scope: 'write',
+      summary: 'Open schedule from .jlyw file inside schedules directory',
+      handler: async ({ body }) => ({ status: 200, body: commands.openScheduleFromPath(body.filePath) }),
+    },
+    {
+      method: 'GET',
+      path: '/themes',
+      scope: 'read',
+      summary: 'List themes',
+      handler: async () => ({ status: 200, body: { ok: true, themes: commands.listThemes() } }),
+    },
+    {
+      method: 'POST',
+      path: '/themes',
+      scope: 'write',
+      summary: 'Create theme',
+      handler: async ({ body }) => ({ status: 201, body: { ok: true, theme: commands.saveTheme(body) } }),
+    },
+    {
+      method: 'PUT',
+      path: '/themes/{id}',
+      scope: 'write',
+      summary: 'Update theme by ID',
+      handler: async ({ params, body }) => ({
+        status: 200,
+        body: { ok: true, theme: commands.saveTheme({ ...body, id: params.id }) },
+      }),
+    },
+    {
+      method: 'DELETE',
+      path: '/themes/{id}',
+      scope: 'write',
+      summary: 'Delete theme by ID',
+      handler: async ({ params }) => ({ status: 200, body: commands.deleteTheme(params.id) }),
+    },
+    ...liveCmds.map((cmd) => ({
+      method: 'POST',
+      path: `/live/${cmd}`,
+      scope: 'live',
+      summary: liveSummaries[cmd],
+      handler: async () => ({ status: 200, body: commands.liveCommand(cmd) }),
+    })),
+    {
+      method: 'POST',
+      path: '/live/goto',
+      scope: 'live',
+      summary: 'Go live to specific itemIndex and slideIndex',
+      handler: async ({ body }) => ({ status: 200, body: commands.goLive(body) }),
+    },
+    {
+      method: 'POST',
+      path: '/alert',
+      scope: 'live',
+      summary: 'Show or clear alert banner (empty text clears)',
+      handler: async ({ body }) => ({ status: 200, body: commands.setAlert(body) }),
+    },
+    {
+      method: 'POST',
+      path: '/timer',
+      scope: 'live',
+      summary: 'Start or clear countdown timer (0 minutes clears)',
+      handler: async ({ body }) => ({ status: 200, body: commands.startTimer(body) }),
+    },
+    {
+      method: 'GET',
+      path: '/settings',
+      scope: 'read',
+      summary: 'Get app settings (secrets masked)',
+      handler: async () => ({ status: 200, body: { ok: true, settings: commands.getSettings() } }),
+    },
+    {
+      method: 'PUT',
+      path: '/settings',
+      scope: 'write',
+      summary: 'Update safe app settings (security-sensitive keys are UI-only)',
+      handler: async ({ body }) => {
+        const updated = commands.updateSettings(body, { allowSensitive: false });
+        onSettingsChanged(updated);
+        return { status: 200, body: { ok: true, settings: commands.getSettings() } };
+      },
+    },
+    {
+      method: 'GET',
+      path: '/settings/displays',
+      scope: 'read',
+      summary: 'List output displays',
+      handler: async () => ({ status: 200, body: { ok: true, displays: commands.getDisplays() } }),
+    },
+    {
+      method: 'PUT',
+      path: '/settings/output-display',
+      scope: 'write',
+      summary: 'Set output monitor displayId',
+      handler: async ({ body }) => ({ status: 200, body: commands.setOutputDisplay(body.displayId) }),
+    },
+    {
+      method: 'GET',
+      path: '/midi/map',
+      scope: 'read',
+      summary: 'Get MIDI action map',
+      handler: async () => ({ status: 200, body: { ok: true, midiMap: commands.getMidiMap() } }),
+    },
+    {
+      method: 'PUT',
+      path: '/midi/map',
+      scope: 'write',
+      summary: 'Replace MIDI action map',
+      handler: async ({ body }) => {
+        const res = commands.setMidiMap(body);
+        onSettingsChanged(store.getSettings());
+        return { status: 200, body: res };
+      },
+    },
+    {
+      method: 'POST',
+      path: '/setup/bootstrap',
+      scope: 'write',
+      summary: 'Idempotent setup: theme, MIDI map, display, optional approved songs folder',
+      handler: async ({ body }) => {
+        const res = commands.bootstrap(body);
+        onSettingsChanged(store.getSettings());
+        return { status: 200, body: res };
+      },
+    },
+    {
+      method: 'POST',
+      path: '/connectors/jlycc/pull',
+      scope: 'write',
+      summary: 'Pull service schedule from read-only app.jlycc.org connector',
+      handler: async ({ body }) => {
+        const res = await commands.pullJlycc(body);
+        return { status: res.ok ? 200 : res.notWired ? 501 : 400, body: res };
+      },
+    },
+  ];
+
+  return rawRoutes.map((r) => ({ ...r, ...compileRoutePattern(r.path) }));
+}
+
 function buildOpenApiSpec(port = 8790) {
   const bearer = [{ bearerAuth: [] }];
-  const op = (summary, scope, extra = {}) => ({
-    summary,
-    security: bearer,
-    'x-required-scope': scope,
-    responses: {
-      '200': { description: 'OK' },
-      '400': { description: 'Bad Request' },
-      '401': { description: 'Unauthorized' },
-      '403': { description: 'Forbidden' },
-      '429': { description: 'Too Many Requests' },
-    },
-    ...extra,
-  });
+  const paths = {};
+  for (const route of buildRouteTable()) {
+    const methodKey = route.method.toLowerCase();
+    if (!paths[route.path]) paths[route.path] = {};
+    paths[route.path][methodKey] = {
+      summary: route.summary,
+      security: bearer,
+      'x-required-scope': route.scope,
+      responses: {
+        '200': { description: 'OK' },
+        '400': { description: 'Bad Request' },
+        '401': { description: 'Unauthorized' },
+        '403': { description: 'Forbidden' },
+        '421': { description: 'Misdirected Request' },
+        '429': { description: 'Too Many Requests' },
+      },
+    };
+  }
 
   return {
     openapi: '3.0.3',
@@ -46,75 +360,38 @@ function buildOpenApiSpec(port = 8790) {
         bearerAuth: { type: 'http', scheme: 'bearer' },
       },
     },
-    paths: {
-      '/openapi.json': { get: op('Get OpenAPI specification', 'read') },
-      '/state': { get: op('Get current presentation state', 'read') },
-      '/songs': {
-        get: op('List or search songs', 'read'),
-        post: op('Create song', 'write'),
-      },
-      '/songs/import': { post: op('Batch import songs from lyrics text or JSON array', 'write') },
-      '/songs/{id}': {
-        get: op('Get song by ID', 'read'),
-        put: op('Update song by ID', 'write'),
-        delete: op('Delete song by ID', 'write'),
-      },
-      '/scripture': { get: op('Lookup scripture reference (e.g. ?ref=John 3:16&bible=kjv)', 'read') },
-      '/schedule': {
-        get: op('Get current schedule', 'read'),
-        put: op('Replace current schedule', 'write'),
-      },
-      '/schedule/items': { post: op('Append schedule item (song|scripture|media|presentation)', 'write') },
-      '/schedule/items/{index}': { delete: op('Remove schedule item by index', 'write') },
-      '/schedule/reorder': { post: op('Reorder schedule item', 'write') },
-      '/schedule/save': { post: op('Save current schedule to .jlyw file', 'write') },
-      '/schedule/open': { post: op('Open schedule from .jlyw file', 'write') },
-      '/themes': {
-        get: op('List themes', 'read'),
-        post: op('Create theme', 'write'),
-      },
-      '/themes/{id}': {
-        put: op('Update theme by ID', 'write'),
-        delete: op('Delete theme by ID', 'write'),
-      },
-      '/live/next': { post: op('Advance to next slide', 'live') },
-      '/live/prev': { post: op('Go to previous slide', 'live') },
-      '/live/nextItem': { post: op('Go to next schedule item', 'live') },
-      '/live/prevItem': { post: op('Go to previous schedule item', 'live') },
-      '/live/clear': { post: op('Toggle clear text overlay', 'live') },
-      '/live/logo': { post: op('Toggle logo overlay', 'live') },
-      '/live/black': { post: op('Toggle black screen', 'live') },
-      '/live/goto': { post: op('Go live to specific itemIndex and slideIndex', 'live') },
-      '/alert': { post: op('Show or clear alert banner (empty text clears)', 'live') },
-      '/timer': { post: op('Start or clear countdown timer (0 minutes clears)', 'live') },
-      '/settings': {
-        get: op('Get app settings (secrets masked)', 'read'),
-        put: op('Update app settings', 'write'),
-      },
-      '/settings/displays': { get: op('List output displays', 'read') },
-      '/settings/output-display': { put: op('Set output monitor displayId', 'write') },
-      '/midi/map': {
-        get: op('Get MIDI action map', 'read'),
-        put: op('Replace MIDI action map', 'write'),
-      },
-      '/setup/bootstrap': { post: op('Idempotent setup: theme, MIDI map, display, optional songs folder', 'write') },
-      '/connectors/jlycc/pull': { post: op('Pull service schedule from read-only app.jlycc.org connector', 'write') },
-    },
+    paths,
   };
 }
 
 function createRateLimiter({ maxPerMinute = DEFAULT_RATE_LIMIT, windowMs = 60_000 } = {}) {
   const buckets = new Map();
+
+  function pruneBucket(key, cutoff) {
+    const timestamps = buckets.get(key);
+    if (!timestamps) return null;
+    while (timestamps.length > 0 && timestamps[0] <= cutoff) {
+      timestamps.shift();
+    }
+    if (timestamps.length === 0) {
+      buckets.delete(key);
+      return null;
+    }
+    return timestamps;
+  }
+
   return function check(key) {
     const now = Date.now();
     const cutoff = now - windowMs;
-    let timestamps = buckets.get(key);
+    if (buckets.size > 100) {
+      for (const k of buckets.keys()) {
+        pruneBucket(k, cutoff);
+      }
+    }
+    let timestamps = pruneBucket(key, cutoff);
     if (!timestamps) {
       timestamps = [];
       buckets.set(key, timestamps);
-    }
-    while (timestamps.length > 0 && timestamps[0] <= cutoff) {
-      timestamps.shift();
     }
     if (timestamps.length >= maxPerMinute) {
       const retryAfterSec = Math.max(1, Math.ceil((timestamps[0] + windowMs - now) / 1000));
@@ -193,6 +470,7 @@ function sendJson(res, status, payload, extraHeaders = {}) {
 function createApiServer({
   host = '127.0.0.1',
   port = 8790,
+  allowLan = false,
   store,
   commands,
   rateLimitPerMinute = DEFAULT_RATE_LIMIT,
@@ -200,7 +478,14 @@ function createApiServer({
 }) {
   let server = null;
   let actualPort = port;
+  const isLoopbackOnly = !allowLan && (host === '127.0.0.1' || host === 'localhost');
   const checkRate = createRateLimiter({ maxPerMinute: rateLimitPerMinute });
+  const routes = buildRouteTable({
+    commands,
+    store,
+    getActualPort: () => actualPort,
+    onSettingsChanged,
+  });
 
   function extractBearer(req) {
     const header = String(req.headers.authorization || '');
@@ -208,241 +493,46 @@ function createApiServer({
     return m ? m[1].trim() : '';
   }
 
+  function isValidLoopbackHost(hostHeader) {
+    if (!hostHeader) return false;
+    const h = String(hostHeader).trim().toLowerCase();
+    return (
+      h === '127.0.0.1' ||
+      h === 'localhost' ||
+      h === `127.0.0.1:${actualPort}` ||
+      h === `localhost:${actualPort}`
+    );
+  }
+
   function matchRoute(method, pathname) {
-    // Exact routes
-    const liveCmds = ['next', 'prev', 'nextItem', 'prevItem', 'clear', 'logo', 'black'];
-    if (method === 'GET' && pathname === '/openapi.json') {
-      return { scope: 'read', handler: async () => ({ status: 200, body: buildOpenApiSpec(actualPort) }) };
-    }
-    if (method === 'GET' && pathname === '/state') {
-      return { scope: 'read', handler: async () => ({ status: 200, body: { ok: true, state: commands.getState() } }) };
-    }
-    if (method === 'GET' && pathname === '/songs') {
-      return {
-        scope: 'read',
-        handler: async ({ url }) => ({
-          status: 200,
-          body: { ok: true, songs: commands.listSongs(url.searchParams.get('q') || '') },
-        }),
-      };
-    }
-    if (method === 'POST' && pathname === '/songs') {
-      return {
-        scope: 'write',
-        handler: async ({ body }) => ({ status: 201, body: { ok: true, song: commands.saveSong(body) } }),
-      };
-    }
-    if (method === 'POST' && pathname === '/songs/import') {
-      return {
-        scope: 'write',
-        handler: async ({ body }) => ({ status: 201, body: commands.importSongs(body) }),
-      };
-    }
-    if (method === 'GET' && pathname === '/scripture') {
-      return {
-        scope: 'read',
-        handler: async ({ url }) => {
-          const ref = url.searchParams.get('ref') || '';
-          const bibleId = url.searchParams.get('bible') || 'kjv';
-          const res = commands.lookupScripture({ bibleId, reference: ref });
-          return { status: res.ok ? 200 : 400, body: res };
-        },
-      };
-    }
-    if (method === 'GET' && pathname === '/schedule') {
-      return {
-        scope: 'read',
-        handler: async () => ({ status: 200, body: { ok: true, schedule: commands.getSchedule() } }),
-      };
-    }
-    if (method === 'PUT' && pathname === '/schedule') {
-      return {
-        scope: 'write',
-        handler: async ({ body }) => ({ status: 200, body: { ok: true, schedule: commands.setSchedule(body) } }),
-      };
-    }
-    if (method === 'POST' && pathname === '/schedule/items') {
-      return {
-        scope: 'write',
-        handler: async ({ body }) => ({ status: 201, body: commands.addScheduleItem(body) }),
-      };
-    }
-    if (method === 'POST' && pathname === '/schedule/reorder') {
-      return {
-        scope: 'write',
-        handler: async ({ body }) => ({ status: 200, body: commands.reorderSchedule(body) }),
-      };
-    }
-    if (method === 'POST' && pathname === '/schedule/save') {
-      return {
-        scope: 'write',
-        handler: async ({ body }) => ({ status: 200, body: commands.saveScheduleToPath(body.filePath) }),
-      };
-    }
-    if (method === 'POST' && pathname === '/schedule/open') {
-      return {
-        scope: 'write',
-        handler: async ({ body }) => ({ status: 200, body: commands.openScheduleFromPath(body.filePath) }),
-      };
-    }
-    if (method === 'GET' && pathname === '/themes') {
-      return {
-        scope: 'read',
-        handler: async () => ({ status: 200, body: { ok: true, themes: commands.listThemes() } }),
-      };
-    }
-    if (method === 'POST' && pathname === '/themes') {
-      return {
-        scope: 'write',
-        handler: async ({ body }) => ({ status: 201, body: { ok: true, theme: commands.saveTheme(body) } }),
-      };
-    }
-    for (const cmd of liveCmds) {
-      if (method === 'POST' && pathname === `/live/${cmd}`) {
-        return {
-          scope: 'live',
-          handler: async () => ({ status: 200, body: commands.liveCommand(cmd) }),
-        };
+    for (const route of routes) {
+      if (route.method !== method) continue;
+      const m = pathname.match(route.regex);
+      if (!m) continue;
+      const params = {};
+      for (let i = 0; i < route.paramNames.length; i += 1) {
+        try {
+          params[route.paramNames[i]] = decodeURIComponent(m[i + 1]);
+        } catch {
+          const err = new Error('Malformed URL encoding.');
+          err.statusCode = 400;
+          throw err;
+        }
       }
+      return { scope: route.scope, handler: route.handler, params };
     }
-    if (method === 'POST' && pathname === '/live/goto') {
-      return {
-        scope: 'live',
-        handler: async ({ body }) => ({ status: 200, body: commands.goLive(body) }),
-      };
-    }
-    if (method === 'POST' && pathname === '/alert') {
-      return {
-        scope: 'live',
-        handler: async ({ body }) => ({ status: 200, body: commands.setAlert(body) }),
-      };
-    }
-    if (method === 'POST' && pathname === '/timer') {
-      return {
-        scope: 'live',
-        handler: async ({ body }) => ({ status: 200, body: commands.startTimer(body) }),
-      };
-    }
-    if (method === 'GET' && pathname === '/settings') {
-      return {
-        scope: 'read',
-        handler: async () => ({ status: 200, body: { ok: true, settings: commands.getSettings() } }),
-      };
-    }
-    if (method === 'PUT' && pathname === '/settings') {
-      return {
-        scope: 'write',
-        handler: async ({ body }) => {
-          const updated = commands.updateSettings(body);
-          onSettingsChanged(updated);
-          return { status: 200, body: { ok: true, settings: commands.getSettings() } };
-        },
-      };
-    }
-    if (method === 'GET' && pathname === '/settings/displays') {
-      return {
-        scope: 'read',
-        handler: async () => ({ status: 200, body: { ok: true, displays: commands.getDisplays() } }),
-      };
-    }
-    if (method === 'PUT' && pathname === '/settings/output-display') {
-      return {
-        scope: 'write',
-        handler: async ({ body }) => ({ status: 200, body: commands.setOutputDisplay(body.displayId) }),
-      };
-    }
-    if (method === 'GET' && pathname === '/midi/map') {
-      return {
-        scope: 'read',
-        handler: async () => ({ status: 200, body: { ok: true, midiMap: commands.getMidiMap() } }),
-      };
-    }
-    if (method === 'PUT' && pathname === '/midi/map') {
-      return {
-        scope: 'write',
-        handler: async ({ body }) => {
-          const res = commands.setMidiMap(body);
-          onSettingsChanged(store.getSettings());
-          return { status: 200, body: res };
-        },
-      };
-    }
-    if (method === 'POST' && pathname === '/setup/bootstrap') {
-      return {
-        scope: 'write',
-        handler: async ({ body }) => {
-          const res = commands.bootstrap(body);
-          onSettingsChanged(store.getSettings());
-          return { status: 200, body: res };
-        },
-      };
-    }
-    if (method === 'POST' && pathname === '/connectors/jlycc/pull') {
-      return {
-        scope: 'write',
-        handler: async ({ body }) => {
-          const res = await commands.pullJlycc(body);
-          return { status: res.ok ? 200 : res.notWired ? 501 : 400, body: res };
-        },
-      };
-    }
-
-    // Parameterized routes
-    let m;
-    if ((m = pathname.match(/^\/songs\/([^/]+)$/))) {
-      const id = decodeURIComponent(m[1]);
-      if (method === 'GET') {
-        return {
-          scope: 'read',
-          handler: async () => {
-            const song = commands.getSong(id);
-            return song ? { status: 200, body: { ok: true, song } } : { status: 404, body: { ok: false, error: 'Song not found.' } };
-          },
-        };
-      }
-      if (method === 'PUT') {
-        return {
-          scope: 'write',
-          handler: async ({ body }) => ({ status: 200, body: { ok: true, song: commands.saveSong({ ...body, id }) } }),
-        };
-      }
-      if (method === 'DELETE') {
-        return {
-          scope: 'write',
-          handler: async () => ({ status: 200, body: commands.deleteSong(id) }),
-        };
-      }
-    }
-    if ((m = pathname.match(/^\/schedule\/items\/(\d+)$/))) {
-      const idx = Number(m[1]);
-      if (method === 'DELETE') {
-        return {
-          scope: 'write',
-          handler: async () => ({ status: 200, body: commands.removeScheduleItem(idx) }),
-        };
-      }
-    }
-    if ((m = pathname.match(/^\/themes\/([^/]+)$/))) {
-      const id = decodeURIComponent(m[1]);
-      if (method === 'PUT') {
-        return {
-          scope: 'write',
-          handler: async ({ body }) => ({ status: 200, body: { ok: true, theme: commands.saveTheme({ ...body, id }) } }),
-        };
-      }
-      if (method === 'DELETE') {
-        return {
-          scope: 'write',
-          handler: async () => ({ status: 200, body: commands.deleteTheme(id) }),
-        };
-      }
-    }
-
     return null;
   }
 
   async function handleRequest(req, res) {
     const method = String(req.method || 'GET').toUpperCase();
+
+    // DNS rebinding guard when bound to loopback only
+    if (isLoopbackOnly && !isValidLoopbackHost(req.headers.host)) {
+      sendJson(res, 421, { ok: false, error: 'Misdirected Request: invalid Host header.' });
+      return;
+    }
+
     let url;
     try {
       url = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
@@ -469,11 +559,26 @@ function createApiServer({
     const rawToken = extractBearer(req);
     const tokenInfo = rawToken ? store.verifyToken(rawToken) : null;
     if (!tokenInfo) {
+      store.logAudit({
+        tokenId: '',
+        tokenName: '',
+        scope: '',
+        method,
+        path: pathname,
+        status: 401,
+        summary: `Unauthorized from ${clientKey}`,
+      });
       sendJson(res, 401, { ok: false, error: 'Missing or invalid Bearer token.' });
       return;
     }
 
-    const route = matchRoute(method, pathname);
+    let route;
+    try {
+      route = matchRoute(method, pathname);
+    } catch (err) {
+      sendJson(res, err.statusCode || 400, { ok: false, error: err.message || 'Invalid request path.' });
+      return;
+    }
     if (!route) {
       sendJson(res, 404, { ok: false, error: `Route not found: ${method} ${pathname}` });
       return;
@@ -516,7 +621,7 @@ function createApiServer({
     }
 
     try {
-      const result = await route.handler({ url, body, token: tokenInfo });
+      const result = await route.handler({ url, body, params: route.params, token: tokenInfo });
       if (method !== 'GET') {
         store.logAudit({
           tokenId: tokenInfo.id,
@@ -582,4 +687,4 @@ function createApiServer({
   };
 }
 
-module.exports = { createApiServer, buildOpenApiSpec, hasScope };
+module.exports = { createApiServer, buildOpenApiSpec, buildRouteTable, hasScope };
