@@ -1067,3 +1067,46 @@ body[data-layout="live-resource"] .workspace {
   text-align: center;
   font-size: 12px;
 }
+
+/* AI Quick Connect & Assistant */
+.ai-section {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ai-dropzone {
+  border: 1.5px dashed var(--border);
+  border-radius: 6px;
+  padding: 12px;
+  text-align: center;
+  background: var(--bg-panel);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.ai-dropzone.dragover {
+  border-color: var(--accent);
+  background: var(--bg-hover);
+}
+
+.ai-status-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.ai-preview-box {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+  max-height: 220px;
+  overflow: auto;
+  font-size: 12px;
+  white-space: pre-wrap;
+}

@@ -1381,6 +1381,8 @@
     // Presentations & Themes
     $('btn-pres-new').addEventListener('click', () => openPresentationModal(null));
     $('btn-theme-new').addEventListener('click', () => openThemeModal(null));
+    const aiBtn = $('btn-ai-open');
+    if (aiBtn) aiBtn.addEventListener('click', () => openAiAssistantModal());
 
     // Overlays (Alert + Countdown)
     $('btn-alert-show').addEventListener('click', () => {
@@ -1619,6 +1621,112 @@
         <button id="m-set-export" type="button" class="small">Export Standalone Schedule...</button>
         <span class="muted">${s.logoPath ? escapeHtml(s.logoPath.split(/[\\/]/).pop()) : 'Default text logo'}</span>
       </div>
+      <div class="ai-section">
+        <strong>AI Quick Connect (Google Cloud Service Account JSON)</strong>
+        <div class="ai-status-line">
+          <span id="ai-status-badge" class="badge">Not connected</span>
+          <span id="ai-status-detail" class="muted"></span>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label>Region</label>
+            <input id="ai-region" type="text" value="us-central1" placeholder="us-central1" />
+          </div>
+          <div class="field">
+            <label>Model</label>
+            <input id="ai-model" type="text" value="gemini-2.5-flash" placeholder="gemini-2.5-flash" />
+          </div>
+        </div>
+        <div id="ai-dropzone" class="ai-dropzone">
+          <div>Drop Google Cloud service-account <code>.json</code> here, or click <strong>Choose JSON</strong></div>
+          <input id="ai-file-input" type="file" accept=".json,application/json" style="display:none;" />
+        </div>
+        <div class="toolbar-row">
+          <button id="ai-choose-btn" type="button" class="small">Choose JSON</button>
+          <button id="ai-test-btn" type="button" class="small">Test</button>
+          <button id="ai-disconnect-btn" type="button" class="small">Disconnect</button>
+        </div>
+      </div>
+    `;
+
+    const refreshAiStatusUi = async () => {
+      if (!window.jly.aiStatus) return;
+      const st = await window.jly.aiStatus();
+      const badge = wrap.querySelector('#ai-status-badge');
+      const detail = wrap.querySelector('#ai-status-detail');
+      const regionIn = wrap.querySelector('#ai-region');
+      const modelIn = wrap.querySelector('#ai-model');
+      const testBtn = wrap.querySelector('#ai-test-btn');
+      const discBtn = wrap.querySelector('#ai-disconnect-btn');
+      if (st && st.connected) {
+        badge.textContent = `Connected: ${st.project_id}`;
+        badge.classList.add('live');
+        detail.textContent = `${st.region} · ${st.model} · ${st.client_email_masked}`;
+        regionIn.value = st.region || 'us-central1';
+        modelIn.value = st.model || 'gemini-2.5-flash';
+        testBtn.disabled = false;
+        discBtn.disabled = false;
+      } else {
+        badge.textContent = 'Not connected';
+        badge.classList.remove('live');
+        detail.textContent = '';
+        testBtn.disabled = true;
+        discBtn.disabled = true;
+      }
+    };
+
+    const connectWithFile = async (file) => {
+      if (!file || !window.jly.aiConnect) return;
+      try {
+        const jsonText = await file.text();
+        const res = await window.jly.aiConnect({
+          jsonText,
+          region: wrap.querySelector('#ai-region').value.trim() || 'us-central1',
+          model: wrap.querySelector('#ai-model').value.trim() || 'gemini-2.5-flash',
+        });
+        if (!res || res.ok === false) {
+          toast((res && res.error) || 'Failed to connect AI', 'error');
+        } else {
+          toast(`AI connected: ${res.project_id}`);
+        }
+        await refreshAiStatusUi();
+      } catch (err) {
+        toast(err.message || 'Could not read JSON file', 'error');
+      }
+    };
+
+    const dropzone = wrap.querySelector('#ai-dropzone');
+    const fileInput = wrap.querySelector('#ai-file-input');
+    wrap.querySelector('#ai-choose-btn').addEventListener('click', () => fileInput.click());
+    dropzone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f) connectWithFile(f);
+      e.target.value = '';
+    });
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('dragover');
+    });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) connectWithFile(f);
+    });
+    wrap.querySelector('#ai-test-btn').addEventListener('click', async () => {
+      toast('Testing Vertex AI connection...');
+      const res = await window.jly.aiTest();
+      if (res && res.ok) toast(`AI OK (${res.project_id}): ${res.preview || 'connected'}`);
+      else toast((res && res.error) || 'AI test failed', 'error');
+    });
+    wrap.querySelector('#ai-disconnect-btn').addEventListener('click', async () => {
+      await window.jly.aiDisconnect();
+      await refreshAiStatusUi();
+      toast('AI disconnected');
+    });
+    refreshAiStatusUi();
     `;
     wrap.querySelector('#m-set-logo').addEventListener('click', async () => {
       const res = await window.jly.pickLogo();
@@ -1648,6 +1756,138 @@
           toast('Settings saved');
         },
       },
+    ]);
+  }
+
+  const AI_SKILLS = [
+    { id: 'song-slides', label: 'Song Slides Formatter', placeholder: 'Paste song lyrics to split into slides (max 4 lines)...' },
+    { id: 'scripture-finder', label: 'Scripture Finder', placeholder: 'Topic or question (e.g. comfort in grief, pag-asa sa gitna ng pagsubok)...' },
+    { id: 'announcement-writer', label: 'Announcement Writer', placeholder: 'Paste announcement text to shorten into an alert (<= 80 chars)...' },
+    { id: 'lyric-translate', label: 'Lyric Translator', placeholder: 'Paste lyrics to translate side by side (default target: Tagalog)...' },
+    { id: 'service-planner', label: 'Service Planner', placeholder: 'Theme + length (e.g. Sunday Worship: Gratitude, 60 min)...' },
+  ];
+
+  async function openAiAssistantModal() {
+    const status = window.jly.aiStatus ? await window.jly.aiStatus() : { connected: false };
+    let lastPreview = null;
+    let lastSkillId = AI_SKILLS[0].id;
+
+    const wrap = document.createElement('div');
+    wrap.style.display = 'flex';
+    wrap.style.flexDirection = 'column';
+    wrap.style.gap = '10px';
+    wrap.innerHTML = `
+      <div class="ai-status-line">
+        <span class="badge ${status.connected ? 'live' : ''}">${status.connected ? `Connected: ${escapeHtml(status.project_id)}` : 'Not connected'}</span>
+        <span class="muted">${status.connected ? escapeHtml(`${status.region} · ${status.model}`) : 'Connect a Google Cloud JSON in Settings > AI Quick Connect to enable.'}</span>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>Skill</label>
+          <select id="ai-skill-select">
+            ${AI_SKILLS.map((sk) => `<option value="${sk.id}">${escapeHtml(sk.label)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field" id="ai-target-lang-wrap" style="display:none;">
+          <label>Target Language</label>
+          <input id="ai-target-lang" type="text" value="Tagalog" placeholder="Tagalog / English / Cebuano" />
+        </div>
+      </div>
+      <div class="field">
+        <label>Input</label>
+        <textarea id="ai-input" rows="5" placeholder="${escapeHtml(AI_SKILLS[0].placeholder)}"></textarea>
+      </div>
+      <div class="toolbar-row">
+        <button id="ai-run-btn" type="button" class="primary" ${status.connected ? '' : 'disabled'}>Run</button>
+        <span id="ai-run-hint" class="muted">${status.connected ? 'Results are previewed before changing any app data.' : 'Disabled: connect AI in Settings first.'}</span>
+      </div>
+      <div id="ai-preview-wrap" style="display:none;flex-direction:column;gap:6px;">
+        <strong>Preview Result</strong>
+        <pre id="ai-preview-box" class="ai-preview-box"></pre>
+        <div class="toolbar-row">
+          <button id="ai-confirm-btn" type="button" class="primary">Confirm &amp; Apply</button>
+          <button id="ai-discard-btn" type="button">Discard</button>
+        </div>
+      </div>
+    `;
+
+    const sel = wrap.querySelector('#ai-skill-select');
+    const langWrap = wrap.querySelector('#ai-target-lang-wrap');
+    const inputEl = wrap.querySelector('#ai-input');
+    const runBtn = wrap.querySelector('#ai-run-btn');
+    const previewWrap = wrap.querySelector('#ai-preview-wrap');
+    const previewBox = wrap.querySelector('#ai-preview-box');
+
+    sel.addEventListener('change', () => {
+      const sk = AI_SKILLS.find((x) => x.id === sel.value) || AI_SKILLS[0];
+      inputEl.placeholder = sk.placeholder;
+      langWrap.style.display = sk.id === 'lyric-translate' ? 'flex' : 'none';
+      previewWrap.style.display = 'none';
+      lastPreview = null;
+    });
+
+    runBtn.addEventListener('click', async () => {
+      const text = inputEl.value.trim();
+      if (!text) {
+        toast('Enter input first', 'error');
+        return;
+      }
+      runBtn.disabled = true;
+      runBtn.textContent = 'Running...';
+      try {
+        lastSkillId = sel.value;
+        const payload = { text };
+        if (lastSkillId === 'lyric-translate') {
+          payload.targetLang = wrap.querySelector('#ai-target-lang').value.trim() || 'Tagalog';
+        }
+        const bibleSel = $('bible-select');
+        if (bibleSel && bibleSel.value) payload.bibleId = bibleSel.value;
+
+        const res = await window.jly.aiRun(lastSkillId, payload);
+        if (!res || res.ok === false) {
+          toast((res && res.error) || 'AI run failed', 'error');
+          return;
+        }
+        lastPreview = res.preview;
+        previewBox.textContent = JSON.stringify(res.preview, null, 2);
+        previewWrap.style.display = 'flex';
+      } finally {
+        runBtn.disabled = !status.connected;
+        runBtn.textContent = 'Run';
+      }
+    });
+
+    wrap.querySelector('#ai-discard-btn').addEventListener('click', () => {
+      lastPreview = null;
+      previewWrap.style.display = 'none';
+    });
+
+    wrap.querySelector('#ai-confirm-btn').addEventListener('click', async () => {
+      if (!lastPreview) return;
+      const res = await window.jly.aiRun(lastSkillId, { confirm: true, preview: lastPreview });
+      if (!res || res.ok === false) {
+        toast((res && res.error) || 'Failed to apply AI result', 'error');
+        return;
+      }
+      if (res.applied === 'song') {
+        const list = await window.jly.listSongs();
+        if (Array.isArray(list)) {
+          appState.songs = list;
+          renderSongs();
+        }
+        toast(`Saved song: ${res.song.title}`);
+      } else if (res.applied === 'alert') {
+        toast(`Alert updated: ${res.alertText}`);
+      } else if (res.applied === 'scriptures') {
+        toast(`Added ${res.added.length} verified scripture(s) to schedule`);
+      } else if (res.applied === 'schedule') {
+        toast(`Added ${res.added.length} item(s) to schedule`);
+      }
+      closeModal();
+    });
+
+    openModal('AI Assistant', wrap, [
+      { label: 'Close', onClick: closeModal },
     ]);
   }
 
