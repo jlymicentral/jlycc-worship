@@ -1,14 +1,14 @@
 <script lang="ts">
     import { onDestroy } from "svelte"
     import type { DrawerTabIds } from "../../../types/Tabs"
-    import { activeDrawerTab, activeEdit, activeFocus, activePage, activePopup, activeProject, activeShow, activeTriggerFunction, dictionary, drawer, drawerOpenedInEdit, drawerTabsData, focusMode, labelsDisabled, mediaOptions, os, previousShow, projects, quickTextCache, scriptureSettings, selected, showsCache } from "../../stores"
+    import { activeDrawerTab, activeEdit, activeFocus, activePage, activePopup, activeProject, activeShow, activeTriggerFunction, categories, dictionary, drawer, drawerOpenedInEdit, drawerTabsData, focusMode, labelsDisabled, media, mediaOptions, os, previousShow, projects, quickTextCache, scriptureSettings, selected, shows, showsCache, templates } from "../../stores"
     import { DEFAULT_DRAWER_HEIGHT, DEFAULT_WIDTH, MENU_BAR_HEIGHT } from "../../utils/common"
     import { startResizing, stopResizing } from "../../utils/cursor"
     import { translateText } from "../../utils/language"
     import { getAccess } from "../../utils/profile"
     import { getNormalizedKey, shouldOpenReplace } from "../../utils/shortcuts"
     import { isTypingTarget } from "../../utils/shortcutsHelper"
-    import { drawerTabs } from "../../values/tabs"
+    import { ewMoreTabs, ewPrimaryTabs } from "../../values/tabs"
     import Content from "../drawer/Content.svelte"
     import Navigation from "../drawer/Navigation.svelte"
     import { keysToID } from "../helpers/array"
@@ -233,7 +233,75 @@
 
     $: if ($activeShow?.type === undefined || $activeShow?.type === "show") previousShow.set(JSON.stringify($activeShow))
 
-    $: tabs = keysToID(drawerTabs)
+    let moreOpen = false
+    function openEwTab(tab: (typeof ewPrimaryTabs)[number]) {
+        moreOpen = false
+        const newId = tab.drawerTab as DrawerTabIds
+        activeTab = newId
+        setTimeout(() => {
+            activeDrawerTab.set(newId)
+            if (tab.subTab) {
+                const targetSub = $categories[tab.subTab] ? tab.subTab : "all"
+                setDrawerTabData("shows", targetSub)
+            }
+            setTimeout(() => (document.activeElement as any)?.blur(), 10)
+        }, 10)
+    }
+
+    function openMoreTab(id: DrawerTabIds) {
+        moreOpen = false
+        activeTab = id
+        setTimeout(() => {
+            activeDrawerTab.set(id)
+            setTimeout(() => (document.activeElement as any)?.blur(), 10)
+        }, 10)
+    }
+
+    $: activeSubTab = $drawerTabsData?.shows?.activeSubTab
+    $: activePrimaryId =
+        activeTab === "shows"
+            ? activeSubTab === "presentation"
+                ? "presentations"
+                : "songs"
+            : activeTab === "scripture"
+              ? "scriptures"
+              : activeTab === "media"
+                ? "media"
+                : activeTab === "templates"
+                  ? "themes"
+                  : ""
+
+    $: itemCountLabel = (() => {
+        if (activePrimaryId === "songs") {
+            const n = Object.values($shows).filter((s) => !s?.category || s.category === "song").length
+            return `${n} ${n === 1 ? "song" : "songs"}`
+        }
+        if (activePrimaryId === "presentations") {
+            const n = Object.values($shows).filter((s) => s?.category === "presentation").length
+            return `${n} ${n === 1 ? "presentation" : "presentations"}`
+        }
+        if (activePrimaryId === "themes") {
+            const n = Object.keys($templates).length
+            return `${n} ${n === 1 ? "theme" : "themes"}`
+        }
+        if (activePrimaryId === "media") {
+            const n = Object.keys($media).length
+            return `${n} ${n === 1 ? "media item" : "media items"}`
+        }
+        if (activePrimaryId === "scriptures") return "Scriptures"
+        return activeTab
+    })()
+
+    function toggleGridList() {
+        mediaOptions.update((a) => ({ ...a, mode: a.mode === "grid" ? "list" : "grid" }))
+    }
+
+    function quickAddActive() {
+        if (activeTab === "shows") activePopup.set("show")
+        else if (activeTab === "templates") activePopup.set("create_template")
+        else if (activeTab === "media") activePopup.set("import")
+        else moreOpen = true
+    }
 
     let searchActive = false
     $: if (searchActive) {
@@ -268,62 +336,65 @@
     >
         <!-- role="button"
         tabindex="0" -->
-        <span class="tabs">
-            {#each tabs as tab, i}
-                {#if $drawerTabsData[tab.id]?.enabled !== false && getAccess(tab.id).global !== "none" && (!$focusMode || !hiddenInFocusMode.includes(tab.id))}
-                    <!-- overflow: unset; -->
-                    <MaterialButton id={tab.id} style="border-radius: 0;border-bottom: 2px solid var(--primary);padding: 0.2em 0.8em;" class="context #drawer_top" title="<b>{tab.name.split('.')[0]}.{tab.name.split('.')[1]}</b>{tab.title ? `\n${tab.title}` : ''} [Ctrl+{i + 1}]" isActive={activeTab === tab.id} on:click={() => openDrawerTab(tab)} on:dblclick={closeDrawer}>
-                        <Icon id={tab.icon} size={1.3} white={activeTab === tab.id} />
-                        {#if !$labelsDisabled && !$focusMode}
-                            <span><T id={tab.name} /></span>
-                        {/if}
-                    </MaterialButton>
-                {/if}
+        <span class="tabs ew-tabs">
+            {#each ewPrimaryTabs as tab}
+                <button
+                    type="button"
+                    id={tab.id}
+                    class="ew-tab"
+                    class:active={activePrimaryId === tab.id}
+                    on:click={() => openEwTab(tab)}
+                    on:dblclick={closeDrawer}
+                >
+                    {tab.label}
+                </button>
             {/each}
         </span>
 
-        <input bind:this={searchElem} class:hidden={!searchActive && !searchValue.length} class="search edit drawer_search" type="text" placeholder={translateText("main.search...", $dictionary)} bind:value={searchValue} on:input={search} on:keydown={searchKeydown} use:selectTextOnFocus />
-        {#if !searchActive && !searchValue.length}
-            <Button class="search" style="border-bottom: 2px solid var(--secondary);" on:click={() => (searchActive = true)} title={translateText("tabs.search_tip [Ctrl+F]")} bold={false}>
-                <Icon id="search" size={1.4} white right={!$labelsDisabled && !$focusMode} />
-                {#if !$labelsDisabled && !$focusMode}<p style="opacity: 0.8;font-size: 1.1em;"><T id="main.search" /></p>{/if}
-            </Button>
-        {:else}
-            {#if $activeDrawerTab === "scripture"}
-                <div class="clearSearch autocomplete">
-                    <Icon id="autofill" white />
-                </div>
-                <div class="clearSearch options" on:mousedown|stopPropagation on:mouseup|stopPropagation>
-                    <Button style="height: 100%;" title={translateText("edit.options")} on:click={() => activePopup.set("drawer_search_options")}>
-                        <Icon id="options" white={!$scriptureSettings.enterSwapped} />
-                    </Button>
-                </div>
-            {/if}
-            <div class="clearSearch">
-                <Button
-                    style="height: 100%;"
-                    title={translateText("clear.search")}
-                    on:click={() => {
-                        searchValue = ""
-                        searchElem?.focus()
-                    }}
-                >
-                    <Icon id="clear" white />
-                </Button>
+        <div class="ew-tab-actions">
+            <button type="button" class="ew-tab-icon" title="Add new item" on:click={quickAddActive}>
+                <Icon id="add" size={1.0} white />
+            </button>
+            <div class="ew-more-wrap">
+                <button type="button" class="ew-tab-more" class:active={moreOpen} title="More library tools (Audio, Overlays, Calendar, Functions)" on:click={() => (moreOpen = !moreOpen)}>
+                    More ▾
+                </button>
+                {#if moreOpen}
+                    <div class="ew-more-menu" role="menu">
+                        {#each ewMoreTabs as mt}
+                            <button type="button" role="menuitem" class:active={activeTab === mt.id} on:click={() => openMoreTab(mt.id)}>
+                                <Icon id={mt.icon} size={0.9} white />
+                                <span>{mt.label}</span>
+                            </button>
+                        {/each}
+                    </div>
+                {/if}
             </div>
-        {/if}
+        </div>
     </div>
 
     <div class="content">
         <Resizeable id="leftPanelDrawer">
-            <Navigation id={$activeDrawerTab} />
-        </Resizeable>
-        <Content id={$activeDrawerTab} bind:searchValue bind:firstMatch />
-        <Resizeable id="rightPanelDrawer" let:width side="right">
-            <div class="right" class:row={width > DEFAULT_WIDTH * 1.8}>
-                <Info id={$activeDrawerTab} />
+            <div class="ew-left-pane">
+                <div class="ew-search-box">
+                    <Icon id="search" size={0.85} white />
+                    <input bind:this={searchElem} class="ew-search-input search edit drawer_search" type="text" placeholder="Search" bind:value={searchValue} on:input={search} on:keydown={searchKeydown} use:selectTextOnFocus />
+                    {#if searchValue.length}
+                        <button type="button" class="ew-search-clear" title="Clear search" on:click={() => { searchValue = ""; searchElem?.focus() }}>×</button>
+                    {/if}
+                </div>
+                <Navigation id={$activeDrawerTab} />
             </div>
         </Resizeable>
+        <Content id={$activeDrawerTab} bind:searchValue bind:firstMatch />
+    </div>
+
+    <div class="ew-drawer-footer">
+        <span class="ew-footer-spacer" />
+        <span class="ew-footer-count">{itemCountLabel}</span>
+        <button type="button" class="ew-footer-toggle" title="Toggle list / grid view" on:click={toggleGridList}>
+            <Icon id={$mediaOptions.mode === "grid" ? "list" : "grid"} size={0.9} white />
+        </button>
     </div>
 </section>
 
@@ -342,79 +413,201 @@
 
     .top {
         position: relative;
-        height: 40px;
+        height: 30px;
+        min-height: 30px;
         display: flex;
+        align-items: stretch;
         justify-content: space-between;
-        padding-top: 4px;
-
-        box-shadow: 0 -1.8px 8px rgb(0 0 0 / 0.2);
-        z-index: 1;
+        background-color: #363636;
+        border-top: 2px solid #1e1e1e;
+        border-bottom: 1px solid #1e1e1e;
+        z-index: 5;
     }
     .top::after {
         content: "";
-        background-color: var(--primary-lighter);
         position: absolute;
-        top: 0;
+        top: -2px;
         width: 100%;
         height: 4px;
         cursor: ns-resize;
     }
 
-    .top .tabs {
+    .top .tabs.ew-tabs {
         display: flex;
+        align-items: stretch;
         overflow-x: auto;
         overflow-y: hidden;
+        padding-left: 2px;
     }
-
-    .search {
-        background-color: rgb(0 0 0 / 0.2);
-        color: var(--text);
-        font-size: inherit;
-        font-family: inherit;
-        width: var(--navigation-width);
-        min-width: var(--navigation-width);
-        /* width: 50%; */
-        padding: 0 8px;
-        padding-right: 40px;
+    .ew-tab {
+        padding: 0 14px;
+        height: 100%;
         border: none;
-        border-radius: 4px;
-        border-inline-start: 4px solid var(--primary-darker);
+        border-right: 1px solid #262626;
+        background: transparent;
+        color: #bdbdbd;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
     }
-    .search:active,
-    .search:focus {
-        outline: 2px solid var(--secondary);
-        outline-offset: -2px;
+    .ew-tab:hover {
+        background-color: #424242;
+        color: #f1f5f9;
     }
-    .search::placeholder {
-        color: inherit;
-        opacity: 0.4;
+    .ew-tab.active {
+        background-color: #4f4f4f;
+        color: #ffffff;
+        font-weight: 600;
+        box-shadow: inset 0 -2px 0 #3b82f6;
     }
 
-    .clearSearch {
-        position: absolute;
-        right: 0;
-        height: calc(100% - 4px);
-        z-index: 1;
-    }
-    .clearSearch.options {
-        right: 40px;
-    }
-    .clearSearch.autocomplete {
-        right: 90px;
+    .ew-tab-actions {
         display: flex;
         align-items: center;
-        opacity: 0.2;
-        pointer-events: none;
+        gap: 2px;
+        padding-right: 6px;
+        flex-shrink: 0;
+    }
+    .ew-tab-icon,
+    .ew-tab-more {
+        height: 22px;
+        padding: 0 7px;
+        border: 1px solid transparent;
+        border-radius: 3px;
+        background: transparent;
+        color: #d4d4d4;
+        font-size: 11px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        cursor: pointer;
+    }
+    .ew-tab-icon:hover,
+    .ew-tab-more:hover,
+    .ew-tab-more.active {
+        background-color: #4a4a4a;
+        border-color: #5c5c5c;
+        color: #ffffff;
+    }
+    .ew-more-wrap {
+        position: relative;
+    }
+    .ew-more-menu {
+        position: absolute;
+        bottom: 100%;
+        right: 0;
+        margin-bottom: 4px;
+        min-width: 140px;
+        background-color: #2b2b2b;
+        border: 1px solid #4a4a4a;
+        border-radius: 4px;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+        display: flex;
+        flex-direction: column;
+        padding: 4px;
+        z-index: 50;
+    }
+    .ew-more-menu button {
+        border: none;
+        background: transparent;
+        color: #e5e5e5;
+        font-size: 12px;
+        padding: 6px 8px;
+        border-radius: 3px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+        text-align: left;
+    }
+    .ew-more-menu button:hover,
+    .ew-more-menu button.active {
+        background-color: #3b82f6;
+        color: #ffffff;
     }
 
-    .hidden {
-        display: none;
+    .ew-left-pane {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+        background-color: #262626;
+        border-right: 1px solid #1e1e1e;
+    }
+    .ew-search-box {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 6px;
+        background-color: #1f1f1f;
+        border-bottom: 1px solid #333333;
+        flex-shrink: 0;
+    }
+    .ew-search-input {
+        flex: 1;
+        min-width: 0;
+        height: 22px;
+        border: none;
+        background: transparent;
+        color: #f1f5f9;
+        font-size: 12px;
+        outline: none;
+    }
+    .ew-search-input::placeholder {
+        color: #888888;
+    }
+    .ew-search-clear {
+        border: none;
+        background: transparent;
+        color: #a3a3a3;
+        font-size: 14px;
+        line-height: 1;
+        cursor: pointer;
+        padding: 0 2px;
+    }
+
+    .ew-drawer-footer {
+        height: 24px;
+        min-height: 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 8px;
+        background-color: #323232;
+        border-top: 1px solid #1e1e1e;
+        color: #bdbdbd;
+        font-size: 11px;
+        flex-shrink: 0;
+    }
+    .ew-footer-spacer {
+        width: 24px;
+    }
+    .ew-footer-count {
+        font-weight: 500;
+    }
+    .ew-footer-toggle {
+        width: 24px;
+        height: 20px;
+        border: none;
+        border-radius: 3px;
+        background: transparent;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+    }
+    .ew-footer-toggle:hover {
+        background-color: #4a4a4a;
     }
 
     .content {
         display: flex;
-        height: calc(100% - 40px);
+        flex: 1;
+        min-height: 0;
         justify-content: space-between;
+        background-color: #2b2b2b;
     }
 
     .right {
