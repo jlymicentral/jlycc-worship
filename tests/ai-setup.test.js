@@ -12,7 +12,7 @@ function extractBlock(md, heading, lang) {
   const headingIdx = md.indexOf(heading);
   assert.notEqual(headingIdx, -1, `Missing heading: ${heading}`);
   const after = md.slice(headingIdx);
-  const re = new RegExp('```' + lang + '\\n([\\s\\S]*?)\\n```');
+  const re = new RegExp('```' + lang + '\\r?\\n([\\s\\S]*?)\\r?\\n```');
   const match = after.match(re);
   assert.ok(match, `Missing ${lang} code block under ${heading}`);
   return match[1];
