@@ -13,6 +13,8 @@
     import { startShow } from "../helpers/showActions"
     import T from "../helpers/T.svelte"
     import { clearAll, clearBackground, clearOverlays, clearSlide, restoreOutput } from "../output/clear"
+    import ListenPanel from "../drawer/bible/ListenPanel.svelte"
+    import { listenStore, toggleListenPanel } from "../drawer/bible/listenStore"
 
     export let isWindows = false
 
@@ -151,6 +153,8 @@
     }
 </script>
 
+<ListenPanel />
+
 {#if users.length}
     <div class="users" style="{isWindows ? 'top: 25px;' : ''}width: calc(17px + ((22px - 5px) * {users.length}));" data-title={translateText("settings.connections")}>
         {#each users as user, i}
@@ -231,6 +235,15 @@
                 </svg>
             </span>
             <span class="tb-label">Remote</span>
+        </button>
+        <button class="tb-btn" class:active={$listenStore.panelOpen} title="Listen (Bible verse detection)" on:click={() => toggleListenPanel()}>
+            <span class="tb-icon" aria-hidden="true">
+                <svg viewBox="0 0 28 28" width="24" height="24">
+                    <rect x="10.5" y="4" width="7" height="12" rx="3.5" fill={$listenStore.panelOpen ? "#22c55e" : "#bdc1c6"} />
+                    <path d="M7.5 13a6.5 6.5 0 0 0 13 0M14 19.5V24M10 24h8" fill="none" stroke={$listenStore.panelOpen ? "#86efac" : "#9aa0a6"} stroke-width="1.6" stroke-linecap="round" />
+                </svg>
+            </span>
+            <span class="tb-label">Listen</span>
         </button>
     </div>
 
