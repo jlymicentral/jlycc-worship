@@ -12,13 +12,16 @@ function safeEqual(a, b) {
 }
 
 const DEFAULT_MAX_FAILED_ATTEMPTS = 5;
+const DEFAULT_MAX_GLOBAL_FAILED_ATTEMPTS = 20;
 const DEFAULT_THROTTLE_WINDOW_MS = 60_000;
+const DEFAULT_CLEANUP_INTERVAL_MS = 60_000;
 
 /**
  * Local LAN WebSocket control server for Phase 2 Android remote.
  * Disabled by default in settings; when enabled, rejects non-allowlisted browser
- * Origins (native clients send no Origin), throttles failed pairing attempts per IP,
- * and requires a valid pairing code on every unauthenticated client.
+ * Origins (native clients send no Origin), throttles failed pairing attempts per IP
+ * and globally (locking pairing on global cap), and requires a valid pairing code
+ * on every unauthenticated client.
  */
 function createWsControlServer({
   host = '0.0.0.0',
@@ -28,10 +31,14 @@ function createWsControlServer({
   commands = null,
   allowedOrigins = [],
   maxFailedAttempts = DEFAULT_MAX_FAILED_ATTEMPTS,
+  maxGlobalFailedAttempts = DEFAULT_MAX_GLOBAL_FAILED_ATTEMPTS,
   throttleWindowMs = DEFAULT_THROTTLE_WINDOW_MS,
+  cleanupIntervalMs = DEFAULT_CLEANUP_INTERVAL_MS,
+  onLockout = null,
 }) {
   let wss = null;
   let actualPort = port;
+  let lockedOut = false;
   const authedClients = new Set();
   const originAllowlist = new Set(
     Array.from(allowedOrigins || [])
@@ -39,14 +46,20 @@ function createWsControlServer({
       .filter(Boolean)
   );
   const failedAttemptsByIp = new Map();
+  const globalFailedAttempts = [];
+
+  function pruneList(list, cutoff) {
+    while (list.length > 0 && list[0] <= cutoff) {
+      list.shift();
+    }
+    return list;
+  }
 
   function pruneFailed(ip, now) {
     const cutoff = now - throttleWindowMs;
     const list = failedAttemptsByIp.get(ip);
     if (!list) return [];
-    while (list.length > 0 && list[0] <= cutoff) {
-      list.shift();
-    }
+    pruneList(list, cutoff);
     if (list.length === 0) {
       failedAttemptsByIp.delete(ip);
       return [];
@@ -54,16 +67,53 @@ function createWsControlServer({
     return list;
   }
 
+  function pruneAllFailed() {
+    const now = Date.now();
+    const cutoff = now - throttleWindowMs;
+    for (const ip of Array.from(failedAttemptsByIp.keys())) {
+      pruneFailed(ip, now);
+    }
+    pruneList(globalFailedAttempts, cutoff);
+  }
+
+  const cleanupTimer = setInterval(pruneAllFailed, cleanupIntervalMs);
+  if (typeof cleanupTimer.unref === 'function') cleanupTimer.unref();
+
   function isIpThrottled(ip) {
     return pruneFailed(ip, Date.now()).length >= maxFailedAttempts;
   }
 
+  function triggerLockout() {
+    if (lockedOut) return;
+    lockedOut = true;
+    for (const ws of authedClients) {
+      if (ws.readyState === ws.OPEN) {
+        ws.close(1008, 'Pairing locked');
+      }
+    }
+    authedClients.clear();
+    if (typeof onLockout === 'function') {
+      try {
+        onLockout();
+      } catch {
+        // ignore callback errors
+      }
+    }
+  }
+
   function recordFailedAttempt(ip) {
     const now = Date.now();
+    const cutoff = now - throttleWindowMs;
     const list = pruneFailed(ip, now);
     list.push(now);
     failedAttemptsByIp.set(ip, list);
-    return list.length;
+
+    pruneList(globalFailedAttempts, cutoff);
+    globalFailedAttempts.push(now);
+    if (globalFailedAttempts.length >= maxGlobalFailedAttempts) {
+      triggerLockout();
+    }
+    return { ipCount: list.length, globalCount: globalFailedAttempts.length, lockedOut };
   }
 
   function isOriginAllowed(origin) {
@@ -98,6 +148,10 @@ function createWsControlServer({
           host,
           port,
           verifyClient({ req }, done) {
+            if (lockedOut) {
+              done(false, 429, 'Pairing locked; re-enable in UI');
+              return;
+            }
             const origin = req.headers.origin;
             if (!isOriginAllowed(origin)) {
               done(false, 403, 'Origin not allowed');
@@ -141,14 +195,22 @@ function createWsControlServer({
           const expectedCode = String(getPairingCode() || '');
 
           if (!authedClients.has(ws)) {
+            if (lockedOut) {
+              sendJson(ws, { ok: false, cmd, error: 'Pairing locked; re-enable in UI.' });
+              ws.close(1008, 'Pairing locked');
+              return;
+            }
             if (isIpThrottled(clientIp)) {
               sendJson(ws, { ok: false, cmd, error: 'Too many failed attempts.' });
               ws.close(1008, 'Too many failed attempts');
               return;
             }
             if (!code || !expectedCode || !safeEqual(code, expectedCode)) {
-              const count = recordFailedAttempt(clientIp);
-              if (count >= maxFailedAttempts) {
+              const { ipCount, lockedOut: justLocked } = recordFailedAttempt(clientIp);
+              if (justLocked) {
+                sendJson(ws, { ok: false, cmd, error: 'Pairing locked; re-enable in UI.' });
+                ws.close(1008, 'Pairing locked');
+              } else if (ipCount >= maxFailedAttempts) {
                 sendJson(ws, { ok: false, cmd, error: 'Too many failed attempts.' });
                 ws.close(1008, 'Too many failed attempts');
               } else {
@@ -185,6 +247,7 @@ function createWsControlServer({
   }
 
   function stop() {
+    clearInterval(cleanupTimer);
     unsubscribe();
     authedClients.clear();
     if (!wss) return Promise.resolve();
@@ -201,6 +264,13 @@ function createWsControlServer({
     stop,
     getPort: () => actualPort,
     getConnectedCount: () => authedClients.size,
+    isLockedOut: () => lockedOut,
+    unlock: () => {
+      lockedOut = false;
+      globalFailedAttempts.length = 0;
+      failedAttemptsByIp.clear();
+    },
+    getFailedIpCount: () => failedAttemptsByIp.size,
   };
 }
 

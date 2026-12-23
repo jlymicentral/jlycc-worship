@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
+const crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { app, BrowserWindow, Menu, dialog, ipcMain, screen } = require('electron');
 
@@ -247,6 +248,17 @@ async function startWsServer() {
     getPairingCode: () => store.getSettings().pairingCode,
     presentationState: presState,
     commands,
+    onLockout: () => {
+      const nextCode = String(crypto.randomInt(100000, 1000000));
+      const updated = store.updateSettings({ wsEnabled: false, pairingCode: nextCode });
+      broadcast('event:settings', updated);
+      sendToast('Remote WS locked after too many failed pairing attempts. Pairing code rotated.', 'error');
+      const stopping = wsServer;
+      wsServer = null;
+      if (stopping) {
+        stopping.stop().catch(() => {});
+      }
+    },
   });
 
   try {
