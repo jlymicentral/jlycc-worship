@@ -4,12 +4,20 @@
     import Link from "../../inputs/Link.svelte"
 
     const assets: { name: string; url: string; title?: string }[] = [
+        { name: "CMG Sans (Custom font)", url: "https://www.churchmotiongraphics.com/cmg-sans/" },
+        { name: "Google Fonts (Icons)", url: "https://fonts.google.com/icons/" },
+        { name: "Icons8 (Icons)", url: "https://icons8.com/" },
+        { name: "Pixabay (Web Images)", url: "https://pixabay.com/" },
+        { name: "Unsplash (Web Images)", url: "https://unsplash.com/" },
         { name: "Electron (Cross-platform desktop apps)", url: "https://www.electronjs.org/" },
         { name: "Svelte (DOM framework)", url: "https://svelte.dev/" },
+        { name: "Rollup (Module bundler)", url: "https://rollupjs.org/" },
         { name: "Socket.io (LAN connections)", url: "https://socket.io/" },
         { name: "Express (Web framework)", url: "https://expressjs.com/" },
         { name: "NDI® SDK (IP-streaming)", url: "https://ndi.video/", title: "NDI® is a registered trademark of Vizrt NDI AB." },
-        { name: "Blackmagic Design® (Local output)", url: "https://www.blackmagicdesign.com/", title: "Blackmagic Design is a registered trademark of Blackmagic Design Pty. Ltd." }
+        { name: "Blackmagic Design® (Local output)", url: "https://www.blackmagicdesign.com/", title: "Blackmagic Design is a registered trademark of Blackmagic Design Pty. Ltd." },
+        { name: "CAPTION.Ninja (Live captions)", url: "https://caption.ninja/" },
+        { name: "Google Translate (Localization)", url: "https://translate.google.com/" }
     ]
 </script>
 
@@ -42,6 +50,8 @@
             {/each}
         </div>
     </div>
+
+    <div style="text-align: center;font-size: 0.7em;opacity: 0.5;margin-top: 12px;"><T id="about.made" /> Kristoffer Vassbø (2021)</div>
 </div>
 
 <style>
