@@ -1,0 +1,471 @@
+<script lang="ts">
+    import qrcode from "qrcode-generator"
+    import { onMount } from "svelte"
+    import { Main } from "../../../../types/IPC/Main"
+    import { requestMain, sendMain } from "../../../IPC/main"
+    import { outputs } from "../../../stores"
+    import { getTextLines } from "../../edit/scripts/textStyle"
+    import { getFirstActiveOutput } from "../../helpers/output"
+    import { _show } from "../../helpers/shows"
+
+    interface ShareEntry {
+        id: string
+        label: string
+        createdAt: number
+        expiresAt: number
+        revokedAt: number | null
+        remainingText: string
+    }
+
+    interface FunnelInfo {
+        port: number
+        active: boolean
+        publicUrl: string
+        enableCmd: string
+        disableCmd: string
+        statusCmd: string
+        warning: string
+    }
+
+    let running = false
+    let host = "127.0.0.1"
+    let port = 8785
+    let shares: ShareEntry[] = []
+    let funnel: FunnelInfo = {
+        port: 8785,
+        active: false,
+        publicUrl: "",
+        enableCmd: "tailscale funnel --bg 8785",
+        disableCmd: "tailscale funnel --bg off",
+        statusCmd: "tailscale funnel status",
+        warning: ""
+    }
+
+    let busy = false
+    let errorMsg = ""
+    let labelInput = "Preacher"
+    let expiryHours = 24
+    let lastCreatedUrl = ""
+    let lastCreatedQr = ""
+    let copiedKey = ""
+
+    async function refreshStatus() {
+        try {
+            const st = await requestMain(Main.PRESENTER_STATUS)
+            running = Boolean(st?.running)
+            host = st?.host || "127.0.0.1"
+            port = st?.port || 8785
+            shares = Array.isArray(st?.shares) ? st.shares : []
+            if (st?.funnel) funnel = st.funnel
+        } catch (err: any) {
+            errorMsg = err?.message || "Could not load presenter server status."
+        }
+    }
+
+    function pushLiveSlide() {
+        if (!running) return
+        const out = getFirstActiveOutput()
+        const outSlide = out?.out?.slide
+        if (!outSlide?.id) {
+            sendMain(Main.PRESENTER_UPDATE_LIVE, {
+                title: "",
+                currentSlide: "",
+                nextSlide: "",
+                itemText: "",
+                slideIndex: -1,
+                totalSlides: 0
+            })
+            return
+        }
+        const showRef = _show(outSlide.id)
+        const show = showRef.get()
+        const slides = show?.slides || {}
+        const layoutRef = showRef.layouts([outSlide.layout]).ref()[0] || []
+        const idx = outSlide.index ?? -1
+        const currentSlideObj = slides[layoutRef[idx]?.id]
+        const nextSlideObj = slides[layoutRef[idx + 1]?.id]
+        const currentSlide = currentSlideObj ? getTextLines(currentSlideObj).join("\n") : ""
+        const nextSlide = nextSlideObj ? getTextLines(nextSlideObj).join("\n") : ""
+        const itemText = layoutRef
+            .map((r: any) => {
+                const s = slides[r.id]
+                return s ? getTextLines(s).join("\n") : ""
+            })
+            .filter(Boolean)
+            .join("\n\n")
+
+        sendMain(Main.PRESENTER_UPDATE_LIVE, {
+            title: show?.name || "",
+            currentSlide,
+            nextSlide,
+            itemText,
+            slideIndex: idx,
+            totalSlides: layoutRef.length
+        })
+    }
+
+    $: if (running && $outputs) {
+        pushLiveSlide()
+    }
+
+    async function toggleServer() {
+        busy = true
+        errorMsg = ""
+        try {
+            if (running) {
+                await requestMain(Main.PRESENTER_STOP)
+                lastCreatedUrl = ""
+                lastCreatedQr = ""
+            } else {
+                const res = await requestMain(Main.PRESENTER_START, { port: Number(port) || 8785 })
+                if (!res?.ok) errorMsg = res?.error || "Failed to start presenter server."
+            }
+            await refreshStatus()
+            if (running) pushLiveSlide()
+        } finally {
+            busy = false
+        }
+    }
+
+    function makeQrDataUrl(text: string): string {
+        if (!text) return ""
+        const qr = qrcode(0, "M")
+        qr.addData(text)
+        qr.make()
+        return qr.createDataURL(5, 6)
+    }
+
+    async function generateLink() {
+        busy = true
+        errorMsg = ""
+        try {
+            const clampedHours = Math.min(96, Math.max(1, Number(expiryHours) || 24))
+            expiryHours = clampedHours
+            const created = await requestMain(Main.PRESENTER_CREATE_LINK, {
+                label: labelInput.trim() || "Preacher",
+                expiresInHours: clampedHours
+            })
+            lastCreatedUrl = created.url
+            lastCreatedQr = makeQrDataUrl(created.url)
+            pushLiveSlide()
+            await refreshStatus()
+        } catch (err: any) {
+            errorMsg = err?.message || "Failed to generate link."
+        } finally {
+            busy = false
+        }
+    }
+
+    async function revoke(id: string) {
+        busy = true
+        errorMsg = ""
+        try {
+            await requestMain(Main.PRESENTER_REVOKE_LINK, { id })
+            await refreshStatus()
+        } finally {
+            busy = false
+        }
+    }
+
+    async function copyText(text: string, key: string) {
+        try {
+            await navigator.clipboard.writeText(text)
+            copiedKey = key
+            setTimeout(() => {
+                if (copiedKey === key) copiedKey = ""
+            }, 1500)
+        } catch {
+            errorMsg = "Clipboard copy failed."
+        }
+    }
+
+    onMount(() => {
+        refreshStatus()
+    })
+</script>
+
+<div class="share-panel">
+    <div class="share-row header-row">
+        <div>
+            <div class="share-title">Presenter Share Server</div>
+            <div class="share-sub">Localhost only ({host}:{port}) · Default OFF · Only token hashes are stored</div>
+        </div>
+        <button type="button" class="share-btn" class:primary={!running} class:danger={running} disabled={busy} on:click={toggleServer}>
+            {running ? "Stop Server" : "Start Server"}
+        </button>
+    </div>
+
+    {#if errorMsg}
+        <div class="share-error">{errorMsg}</div>
+    {/if}
+
+    <div class="share-card">
+        <div class="share-card-title">Create Link (max 96 hours)</div>
+        <div class="share-form">
+            <label class="share-field">
+                <span>Label</span>
+                <input type="text" maxlength="120" bind:value={labelInput} placeholder="Preacher" />
+            </label>
+            <label class="share-field short">
+                <span>Expires (h)</span>
+                <input type="number" min="1" max="96" bind:value={expiryHours} />
+            </label>
+            <button type="button" class="share-btn primary" disabled={busy || !running} on:click={generateLink}>Generate Link</button>
+        </div>
+
+        {#if lastCreatedUrl}
+            <div class="share-new">
+                <div class="share-warn">Copy or scan now — the raw link is shown only once.</div>
+                <div class="share-copy-row">
+                    <input type="text" readonly value={lastCreatedUrl} />
+                    <button type="button" class="share-btn" on:click={() => copyText(lastCreatedUrl, "url")}>
+                        {copiedKey === "url" ? "Copied" : "Copy"}
+                    </button>
+                </div>
+                {#if lastCreatedQr}
+                    <div class="share-qr-wrap">
+                        <img src={lastCreatedQr} alt="Presenter link QR code" class="share-qr" />
+                    </div>
+                {/if}
+            </div>
+        {/if}
+    </div>
+
+    <div class="share-card">
+        <div class="share-card-title">Active Links ({shares.length})</div>
+        {#if shares.length === 0}
+            <div class="share-empty">No active presenter links.</div>
+        {:else}
+            <div class="share-list">
+                {#each shares as s (s.id)}
+                    <div class="share-item">
+                        <div>
+                            <div class="share-item-label">{s.label}</div>
+                            <div class="share-item-meta">{s.remainingText}</div>
+                        </div>
+                        <button type="button" class="share-btn danger" disabled={busy} on:click={() => revoke(s.id)}>Revoke</button>
+                    </div>
+                {/each}
+            </div>
+        {/if}
+    </div>
+
+    <div class="share-card">
+        <div class="share-card-title">Optional Tailscale Funnel (presenter port {funnel.port} only)</div>
+        <div class="share-sub">Run manually in a terminal if the preacher is outside your local network.</div>
+        <div class="share-cmd-list">
+            <div class="share-copy-row">
+                <code>{funnel.enableCmd}</code>
+                <button type="button" class="share-btn" on:click={() => copyText(funnel.enableCmd, "enable")}>
+                    {copiedKey === "enable" ? "Copied" : "Copy"}
+                </button>
+            </div>
+            <div class="share-copy-row">
+                <code>{funnel.disableCmd}</code>
+                <button type="button" class="share-btn" on:click={() => copyText(funnel.disableCmd, "disable")}>
+                    {copiedKey === "disable" ? "Copied" : "Copy"}
+                </button>
+            </div>
+            <div class="share-copy-row">
+                <code>{funnel.statusCmd}</code>
+                <button type="button" class="share-btn" on:click={() => copyText(funnel.statusCmd, "status")}>
+                    {copiedKey === "status" ? "Copied" : "Copy"}
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .share-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 12px 14px;
+        overflow-y: auto;
+        font-size: 0.9em;
+    }
+
+    .share-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
+
+    .header-row {
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--primary-lighter);
+    }
+
+    .share-title {
+        font-weight: 700;
+        font-size: 1.05em;
+    }
+
+    .share-sub {
+        color: var(--text-muted, #94a3b8);
+        font-size: 0.85em;
+        margin-top: 2px;
+    }
+
+    .share-error {
+        background: rgba(239, 68, 68, 0.16);
+        border: 1px solid rgba(239, 68, 68, 0.55);
+        color: #fecaca;
+        padding: 8px 10px;
+        border-radius: 6px;
+        font-size: 0.85em;
+    }
+
+    .share-card {
+        background: var(--primary-darker);
+        border: 1px solid var(--primary-lighter);
+        border-radius: 6px;
+        padding: 10px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .share-card-title {
+        font-weight: 600;
+        font-size: 0.92em;
+    }
+
+    .share-form {
+        display: flex;
+        align-items: flex-end;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .share-field {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        flex: 1;
+        min-width: 140px;
+        font-size: 0.82em;
+    }
+
+    .share-field.short {
+        flex: 0 0 92px;
+        min-width: 92px;
+    }
+
+    .share-field input,
+    .share-copy-row input {
+        background: var(--primary-darkest);
+        color: var(--text);
+        border: 1px solid var(--primary-lighter);
+        border-radius: 4px;
+        padding: 5px 8px;
+        font-size: 0.95em;
+        width: 100%;
+    }
+
+    .share-btn {
+        background: var(--primary-darkest);
+        color: var(--text);
+        border: 1px solid var(--primary-lighter);
+        border-radius: 4px;
+        padding: 6px 12px;
+        cursor: pointer;
+        font-size: 0.88em;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+    .share-btn.primary {
+        background: #2563eb;
+        border-color: #2563eb;
+        color: #fff;
+    }
+    .share-btn.danger {
+        background: #7f1d1d;
+        border-color: #b91c1c;
+        color: #fee2e2;
+    }
+    .share-btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
+
+    .share-new {
+        border-top: 1px solid var(--primary-lighter);
+        padding-top: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .share-warn {
+        color: #fde68a;
+        font-size: 0.82em;
+    }
+
+    .share-copy-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .share-copy-row code {
+        flex: 1;
+        background: var(--primary-darkest);
+        border: 1px solid var(--primary-lighter);
+        border-radius: 4px;
+        padding: 5px 8px;
+        font-size: 0.85em;
+        overflow-x: auto;
+    }
+
+    .share-qr-wrap {
+        display: flex;
+        justify-content: flex-start;
+    }
+
+    .share-qr {
+        width: 132px;
+        height: 132px;
+        border-radius: 6px;
+        background: #fff;
+        padding: 4px;
+    }
+
+    .share-empty {
+        color: var(--text-muted, #94a3b8);
+        font-size: 0.85em;
+    }
+
+    .share-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .share-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: var(--primary-darkest);
+        border: 1px solid var(--primary-lighter);
+        border-radius: 4px;
+        padding: 6px 10px;
+    }
+
+    .share-item-label {
+        font-weight: 600;
+    }
+
+    .share-item-meta {
+        font-size: 0.8em;
+        color: var(--text-muted, #94a3b8);
+    }
+
+    .share-cmd-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+</style>
