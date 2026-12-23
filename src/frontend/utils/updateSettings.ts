@@ -170,22 +170,10 @@ export function updateSettings(data: any) {
         )
     }
 
-    // theme
-    let currentTheme = get(themes)[data.theme]
-    if (currentTheme?.colors) {
-        // update colors (pre 0.9.2 or 1.4.9)
-        const pre092 = currentTheme.colors.secondary?.toLowerCase() === "#e6349c"
-        const pre149 = currentTheme.colors.primary?.toLowerCase() === "#292c36"
-        if (data.theme === "default" && (pre092 || pre149)) {
-            themes.update((a) => {
-                a.default = clone(defaultThemes.default)
-                currentTheme = a.default
-                return a
-            })
-        }
-
-        updateThemeValues(currentTheme)
-    }
+    // theme: enforce dark-only EW8 palette (ignore legacy FreeShow/light themes)
+    theme.set("default")
+    themes.set({ default: clone(defaultThemes.default) })
+    updateThemeValues(defaultThemes.default)
 
     // load all shows
     // loadShows(Object.keys(get(shows)))
@@ -399,7 +387,7 @@ const updateList: { [key in SaveListSettings | SaveListSyncedSettings]: any } = 
     interactions: (v: any) => interactions.set(v),
     audioStreams: (v: any) => audioStreams.set(v),
     audioPlaylists: (v: any) => audioPlaylists.set(v),
-    theme: (v: any) => theme.set(v),
+    theme: () => theme.set("default"),
     transitionData: (v: any) => transitionData.set(v),
     audioChannelsData: (v: any) => audioChannelsData.set(v),
     emitters: (v: any) => emitters.set(v),

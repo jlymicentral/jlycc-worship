@@ -26,7 +26,7 @@
     import ThemeButtons from "./tabs/ThemeButtons.svelte"
     import ThemeTabs from "./tabs/ThemeTabs.svelte"
 
-    $: tabId = $settingsTab
+    $: tabId = $settingsTab === "theme" ? "general" : $settingsTab
 
     let scrolled = false
     $: if (tabId === null) scrolled = false
