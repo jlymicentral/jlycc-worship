@@ -866,13 +866,50 @@
     ]);
   }
 
+  function buildRemoteInstructionsHtml(info, s) {
+    const port = Number(info.port || s.wsPort || 8780);
+    const tailscaleIp = info.tailscaleIp || '';
+    const displayIp = tailscaleIp || info.displayIp || '127.0.0.1';
+    const ipLabel = tailscaleIp || 'Tailscale not detected - install it';
+    const fullUrl = info.url || `http://${displayIp}:${port}/`;
+    const code = String(info.code || s.pairingCode || '');
+    const connected = Number(info.connectedCount || 0);
+    const remoteState = info.running ? 'ON' : 'OFF';
+    const warning = info.warning || (!tailscaleIp ? 'Tailscale not detected - remote reachable from this PC only' : '');
+
+    return `
+      <div class="remote-guide" style="border:1px solid var(--border, #334155);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;">
+        <div style="font-weight:700;">How to connect your phone</div>
+        <div class="muted">Status: <strong>Remote ${remoteState}</strong> · Connected phones: <strong>${connected}</strong></div>
+        ${warning ? `<div style="color:#fbbf24;font-weight:600;">${escapeHtml(warning)}</div>` : ''}
+        <div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;font-size:13px;">
+          <div>Tailscale IP: <code>${escapeHtml(ipLabel)}</code> · Port: <code>${port}</code></div>
+          <div></div>
+          <div>Pairing code: <code id="m-ws-live-code">${escapeHtml(code || '(not set)')}</code></div>
+          <button type="button" id="m-ws-copy-code">Copy Code</button>
+          <div>Browser URL: <code id="m-ws-live-url">${escapeHtml(fullUrl)}</code></div>
+          <button type="button" id="m-ws-copy-url">Copy URL</button>
+        </div>
+        <ol style="margin:4px 0 0 18px;padding:0;font-size:13px;line-height:1.45;">
+          <li>Install Tailscale on this PC and on the Android phone, log in with the SAME account.</li>
+          <li>Turn Remote ON here.</li>
+          <li>On the phone: install My Worship Remote APK (or open the URL in Chrome).</li>
+          <li>Enter this PC's Tailscale IP and the pairing code.</li>
+          <li>Tap Go Live.</li>
+        </ol>
+        <div class="muted" style="font-size:12px;">
+          <strong>Troubleshooting:</strong>
+          Tailscale on both devices? Same account? Firewall prompt allowed?
+          Pairing locked? Click <em>Re-enable Pairing &amp; Rotate Code</em>.
+          Sideloading APK? Allow Android <em>Install unknown apps</em>.
+        </div>
+      </div>
+    `;
+  }
+
   function openWsModal() {
     const info = appState.wsInfo || {};
     const s = appState.settings || {};
-    const ipsText = (info.ips && info.ips.length > 0 ? info.ips : ['localhost'])
-      .map((ip) => `ws://${ip}:${info.port || s.wsPort || 8780}`)
-      .join(', ');
-
     const initialCode = String(s.pairingCode || '');
     const statusLabel = info.running
       ? info.lockedOut
@@ -885,15 +922,38 @@
     wrap.style.flexDirection = 'column';
     wrap.style.gap = '10px';
     wrap.innerHTML = `
-      <div class="muted">Status: <strong>${escapeHtml(statusLabel)}</strong> · Endpoints: <code>${escapeHtml(ipsText)}</code></div>
+      <div class="muted">Server: <strong>${escapeHtml(statusLabel)}</strong> · Mode: <code>${escapeHtml(info.mode || 'loopback')}</code></div>
       ${info.error ? `<div style="color:#f87171;">Error: ${escapeHtml(info.error)}</div>` : ''}
       <div class="field-row">
         <div class="field"><label>Port</label><input id="m-ws-port" type="number" min="1024" max="65535" value="${Number(s.wsPort || 8780)}" /></div>
         <div class="field"><label>Pairing Code (min 6 digits)</label><input id="m-ws-code" type="text" value="${escapeHtml(initialCode)}" /></div>
       </div>
-      <label style="display:flex;align-items:center;gap:6px;"><input id="m-ws-enabled" type="checkbox"${s.wsEnabled === true ? ' checked' : ''} /> Enable LAN WebSocket server (off by default)</label>
-      <div class="muted">JSON commands: <code>next, prev, nextItem, prevItem, clear, logo, black, getState</code>. Pass <code>{"cmd":"auth","code":"..."}</code> first.</div>
+      <label style="display:flex;align-items:center;gap:6px;"><input id="m-ws-enabled" type="checkbox"${s.wsEnabled === true ? ' checked' : ''} /> Turn Remote ON (WebSocket + phone web page, off by default)</label>
+      <label style="display:flex;align-items:center;gap:6px;"><input id="m-ws-allow-lan" type="checkbox"${s.wsAllowLan === true ? ' checked' : ''} /> Allow LAN (less secure)</label>
+      ${buildRemoteInstructionsHtml(info, s)}
+      <div class="muted">JSON commands: <code>goLive, next, prev, nextItem, prevItem, clear, logo, black, getState</code>. Pass <code>{"cmd":"auth","code":"..."}</code> first.</div>
     `;
+
+    const copyText = async (text, label) => {
+      if (!text) {
+        toast(`No ${label} to copy yet`);
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(text);
+        toast(`${label} copied`);
+      } catch {
+        toast(`Copy failed — select and copy manually`);
+      }
+    };
+    const copyCodeBtn = wrap.querySelector('#m-ws-copy-code');
+    if (copyCodeBtn) {
+      copyCodeBtn.addEventListener('click', () => copyText(String(info.code || s.pairingCode || ''), 'Pairing code'));
+    }
+    const copyUrlBtn = wrap.querySelector('#m-ws-copy-url');
+    if (copyUrlBtn) {
+      copyUrlBtn.addEventListener('click', () => copyText(String(info.url || ''), 'URL'));
+    }
 
     const actions = [{ label: 'Close', onClick: closeModal }];
     if (info.running && info.lockedOut) {
@@ -915,6 +975,7 @@
       onClick: async () => {
         const patch = {
           wsEnabled: $('m-ws-enabled').checked,
+          wsAllowLan: $('m-ws-allow-lan').checked,
           wsPort: Number($('m-ws-port').value),
         };
         const editedCode = $('m-ws-code').value.trim();
@@ -925,12 +986,12 @@
         const restarted = await window.jly.restartWs();
         if (restarted && restarted.ok) {
           appState.wsInfo = restarted.wsInfo;
-          toast(restarted.wsInfo.running ? `WS running on port ${restarted.wsInfo.port}` : 'WS stopped');
+          toast(restarted.wsInfo.running ? `Remote running on port ${restarted.wsInfo.port}` : 'Remote stopped');
         }
         closeModal();
       },
     });
-    openModal('Remote Control (WebSocket)', wrap, actions);
+    openModal('Remote Control (Tailscale / WebSocket)', wrap, actions);
   }
 
   // --- Web MIDI runtime ---
