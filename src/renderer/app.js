@@ -866,6 +866,40 @@
     ]);
   }
 
+  function buildPairingQrBlock(info, s) {
+    const port = Number(info.port || s.wsPort || 8780);
+    const tailscaleIp = info.tailscaleIp || '';
+    const code = String(info.code || s.pairingCode || '');
+    const canShowQr = Boolean(info.running) && Boolean(tailscaleIp) && Boolean(code);
+    const linkBuilder = (typeof window !== 'undefined' && window.RemoteLink && window.RemoteLink.buildPairingLink) || null;
+    const qrRenderer = (typeof window !== 'undefined' && window.QrCode && window.QrCode.renderQrSvg) || null;
+    const pairingLink = canShowQr && linkBuilder ? linkBuilder({ ip: tailscaleIp, port, code }) : '';
+
+    if (!canShowQr) {
+      let reason = 'Turn Remote ON to show pairing QR code.';
+      if (info.running && !tailscaleIp) {
+        reason = info.mode === 'lan'
+          ? 'QR code hidden in LAN mode (less secure). Install Tailscale for QR pairing.'
+          : 'QR code hidden: Tailscale IP not detected (localhost only).';
+      } else if (info.running && !code) {
+        reason = 'Set a pairing code to generate QR code.';
+      }
+      return `<div id="m-ws-qr-box" class="muted" style="font-size:12px;">${escapeHtml(reason)}</div>`;
+    }
+
+    const svg = qrRenderer ? qrRenderer(pairingLink, { size: 176, margin: 4 }) : '';
+    return `
+      <div id="m-ws-qr-box" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div id="m-ws-qr-svg" style="background:#fff;padding:6px;border-radius:6px;line-height:0;">${svg}</div>
+        <div style="display:flex;flex-direction:column;gap:6px;min-width:160px;flex:1;">
+          <div style="font-weight:600;font-size:13px;">Scan with phone camera</div>
+          <div class="muted" style="font-size:12px;">Opens remote and pairs automatically. Code stays in <code>#hash</code> (not sent to server).</div>
+          <button type="button" id="m-ws-copy-link" style="align-self:flex-start;">Copy Link</button>
+        </div>
+      </div>
+    `;
+  }
+
   function buildRemoteInstructionsHtml(info, s) {
     const port = Number(info.port || s.wsPort || 8780);
     const tailscaleIp = info.tailscaleIp || '';
@@ -882,6 +916,7 @@
         <div style="font-weight:700;">How to connect your phone</div>
         <div class="muted">Status: <strong>Remote ${remoteState}</strong> · Connected phones: <strong>${connected}</strong></div>
         ${warning ? `<div style="color:#fbbf24;font-weight:600;">${escapeHtml(warning)}</div>` : ''}
+        ${buildPairingQrBlock(info, s)}
         <div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;font-size:13px;">
           <div>Tailscale IP: <code>${escapeHtml(ipLabel)}</code> · Port: <code>${port}</code></div>
           <div></div>
@@ -893,8 +928,8 @@
         <ol style="margin:4px 0 0 18px;padding:0;font-size:13px;line-height:1.45;">
           <li>Install Tailscale on this PC and on the Android phone, log in with the SAME account.</li>
           <li>Turn Remote ON here.</li>
-          <li>On the phone: install My Worship Remote APK (or open the URL in Chrome).</li>
-          <li>Enter this PC's Tailscale IP and the pairing code.</li>
+          <li>Scan the QR code with your phone camera (or install My Worship Remote APK and paste the link).</li>
+          <li>Or open the URL in Chrome and enter the pairing code.</li>
           <li>Tap Go Live.</li>
         </ol>
         <div class="muted" style="font-size:12px;">
@@ -948,12 +983,45 @@
     };
     const copyCodeBtn = wrap.querySelector('#m-ws-copy-code');
     if (copyCodeBtn) {
-      copyCodeBtn.addEventListener('click', () => copyText(String(info.code || s.pairingCode || ''), 'Pairing code'));
+      copyCodeBtn.addEventListener('click', () => copyText(String(wrap.querySelector('#m-ws-code')?.value.trim() || info.code || s.pairingCode || ''), 'Pairing code'));
     }
     const copyUrlBtn = wrap.querySelector('#m-ws-copy-url');
     if (copyUrlBtn) {
       copyUrlBtn.addEventListener('click', () => copyText(String(info.url || ''), 'URL'));
     }
+
+    const bindCopyLink = () => {
+      const btn = wrap.querySelector('#m-ws-copy-link');
+      if (!btn) return;
+      btn.addEventListener('click', () => {
+        const portVal = Number(wrap.querySelector('#m-ws-port')?.value || info.port || s.wsPort || 8780);
+        const codeVal = String(wrap.querySelector('#m-ws-code')?.value.trim() || info.code || s.pairingCode || '');
+        const link = window.RemoteLink && info.tailscaleIp
+          ? window.RemoteLink.buildPairingLink({ ip: info.tailscaleIp, port: portVal, code: codeVal })
+          : '';
+        copyText(link, 'Pairing link');
+      });
+    };
+    bindCopyLink();
+
+    const refreshQrPreview = () => {
+      const qrBox = wrap.querySelector('#m-ws-qr-box');
+      if (!qrBox) return;
+      const portVal = Number(wrap.querySelector('#m-ws-port')?.value || info.port || s.wsPort || 8780);
+      const codeVal = String(wrap.querySelector('#m-ws-code')?.value.trim() || '');
+      const liveInfo = { ...info, port: portVal, code: codeVal };
+      const tmp = document.createElement('div');
+      tmp.innerHTML = buildPairingQrBlock(liveInfo, s);
+      const nextBox = tmp.firstElementChild;
+      if (nextBox) qrBox.replaceWith(nextBox);
+      const liveCodeEl = wrap.querySelector('#m-ws-live-code');
+      if (liveCodeEl) liveCodeEl.textContent = codeVal || '(not set)';
+      bindCopyLink();
+    };
+    const portInputEl = wrap.querySelector('#m-ws-port');
+    const codeInputEl = wrap.querySelector('#m-ws-code');
+    if (portInputEl) portInputEl.addEventListener('input', refreshQrPreview);
+    if (codeInputEl) codeInputEl.addEventListener('input', refreshQrPreview);
 
     const actions = [{ label: 'Close', onClick: closeModal }];
     if (info.running && info.lockedOut) {

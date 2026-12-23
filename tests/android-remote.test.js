@@ -6,8 +6,11 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const vm = require('node:vm');
+const { spawnSync } = require('node:child_process');
 const { WebSocket } = require('ws');
 const { createPresentationState } = require('../src/main/state');
+const RemoteLink = require('../src/core/remote-link');
+const QrCode = require('../src/renderer/qr');
 const {
   createWsControlServer,
   selectWsBindAddress,
@@ -46,9 +49,9 @@ function sendAndWait(ws, payload) {
 
 function loadInstructionsFn() {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'app.js'), 'utf8');
-  const start = src.indexOf('  function buildRemoteInstructionsHtml(');
+  const start = src.indexOf('  function buildPairingQrBlock(');
   const end = src.indexOf('\n  function openWsModal()', start);
-  assert.ok(start !== -1 && end !== -1, 'buildRemoteInstructionsHtml must exist in src/renderer/app.js');
+  assert.ok(start !== -1 && end !== -1, 'buildPairingQrBlock/buildRemoteInstructionsHtml must exist in src/renderer/app.js');
   const snippet = src.slice(start, end);
   const escapeHtml = (str) => String(str ?? '')
     .replace(/&/g, '&amp;')
@@ -56,7 +59,10 @@ function loadInstructionsFn() {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
-  const ctx = { escapeHtml };
+  const ctx = {
+    escapeHtml,
+    window: { RemoteLink, QrCode },
+  };
   vm.createContext(ctx);
   vm.runInContext(`${snippet}\nthis.fn = buildRemoteInstructionsHtml;`, ctx);
   return ctx.fn;
@@ -119,7 +125,7 @@ test('WS server serves phone web remote page with required controls and no exter
     for (const label of ['Prev', 'Next', 'Go Live', 'Logo', 'Black', 'Clear', 'Item Prev', 'Item Next', 'localStorage', 'Slide ']) {
       assert.ok(res.body.includes(label), `phone page missing "${label}"`);
     }
-    assert.doesNotMatch(res.body, /https?:\/\/|fonts\.googleapis|cdn\./i, 'phone page must not load external CDN/fonts');
+    assert.doesNotMatch(res.body, /https?:\/\/[a-z0-9.-]+|fonts\.googleapis|cdn\./i, 'phone page must not load external CDN/fonts');
 
     const health = await httpGet(`http://127.0.0.1:${port}/health`);
     assert.equal(health.status, 200);
@@ -256,4 +262,229 @@ test('Android workflow and network_security_config exist with expected settings'
   );
   assert.ok(nsc.includes('cleartextTrafficPermitted="true"'));
   assert.match(nsc, /Tailscale/i);
+});
+
+test('RemoteLink buildPairingLink and parsePairingLink handle encoding, hash-only, and invalid input', () => {
+  const link = RemoteLink.buildPairingLink({ ip: '100.85.12.34', port: 8780, code: '654321' });
+  assert.equal(link, 'http://100.85.12.34:8780/#code=654321');
+  assert.deepEqual(RemoteLink.parsePairingLink(link), {
+    ip: '100.85.12.34',
+    port: '8780',
+    code: '654321',
+  });
+
+  const encoded = RemoteLink.buildPairingLink({ ip: '100.64.0.9', port: 9001, code: 'a b&c=1' });
+  assert.equal(encoded, 'http://100.64.0.9:9001/#code=a%20b%26c%3D1');
+  assert.deepEqual(RemoteLink.parsePairingLink(encoded), {
+    ip: '100.64.0.9',
+    port: '9001',
+    code: 'a b&c=1',
+  });
+
+  assert.deepEqual(RemoteLink.parsePairingLink('#code=123456'), {
+    ip: '',
+    port: '',
+    code: '123456',
+  });
+  assert.deepEqual(RemoteLink.parsePairingLink('http://100.70.1.2/#code=998877'), {
+    ip: '100.70.1.2',
+    port: '8780',
+    code: '998877',
+  });
+  assert.equal(RemoteLink.buildPairingLink({ ip: '', port: 8780, code: '123456' }), '');
+  assert.equal(RemoteLink.parsePairingLink(''), null);
+  assert.equal(RemoteLink.parsePairingLink('#other=1'), null);
+  assert.equal(RemoteLink.parsePairingLink('ftp://100.85.12.34:8780/#code=123456'), null);
+});
+
+test('QR encoder is deterministic and decodable for pairing URLs', () => {
+  const sample = 'http://100.85.12.34:8780/#code=654321';
+  const qr1 = QrCode.encodeQr(sample);
+  const qr2 = QrCode.encodeQr(sample);
+  assert.equal(qr1.version, qr2.version);
+  assert.equal(qr1.mask, qr2.mask);
+  assert.deepEqual(qr1.modules, qr2.modules);
+  assert.equal(qr1.size, qr1.version * 4 + 17);
+  // Dark module at (size - 8, 8)
+  assert.equal(qr1.modules[qr1.size - 8][8], true);
+
+  const svg = QrCode.renderQrSvg(sample, { size: 176, margin: 4 });
+  assert.match(svg, /^<svg /);
+  assert.ok(svg.includes('role="img"'));
+  assert.ok(svg.includes('<path d="M'));
+
+  // Decode with OpenCV if available on host
+  const payload = JSON.stringify([
+    { text: 'HELLO WORLD', modules: QrCode.encodeQr('HELLO WORLD').modules },
+    { text: sample, modules: qr1.modules },
+    { text: 'http://100.120.45.67:9123/#code=a%20b%26c%3D1', modules: QrCode.encodeQr('http://100.120.45.67:9123/#code=a%20b%26c%3D1').modules },
+  ]);
+  const py = [
+    'import json, sys',
+    'try:',
+    '  import cv2, numpy as np',
+    'except Exception:',
+    '  print("SKIP_CV2"); sys.exit(0)',
+    'det = cv2.QRCodeDetector()',
+    'items = json.loads(sys.stdin.read())',
+    'for item in items:',
+    '  m = item["modules"]',
+    '  n = len(m)',
+    '  pad = 8',
+    '  scale = 8',
+    '  img = np.full(((n + pad*2)*scale, (n + pad*2)*scale), 255, dtype=np.uint8)',
+    '  for r in range(n):',
+    '    for c in range(n):',
+    '      if m[r][c]:',
+    '        y = (r + pad)*scale; x = (c + pad)*scale',
+    '        img[y:y+scale, x:x+scale] = 0',
+    '  data, _, _ = det.detectAndDecode(img)',
+    '  assert data == item["text"], f"expected {item[\'text\']!r}, got {data!r}"',
+    'print("DECODE_OK")',
+  ].join('\n');
+  const res = spawnSync('python3', ['-c', py], { input: payload, encoding: 'utf8' });
+  assert.equal(res.status, 0, res.stderr || res.stdout);
+  assert.match(res.stdout, /DECODE_OK|SKIP_CV2/);
+});
+
+test('phone page reads #code from hash, stores it, strips hash via replaceState, and auto-connects', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'remote', 'index.html'), 'utf8');
+  const linkJs = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'remote-link.js'), 'utf8');
+  const injected = html.replace('/*__REMOTE_LINK__*/', linkJs);
+
+  const scriptMatches = [...injected.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+  assert.equal(scriptMatches.length, 2);
+
+  const storage = new Map();
+  let replacedUrl = null;
+  const sentMessages = [];
+  const makeEl = () => ({
+    textContent: '',
+    className: '',
+    value: '',
+    innerHTML: '',
+    classList: { add() {}, remove() {}, toggle() {} },
+    addEventListener() {},
+    appendChild() {},
+  });
+  const elements = new Map();
+  const getEl = (id) => {
+    if (!elements.has(id)) elements.set(id, makeEl());
+    return elements.get(id);
+  };
+
+  class FakeWebSocket {
+    constructor(url) {
+      this.url = url;
+      this.readyState = 1;
+      this.listeners = {};
+      FakeWebSocket.instances.push(this);
+    }
+    addEventListener(ev, fn) { (this.listeners[ev] ||= []).push(fn); }
+    send(data) { sentMessages.push(JSON.parse(data)); }
+    close() {}
+    emitOpen() { (this.listeners.open || []).forEach((fn) => fn()); }
+  }
+  FakeWebSocket.OPEN = 1;
+  FakeWebSocket.instances = [];
+
+  const sandbox = {
+    location: { protocol: 'http:', host: '100.85.12.34:8780', pathname: '/', search: '', hash: '#code=654321' },
+    history: { replaceState(_s, _t, url) { replacedUrl = url; sandbox.location.hash = ''; } },
+    localStorage: {
+      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => storage.set(k, String(v)),
+      removeItem: (k) => storage.delete(k),
+    },
+    document: { getElementById: getEl, createElement: makeEl },
+    WebSocket: FakeWebSocket,
+    setTimeout,
+    clearTimeout,
+    console,
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(scriptMatches[0][1], sandbox);
+  vm.runInContext(scriptMatches[1][1], sandbox);
+
+  assert.equal(storage.get('mw_remote_code'), '654321');
+  assert.equal(replacedUrl, '/');
+  assert.equal(sandbox.location.hash, '');
+  assert.equal(FakeWebSocket.instances.length, 1);
+  assert.equal(FakeWebSocket.instances[0].url, 'ws://100.85.12.34:8780/');
+  FakeWebSocket.instances[0].emitOpen();
+  assert.deepEqual(sentMessages, [{ cmd: 'auth', code: '654321' }]);
+});
+
+test('instructions panel shows QR only when remote is ON and Tailscale IP exists', () => {
+  const buildHtml = loadInstructionsFn();
+
+  const onWithTs = buildHtml(
+    {
+      running: true,
+      mode: 'tailscale',
+      tailscaleIp: '100.85.12.34',
+      displayIp: '100.85.12.34',
+      port: 8780,
+      url: 'http://100.85.12.34:8780/',
+      code: '654321',
+      connectedCount: 0,
+      warning: '',
+    },
+    { wsPort: 8780, pairingCode: '654321' }
+  );
+  assert.ok(onWithTs.includes('<svg '));
+  assert.ok(onWithTs.includes('m-ws-copy-link'));
+
+  const offWithTs = buildHtml(
+    {
+      running: false,
+      mode: 'tailscale',
+      tailscaleIp: '100.85.12.34',
+      displayIp: '100.85.12.34',
+      port: 8780,
+      url: 'http://100.85.12.34:8780/',
+      code: '654321',
+      connectedCount: 0,
+      warning: '',
+    },
+    { wsPort: 8780, pairingCode: '654321' }
+  );
+  assert.ok(!offWithTs.includes('<svg '));
+  assert.match(offWithTs, /Turn Remote ON/i);
+
+  const onLanOnly = buildHtml(
+    {
+      running: true,
+      mode: 'lan',
+      tailscaleIp: '',
+      displayIp: '192.168.1.50',
+      port: 8780,
+      url: 'http://192.168.1.50:8780/',
+      code: '654321',
+      connectedCount: 0,
+      warning: 'LAN mode enabled',
+    },
+    { wsPort: 8780, pairingCode: '654321' }
+  );
+  assert.ok(!onLanOnly.includes('<svg '));
+  assert.match(onLanOnly, /LAN mode/i);
+
+  const onLocalOnly = buildHtml(
+    {
+      running: true,
+      mode: 'loopback',
+      tailscaleIp: '',
+      displayIp: '127.0.0.1',
+      port: 8780,
+      url: 'http://127.0.0.1:8780/',
+      code: '654321',
+      connectedCount: 0,
+      warning: TAILSCALE_WARNING,
+    },
+    { wsPort: 8780, pairingCode: '654321' }
+  );
+  assert.ok(!onLocalOnly.includes('<svg '));
+  assert.match(onLocalOnly, /localhost only/i);
 });

@@ -9,6 +9,7 @@ const { WebSocketServer } = require('ws');
 const { validateWsMessage } = require('../core/validate');
 
 const REMOTE_HTML_PATH = path.join(__dirname, '..', 'remote', 'index.html');
+const REMOTE_LINK_JS_PATH = path.join(__dirname, '..', 'core', 'remote-link.js');
 const TAILSCALE_WARNING = 'Tailscale not detected - remote reachable from this PC only';
 
 function safeEqual(a, b) {
@@ -82,7 +83,9 @@ function selectWsBindAddress({ interfaces = os.networkInterfaces(), allowLan = f
 
 function loadRemoteHtml() {
   try {
-    return fs.readFileSync(REMOTE_HTML_PATH, 'utf8');
+    const html = fs.readFileSync(REMOTE_HTML_PATH, 'utf8');
+    const linkJs = fs.readFileSync(REMOTE_LINK_JS_PATH, 'utf8');
+    return html.replace('/*__REMOTE_LINK__*/', linkJs);
   } catch {
     return '<!doctype html><html><body><h1>My Worship Remote</h1><p>Remote page not found.</p></body></html>';
   }

@@ -38,6 +38,47 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:text="Paste pairing link (optional)"
+                android:textColor="#cbd5e1"
+                android:textSize="13sp"
+                android:layout_marginBottom="4dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginBottom="14dp">
+
+                <EditText
+                    android:id="@+id/input_link"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:background="#141b33"
+                    android:hint="http://100.x.x.x:8780/#code=..."
+                    android:textColor="#f8fafc"
+                    android:textColorHint="#64748b"
+                    android:inputType="textUri"
+                    android:singleLine="true"
+                    android:paddingLeft="12dp"
+                    android:paddingRight="12dp" />
+
+                <Button
+                    android:id="@+id/btn_fill_link"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:layout_marginLeft="8dp"
+                    android:background="#1c2647"
+                    android:text="Fill"
+                    android:textColor="#f8fafc"
+                    android:textSize="14sp"
+                    android:paddingLeft="14dp"
+                    android:paddingRight="14dp" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:text="Laptop Tailscale IP"
                 android:textColor="#cbd5e1"
                 android:textSize="13sp"

@@ -27,4 +27,17 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+
+    sourceSets {
+        main {
+            assets.srcDirs += "$buildDir/generated/assets/remoteLink"
+        }
+    }
 }
+
+tasks.register('copySharedRemoteLink', Copy) {
+    from '../../src/core/remote-link.js'
+    into "$buildDir/generated/assets/remoteLink"
+}
+
+preBuild.dependsOn('copySharedRemoteLink')

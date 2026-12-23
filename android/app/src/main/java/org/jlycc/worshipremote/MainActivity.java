@@ -12,6 +12,11 @@ import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import org.json.JSONObject;
+import org.json.JSONTokener;
 
 public class MainActivity extends Activity {
     private static final String PREFS_NAME = "my_worship_remote_prefs";
@@ -23,12 +28,14 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private View setupPanel;
     private View remotePanel;
+    private EditText inputLink;
     private EditText inputIp;
     private EditText inputPort;
     private EditText inputCode;
     private TextView setupError;
     private TextView labelEndpoint;
     private WebView webView;
+    private boolean linkHelperLoaded = false;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -39,6 +46,7 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         setupPanel = findViewById(R.id.setup_panel);
         remotePanel = findViewById(R.id.remote_panel);
+        inputLink = findViewById(R.id.input_link);
         inputIp = findViewById(R.id.input_ip);
         inputPort = findViewById(R.id.input_port);
         inputCode = findViewById(R.id.input_code);
@@ -51,6 +59,9 @@ public class MainActivity extends Activity {
         ws.setDomStorageEnabled(true);
         ws.setCacheMode(WebSettings.LOAD_NO_CACHE);
         webView.setWebViewClient(new WebViewClient());
+
+        Button btnFillLink = findViewById(R.id.btn_fill_link);
+        btnFillLink.setOnClickListener(v -> onFillLinkClicked());
 
         Button btnConnect = findViewById(R.id.btn_connect);
         btnConnect.setOnClickListener(v -> onConnectClicked());
@@ -111,12 +122,75 @@ public class MainActivity extends Activity {
         openRemote(ip, port, code);
     }
 
+    private void ensureLinkHelperLoaded(Runnable onReady) {
+        if (linkHelperLoaded) {
+            onReady.run();
+            return;
+        }
+        try (InputStream is = getAssets().open("remote-link.js");
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[2048];
+            int n;
+            while ((n = is.read(buf)) != -1) out.write(buf, 0, n);
+            String js = out.toString(StandardCharsets.UTF_8.name());
+            webView.setWebViewClient(new WebViewClient() {
+                @Override
+                public void onPageFinished(WebView view, String url) {
+                    webView.setWebViewClient(new WebViewClient());
+                    linkHelperLoaded = true;
+                    onReady.run();
+                }
+            });
+            webView.loadDataWithBaseURL(null, "<script>" + js + "</script>", "text/html", "utf-8", null);
+        } catch (Exception e) {
+            setupError.setText("Could not load link parser.");
+        }
+    }
+
+    private void onFillLinkClicked() {
+        String raw = inputLink.getText().toString().trim();
+        if (raw.isEmpty()) {
+            setupError.setText("Paste a pairing link first.");
+            return;
+        }
+        // Reuse shared src/core/remote-link.js parser via WebView so parsing lives in one place.
+        ensureLinkHelperLoaded(() -> {
+            String expr = "JSON.stringify(window.RemoteLink ? window.RemoteLink.parsePairingLink("
+                    + JSONObject.quote(raw) + ") : null)";
+            webView.evaluateJavascript(expr, value -> {
+                try {
+                    Object decoded = new JSONTokener(value).nextValue();
+                    if (!(decoded instanceof String) || "null".equals(decoded)) {
+                        setupError.setText("Invalid pairing link.");
+                        return;
+                    }
+                    JSONObject obj = new JSONObject((String) decoded);
+                    String ip = obj.optString("ip", "");
+                    String port = obj.optString("port", "");
+                    String code = obj.optString("code", "");
+                    if (ip.isEmpty() && code.isEmpty()) {
+                        setupError.setText("Invalid pairing link.");
+                        return;
+                    }
+                    if (!ip.isEmpty()) inputIp.setText(ip);
+                    if (!port.isEmpty()) inputPort.setText(port);
+                    if (!code.isEmpty()) inputCode.setText(code);
+                    setupError.setText("");
+                } catch (Exception e) {
+                    setupError.setText("Invalid pairing link.");
+                }
+            });
+        });
+    }
+
     private void showSetup() {
+        linkHelperLoaded = false;
         remotePanel.setVisibility(View.GONE);
         setupPanel.setVisibility(View.VISIBLE);
     }
 
     private void openRemote(String ip, String port, String code) {
+        linkHelperLoaded = false;
         setupPanel.setVisibility(View.GONE);
         remotePanel.setVisibility(View.VISIBLE);
         labelEndpoint.setText("http://" + ip + ":" + port + "/");

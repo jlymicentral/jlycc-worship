@@ -52,4 +52,31 @@
 - QR code pairing.
 - TLS/`wss://` (Tailscale WireGuard tunnel handles encryption).
 
+## QR Pairing (added on top of REPORT11)
+- **Shared link builder & parser**: `src/core/remote-link.js` (`RemoteLink.buildPairingLink`, `RemoteLink.parsePairingLink`) — single UMD module used by:
+  - PC renderer (`src/renderer/index.html` + `src/renderer/app.js`).
+  - Phone web page (`src/remote/index.html`, injected inline by `src/main/ws-server.js` `loadRemoteHtml()` so still 1 HTTP request and zero duplication).
+  - Android APK setup screen (`android/app/build.gradle` copies `../../src/core/remote-link.js` into generated assets `build/generated/assets/remoteLink`; `MainActivity.java` adds optional "Paste pairing link" + "Fill" button and evaluates `RemoteLink.parsePairingLink(...)` inside the WebView).
+- **Offline QR encoder**: `src/renderer/qr.js` (`QrCode.encodeQr`, `QrCode.renderQrSvg`) — zero dependencies, no CDN, ISO/IEC 18004 Byte mode, ECC Level M (Versions 1–10), renders crisp inline SVG.
+- **Remote settings panel**: `src/renderer/app.js` (`buildPairingQrBlock`, `buildRemoteInstructionsHtml`, `openWsModal`):
+  - Renders QR code + `"Copy Link"` button ONLY when Remote is ON (`running === true`) AND a Tailscale IP exists AND a pairing code is set.
+  - Hides QR and displays warning text when Remote is OFF, in LAN mode, or localhost only.
+  - Refreshes QR and Copy Link live on port/code input change; never logs the pairing code.
+- **Phone page**: `src/remote/index.html` parses `#code=...` via `RemoteLink.parsePairingLink(location.hash)`, stores in `localStorage`, strips hash via `history.replaceState`, and auto-connects. Hash is never sent to the server.
+- **Bug fixed during verification**: `src/renderer/qr.js` `writeFormatInfo` bottom-left vertical strip order corrected so bits 14..8 map to `(size-1, 8)..(size-7, 8)`.
+
+### QR TESTED vs NOT TESTED
+- **TESTED**:
+  - `npm test` — 65 tests, **64 passed**, **1 failed** (known env issue: `tests/ai-setup.test.js:114` `spawnSync ruby ENOENT`).
+  - All 10 tests in `tests/android-remote.test.js` passed, including:
+    - `RemoteLink` build/parse round trips, URL-encoding, hash-only, default port, invalid inputs.
+    - QR deterministic matrix output + real OpenCV `cv2.QRCodeDetector` decode check on `HELLO WORLD`, `http://100.85.12.34:8780/#code=654321`, and URL-encoded `http://100.120.45.67:9123/#code=a%20b%26c%3D1`.
+    - Phone page VM test: reads `#code` from hash, saves to `localStorage`, strips hash via `history.replaceState`, auto-connects and sends `{ cmd: 'auth', code }`.
+    - Instructions panel renders `<svg>` QR + `Copy Link` ONLY when Remote ON + Tailscale IP; hides QR on OFF, LAN-opt-in, and localhost-only.
+  - `node --check` on all `src/renderer/*.js` and `src/main/**/*.js` passed (via `tests/fix-round1.test.js`).
+- **NOT TESTED**:
+  - Real phone camera scan (no phone available on R9).
+  - Android APK Gradle build (`assembleDebug` + `copySharedRemoteLink` task) — no Android SDK on R9.
+  - Live Electron modal visual inspection of QR SVG and live input refresh.
+
 RESULT: DONE

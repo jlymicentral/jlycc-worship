@@ -226,6 +226,7 @@
     </section>
   </main>
 
+  <script>/*__REMOTE_LINK__*/</script>
   <script>
     (function () {
       'use strict';
@@ -434,12 +435,14 @@
       $('btn-item-prev').addEventListener('click', () => send({ cmd: 'prevItem' }));
       $('btn-item-next').addEventListener('click', () => send({ cmd: 'nextItem' }));
 
-      // Check hash fragment (#code=...) from Android APK wrapper and strip it immediately.
-      const hashMatch = (location.hash || '').match(/(?:^#|&)code=([^&]+)/);
-      if (hashMatch) {
-        const fromHash = decodeURIComponent(hashMatch[1]).trim();
-        if (fromHash) {
-          pairingCode = fromHash;
+      // Check hash fragment (#code=...) from QR scan / Android APK wrapper and strip it immediately.
+      const rawHash = location.hash || '';
+      if (rawHash) {
+        const parsedHash = window.RemoteLink && typeof window.RemoteLink.parsePairingLink === 'function'
+          ? window.RemoteLink.parsePairingLink(rawHash)
+          : null;
+        if (parsedHash && parsedHash.code) {
+          pairingCode = parsedHash.code;
           try { localStorage.setItem(STORAGE_KEY, pairingCode); } catch (_) {}
         }
         try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {}
