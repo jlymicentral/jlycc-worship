@@ -1,6 +1,6 @@
-appId: app.freeshow
-productName: FreeShow
-artifactName: FreeShow-${version}-${arch}.${ext}
+appId: com.jlycc.myworship
+productName: My Worship
+artifactName: My-Worship-${version}-${os}-${arch}.${ext}
 electronLanguages:
     - en-US
 
@@ -31,6 +31,7 @@ extraResources:
 
 win:
     target: NSIS
+    artifactName: My-Worship-${version}-win-${arch}.${ext}
     icon: build/public/icon.png
     asarUnpack:
         - "**/node_modules/macadam/**/*.node"
@@ -38,11 +39,6 @@ win:
         - "**/node_modules/openmediatransport/**"
         - "**/assets/bin/aero-peek-helper.exe"
         - "**/assets/bin/hid-input-helper.exe"
-    azureSignOptions:
-        publisherName: Live Church Solutions
-        endpoint: https://wus2.codesigning.azure.net/
-        certificateProfileName: FreeShow
-        codeSigningAccountName: FreeShow
 
 # linux
 
