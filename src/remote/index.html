@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#0b1020" />
+  <title>My Worship Remote</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --surface: #141b33;
+      --surface-2: #1c2647;
+      --border: #2a3763;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --live: #16a34a;
+      --warn: #f59e0b;
+      --danger: #dc2626;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh;
+    }
+    .app {
+      max-width: 560px;
+      margin: 0 auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+    }
+    .brand {
+      font-weight: 700;
+      font-size: 16px;
+    }
+    .status {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .status.ok { background: rgba(22, 163, 74, 0.22); color: #86efac; }
+    .status.warn { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+    .status.err { background: rgba(220, 38, 38, 0.25); color: #fca5a5; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .hidden { display: none !important; }
+    label { font-size: 13px; color: var(--muted); }
+    input[type="text"], input[type="tel"] {
+      width: 100%;
+      min-height: 48px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 20px;
+      letter-spacing: 2px;
+      padding: 10px 14px;
+      text-align: center;
+    }
+    button {
+      min-height: 48px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    button:active { transform: scale(0.98); filter: brightness(1.12); }
+    button.primary { background: var(--accent); border-color: #2563eb; }
+    button.live { background: var(--live); border-color: #15803d; }
+    button.active { outline: 2px solid var(--warn); background: rgba(245, 158, 11, 0.22); }
+    button.small { min-height: 40px; padding: 0 12px; font-size: 13px; }
+    .pair-error { color: #fca5a5; font-size: 13px; min-height: 18px; }
+    .slide-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .slide-count {
+      font-weight: 700;
+      color: var(--text);
+    }
+    .slide-text {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      min-height: 110px;
+      white-space: pre-wrap;
+      font-size: 17px;
+      line-height: 1.45;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    .big { min-height: 60px; font-size: 17px; }
+    .section-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    .schedule {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 280px;
+      overflow-y: auto;
+    }
+    .sched-item {
+      width: 100%;
+      text-align: left;
+      padding: 12px;
+      min-height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 14px;
+    }
+    .sched-item.is-live {
+      background: rgba(22, 163, 74, 0.22);
+      border-color: var(--live);
+    }
+    .sched-sub {
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .footer-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .hint { font-size: 12px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">My Worship Remote</div>
+      <div id="status" class="status">Disconnected</div>
+    </header>
+
+    <section id="pair-panel" class="card">
+      <div class="section-title">Pair with PC</div>
+      <label for="pair-code">Enter pairing code shown in My Worship (Remote Control)</label>
+      <input id="pair-code" type="tel" inputmode="numeric" autocomplete="one-time-code" placeholder="000000" maxlength="20" />
+      <button id="btn-pair" class="primary big" type="button">Connect</button>
+      <div id="pair-error" class="pair-error"></div>
+    </section>
+
+    <section id="remote-panel" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="card">
+        <div class="slide-meta">
+          <span id="live-title">Not live</span>
+          <span id="slide-count" class="slide-count">Slide 0 of 0</span>
+        </div>
+        <div id="slide-text" class="slide-text">No live slide</div>
+      </div>
+
+      <div class="card">
+        <div class="grid-2">
+          <button id="btn-prev" class="big" type="button">Prev</button>
+          <button id="btn-next" class="primary big" type="button">Next</button>
+        </div>
+        <button id="btn-golive" class="live big" type="button">Go Live</button>
+        <div class="grid-3">
+          <button id="btn-logo" type="button">Logo</button>
+          <button id="btn-black" type="button">Black</button>
+          <button id="btn-clear" type="button">Clear</button>
+        </div>
+        <div class="grid-2">
+          <button id="btn-item-prev" type="button">Item Prev</button>
+          <button id="btn-item-next" type="button">Item Next</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">Schedule (tap to select)</div>
+        <div id="schedule-list" class="schedule"></div>
+      </div>
+
+      <div class="footer-row">
+        <span class="hint">Over Tailscale encrypted tunnel</span>
+        <button id="btn-unpair" class="small" type="button">Change Code</button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+      const STORAGE_KEY = 'mw_remote_code';
+      const $ = (id) => document.getElementById(id);
+
+      const statusEl = $('status');
+      const pairPanel = $('pair-panel');
+      const remotePanel = $('remote-panel');
+      const pairInput = $('pair-code');
+      const pairError = $('pair-error');
+      const liveTitle = $('live-title');
+      const slideCount = $('slide-count');
+      const slideText = $('slide-text');
+      const scheduleList = $('schedule-list');
+      const btnLogo = $('btn-logo');
+      const btnBlack = $('btn-black');
+      const btnClear = $('btn-clear');
+
+      let pairingCode = '';
+      let ws = null;
+      let reconnectTimer = null;
+      let reconnectDelay = 1000;
+      let authed = false;
+      let shouldReconnect = true;
+
+      function setStatus(text, kind) {
+        statusEl.textContent = text;
+        statusEl.className = 'status' + (kind ? ' ' + kind : '');
+      }
+
+      function showPair(msg) {
+        authed = false;
+        pairPanel.classList.remove('hidden');
+        remotePanel.classList.add('hidden');
+        pairError.textContent = msg || '';
+        if (pairingCode) pairInput.value = pairingCode;
+      }
+
+      function showRemote() {
+        authed = true;
+        pairPanel.classList.add('hidden');
+        remotePanel.classList.remove('hidden');
+        pairError.textContent = '';
+      }
+
+      function send(payload) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify(payload));
+        }
+      }
+
+      function renderState(state) {
+        if (!state) return;
+        const liveItem = state.liveItem || null;
+        const slides = liveItem && Array.isArray(liveItem.slides) ? liveItem.slides : [];
+        const slideIdx = Number.isInteger(state.liveSlideIndex) ? state.liveSlideIndex : 0;
+
+        if (liveItem && slides.length > 0) {
+          liveTitle.textContent = liveItem.title || 'Live';
+          slideCount.textContent = 'Slide ' + (slideIdx + 1) + ' of ' + slides.length;
+          const activeSlide = state.liveSlide || slides[slideIdx];
+          slideText.textContent = activeSlide && activeSlide.text ? activeSlide.text : '(No text)';
+        } else {
+          liveTitle.textContent = 'Not live';
+          slideCount.textContent = 'Slide 0 of 0';
+          slideText.textContent = 'No live slide';
+        }
+
+        btnLogo.classList.toggle('active', Boolean(state.logo));
+        btnBlack.classList.toggle('active', Boolean(state.black));
+        btnClear.classList.toggle('active', Boolean(state.clear));
+
+        const items = state.schedule && Array.isArray(state.schedule.items) ? state.schedule.items : [];
+        scheduleList.innerHTML = '';
+        if (items.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'hint';
+          empty.textContent = 'Schedule is empty.';
+          scheduleList.appendChild(empty);
+          return;
+        }
+        items.forEach((item, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'sched-item' + (idx === state.liveItemIndex ? ' is-live' : '');
+          const titleSpan = document.createElement('span');
+          titleSpan.textContent = item.title || ('Item ' + (idx + 1));
+          const subSpan = document.createElement('span');
+          subSpan.className = 'sched-sub';
+          const count = Array.isArray(item.slides) ? item.slides.length : 0;
+          subSpan.textContent = (idx === state.liveItemIndex ? 'LIVE · ' : '') + count + ' slides';
+          btn.appendChild(titleSpan);
+          btn.appendChild(subSpan);
+          btn.addEventListener('click', () => {
+            send({ cmd: 'goLive', itemIndex: idx, slideIndex: 0 });
+          });
+          scheduleList.appendChild(btn);
+        });
+      }
+
+      function scheduleReconnect() {
+        if (!shouldReconnect || !pairingCode) return;
+        clearTimeout(reconnectTimer);
+        setStatus('Reconnecting...', 'warn');
+        reconnectTimer = setTimeout(connect, reconnectDelay);
+        reconnectDelay = Math.min(reconnectDelay * 1.5, 10000);
+      }
+
+      function connect() {
+        clearTimeout(reconnectTimer);
+        if (ws) {
+          try { ws.close(); } catch (_) {}
+          ws = null;
+        }
+        if (!pairingCode) {
+          showPair('');
+          return;
+        }
+        shouldReconnect = true;
+        setStatus('Connecting...', 'warn');
+        const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const url = proto + '//' + location.host + '/';
+        const sock = new WebSocket(url);
+        ws = sock;
+
+        sock.addEventListener('open', () => {
+          reconnectDelay = 1000;
+          sock.send(JSON.stringify({ cmd: 'auth', code: pairingCode }));
+        });
+
+        sock.addEventListener('message', (ev) => {
+          let msg;
+          try { msg = JSON.parse(ev.data); } catch (_) { return; }
+          if (msg.type === 'state' && msg.state) {
+            renderState(msg.state);
+            return;
+          }
+          if (!msg.ok) {
+            const errText = msg.error || 'Command failed';
+            if (/pairing code/i.test(errText)) {
+              shouldReconnect = false;
+              setStatus('Invalid code', 'err');
+              showPair(errText);
+            } else if (/locked|too many/i.test(errText)) {
+              shouldReconnect = false;
+              setStatus('Locked', 'err');
+              showPair(errText);
+            }
+            return;
+          }
+          if (msg.cmd === 'auth') {
+            try { localStorage.setItem(STORAGE_KEY, pairingCode); } catch (_) {}
+            setStatus('Connected', 'ok');
+            showRemote();
+          }
+          if (msg.state) {
+            renderState(msg.state);
+          }
+        });
+
+        sock.addEventListener('close', () => {
+          if (ws !== sock) return;
+          ws = null;
+          if (authed) {
+            setStatus('Disconnected', 'warn');
+          }
+          scheduleReconnect();
+        });
+
+        sock.addEventListener('error', () => {
+          if (ws !== sock) return;
+          setStatus('Connection error', 'err');
+        });
+      }
+
+      $('btn-pair').addEventListener('click', () => {
+        const code = pairInput.value.trim();
+        if (!code) {
+          pairError.textContent = 'Enter pairing code.';
+          return;
+        }
+        pairingCode = code;
+        connect();
+      });
+      pairInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') $('btn-pair').click();
+      });
+
+      $('btn-unpair').addEventListener('click', () => {
+        shouldReconnect = false;
+        clearTimeout(reconnectTimer);
+        try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+        pairingCode = '';
+        if (ws) { try { ws.close(); } catch (_) {} ws = null; }
+        setStatus('Disconnected', '');
+        showPair('');
+      });
+
+      $('btn-prev').addEventListener('click', () => send({ cmd: 'prev' }));
+      $('btn-next').addEventListener('click', () => send({ cmd: 'next' }));
+      $('btn-golive').addEventListener('click', () => send({ cmd: 'goLive' }));
+      btnLogo.addEventListener('click', () => send({ cmd: 'logo' }));
+      btnBlack.addEventListener('click', () => send({ cmd: 'black' }));
+      btnClear.addEventListener('click', () => send({ cmd: 'clear' }));
+      $('btn-item-prev').addEventListener('click', () => send({ cmd: 'prevItem' }));
+      $('btn-item-next').addEventListener('click', () => send({ cmd: 'nextItem' }));
+
+      // Check hash fragment (#code=...) from Android APK wrapper and strip it immediately.
+      const hashMatch = (location.hash || '').match(/(?:^#|&)code=([^&]+)/);
+      if (hashMatch) {
+        const fromHash = decodeURIComponent(hashMatch[1]).trim();
+        if (fromHash) {
+          pairingCode = fromHash;
+          try { localStorage.setItem(STORAGE_KEY, pairingCode); } catch (_) {}
+        }
+        try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {}
+      } else {
+        try { pairingCode = localStorage.getItem(STORAGE_KEY) || ''; } catch (_) {}
+      }
+
+      if (pairingCode) {
+        pairInput.value = pairingCode;
+        connect();
+      } else {
+        showPair('');
+      }
+    })();
+  </script>
+</body>
+</html>
