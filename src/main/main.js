@@ -468,6 +468,7 @@ function registerIpc() {
   handle('songs:list', (query) => store.listSongs(cleanString(query, 200)));
   handle('songs:save', (song) => store.saveSong(song));
   handle('songs:delete', (id) => store.deleteSong(cleanString(id, 100)));
+  handle('songs:parse', (text) => parseLyrics(typeof text === 'string' ? text : ''));
 
   // Bibles / Scriptures
   handle('bibles:list', () => listBibleMeta());

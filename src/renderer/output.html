@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data:; media-src 'self' file:; style-src 'self' 'unsafe-inline';" />
+  <title>JLY Worship Output</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+      color: #fff;
+      font-family: "Segoe UI", Inter, Arial, sans-serif;
+    }
+    #stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: #000;
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+    }
+    #media-img, #media-video, #logo-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: none;
+      z-index: 1;
+    }
+    #logo-img {
+      padding: 6vmin;
+      z-index: 3;
+      background: #000;
+    }
+    #text-box {
+      position: relative;
+      z-index: 2;
+      width: 88vw;
+      max-height: 84vh;
+      white-space: pre-wrap;
+      word-break: break-word;
+      line-height: 1.24;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #alert-banner {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 10;
+      background: rgba(15, 23, 42, 0.92);
+      border-top: 4px solid #f59e0b;
+      color: #fff;
+      font-size: 3.4vmin;
+      font-weight: 600;
+      padding: 1.6vmin 3vmin;
+      text-align: center;
+      display: none;
+    }
+    #countdown-box {
+      position: fixed;
+      top: 3vmin;
+      right: 3.5vmin;
+      z-index: 11;
+      background: rgba(15, 23, 42, 0.86);
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      border-radius: 1.2vmin;
+      padding: 1.2vmin 2.4vmin;
+      text-align: right;
+      display: none;
+    }
+    #countdown-label {
+      font-size: 2vmin;
+      color: #cbd5e1;
+      margin-bottom: 0.2vmin;
+    }
+    #countdown-time {
+      font-size: 5vmin;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: #f8fafc;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <img id="media-img" alt="" />
+    <video id="media-video" autoplay loop muted playsinline></video>
+    <div id="text-box"></div>
+    <img id="logo-img" alt="Logo" />
+  </div>
+  <div id="alert-banner"></div>
+  <div id="countdown-box">
+    <div id="countdown-label"></div>
+    <div id="countdown-time">00:00</div>
+  </div>
+  <script src="output.js"></script>
+</body>
+</html>

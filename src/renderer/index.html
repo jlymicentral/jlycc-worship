@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data:; media-src 'self' file:; style-src 'self' 'unsafe-inline';" />
+  <title>JLY Worship</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Live Control Toolbar -->
+    <header class="topbar">
+      <div class="topbar-group">
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <span>JLY Worship</span>
+        </div>
+        <button id="btn-prev-item" title="Previous Schedule Item">⏮ Item</button>
+        <button id="btn-prev-slide" title="Previous Slide (Up/Left/PageUp)">◀ Prev</button>
+        <button id="btn-go-live" class="primary" title="Send Preview to Live">Go Live</button>
+        <button id="btn-next-slide" title="Next Slide (Down/Right/PageDown)">Next ▶</button>
+        <button id="btn-next-item" title="Next Schedule Item">Item ⏭</button>
+      </div>
+
+      <div class="topbar-group">
+        <button id="btn-logo" title="Toggle Logo (L)">Logo</button>
+        <button id="btn-clear" title="Toggle Clear Text (C)">Clear</button>
+        <button id="btn-black" title="Toggle Black Screen (B)">Black</button>
+        <button id="btn-output-toggle" title="Show/Hide Output Window">Output</button>
+        <button id="btn-ws-open" title="WebSocket Remote Settings">Remote</button>
+        <button id="btn-mode-toggle" title="Dark / Light Mode">Light</button>
+      </div>
+    </header>
+
+    <!-- Main 3-panel area -->
+    <main class="workspace">
+      <!-- Schedule (left) -->
+      <section class="panel">
+        <div class="panel-header">
+          <span>Schedule</span>
+          <div style="display:flex;gap:4px;">
+            <button id="btn-sched-open" class="small">Open</button>
+            <button id="btn-sched-save" class="small">Save</button>
+          </div>
+        </div>
+        <div class="schedule-title-row">
+          <input id="schedule-title" type="text" placeholder="Service title" />
+          <button id="btn-sched-new" class="small">New</button>
+        </div>
+        <div class="panel-body">
+          <ul id="schedule-list" class="schedule-list"></ul>
+          <div id="schedule-empty" class="empty-state">Add songs, scriptures, media, or presentations from the tabs below.</div>
+        </div>
+      </section>
+
+      <!-- Preview (middle) -->
+      <section class="panel">
+        <div class="panel-header preview-head">
+          <span>Preview</span>
+          <span id="preview-item-title" class="muted">None selected</span>
+        </div>
+        <div class="panel-body">
+          <div class="monitor-split">
+            <div id="preview-stage" class="stage-box">
+              <img id="preview-img" class="stage-media" style="display:none;" alt="" />
+              <video id="preview-video" class="stage-media" style="display:none;" muted loop></video>
+              <div id="preview-text" class="stage-text"></div>
+            </div>
+            <div id="preview-slides" class="slide-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live (right) -->
+      <section class="panel">
+        <div class="panel-header live-head">
+          <span>Live</span>
+          <span id="live-status" class="badge">Standby</span>
+        </div>
+        <div class="panel-body">
+          <div class="monitor-split">
+            <div id="live-stage" class="stage-box">
+              <img id="live-img" class="stage-media" style="display:none;" alt="" />
+              <video id="live-video" class="stage-media" style="display:none;" muted loop></video>
+              <div id="live-text" class="stage-text"></div>
+              <div id="live-flag" class="stage-overlay-flag" style="display:none;"></div>
+            </div>
+            <div id="live-slides" class="slide-list"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Resource Bin -->
+    <section class="resource-bin">
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="songs">Songs</button>
+        <button class="tab-btn" data-tab="scriptures">Scriptures</button>
+        <button class="tab-btn" data-tab="media">Media</button>
+        <button class="tab-btn" data-tab="presentations">Presentations</button>
+        <button class="tab-btn" data-tab="themes">Themes</button>
+        <button class="tab-btn" data-tab="overlays">Alerts &amp; Clock</button>
+      </div>
+
+      <!-- Songs Tab -->
+      <div id="tab-songs" class="tab-pane active">
+        <div class="toolbar-row">
+          <input id="song-search" type="search" placeholder="Search songs by title, author, or lyrics..." />
+          <button id="btn-song-new" class="primary">+ New Song</button>
+        </div>
+        <div id="songs-grid" class="resource-grid"></div>
+      </div>
+
+      <!-- Scriptures Tab -->
+      <div id="tab-scriptures" class="tab-pane">
+        <div class="toolbar-row">
+          <select id="bible-select"></select>
+          <input id="scripture-query" type="text" placeholder="e.g. John 3:16, Jn 3:16-18, Juan 3:16, Awit 23" />
+          <button id="btn-scripture-search" class="primary">Search</button>
+          <button id="btn-scripture-add">Add to Schedule</button>
+          <button id="btn-scripture-live">Go Live</button>
+          <button id="btn-bible-import">Import Bible JSON</button>
+        </div>
+        <div id="scripture-error" class="muted" style="color:#f87171;"></div>
+        <div id="scripture-results" class="verse-results"></div>
+      </div>
+
+      <!-- Media Tab -->
+      <div id="tab-media" class="tab-pane">
+        <div class="toolbar-row">
+          <button id="btn-media-import" class="primary">+ Import Images / Video</button>
+          <span class="muted">Video playback is basic (HTML5 video).</span>
+        </div>
+        <div id="media-grid" class="resource-grid"></div>
+      </div>
+
+      <!-- Presentations Tab -->
+      <div id="tab-presentations" class="tab-pane">
+        <div class="toolbar-row">
+          <button id="btn-pres-new" class="primary">+ New Presentation</button>
+        </div>
+        <div id="pres-grid" class="resource-grid"></div>
+      </div>
+
+      <!-- Themes Tab -->
+      <div id="tab-themes" class="tab-pane">
+        <div class="toolbar-row">
+          <button id="btn-theme-new" class="primary">+ New Theme</button>
+          <span class="muted">Active theme applies to Preview and Output.</span>
+        </div>
+        <div id="themes-grid" class="resource-grid"></div>
+      </div>
+
+      <!-- Alerts & Countdown Tab -->
+      <div id="tab-overlays" class="tab-pane">
+        <div class="toolbar-row">
+          <strong>Alert Banner:</strong>
+          <input id="alert-input" type="text" placeholder="Short message to overlay on output..." style="flex:1;max-width:440px;" />
+          <button id="btn-alert-show" class="primary">Show Alert</button>
+          <button id="btn-alert-clear">Clear Alert</button>
+        </div>
+        <div class="toolbar-row">
+          <strong>Countdown:</strong>
+          <input id="countdown-label" type="text" placeholder="Label (optional, e.g. Service starts in)" style="width:240px;" />
+          <input id="countdown-minutes" type="number" min="0" max="240" value="5" style="width:76px;" />
+          <span class="muted">min</span>
+          <button id="btn-countdown-start" class="primary">Start Clock</button>
+          <button id="btn-countdown-clear">Clear Clock</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Reusable Modal -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <span id="modal-title">Edit</span>
+        <button id="modal-close" class="small">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+      <div id="modal-footer" class="modal-footer"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

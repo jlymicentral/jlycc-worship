@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('jly', {
   listSongs: (query) => ipcRenderer.invoke('songs:list', query),
   saveSong: (song) => ipcRenderer.invoke('songs:save', song),
   deleteSong: (id) => ipcRenderer.invoke('songs:delete', id),
+  parseLyrics: (text) => ipcRenderer.invoke('songs:parse', text),
 
   // Scriptures
   listBibles: () => ipcRenderer.invoke('bibles:list'),
