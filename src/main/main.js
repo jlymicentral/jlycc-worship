@@ -5,13 +5,15 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');
-const { app, BrowserWindow, Menu, dialog, ipcMain, screen } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, screen } = require('electron');
 
 const { createStore } = require('../db/store');
 const { createPresentationState } = require('./state');
 const { createWsControlServer } = require('./ws-server');
 const { createApiServer } = require('./api-server');
 const { createCommands } = require('./commands');
+const { createAiClient } = require('./ai');
+const { runSkill, applySkillPreview } = require('./ai-skills');
 const { parseLyrics } = require('../core/lyrics');
 const { normalizeBibleJson } = require('../core/scripture');
 const { serializeStandaloneSchedule } = require('../core/schedule');
@@ -35,6 +37,7 @@ let presState = null;
 let commands = null;
 let wsServer = null;
 let apiServer = null;
+let aiClient = null;
 const bibleCache = new Map();
 
 function readCliArg(flag, fallback = '') {
@@ -918,6 +921,18 @@ function registerIpc() {
     return res;
   });
   handle('connector:pull', async (payload) => commands.pullJlycc(payload));
+
+  // AI Quick Connect (strictly main-process only; status never returns secrets)
+  handle('ai:connect', (payload) => aiClient.connect(payload));
+  handle('ai:status', () => aiClient.getStatus());
+  handle('ai:test', () => aiClient.testConnection());
+  handle('ai:disconnect', () => aiClient.disconnect());
+  handle('ai:run', async (skillId, input) => {
+    if (isPlainObject(input) && input.confirm === true && input.preview) {
+      return applySkillPreview({ skillId, preview: input.preview, commands });
+    }
+    return runSkill({ skillId, input, aiClient, commands });
+  });
 }
 
 async function boot() {
@@ -962,6 +977,11 @@ async function boot() {
     schedulesDir: path.join(app.getPath('userData'), 'schedules'),
     mediaDir: path.join(app.getPath('userData'), 'media'),
     approvedSongsRoots: [path.join(app.getPath('userData'), 'songs')],
+  });
+
+  aiClient = createAiClient({
+    userDataDir: IS_SMOKE ? null : app.getPath('userData'),
+    safeStorage,
   });
 
   // Seed one starter song in the schedule so first launch feels immediately usable.

@@ -93,6 +93,13 @@ contextBridge.exposeInMainWorld('jly', {
   bootstrap: (payload) => ipcRenderer.invoke('setup:bootstrap', payload),
   pullJlycc: (payload) => ipcRenderer.invoke('connector:pull', payload),
 
+  // AI Quick Connect (only these 5 IPC methods exposed)
+  aiConnect: (payload) => ipcRenderer.invoke('ai:connect', payload),
+  aiStatus: () => ipcRenderer.invoke('ai:status'),
+  aiTest: () => ipcRenderer.invoke('ai:test'),
+  aiDisconnect: () => ipcRenderer.invoke('ai:disconnect'),
+  aiRun: (skillId, input) => ipcRenderer.invoke('ai:run', skillId, input),
+
   // Events
   onState: (cb) => subscribe('event:state', cb),
   onSettings: (cb) => subscribe('event:settings', cb),
