@@ -52,7 +52,7 @@ jobs:
 
   build-macos:
     name: Build macOS DMG (arm64 + x64, unsigned)
-    runs-on: macos-latest
+    runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
 
