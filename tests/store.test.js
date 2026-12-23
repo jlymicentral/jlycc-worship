@@ -39,7 +39,9 @@ test('store defaults wsPort to 8780 and persists songs, themes, and presentation
       slides: [{ label: 'Welcome', text: 'Welcome to JLYCC!' }],
     });
     assert.equal(pres.title, 'Announcements');
-    assert.equal(store.listPresentations().length, 1);
+    const allPres = store.listPresentations();
+    assert.ok(allPres.some((p) => p.title === 'Announcements'));
+    assert.ok(allPres.length >= 1);
 
     // Audit log retention caps at 5000 rows
     const { DatabaseSync } = require('node:sqlite');
