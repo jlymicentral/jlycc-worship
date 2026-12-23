@@ -8,6 +8,17 @@ const { DEFAULT_THEMES, STARTER_SONGS, STARTER_PRESENTATIONS, DEFAULT_SETTINGS }
 const { migrateDarkOnlySettings } = require('../core/layout');
 const { validateSong, validateCollection, validateTheme, validatePresentation, validateTokenInput } = require('../core/validate');
 const { emptyMarkData, normalizeMarkData } = require('../core/video-marks');
+const {
+  HARD_EXPIRY_MS,
+  generatePresenterToken,
+  hashPresenterToken,
+  verifyPresenterToken,
+  sanitizeLabel,
+  normalizeScope,
+  isScopeEmpty,
+  computeExtendExpiry,
+  appendActivity,
+} = require('../core/presenter-share');
 
 const MAX_AUDIT_ROWS = 5000;
 
@@ -101,6 +112,22 @@ function createStore(dbPath) {
       duration REAL NOT NULL DEFAULT 0,
       data_json TEXT NOT NULL,
       updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS presenter_shares (
+      id TEXT PRIMARY KEY,
+      label TEXT NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      scope_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      revoked_at TEXT,
+      last_seen_at TEXT,
+      extended_count INTEGER NOT NULL DEFAULT 0,
+      handover_active INTEGER NOT NULL DEFAULT 0,
+      require_request INTEGER NOT NULL DEFAULT 0,
+      request_pending INTEGER NOT NULL DEFAULT 0,
+      post_prompt_state TEXT NOT NULL DEFAULT '',
+      activity_json TEXT NOT NULL DEFAULT '[]'
     );
   `);
 
@@ -464,6 +491,179 @@ function createStore(dbPath) {
           'SELECT id, ts, token_id AS tokenId, token_name AS tokenName, scope, method, path, status, summary FROM audit_log ORDER BY id DESC LIMIT ?'
         )
         .all(safeLimit);
+    },
+
+    // Presenter share links (SHA-256 hashed tokens only; raw token returned ONCE on create)
+    createPresenterShare(input = {}, { nowMs = Date.now(), ttlMs = HARD_EXPIRY_MS } = {}) {
+      const scope = normalizeScope(input.scope || {
+        collectionIds: input.collectionIds,
+        itemIds: input.itemIds,
+      });
+      if (isScopeEmpty(scope)) {
+        throw new Error('Select at least one collection or schedule item to share.');
+      }
+      const label = sanitizeLabel(input.label);
+      const id = makeId('share');
+      const rawToken = generatePresenterToken();
+      const tokenHash = hashPresenterToken(rawToken);
+      const createdAtMs = Number(nowMs);
+      const clampedTtl = Math.max(60_000, Math.min(HARD_EXPIRY_MS, Number(ttlMs) || HARD_EXPIRY_MS));
+      const createdAt = new Date(createdAtMs).toISOString();
+      const expiresAt = new Date(createdAtMs + clampedTtl).toISOString();
+      const requireRequest = input.requireRequest ? 1 : 0;
+
+      db.prepare(
+        `INSERT INTO presenter_shares
+          (id, label, token_hash, scope_json, created_at, expires_at, revoked_at, last_seen_at, extended_count, handover_active, require_request, request_pending, post_prompt_state, activity_json)
+         VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, 0, 0, ?, 0, '', '[]')`
+      ).run(id, label, tokenHash, JSON.stringify(scope), createdAt, expiresAt, requireRequest);
+
+      return {
+        share: this.getPresenterShareById(id),
+        token: rawToken,
+      };
+    },
+    listPresenterShares() {
+      return db
+        .prepare('SELECT * FROM presenter_shares ORDER BY created_at DESC')
+        .all()
+        .map((row) => ({
+          id: row.id,
+          label: row.label,
+          tokenHash: row.token_hash,
+          scope: JSON.parse(row.scope_json || '{"collectionIds":[],"itemIds":[]}'),
+          createdAt: row.created_at,
+          expiresAt: row.expires_at,
+          revokedAt: row.revoked_at || null,
+          lastSeenAt: row.last_seen_at || null,
+          extendedCount: Number(row.extended_count) || 0,
+          handoverActive: Boolean(row.handover_active),
+          requireRequest: Boolean(row.require_request),
+          requestPending: Boolean(row.request_pending),
+          postPromptState: row.post_prompt_state || '',
+          activity: JSON.parse(row.activity_json || '[]'),
+        }));
+    },
+    getPresenterShareById(id) {
+      const row = db
+        .prepare('SELECT * FROM presenter_shares WHERE id = ?')
+        .get(String(id || ''));
+      if (!row) return null;
+      return {
+        id: row.id,
+        label: row.label,
+        tokenHash: row.token_hash,
+        scope: JSON.parse(row.scope_json || '{"collectionIds":[],"itemIds":[]}'),
+        createdAt: row.created_at,
+        expiresAt: row.expires_at,
+        revokedAt: row.revoked_at || null,
+        lastSeenAt: row.last_seen_at || null,
+        extendedCount: Number(row.extended_count) || 0,
+        handoverActive: Boolean(row.handover_active),
+        requireRequest: Boolean(row.require_request),
+        requestPending: Boolean(row.request_pending),
+        postPromptState: row.post_prompt_state || '',
+        activity: JSON.parse(row.activity_json || '[]'),
+      };
+    },
+    findPresenterShareByToken(rawToken) {
+      if (typeof rawToken !== 'string' || !rawToken || rawToken.length > 128) return null;
+      if (!/^[A-Za-z0-9_-]+$/.test(rawToken)) return null;
+      const rows = db.prepare('SELECT * FROM presenter_shares').all();
+      let matched = null;
+      for (const row of rows) {
+        if (verifyPresenterToken(rawToken, row.token_hash)) {
+          matched = row;
+        }
+      }
+      if (!matched) return null;
+      return {
+        id: matched.id,
+        label: matched.label,
+        tokenHash: matched.token_hash,
+        scope: JSON.parse(matched.scope_json || '{"collectionIds":[],"itemIds":[]}'),
+        createdAt: matched.created_at,
+        expiresAt: matched.expires_at,
+        revokedAt: matched.revoked_at || null,
+        lastSeenAt: matched.last_seen_at || null,
+        extendedCount: Number(matched.extended_count) || 0,
+        handoverActive: Boolean(matched.handover_active),
+        requireRequest: Boolean(matched.require_request),
+        requestPending: Boolean(matched.request_pending),
+        postPromptState: matched.post_prompt_state || '',
+        activity: JSON.parse(matched.activity_json || '[]'),
+      };
+    },
+    updatePresenterShare(id, patch = {}, { nowMs = Date.now() } = {}) {
+      const current = this.getPresenterShareById(id);
+      if (!current) return null;
+      const next = {
+        handoverActive: patch.handoverActive !== undefined ? Boolean(patch.handoverActive) : current.handoverActive,
+        requireRequest: patch.requireRequest !== undefined ? Boolean(patch.requireRequest) : current.requireRequest,
+        requestPending: patch.requestPending !== undefined ? Boolean(patch.requestPending) : current.requestPending,
+        postPromptState: patch.postPromptState !== undefined ? String(patch.postPromptState || '') : current.postPromptState,
+        lastSeenAt: patch.lastSeenAt !== undefined ? patch.lastSeenAt : current.lastSeenAt,
+        expiresAt: patch.expiresAt !== undefined ? patch.expiresAt : current.expiresAt,
+        extendedCount: patch.extendedCount !== undefined ? Number(patch.extendedCount) : current.extendedCount,
+        revokedAt: patch.revokedAt !== undefined ? patch.revokedAt : current.revokedAt,
+        activity: patch.activityEntry
+          ? appendActivity(current.activity, patch.activityEntry, nowMs)
+          : current.activity,
+      };
+      db.prepare(
+        `UPDATE presenter_shares
+         SET handover_active = ?, require_request = ?, request_pending = ?, post_prompt_state = ?,
+             last_seen_at = ?, expires_at = ?, extended_count = ?, revoked_at = ?, activity_json = ?
+         WHERE id = ?`
+      ).run(
+        next.handoverActive ? 1 : 0,
+        next.requireRequest ? 1 : 0,
+        next.requestPending ? 1 : 0,
+        next.postPromptState,
+        next.lastSeenAt,
+        next.expiresAt,
+        next.extendedCount,
+        next.revokedAt,
+        JSON.stringify(next.activity),
+        current.id
+      );
+      return this.getPresenterShareById(current.id);
+    },
+    revokePresenterShare(id, { nowMs = Date.now(), reason = 'revoked' } = {}) {
+      const current = this.getPresenterShareById(id);
+      if (!current) return null;
+      const ts = new Date(nowMs).toISOString();
+      return this.updatePresenterShare(id, {
+        revokedAt: current.revokedAt || ts,
+        handoverActive: false,
+        requestPending: false,
+        activityEntry: { who: 'operator', what: reason === 'expired' ? 'expired link' : 'revoked link' },
+      }, { nowMs });
+    },
+    extendPresenterShare(id, { nowMs = Date.now(), extendByMs = 24 * 60 * 60 * 1000 } = {}) {
+      const current = this.getPresenterShareById(id);
+      if (!current) return { ok: false, error: 'Share not found.' };
+      const res = computeExtendExpiry(current, nowMs, extendByMs);
+      if (!res.ok) return res;
+      const updated = this.updatePresenterShare(id, {
+        expiresAt: res.expiresAt,
+        extendedCount: res.extendedCount,
+        activityEntry: { who: 'operator', what: 'extended link (max once)' },
+      }, { nowMs });
+      return { ok: true, share: updated };
+    },
+    expireStalePresenterShares(nowMs = Date.now()) {
+      const rows = this.listPresenterShares();
+      const expired = [];
+      for (const s of rows) {
+        if (s.revokedAt) continue;
+        const expMs = Date.parse(s.expiresAt);
+        if (Number.isFinite(expMs) && Number(nowMs) >= expMs) {
+          const updated = this.revokePresenterShare(s.id, { nowMs, reason: 'expired' });
+          if (updated) expired.push(updated);
+        }
+      }
+      return expired;
     },
 
     close() {

@@ -307,6 +307,10 @@ const DEFAULT_SETTINGS = {
   // Phase 1.5 app.jlycc.org read-only connector
   jlyccBaseUrl: '',
   jlyccToken: '',
+  // Presenter share link server (separate listener port from operator remote/API/MCP)
+  presenterEnabled: false,
+  presenterPort: 8785,
+  presenterAllowLan: false,
 };
 
 module.exports = {
