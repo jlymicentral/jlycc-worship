@@ -242,12 +242,38 @@ function createCommands({
     const settings = store.getSettings();
     const themes = store.listThemes();
     const found = themes.find((t) => t.id === settings.activeThemeId) || themes[0];
-    return found ? { ...found, bgImageUrl: resolveMediaUrl(found.bgImage) } : null;
+    return found ? { ...found, bgImageUrl: resolveMediaUrl(found.bgImage), bgVideoUrl: resolveMediaUrl(found.bgVideo) } : null;
+  }
+
+  function resolveThemeById(themeId, fallbackList, fallbackTheme) {
+    if (!themeId) return fallbackTheme;
+    const found = fallbackList.find((t) => t.id === themeId);
+    if (!found) return fallbackTheme;
+    return { ...found, bgImageUrl: resolveMediaUrl(found.bgImage), bgVideoUrl: resolveMediaUrl(found.bgVideo) };
+  }
+
+  function getThemeForItem(item, settings, themes, defaultTheme) {
+    if (!item) return defaultTheme;
+    if (item.type === 'song' && settings.activeSongThemeId) {
+      return resolveThemeById(settings.activeSongThemeId, themes, defaultTheme);
+    }
+    if (item.type === 'scripture' && settings.activeScriptureThemeId) {
+      return resolveThemeById(settings.activeScriptureThemeId, themes, defaultTheme);
+    }
+    if (item.type === 'presentation' && settings.activePresentationThemeId) {
+      return resolveThemeById(settings.activePresentationThemeId, themes, defaultTheme);
+    }
+    return defaultTheme;
   }
 
   function getState() {
     const snapshot = presState.getSnapshot();
     const settings = store.getSettings();
+    const themes = store.listThemes();
+    const activeThemeRaw = themes.find((t) => t.id === settings.activeThemeId) || themes[0];
+    const activeTheme = activeThemeRaw
+      ? { ...activeThemeRaw, bgImageUrl: resolveMediaUrl(activeThemeRaw.bgImage), bgVideoUrl: resolveMediaUrl(activeThemeRaw.bgVideo) }
+      : null;
     const mapSlide = (slide) => {
       if (!slide) return null;
       return {
@@ -259,17 +285,21 @@ function createCommands({
       if (!item) return null;
       return { ...item, slides: (item.slides || []).map(mapSlide) };
     };
+    const previewItem = mapItem(snapshot.previewItem);
+    const liveItem = mapItem(snapshot.liveItem);
     return {
       ...snapshot,
-      previewItem: mapItem(snapshot.previewItem),
+      previewItem,
       previewSlide: mapSlide(snapshot.previewSlide),
-      liveItem: mapItem(snapshot.liveItem),
+      liveItem,
       liveSlide: mapSlide(snapshot.liveSlide),
       schedule: {
         ...snapshot.schedule,
         items: snapshot.schedule.items.map(mapItem),
       },
-      activeTheme: getActiveTheme(),
+      activeTheme,
+      previewTheme: getThemeForItem(previewItem, settings, themes, activeTheme),
+      liveTheme: getThemeForItem(liveItem, settings, themes, activeTheme),
       logoUrl: getFileUrl(settings.logoPath),
     };
   }
@@ -415,7 +445,7 @@ function createCommands({
     },
 
     // Themes
-    listThemes: () => store.listThemes().map((t) => ({ ...t, bgImageUrl: resolveMediaUrl(t.bgImage) })),
+    listThemes: () => store.listThemes().map((t) => ({ ...t, bgImageUrl: resolveMediaUrl(t.bgImage), bgVideoUrl: resolveMediaUrl(t.bgVideo) })),
     saveTheme: (input) => {
       const res = validateTheme(input, { mediaDir, mediaIds: getMediaIds(), allowMissing: false });
       if (!res.ok) throw new Error(res.error);
@@ -667,6 +697,15 @@ function createCommands({
       }
 
       if (allowSensitive) {
+        if (typeof patch.activeSongThemeId === 'string') clean.activeSongThemeId = cleanString(patch.activeSongThemeId, 100);
+        if (typeof patch.activeScriptureThemeId === 'string') clean.activeScriptureThemeId = cleanString(patch.activeScriptureThemeId, 100);
+        if (typeof patch.activePresentationThemeId === 'string') clean.activePresentationThemeId = cleanString(patch.activePresentationThemeId, 100);
+        if (Array.isArray(patch.alertHistory)) {
+          clean.alertHistory = patch.alertHistory
+            .filter((x) => typeof x === 'string' && x.trim())
+            .map((x) => x.trim().slice(0, 300))
+            .slice(0, 20);
+        }
         if (typeof patch.wsEnabled === 'boolean') clean.wsEnabled = patch.wsEnabled;
         if (typeof patch.wsAllowLan === 'boolean') clean.wsAllowLan = patch.wsAllowLan;
         if (typeof patch.wsPreferredInterface === 'string') {

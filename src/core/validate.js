@@ -10,6 +10,9 @@ const WINDOWS_DRIVE_ABS_RE = /^[a-zA-Z]:[\\/]/;
 const URL_SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]+:/;
 const MEDIA_ID_RE = /^media-[a-zA-Z0-9_-]+$/;
 const ALLOWED_ALIGN = new Set(['left', 'center', 'right']);
+const ALLOWED_VALIGN = new Set(['top', 'middle', 'bottom']);
+const ALLOWED_THEME_CATEGORY = new Set(['all', 'song', 'scripture', 'presentation']);
+const GRADIENT_RE = /^(linear|radial)-gradient\([#a-zA-Z0-9.,%\s()-]+\)$/;
 const ALLOWED_WS_COMMANDS = new Set([
   'auth',
   'goLive',
@@ -299,19 +302,42 @@ function validateTheme(input, options = {}) {
   const name = cleanString(input.name, 100);
   if (!name) return { ok: false, error: 'Theme name is required.' };
   const id = cleanString(input.id, 100);
+  const category = ALLOWED_THEME_CATEGORY.has(input.category) ? input.category : 'all';
   const bgColor = cleanColor(input.bgColor, '#0b1020');
+  const rawGradient = typeof input.bgGradient === 'string' ? input.bgGradient.trim().slice(0, 300) : '';
+  const bgGradient = rawGradient && GRADIENT_RE.test(rawGradient) ? rawGradient : '';
   const bgCheck = validateMediaPath(input.bgImage, options);
   if (!bgCheck.ok) return { ok: false, error: `Invalid theme bgImage: ${bgCheck.error}` };
   const bgImage = bgCheck.value;
+  const bgVideoCheck = validateMediaPath(input.bgVideo, options);
+  if (!bgVideoCheck.ok) return { ok: false, error: `Invalid theme bgVideo: ${bgVideoCheck.error}` };
+  const bgVideo = bgVideoCheck.value;
   const fontFamily = cleanString(input.fontFamily, 120) || 'Segoe UI, Arial, sans-serif';
   const fontSize = clampNumber(input.fontSize, 16, 140, 54);
   const fontColor = cleanColor(input.fontColor, '#ffffff');
   const textShadow = Boolean(input.textShadow);
   const align = ALLOWED_ALIGN.has(input.align) ? input.align : 'center';
+  const verticalAlign = ALLOWED_VALIGN.has(input.verticalAlign) ? input.verticalAlign : 'middle';
+  const padding = clampNumber(input.padding, 0, 160, 40);
 
   return {
     ok: true,
-    value: { id, name, bgColor, bgImage, fontFamily, fontSize, fontColor, textShadow, align },
+    value: {
+      id,
+      name,
+      category,
+      bgColor,
+      bgGradient,
+      bgImage,
+      bgVideo,
+      fontFamily,
+      fontSize,
+      fontColor,
+      textShadow,
+      align,
+      verticalAlign,
+      padding,
+    },
   };
 }
 
@@ -321,12 +347,26 @@ function validatePresentation(input) {
   if (!title) return { ok: false, error: 'Presentation title is required.' };
   const id = cleanString(input.id, 100);
   const rawSlides = Array.isArray(input.slides) ? input.slides : [];
-  const slides = rawSlides.slice(0, 200).map((s, idx) => ({
-    label: cleanString(isPlainObject(s) ? s.label : '', 80) || `Slide ${idx + 1}`,
-    text: typeof (isPlainObject(s) ? s.text : s) === 'string'
+  const slides = rawSlides.slice(0, 200).map((s, idx) => {
+    const obj = isPlainObject(s) ? s : {};
+    const text = typeof (isPlainObject(s) ? s.text : s) === 'string'
       ? (isPlainObject(s) ? s.text : s).slice(0, 5000)
-      : '',
-  }));
+      : '';
+    const mediaPath = typeof obj.mediaPath === 'string' ? obj.mediaPath.trim().slice(0, 512) : '';
+    const mediaType = obj.mediaType === 'video' || obj.mediaType === 'image' ? obj.mediaType : '';
+    const durationSec = clampNumber(obj.durationSec, 0, 3600, 5);
+    const autoAdvance = Boolean(obj.autoAdvance);
+    const bgColor = typeof obj.bgColor === 'string' && COLOR_RE.test(obj.bgColor.trim()) ? obj.bgColor.trim() : '';
+    return {
+      label: cleanString(obj.label, 80) || `Slide ${idx + 1}`,
+      text,
+      mediaPath,
+      mediaType,
+      durationSec,
+      autoAdvance,
+      bgColor,
+    };
+  });
 
   return { ok: true, value: { id, title, slides } };
 }

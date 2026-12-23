@@ -103,8 +103,8 @@ function createStore(dbPath) {
     }
 
     const themeCount = db.prepare('SELECT COUNT(*) AS c FROM themes').get().c;
-    if (themeCount === 0) {
-      const stmt = db.prepare('INSERT INTO themes (id, name, data_json, updated_at) VALUES (?, ?, ?, ?)');
+    if (themeCount < DEFAULT_THEMES.length) {
+      const stmt = db.prepare('INSERT OR IGNORE INTO themes (id, name, data_json, updated_at) VALUES (?, ?, ?, ?)');
       const now = new Date().toISOString();
       for (const theme of DEFAULT_THEMES) {
         stmt.run(theme.id, theme.name, JSON.stringify(theme), now);
@@ -252,7 +252,7 @@ function createStore(dbPath) {
     addMedia({ name, filePath, mediaType }) {
       const id = makeId('media');
       const now = new Date().toISOString();
-      const type = mediaType === 'video' ? 'video' : 'image';
+      const type = mediaType === 'video' ? 'video' : mediaType === 'audio' ? 'audio' : 'image';
       db.prepare(
         'INSERT INTO media (id, name, file_path, media_type, added_at) VALUES (?, ?, ?, ?, ?)'
       ).run(id, String(name || path.basename(filePath)).slice(0, 200), String(filePath), type, now);

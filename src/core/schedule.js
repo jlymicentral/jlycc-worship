@@ -15,7 +15,7 @@ function normalizeSlide(slide, options = {}) {
   const text = typeof slide.text === 'string' ? slide.text : '';
   const label = typeof slide.label === 'string' ? slide.label : '';
   const rawMediaPath = typeof slide.mediaPath === 'string' ? slide.mediaPath : '';
-  const rawMediaType = slide.mediaType === 'video' || slide.mediaType === 'image' ? slide.mediaType : '';
+  const rawMediaType = slide.mediaType === 'video' || slide.mediaType === 'image' || slide.mediaType === 'audio' ? slide.mediaType : '';
   let mediaPath = rawMediaPath;
   let mediaType = rawMediaType;
 
@@ -38,7 +38,15 @@ function normalizeSlide(slide, options = {}) {
     mediaPath = '';
   }
 
-  return { label, text, mediaPath, mediaType };
+  const out = { label, text, mediaPath, mediaType };
+  if (Number.isFinite(Number(slide.durationSec)) && Number(slide.durationSec) >= 0) {
+    out.durationSec = Number(slide.durationSec);
+  }
+  if (slide.autoAdvance === true) out.autoAdvance = true;
+  if (typeof slide.bgColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(slide.bgColor.trim())) {
+    out.bgColor = slide.bgColor.trim();
+  }
+  return out;
 }
 
 function normalizeScheduleItem(item, index, options = {}) {
