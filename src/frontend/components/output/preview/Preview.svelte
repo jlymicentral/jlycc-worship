@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { actions, activePage, activePopup, activeShow, activeTimers, contextActive, groups, guideActive, isOptimizedMode, outLocked, outputs, overlayTimers, playingAudio, playingMetronome, resized, slideTimers, special } from "../../../stores"
+    import { actions, activePage, activePopup, activeShow, activeTimers, contextActive, groups, guideActive, isOptimizedMode, outLocked, outputs, overlayTimers, playingAudio, playingMetronome, resized, showsCache, slideTimers, special } from "../../../stores"
     import { DEFAULT_WIDTH, isDarkTheme } from "../../../utils/common"
     import { formatSearch } from "../../../utils/search"
     import { getNormalizedKey, previewCtrlShortcuts, previewShortcuts } from "../../../utils/shortcuts"
@@ -247,11 +247,59 @@
     const light = !isDarkTheme()
     $: isOptimized = $isOptimizedMode
     $: isSplitted = $resized.rightPanel > DEFAULT_WIDTH * 1.8
+
+    // EW8 Live panel header + clickable live slide thumbnails (reusing outSlide & ref)
+    $: liveShowData = outSlide?.id && outSlide.id !== "temp" ? $showsCache[outSlide.id] : null
+    $: liveHeaderTitle = liveShowData?.name ? `Live - ${liveShowData.name}` : "Live"
+    $: liveSlides = ref.map((r: any, idx: number) => {
+        const slideObj = r?.temp ? { items: r.items } : liveShowData?.slides?.[r?.id]
+        const text = slideObj ? getSlideText(slideObj) : ""
+        const label = slideObj?.group || `Slide ${idx + 1}`
+        return { index: idx, label, text }
+    })
+
+    function jumpLiveSlide(index: number) {
+        if (!outSlide?.id || $outLocked) return
+        if (outSlide.id === "temp") {
+            setOutput("slide", { ...outSlide, index, line: 0 })
+            return
+        }
+        updateOut("active", index, ref)
+        setOutput("slide", { id: outSlide.id, layout: outSlide.layout || liveShowData?.settings?.activeLayout, index, line: 0 })
+    }
 </script>
 
 <svelte:window on:keydown={keydown} />
 
-<div id="previewArea" class="main">
+<div id="previewArea" class="main" class:ew-live={$activePage === "show"}>
+    {#if $activePage === "show"}
+        <div class="ew-col-header">
+            <span class="ew-col-title">{liveHeaderTitle}</span>
+        </div>
+        <div class="ew-live-slides">
+            {#if liveSlides.length > 0}
+                <div class="ew-live-grid">
+                    {#each liveSlides as s (s.index)}
+                        <button
+                            type="button"
+                            class="ew-live-tile"
+                            class:active={outSlide?.index === s.index}
+                            disabled={$outLocked}
+                            title={`${s.index + 1}. ${s.label}`}
+                            on:click={() => jumpLiveSlide(s.index)}
+                        >
+                            <span class="ew-tile-num">{s.index + 1}</span>
+                            <span class="ew-tile-text">{s.text || "(Empty)"}</span>
+                            <span class="ew-tile-lbl">{s.label}</span>
+                        </button>
+                    {/each}
+                </div>
+            {:else}
+                <div class="ew-live-empty">Double-click a schedule item or press Go Live</div>
+            {/if}
+        </div>
+        <div class="ew-sub-header">Live Output</div>
+    {/if}
     {#if enablePreview}
         <div class="top">
             <MaterialButton class="hide" icon="hide" style="z-index: 2;" title="preview._hide_preview" on:click={() => (enablePreview = false)} />
@@ -308,6 +356,127 @@
         flex: 1;
         min-width: 50%;
         position: relative;
+    }
+    .main.ew-live {
+        display: flex;
+        flex-direction: column;
+        overflow-y: auto;
+        background-color: #2b2b2b;
+    }
+    .ew-col-header {
+        height: 28px;
+        min-height: 28px;
+        padding: 0 10px;
+        display: flex;
+        align-items: center;
+        background-color: #363636;
+        border-bottom: 1px solid #1e1e1e;
+        color: #d4d4d4;
+        font-size: 12px;
+        font-weight: 600;
+        flex-shrink: 0;
+    }
+    .ew-col-title {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .ew-sub-header {
+        height: 22px;
+        min-height: 22px;
+        padding: 0 10px;
+        display: flex;
+        align-items: center;
+        background-color: #323232;
+        border-top: 2px solid #1e1e1e;
+        border-bottom: 1px solid #1e1e1e;
+        color: #bdbdbd;
+        font-size: 11px;
+        font-weight: 600;
+        flex-shrink: 0;
+    }
+    .ew-live-slides {
+        flex: 1;
+        min-height: 96px;
+        max-height: 260px;
+        overflow-y: auto;
+        padding: 8px;
+        background-color: #242424;
+    }
+    .ew-live-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+        gap: 6px;
+    }
+    .ew-live-tile {
+        position: relative;
+        aspect-ratio: 16 / 10;
+        border: 1px solid #444444;
+        border-radius: 3px;
+        background-color: #0b0b0b;
+        color: #f1f5f9;
+        padding: 6px 6px 18px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        overflow: hidden;
+        cursor: pointer;
+    }
+    .ew-live-tile:hover:not(:disabled) {
+        border-color: #60a5fa;
+    }
+    .ew-live-tile.active {
+        border: 2px solid #3b82f6;
+        box-shadow: 0 0 0 1px #2563eb;
+    }
+    .ew-tile-num {
+        position: absolute;
+        top: 2px;
+        left: 4px;
+        font-size: 10px;
+        color: #9ca3af;
+        font-weight: 700;
+    }
+    .ew-tile-text {
+        font-size: 10px;
+        line-height: 1.25;
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        word-break: break-word;
+    }
+    .ew-tile-lbl {
+        position: absolute;
+        inset-inline: 0;
+        bottom: 0;
+        height: 16px;
+        line-height: 16px;
+        padding: 0 4px;
+        font-size: 9px;
+        font-weight: 600;
+        color: #d4d4d4;
+        background-color: #363636;
+        text-align: left;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .ew-live-tile.active .ew-tile-lbl {
+        background-color: #2563eb;
+        color: #ffffff;
+    }
+    .ew-live-empty {
+        height: 100%;
+        min-height: 76px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        font-size: 11px;
+        color: #888888;
+        padding: 8px;
     }
 
     .top {

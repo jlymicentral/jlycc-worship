@@ -4,6 +4,10 @@
     import Capture from "../drawer/live/Capture.svelte"
     import NdiStream from "../drawer/live/NDIStream.svelte"
     import { createGlobalTimerFromLocalTimer } from "../drawer/timers/timers"
+    import { getSlideText } from "../edit/scripts/textStyle"
+    import { getLayoutRef } from "../helpers/show"
+    import { updateOut } from "../helpers/showActions"
+    import Icon from "../helpers/Icon.svelte"
     import { setOutput } from "../helpers/output"
     import HoverButton from "../inputs/HoverButton.svelte"
     import Splash from "../main/Splash.svelte"
@@ -58,9 +62,40 @@
         autoOpenedTimeline.set(open)
         resized.update((a) => ({ ...a, timeline: open ? 40 : DEFAULT_WIDTH }))
     }
+    // EW8 Preview Output state (reactive directly to currentShow & activeShow)
+    $: isShowItem = !!show && (show.type || "show") === "show"
+    $: activeLayoutSlides = isShowItem && layoutId && currentShow?.layouts?.[layoutId]?.slides ? currentShow.layouts[layoutId].slides : []
+    $: previewRef = isShowItem && show?.id && currentShow ? getLayoutRef(show.id) : activeLayoutSlides
+    let previewIndex = 0
+    let lastPreviewShowId = ""
+    $: if (show?.id !== lastPreviewShowId) {
+        lastPreviewShowId = show?.id || ""
+        previewIndex = 0
+    }
+    $: previewCount = activeLayoutSlides.length || previewRef.length
+    $: clampedPreviewIndex = previewCount > 0 ? Math.min(previewIndex, previewCount - 1) : 0
+    $: activeSlideId = activeLayoutSlides[clampedPreviewIndex]?.id || previewRef[clampedPreviewIndex]?.id || ""
+    $: previewSlideData = isShowItem && activeSlideId ? currentShow?.slides?.[activeSlideId] : null
+    $: previewSlideText = previewSlideData ? getSlideText(previewSlideData) : ""
+    $: previewHeaderTitle = show ? `Preview - ${currentShow?.name || show.name || "Item"}` : "Preview"
+
+    function previewPrev() {
+        if (clampedPreviewIndex > 0) previewIndex = clampedPreviewIndex - 1
+    }
+    function previewNext() {
+        if (clampedPreviewIndex < previewCount - 1) previewIndex = clampedPreviewIndex + 1
+    }
+    function previewGoLive() {
+        if (!isShowItem || !show?.id || $outLocked || !previewRef[clampedPreviewIndex]) return
+        updateOut("active", clampedPreviewIndex, previewRef)
+        setOutput("slide", { id: show.id, layout: currentShow?.settings?.activeLayout, index: clampedPreviewIndex, line: 0 })
+    }
 </script>
 
 <div class="double">
+    <div class="ew-col-header">
+        <span class="ew-col-title">{previewHeaderTitle}</span>
+    </div>
     <div id="showArea" class="main" class:highlight={$templateApplied}>
         {#if show}
             {#if show.type === "video" || show.type === "image" || show.type === "player"}
@@ -131,6 +166,37 @@
     </div>
 
     {#if show && (show.type || "show") === "show"}
+        <div class="ew-preview-output">
+            <div class="ew-sub-header">Preview Output</div>
+            <div class="ew-preview-body">
+                <div class="ew-preview-monitor">
+                    {#if previewSlideText}
+                        <span class="ew-preview-text">{previewSlideText}</span>
+                    {:else}
+                        <span class="ew-preview-empty">No slide text</span>
+                    {/if}
+                </div>
+                <div class="ew-preview-transport">
+                    <div class="ew-preview-meta">
+                        <span class="ew-preview-name">{currentShow?.name || show.name || "Untitled"}</span>
+                        <span class="ew-preview-count">{previewCount ? `${clampedPreviewIndex + 1} / ${previewCount}` : "0 / 0"}</span>
+                    </div>
+                    <div class="ew-preview-btns">
+                        <button type="button" class="ew-tbtn" title="Previous slide" disabled={clampedPreviewIndex <= 0} on:click={previewPrev}>
+                            <Icon id="previous" size={0.85} white />
+                        </button>
+                        <button type="button" class="ew-tbtn" title="Next slide" disabled={clampedPreviewIndex >= previewCount - 1} on:click={previewNext}>
+                            <Icon id="next" size={0.85} white />
+                        </button>
+                        <button type="button" class="ew-tbtn ew-golive-btn" title="Send selected slide to Live" disabled={$outLocked || !previewCount} on:click={previewGoLive}>
+                            <Icon id="play" size={0.8} white />
+                            <span>Go Live</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <ShowNotes />
 
         <!-- || $showsCache[show.id || ""]?.layouts[$showsCache[show.id || ""]?.settings?.activeLayout || ""]?.timeline?.actions?.length -->
@@ -151,12 +217,148 @@
 
         display: flex;
         flex-direction: column;
+        overflow: hidden;
+    }
 
-        /* overflow: hidden; */
+    .ew-col-header {
+        height: 28px;
+        min-height: 28px;
+        padding: 0 10px;
+        display: flex;
+        align-items: center;
+        background-color: #363636;
+        border-bottom: 1px solid #1e1e1e;
+        color: #d4d4d4;
+        font-size: 12px;
+        font-weight: 600;
+        flex-shrink: 0;
+    }
+    .ew-col-title {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .ew-preview-output {
+        flex-shrink: 0;
+        background-color: #2b2b2b;
+        border-top: 2px solid #1e1e1e;
+        display: flex;
+        flex-direction: column;
+    }
+    .ew-sub-header {
+        height: 22px;
+        padding: 0 10px;
+        display: flex;
+        align-items: center;
+        background-color: #323232;
+        border-bottom: 1px solid #1e1e1e;
+        color: #bdbdbd;
+        font-size: 11px;
+        font-weight: 600;
+    }
+    .ew-preview-body {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 8px 10px;
+    }
+    .ew-preview-monitor {
+        width: 240px;
+        max-width: 55%;
+        aspect-ratio: 16 / 9;
+        background-color: #000000;
+        border: 1px solid #444444;
+        border-radius: 3px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 8px;
+        overflow: hidden;
+        flex-shrink: 0;
+    }
+    .ew-preview-text {
+        color: #f8fafc;
+        font-size: 12px;
+        line-height: 1.3;
+        text-align: center;
+        white-space: pre-wrap;
+        word-break: break-word;
+        overflow: hidden;
+        display: -webkit-box;
+        -webkit-line-clamp: 5;
+        -webkit-box-orient: vertical;
+    }
+    .ew-preview-empty {
+        color: #737373;
+        font-size: 11px;
+    }
+    .ew-preview-transport {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+    .ew-preview-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+        color: #d4d4d4;
+    }
+    .ew-preview-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 600;
+    }
+    .ew-preview-count {
+        color: #9e9e9e;
+        font-size: 11px;
+        flex-shrink: 0;
+    }
+    .ew-preview-btns {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .ew-tbtn {
+        height: 28px;
+        min-width: 30px;
+        padding: 0 8px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        border-radius: 4px;
+        border: 1px solid #4a4a4a;
+        background-color: #3d3d3d;
+        color: #e5e5e5;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+    }
+    .ew-tbtn:hover:not(:disabled) {
+        background-color: #4a4a4a;
+    }
+    .ew-tbtn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
+    .ew-golive-btn {
+        background-color: #16a34a;
+        border-color: #15803d;
+        color: #ffffff;
+    }
+    .ew-golive-btn:hover:not(:disabled) {
+        background-color: #15803d;
     }
 
     .main {
-        height: 100%;
+        flex: 1;
+        min-height: 0;
         position: relative;
         display: flex;
         flex-direction: column;

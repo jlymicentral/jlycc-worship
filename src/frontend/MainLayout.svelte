@@ -12,7 +12,6 @@
     import SettingsTabs from "./components/settings/SettingsTabs.svelte"
     import Projects from "./components/show/Projects.svelte"
     import Show from "./components/show/Show.svelte"
-    import ShowTools from "./components/show/ShowTools.svelte"
     import StageLayouts from "./components/stage/StageLayouts.svelte"
     import Resizeable from "./components/system/Resizeable.svelte"
     import Timeline from "./components/timeline/Timeline.svelte"
@@ -74,13 +73,11 @@
             {/if}
         </div>
 
-        <Resizeable id="rightPanel" let:width side="right">
-            <div class="right" class:row={width > DEFAULT_WIDTH * 1.8}>
+        <Resizeable id="rightPanel" let:width side="right" defaultWidth={420} maxWidth={760}>
+            <div class="right" class:ew-live-col={page === "show" && !$focusMode} class:row={page !== "show" && width > DEFAULT_WIDTH * 1.8}>
                 <Preview />
                 {#if page === "show"}
-                    {#if $activeShow && ($activeShow.type === "show" || $activeShow.type === undefined) && !$focusMode}
-                        <ShowTools />
-                    {/if}
+                    <!-- EW8 layout: Live column owns 100% of rightPanel; ShowTools hidden in main grid -->
                 {:else if page === "edit"}
                     {#if $activeEdit.type === "media" || $activeEdit.type === "camera"}
                         <LazyLoad component={() => import("./components/edit/MediaTools.svelte")} show={$activeEdit.type === "media" || $activeEdit.type === "camera"} />
@@ -150,12 +147,20 @@
         overflow: hidden;
     }
 
+    .right.row {
+        flex-direction: row-reverse;
+    }
+    .right.ew-live-col {
+        background-color: #2b2b2b;
+        border-inline-start: 2px solid #1e1e1e;
+    }
     .center {
         position: relative;
 
         flex: 1;
-        background-color: var(--primary-darker);
-        overflow: auto;
+        background-color: #2b2b2b;
+        border-inline-start: 2px solid #1e1e1e;
+        overflow: hidden;
 
         scroll-behavior: smooth;
     }
@@ -169,9 +174,6 @@
         flex: 1;
         justify-content: space-between;
         overflow: hidden;
-    }
-    .right.row {
-        flex-direction: row-reverse;
     }
 
     .right :global(.border) {

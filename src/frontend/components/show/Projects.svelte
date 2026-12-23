@@ -489,7 +489,7 @@
                 {/if}
 
                 <!-- <Icon id="folder" white right /> -->
-                <p style="font-size: 1.08em;{showProjectsOptions ? 'margin-left: 20px;' : 'margin-right: 20px;'}"><T id="remote.projects" /></p>
+                <p style="font-size: 0.92em;font-weight: 600;{showProjectsOptions ? 'margin-left: 20px;' : 'margin-right: 20px;'}">Schedule</p>
 
                 {#if !showProjectsOptions}
                     <div class="right">
