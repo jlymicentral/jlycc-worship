@@ -14,6 +14,15 @@ const { createApiServer } = require('./api-server');
 const { createCommands } = require('./commands');
 const { createAiClient, writeBufferNoFollow } = require('./ai');
 const { runSkill, applySkillPreview } = require('./ai-skills');
+const { detectReferences } = require('../core/listen-detector');
+const { createListenPopupController } = require('../core/listen-popup');
+const {
+  createWhisperSttEngine,
+  createGoogleSttEngine,
+  createCpuGuard,
+  downloadWhisperModel,
+  getWhisperStatus,
+} = require('./stt-engine');
 const { parseLyrics } = require('../core/lyrics');
 const { normalizeBibleJson } = require('../core/scripture');
 const { serializeStandaloneSchedule } = require('../core/schedule');
@@ -40,6 +49,12 @@ let commands = null;
 let wsServer = null;
 let apiServer = null;
 let aiClient = null;
+let listenPopup = null;
+let listenEngine = null;
+let listenActive = false;
+let listenPausedReason = '';
+let listenCpuGuard = null;
+let listenCpuTimer = null;
 const bibleCache = new Map();
 const outputSeeker = createDebouncedSeeker((payload) => {
   if (outputWindow && !outputWindow.isDestroyed()) {
@@ -1440,6 +1455,204 @@ function registerIpc() {
     }
     return runSkill({ skillId, input, aiClient, commands });
   });
+
+  // Listen (preacher verse detector; NEVER auto-displays without operator click)
+  const getListenCfg = () => {
+    const s = store.getSettings();
+    return s.listenSettings || {
+      engine: 'whisper',
+      model: 'base',
+      micDeviceId: '',
+      confidenceThreshold: 0.65,
+      popupTimeoutSec: 20,
+      language: 'both',
+      alwaysAsk: true,
+      saveTranscriptLog: false,
+    };
+  };
+
+  const getListenBible = (bibleId) => {
+    if (bibleId && bibleCache.has(bibleId)) return bibleCache.get(bibleId);
+    return bibleCache.values().next().value || null;
+  };
+
+  const getListenStatusPayload = () => {
+    const cfg = getListenCfg();
+    const whisper = getWhisperStatus({ userDataDir: app.getPath('userData'), modelId: cfg.model });
+    const googleConnected = Boolean(aiClient && aiClient.getStatus().connected);
+    return {
+      ok: true,
+      active: listenActive,
+      pausedReason: listenPausedReason,
+      engine: cfg.engine,
+      model: cfg.model,
+      language: cfg.language,
+      alwaysAsk: true,
+      whisper,
+      google: {
+        available: googleConnected,
+        message: googleConnected
+          ? 'Connected via My AI service account (online, billed).'
+          : 'Not connected. Add a Google Cloud service account in My AI first.',
+      },
+      popup: listenPopup ? listenPopup.getState() : { active: null, queue: [], pendingCount: 0, transcripts: [], alwaysAsk: true },
+    };
+  };
+
+  const pushListenStatus = () => {
+    broadcast('event:listenStatus', getListenStatusPayload());
+  };
+
+  const handleListenTranscript = (text) => {
+    const clean = cleanString(text, 600);
+    if (!clean || !listenPopup) return;
+    const cfg = getListenCfg();
+    listenPopup.recordTranscript(clean);
+    if (cfg.saveTranscriptLog) {
+      try {
+        const logPath = path.join(app.getPath('userData'), 'listen-transcripts.log');
+        fs.appendFileSync(logPath, `${new Date().toISOString()} ${clean}\n`, { mode: 0o600 });
+      } catch {
+        // non-fatal
+      }
+    }
+    const bible = getListenBible();
+    const result = detectReferences(clean, {
+      bible,
+      threshold: cfg.confidenceThreshold,
+      language: cfg.language,
+    });
+    if (result.detected && result.top) {
+      listenPopup.setConfig({ timeoutSec: cfg.popupTimeoutSec });
+      listenPopup.enqueue(result.top, {
+        bibleId: bible ? bible.id : 'kjv',
+        transcript: clean,
+      });
+    }
+  };
+
+  const stopListenInternal = (reason = '') => {
+    listenActive = false;
+    listenPausedReason = reason;
+    if (listenEngine && typeof listenEngine.stop === 'function') {
+      try { listenEngine.stop(); } catch {}
+    }
+    listenEngine = null;
+    if (listenCpuTimer) {
+      clearInterval(listenCpuTimer);
+      listenCpuTimer = null;
+    }
+    pushListenStatus();
+  };
+
+  handle('listen:status', () => getListenStatusPayload());
+
+  handle('listen:start', async () => {
+    const cfg = getListenCfg();
+    if (listenActive) return getListenStatusPayload();
+
+    const engine = cfg.engine === 'google'
+      ? createGoogleSttEngine({ aiClient, language: cfg.language })
+      : createWhisperSttEngine({
+        userDataDir: app.getPath('userData'),
+        modelId: cfg.model,
+        language: cfg.language,
+      });
+
+    const started = await engine.start(null, handleListenTranscript);
+    if (!started.ok) {
+      listenActive = false;
+      listenPausedReason = '';
+      return { ok: false, error: started.error || 'Could not start Listen engine.', status: getListenStatusPayload() };
+    }
+
+    listenEngine = engine;
+    listenActive = true;
+    listenPausedReason = '';
+
+    if (!listenCpuGuard) {
+      listenCpuGuard = createCpuGuard({
+        highThreshold: 0.85,
+        consecutiveHits: 3,
+        onHighCpu: () => {
+          if (listenActive) {
+            stopListenInternal('Paused: high CPU while live output is running.');
+            broadcast('event:toast', { type: 'warn', text: 'Listen paused due to high CPU during live output.' });
+          }
+        },
+      });
+    }
+    listenCpuGuard.reset();
+    if (listenCpuTimer) clearInterval(listenCpuTimer);
+    listenCpuTimer = setInterval(() => {
+      if (!listenActive) return;
+      const liveOut = Boolean(outputWindow && !outputWindow.isDestroyed() && outputWindow.isVisible());
+      listenCpuGuard.sample({ isLiveOutputRunning: liveOut });
+    }, 3000);
+
+    pushListenStatus();
+    return { ok: true, ...getListenStatusPayload() };
+  });
+
+  handle('listen:stop', () => {
+    stopListenInternal('');
+    return { ok: true, ...getListenStatusPayload() };
+  });
+
+  handle('listen:audioChunk', async (bytes) => {
+    if (!listenActive || !listenEngine || typeof listenEngine.transcribeChunk !== 'function') {
+      return { ok: false, error: 'Listen is not running.' };
+    }
+    let buf = null;
+    if (Buffer.isBuffer(bytes)) buf = bytes;
+    else if (bytes instanceof Uint8Array || ArrayBuffer.isView(bytes)) buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    else if (bytes instanceof ArrayBuffer) buf = Buffer.from(bytes);
+    if (!buf || buf.length === 0) return { ok: false, error: 'Empty audio chunk.' };
+    return listenEngine.transcribeChunk(buf);
+  });
+
+  handle('listen:downloadModel', async (modelId) => {
+    const id = modelId === 'tiny' || modelId === 'small' ? modelId : 'base';
+    const res = await downloadWhisperModel(app.getPath('userData'), id, {
+      onProgress: (p) => broadcast('event:listenStatus', { ...getListenStatusPayload(), downloadProgress: { modelId: id, ...p } }),
+    });
+    pushListenStatus();
+    return res;
+  });
+
+  handle('listen:popupAction', (payload) => {
+    if (!isPlainObject(payload) || !listenPopup) return { ok: false, error: 'Invalid popup action.' };
+    const action = cleanString(payload.action, 32);
+    const id = cleanString(payload.id, 64);
+    const bible = getListenBible(payload.bibleId);
+
+    if (action === 'edit') {
+      const updated = listenPopup.editDraft(id, payload.patch || {}, bible);
+      return { ok: Boolean(updated), popup: listenPopup.getState() };
+    }
+    if (action === 'selectAlt') {
+      const idx = Number.parseInt(payload.altIndex, 10);
+      const updated = listenPopup.selectAlternative(id, idx, bible);
+      return { ok: Boolean(updated), popup: listenPopup.getState() };
+    }
+    if (action === 'confirmPreview') {
+      const res = listenPopup.confirmPreview(id);
+      return { ...res, popup: listenPopup.getState() };
+    }
+    if (action === 'confirmLive') {
+      const res = listenPopup.confirmLive(id);
+      return { ...res, popup: listenPopup.getState() };
+    }
+    if (action === 'dismiss') {
+      const res = listenPopup.dismiss(id);
+      return { ...res, popup: listenPopup.getState() };
+    }
+    if (action === 'clear') {
+      listenPopup.clear();
+      return { ok: true, popup: listenPopup.getState() };
+    }
+    return { ok: false, error: `Unknown Listen popup action: ${action}` };
+  });
 }
 
 async function boot() {
@@ -1501,6 +1714,35 @@ async function boot() {
   aiClient = createAiClient({
     userDataDir: IS_SMOKE ? null : app.getPath('userData'),
     safeStorage,
+  });
+
+  const applyListenDraft = (draft, goLiveNow) => {
+    if (!draft) return;
+    const bible = (draft.bibleId && bibleCache.get(draft.bibleId)) || bibleCache.values().next().value || null;
+    if (!bible) return;
+    const refText = draft.endVerse === null
+      ? `${draft.book} ${draft.chapter}`
+      : draft.startVerse === draft.endVerse
+        ? `${draft.book} ${draft.chapter}:${draft.startVerse}`
+        : `${draft.book} ${draft.chapter}:${draft.startVerse}-${draft.endVerse}`;
+    const res = commands.lookupScripture({ bibleId: bible.id, reference: refText });
+    if (!res || !res.ok || !res.item) return;
+    const added = commands.addScheduleItem(res.item);
+    const idx = added && typeof added.index === 'number'
+      ? added.index
+      : Math.max(0, presState.getSnapshot().schedule.length - 1);
+    if (goLiveNow) {
+      commands.goLive({ itemIndex: idx, slideIndex: 0 });
+    } else {
+      presState.selectPreviewItem(idx, 0);
+    }
+    pushState();
+  };
+
+  listenPopup = createListenPopupController({
+    onPreview: (draft) => applyListenDraft(draft, false),
+    onLive: (draft) => applyListenDraft(draft, true),
+    onChange: (popupState) => broadcast('event:listenPopup', popupState),
   });
 
   // Seed one starter song in the schedule so first launch feels immediately usable.

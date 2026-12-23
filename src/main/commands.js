@@ -886,6 +886,30 @@ function createCommands({
         if (isPlainObject(patch.panelLayout)) clean.panelLayout = patch.panelLayout;
         if (isPlainObject(patch.viewModes)) clean.viewModes = patch.viewModes;
         if (isPlainObject(patch.ewSettings)) clean.ewSettings = patch.ewSettings;
+        if (isPlainObject(patch.listenSettings)) {
+          const ls = patch.listenSettings;
+          const engine = ls.engine === 'google' ? 'google' : 'whisper';
+          const model = ls.model === 'tiny' || ls.model === 'small' ? ls.model : 'base';
+          const language = ls.language === 'en' || ls.language === 'tl' ? ls.language : 'both';
+          const rawThresh = Number(ls.confidenceThreshold);
+          const confidenceThreshold = Number.isFinite(rawThresh)
+            ? Math.min(0.95, Math.max(0.3, Math.round(rawThresh * 100) / 100))
+            : 0.65;
+          const rawTimeout = Number.parseInt(ls.popupTimeoutSec, 10);
+          const popupTimeoutSec = Number.isInteger(rawTimeout)
+            ? Math.min(60, Math.max(5, rawTimeout))
+            : 20;
+          clean.listenSettings = {
+            engine,
+            model,
+            micDeviceId: cleanString(ls.micDeviceId, 200),
+            confidenceThreshold,
+            popupTimeoutSec,
+            language,
+            alwaysAsk: true, // Fixed invariant: no auto mode
+            saveTranscriptLog: Boolean(ls.saveTranscriptLog),
+          };
+        }
         if (Array.isArray(patch.alertHistory)) {
           clean.alertHistory = patch.alertHistory
             .filter((x) => typeof x === 'string' && x.trim())

@@ -264,6 +264,17 @@ const DEFAULT_EW_SETTINGS = {
   },
 };
 
+const DEFAULT_LISTEN_SETTINGS = {
+  engine: 'whisper', // 'whisper' (offline default) | 'google' (online, billed, opt-in)
+  model: 'base',
+  micDeviceId: '',
+  confidenceThreshold: 0.65,
+  popupTimeoutSec: 20,
+  language: 'both', // 'en' | 'tl' | 'both'
+  alwaysAsk: true, // Fixed invariant: no auto-live / auto-preview mode
+  saveTranscriptLog: false, // Default OFF: transcripts stay in memory only (last 20 lines)
+};
+
 const DEFAULT_SETTINGS = {
   themeMode: 'dark',
   layoutMode: 'split',
@@ -276,6 +287,7 @@ const DEFAULT_SETTINGS = {
   panelLayout: { ...DEFAULT_PANEL_LAYOUT },
   viewModes: { ...DEFAULT_VIEW_MODES },
   ewSettings: DEFAULT_EW_SETTINGS,
+  listenSettings: { ...DEFAULT_LISTEN_SETTINGS },
   alertHistory: [],
   outputDisplayId: null,
   logoPath: '',
@@ -303,5 +315,6 @@ module.exports = {
   STARTER_PRESENTATIONS,
   DEFAULT_SLIDE_LABELS,
   DEFAULT_EW_SETTINGS,
+  DEFAULT_LISTEN_SETTINGS,
   DEFAULT_SETTINGS,
 };

@@ -119,6 +119,14 @@ contextBridge.exposeInMainWorld('jly', {
   aiDisconnect: () => ipcRenderer.invoke('ai:disconnect'),
   aiRun: (skillId, input) => ipcRenderer.invoke('ai:run', skillId, input),
 
+  // Listen (preacher verse detector, always confirm in popup)
+  listenStatus: () => ipcRenderer.invoke('listen:status'),
+  listenStart: () => ipcRenderer.invoke('listen:start'),
+  listenStop: () => ipcRenderer.invoke('listen:stop'),
+  listenAudioChunk: (bytes) => ipcRenderer.invoke('listen:audioChunk', bytes),
+  listenDownloadModel: (modelId) => ipcRenderer.invoke('listen:downloadModel', modelId),
+  listenPopupAction: (payload) => ipcRenderer.invoke('listen:popupAction', payload),
+
   // Events
   onState: (cb) => subscribe('event:state', cb),
   onSettings: (cb) => subscribe('event:settings', cb),
@@ -127,4 +135,6 @@ contextBridge.exposeInMainWorld('jly', {
   onEditAction: (cb) => subscribe('event:editAction', cb),
   onToast: (cb) => subscribe('event:toast', cb),
   onVideoSeek: (cb) => subscribe('event:videoSeek', cb),
+  onListenPopup: (cb) => subscribe('event:listenPopup', cb),
+  onListenStatus: (cb) => subscribe('event:listenStatus', cb),
 });
