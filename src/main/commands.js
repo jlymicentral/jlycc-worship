@@ -93,6 +93,7 @@ const SENSITIVE_SETTINGS_KEYS = new Set([
   'apiAllowLan',
   'apiEnabled',
   'apiPort',
+  'wsAllowLan',
   'wsEnabled',
   'pairingCode',
   'jlyccToken',
@@ -666,6 +667,7 @@ function createCommands({
 
       if (allowSensitive) {
         if (typeof patch.wsEnabled === 'boolean') clean.wsEnabled = patch.wsEnabled;
+        if (typeof patch.wsAllowLan === 'boolean') clean.wsAllowLan = patch.wsAllowLan;
         if (typeof patch.pairingCode === 'string') {
           const c = cleanString(patch.pairingCode, 20);
           if (!/^\d{6,20}$/.test(c)) {

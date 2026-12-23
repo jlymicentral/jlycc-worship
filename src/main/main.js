@@ -9,7 +9,7 @@ const { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, screen } = requi
 
 const { createStore } = require('../db/store');
 const { createPresentationState } = require('./state');
-const { createWsControlServer } = require('./ws-server');
+const { createWsControlServer, selectWsBindAddress } = require('./ws-server');
 const { createApiServer } = require('./api-server');
 const { createCommands } = require('./commands');
 const { createAiClient, writeBufferNoFollow } = require('./ai');
@@ -368,11 +368,22 @@ function createOutputWindow(show = true) {
 
 function getWsInfo() {
   const settings = store.getSettings();
+  const bind = selectWsBindAddress({ allowLan: Boolean(settings.wsAllowLan) });
+  const port = wsServer ? wsServer.getPort() : Number(settings.wsPort) || 8780;
+  const host = wsServer ? wsServer.getHost() : bind.host;
+  const displayIp = bind.tailscaleIp || (bind.mode === 'lan' ? (bind.lanIps[0] || '127.0.0.1') : '127.0.0.1');
   return {
     running: Boolean(wsServer),
-    port: wsServer ? wsServer.getPort() : settings.wsPort,
-    ips: getLocalIps(),
+    host,
+    port,
+    mode: bind.mode,
+    tailscaleIp: bind.tailscaleIp,
+    displayIp,
+    warning: bind.warning,
+    url: bind.tailscaleIp || bind.mode === 'lan' ? `http://${displayIp}:${port}/` : `http://127.0.0.1:${port}/`,
+    ips: bind.tailscaleIp ? [bind.tailscaleIp] : (bind.mode === 'lan' ? bind.lanIps : ['127.0.0.1']),
     code: settings.pairingCode,
+    connectedCount: wsServer ? wsServer.getConnectedCount() : 0,
     lockedOut: Boolean(wsServer && wsServer.isLockedOut()),
   };
 }
@@ -383,11 +394,14 @@ async function startWsServer() {
     wsServer = null;
   }
   const settings = store.getSettings();
-  if (!settings.wsEnabled) return { running: false, port: settings.wsPort, ips: getLocalIps(), lockedOut: false };
+  const bind = selectWsBindAddress({ allowLan: Boolean(settings.wsAllowLan) });
+  if (!settings.wsEnabled) {
+    return getWsInfo();
+  }
 
   const port = IS_SMOKE ? 0 : Number(settings.wsPort) || 8780;
   wsServer = createWsControlServer({
-    host: '0.0.0.0',
+    host: bind.host,
     port,
     getPairingCode: () => store.getSettings().pairingCode,
     presentationState: presState,
@@ -405,11 +419,12 @@ async function startWsServer() {
   });
 
   try {
-    const info = await wsServer.start();
-    return { running: true, port: info.port, ips: getLocalIps(), code: settings.pairingCode, lockedOut: false };
+    await wsServer.start();
+    return getWsInfo();
   } catch (err) {
     console.error('WS server failed to start:', err.message);
-    return { running: false, port, error: err.message, ips: getLocalIps(), code: settings.pairingCode, lockedOut: false };
+    wsServer = null;
+    return { ...getWsInfo(), error: err.message };
   }
 }
 

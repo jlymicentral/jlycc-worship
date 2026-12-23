@@ -1,8 +1,15 @@
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const http = require('node:http');
 const crypto = require('node:crypto');
 const { WebSocketServer } = require('ws');
 const { validateWsMessage } = require('../core/validate');
+
+const REMOTE_HTML_PATH = path.join(__dirname, '..', 'remote', 'index.html');
+const TAILSCALE_WARNING = 'Tailscale not detected - remote reachable from this PC only';
 
 function safeEqual(a, b) {
   const bufA = Buffer.from(String(a || ''));
@@ -11,20 +18,90 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+/**
+ * Returns true if `ip` is an IPv4 address in the Tailscale CGNAT range (100.64.0.0/10).
+ */
+function isTailscaleIp(ip) {
+  if (typeof ip !== 'string') return false;
+  const parts = ip.trim().split('.');
+  if (parts.length !== 4) return false;
+  const nums = parts.map((p) => Number(p));
+  if (nums.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false;
+  return nums[0] === 100 && nums[1] >= 64 && nums[1] <= 127;
+}
+
+/**
+ * Selects the WS/HTTP bind address for the phone remote server.
+ * Priority: Tailscale interface (100.64.0.0/10) -> LAN opt-in (0.0.0.0) -> loopback (127.0.0.1).
+ */
+function selectWsBindAddress({ interfaces = os.networkInterfaces(), allowLan = false } = {}) {
+  let tailscaleIp = '';
+  const lanIps = [];
+
+  for (const entries of Object.values(interfaces || {})) {
+    if (!Array.isArray(entries)) continue;
+    for (const net of entries) {
+      const isV4 = net && (net.family === 'IPv4' || net.family === 4);
+      if (!isV4 || net.internal || !net.address) continue;
+      if (isTailscaleIp(net.address)) {
+        if (!tailscaleIp) tailscaleIp = net.address;
+      } else {
+        lanIps.push(net.address);
+      }
+    }
+  }
+
+  if (tailscaleIp) {
+    return {
+      host: tailscaleIp,
+      tailscaleIp,
+      lanIps,
+      mode: 'tailscale',
+      warning: '',
+    };
+  }
+
+  if (allowLan) {
+    return {
+      host: '0.0.0.0',
+      tailscaleIp: '',
+      lanIps,
+      mode: 'lan',
+      warning: 'LAN mode enabled (less secure) — Tailscale not detected',
+    };
+  }
+
+  return {
+    host: '127.0.0.1',
+    tailscaleIp: '',
+    lanIps,
+    mode: 'loopback',
+    warning: TAILSCALE_WARNING,
+  };
+}
+
+function loadRemoteHtml() {
+  try {
+    return fs.readFileSync(REMOTE_HTML_PATH, 'utf8');
+  } catch {
+    return '<!doctype html><html><body><h1>My Worship Remote</h1><p>Remote page not found.</p></body></html>';
+  }
+}
+
 const DEFAULT_MAX_FAILED_ATTEMPTS = 5;
 const DEFAULT_MAX_GLOBAL_FAILED_ATTEMPTS = 20;
 const DEFAULT_THROTTLE_WINDOW_MS = 60_000;
 const DEFAULT_CLEANUP_INTERVAL_MS = 60_000;
 
 /**
- * Local LAN WebSocket control server for Phase 2 Android remote.
- * Disabled by default in settings; when enabled, rejects non-allowlisted browser
- * Origins (native clients send no Origin), throttles failed pairing attempts per IP
- * and globally (locking pairing on global cap), and requires a valid pairing code
- * on every unauthenticated client.
+ * WebSocket + static phone remote HTTP server for My Worship over Tailscale.
+ * Disabled by default in settings; binds to Tailscale (100.64.0.0/10) when present,
+ * else loopback unless allowLan is explicitly opted in. Rejects non-allowlisted browser
+ * Origins (native clients send no Origin; same-origin phone page is allowed), throttles
+ * failed pairing attempts per IP and globally, and requires a valid pairing code.
  */
 function createWsControlServer({
-  host = '0.0.0.0',
+  host = '127.0.0.1',
   port = 8780,
   getPairingCode,
   presentationState,
@@ -35,7 +112,9 @@ function createWsControlServer({
   throttleWindowMs = DEFAULT_THROTTLE_WINDOW_MS,
   cleanupIntervalMs = DEFAULT_CLEANUP_INTERVAL_MS,
   onLockout = null,
+  remoteHtml = null,
 }) {
+  let httpServer = null;
   let wss = null;
   let actualPort = port;
   let lockedOut = false;
@@ -113,10 +192,16 @@ function createWsControlServer({
     return { ipCount: list.length, globalCount: globalFailedAttempts.length, lockedOut };
   }
 
-  function isOriginAllowed(origin) {
+  function isOriginAllowed(origin, reqHost) {
     // Native Android/desktop clients do not send an Origin header.
     if (origin === undefined || origin === null || origin === '') return true;
-    return originAllowlist.has(String(origin).trim().toLowerCase());
+    const normalized = String(origin).trim().toLowerCase();
+    if (originAllowlist.has(normalized)) return true;
+    // Allow same-origin requests from the built-in phone web remote served on this port.
+    if (reqHost && normalized === `http://${String(reqHost).trim().toLowerCase()}`) {
+      return true;
+    }
+    return false;
   }
 
   function sendJson(ws, payload) {
@@ -138,19 +223,49 @@ function createWsControlServer({
     broadcastState(snapshot);
   });
 
+  function handleHttpRequest(req, res) {
+    const urlPath = (req.url || '/').split('?')[0];
+    if (req.method === 'GET' && (urlPath === '/' || urlPath === '/index.html' || urlPath === '/remote')) {
+      const html = remoteHtml !== null ? remoteHtml : loadRemoteHtml();
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-store',
+        'Content-Length': Buffer.byteLength(html, 'utf8'),
+      });
+      res.end(html);
+      return;
+    }
+    if (req.method === 'GET' && urlPath === '/health') {
+      const body = JSON.stringify({ ok: true, service: 'my-worship-remote' });
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-store',
+      });
+      res.end(body);
+      return;
+    }
+    res.writeHead(404, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.end('Not found');
+  }
+
   function start() {
     return new Promise((resolve, reject) => {
       try {
+        httpServer = http.createServer(handleHttpRequest);
         wss = new WebSocketServer({
-          host,
-          port,
+          server: httpServer,
           verifyClient({ req }, done) {
             if (lockedOut) {
               done(false, 429, 'Pairing locked; re-enable in UI');
               return;
             }
             const origin = req.headers.origin;
-            if (!isOriginAllowed(origin)) {
+            if (!isOriginAllowed(origin, req.headers.host)) {
               done(false, 403, 'Origin not allowed');
               return;
             }
@@ -167,9 +282,9 @@ function createWsControlServer({
         return;
       }
 
-      wss.once('error', reject);
-      wss.once('listening', () => {
-        const addr = wss.address();
+      httpServer.once('error', reject);
+      httpServer.listen(port, host, () => {
+        const addr = httpServer.address();
         actualPort = typeof addr === 'object' && addr ? addr.port : port;
         resolve({ host, port: actualPort });
       });
@@ -188,7 +303,7 @@ function createWsControlServer({
             return;
           }
 
-          const { cmd, code } = parsed.value;
+          const { cmd, code, itemIndex, slideIndex } = parsed.value;
           const expectedCode = String(getPairingCode() || '');
 
           if (!authedClients.has(ws)) {
@@ -229,9 +344,27 @@ function createWsControlServer({
             return;
           }
 
-          const handled = commands
-            ? commands.liveCommand(cmd).ok
-            : presentationState.handleCommand(cmd);
+          let handled = false;
+          if (cmd === 'goLive' && itemIndex !== undefined) {
+            if (commands) {
+              try {
+                handled = Boolean(commands.goLive({ itemIndex, slideIndex: slideIndex || 0 }).ok);
+              } catch {
+                handled = false;
+              }
+            } else {
+              const items = presentationState.getSnapshot().schedule.items;
+              if (itemIndex >= 0 && itemIndex < items.length) {
+                presentationState.goLive(itemIndex, slideIndex || 0);
+                handled = true;
+              }
+            }
+          } else {
+            handled = commands
+              ? commands.liveCommand(cmd).ok
+              : presentationState.handleCommand(cmd);
+          }
+
           if (!handled) {
             sendJson(ws, { ok: false, cmd, error: `Unsupported command: ${cmd}` });
             return;
@@ -246,12 +379,32 @@ function createWsControlServer({
   function stop() {
     clearInterval(cleanupTimer);
     unsubscribe();
+    for (const ws of authedClients) {
+      try {
+        ws.close(1001, 'Server stopping');
+      } catch {
+        // ignore
+      }
+    }
     authedClients.clear();
-    if (!wss) return Promise.resolve();
     return new Promise((resolve) => {
+      const closeHttp = () => {
+        if (!httpServer) {
+          resolve();
+          return;
+        }
+        httpServer.close(() => {
+          httpServer = null;
+          resolve();
+        });
+      };
+      if (!wss) {
+        closeHttp();
+        return;
+      }
       wss.close(() => {
         wss = null;
-        resolve();
+        closeHttp();
       });
     });
   }
@@ -259,6 +412,7 @@ function createWsControlServer({
   return {
     start,
     stop,
+    getHost: () => host,
     getPort: () => actualPort,
     getConnectedCount: () => authedClients.size,
     isLockedOut: () => lockedOut,
@@ -271,4 +425,9 @@ function createWsControlServer({
   };
 }
 
-module.exports = { createWsControlServer };
+module.exports = {
+  createWsControlServer,
+  selectWsBindAddress,
+  isTailscaleIp,
+  TAILSCALE_WARNING,
+};

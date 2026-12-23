@@ -12,6 +12,7 @@ const MEDIA_ID_RE = /^media-[a-zA-Z0-9_-]+$/;
 const ALLOWED_ALIGN = new Set(['left', 'center', 'right']);
 const ALLOWED_WS_COMMANDS = new Set([
   'auth',
+  'goLive',
   'next',
   'prev',
   'nextItem',
@@ -361,7 +362,20 @@ function validateWsMessage(raw) {
   }
 
   const code = typeof parsed.code === 'string' ? parsed.code.trim().slice(0, 64) : '';
-  return { ok: true, value: { cmd, code } };
+  const value = { cmd, code };
+  if (cmd === 'goLive' && parsed.itemIndex !== undefined && parsed.itemIndex !== null) {
+    const itemIndex = Number(parsed.itemIndex);
+    const slideIndex = parsed.slideIndex === undefined || parsed.slideIndex === null ? 0 : Number(parsed.slideIndex);
+    if (!Number.isInteger(itemIndex) || itemIndex < 0) {
+      return { ok: false, error: 'itemIndex must be a non-negative integer.' };
+    }
+    if (!Number.isInteger(slideIndex) || slideIndex < 0) {
+      return { ok: false, error: 'slideIndex must be a non-negative integer.' };
+    }
+    value.itemIndex = itemIndex;
+    value.slideIndex = slideIndex;
+  }
+  return { ok: true, value };
 }
 
 const ALLOWED_TOKEN_SCOPES = new Set(['read', 'live', 'write']);

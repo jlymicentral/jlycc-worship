@@ -361,6 +361,9 @@ function createPresentationState(initialSchedule = null) {
 
     handleCommand(cmd) {
       switch (cmd) {
+        case 'goLive':
+          this.goLive();
+          return true;
         case 'next':
           this.nextSlide();
           return true;
