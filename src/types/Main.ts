@@ -204,6 +204,9 @@ export interface MediaStyle {
     fromTime?: number
     toTime?: number
     softLoop?: number
+    marks?: { id: string; time: number; name: string }[]
+    loopOn?: boolean
+    startOffset?: number | null
     videoType?: string // default | "background" | "foreground"
     audioType?: AudioType // default | "music" | "effect"
     favourite?: boolean

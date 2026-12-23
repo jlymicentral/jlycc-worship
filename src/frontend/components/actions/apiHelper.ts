@@ -26,6 +26,7 @@ import { loadShows, setShow } from "../helpers/setShow"
 import { getLabelId, getLayoutRef } from "../helpers/show"
 import { playNextGroup, selectProjectShow, updateOut } from "../helpers/showActions"
 import { _show } from "../helpers/shows"
+import { addMark, setLoop } from "../media/video/videoMarks"
 import { VideoPlayer } from "../media/video/videoPlayer"
 import { clearBackground, clearSlide } from "../output/clear"
 import { getPlainEditorText } from "../show/getTextEditor"
@@ -794,6 +795,56 @@ export function videoSeekTo(data: API_seek) {
     if (!path) return
 
     VideoPlayer.seekTo(path, outputId, data.seconds)
+}
+
+function getActiveVideoTarget(outputId?: string): { outputId: string; path: string } | null {
+    const id = outputId || getFirstActiveOutput()?.id || ""
+    const bg = get(outputs)[id]?.out?.background
+    const path = bg?.path || bg?.id
+    if (!id || !path) return null
+    return { outputId: id, path }
+}
+
+export function videoMarkAdd(data: { path?: string; id?: string; time: number; name?: string; duration?: number }) {
+    const path = data.path || getActiveVideoTarget(data.id)?.path
+    if (!path) return { ok: false, error: "No active video." }
+    const current = get(media)[path] || {}
+    const res = addMark(current, { time: data.time, name: data.name }, data.duration || 0)
+    if (!res.ok) return { ok: false, error: res.error }
+    media.update((m) => ({ ...m, [path]: { ...(m[path] || {}), marks: res.data.marks } }))
+    return { ok: true, mark: res.mark }
+}
+
+export function videoMarkJump(data: { id?: string; markId?: string; time?: number }) {
+    if (get(outLocked)) return
+    const target = getActiveVideoTarget(data.id)
+    if (!target) return
+    let seekTime = data.time
+    if (seekTime === undefined && data.markId) {
+        const found = (get(media)[target.path]?.marks || []).find((m) => m.id === data.markId)
+        if (!found) return
+        seekTime = found.time
+    }
+    if (seekTime === undefined || !Number.isFinite(Number(seekTime))) return
+    VideoPlayer.seekTo(target.path, target.outputId, Number(seekTime))
+}
+
+export function videoMarkLoop(data: { path?: string; id?: string; startTime?: number | null; endTime?: number | null; loopOn?: boolean; duration?: number }) {
+    const path = data.path || getActiveVideoTarget(data.id)?.path
+    if (!path) return { ok: false, error: "No active video." }
+    const current = get(media)[path] || {}
+    const res = setLoop(current, { startTime: data.startTime, endTime: data.endTime, loopOn: data.loopOn }, data.duration || 0)
+    if (!res.ok) return { ok: false, error: res.error }
+    media.update((m) => ({
+        ...m,
+        [path]: {
+            ...(m[path] || {}),
+            fromTime: res.data.loopStart ?? undefined,
+            toTime: res.data.loopEnd ?? undefined,
+            loopOn: res.data.loopOn
+        }
+    }))
+    return { ok: true, loopStart: res.data.loopStart, loopEnd: res.data.loopEnd, loopOn: res.data.loopOn }
 }
 
 export function toggleMediaLoop() {

@@ -92,6 +92,9 @@ import {
     toggleOutputRecording,
     toggleSttListening,
     updateVolumeValues,
+    videoMarkAdd,
+    videoMarkJump,
+    videoMarkLoop,
     videoSeekTo
 } from "./apiHelper"
 import { oscToAPI } from "./apiOSC"
@@ -273,6 +276,9 @@ export const API_ACTIONS = {
     toggle_media_mute: () => toggleMediaMute(),
     get_media_loop_state: () => getMediaLoopState(),
     video_seekto: (data: API_seek) => videoSeekTo(data), // BC
+    video_mark_add: (data: { path?: string; id?: string; time: number; name?: string; duration?: number }) => videoMarkAdd(data),
+    video_mark_jump: (data: { id?: string; markId?: string; time?: number }) => videoMarkJump(data),
+    video_mark_loop: (data: { path?: string; id?: string; startTime?: number | null; endTime?: number | null; loopOn?: boolean; duration?: number }) => videoMarkLoop(data),
     // play / pause playing
 
     // OVERLAYS
