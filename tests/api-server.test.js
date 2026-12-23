@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const http = require('node:http');
 const { DatabaseSync } = require('node:sqlite');
 
 const { createStore } = require('../src/db/store');
@@ -103,6 +104,61 @@ test('api-server auth, scopes, hashed token storage, and audit log', async () =>
   }
 });
 
+test('api-server enforces scopes on EVERY route from OpenAPI spec', async () => {
+  const dir = makeTempDir();
+  const store = createStore(path.join(dir, 'scopes.db'));
+  const presState = createPresentationState();
+  const commands = createCommands({
+    store,
+    presState,
+    schedulesDir: path.join(dir, 'schedules'),
+    approvedSongsRoots: [path.join(dir, 'songs')],
+  });
+  const server = createApiServer({ host: '127.0.0.1', port: 0, store, commands });
+  const { port } = await server.start();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const readTok = store.createToken({ name: 'reader', scope: 'read' }).token;
+    const liveTok = store.createToken({ name: 'operator', scope: 'live' }).token;
+    const spec = buildOpenApiSpec(port);
+
+    let checkedCount = 0;
+    for (const [routePath, methods] of Object.entries(spec.paths)) {
+      const concretePath = routePath.replace('{id}', 'dummy-id').replace('{index}', '0');
+      for (const [methodLower, def] of Object.entries(methods)) {
+        const method = methodLower.toUpperCase();
+        const requiredScope = def['x-required-scope'];
+        const hasBody = method === 'POST' || method === 'PUT' || method === 'PATCH';
+        const body = hasBody ? {} : undefined;
+
+        // No token -> 401 everywhere
+        const noAuth = await req(base, method, concretePath, { body });
+        assert.equal(noAuth.status, 401, `expected 401 without token on ${method} ${routePath}`);
+
+        // Read token -> 403 on all live and write routes
+        if (requiredScope === 'live' || requiredScope === 'write') {
+          const readRes = await req(base, method, concretePath, { token: readTok, body });
+          assert.equal(readRes.status, 403, `expected 403 for read token on ${method} ${routePath}`);
+        }
+
+        // Live token -> 403 on all write routes
+        if (requiredScope === 'write') {
+          const liveRes = await req(base, method, concretePath, { token: liveTok, body });
+          assert.equal(liveRes.status, 403, `expected 403 for live token on ${method} ${routePath}`);
+        }
+
+        checkedCount += 1;
+      }
+    }
+    assert.ok(checkedCount >= 25, `expected to check all OpenAPI routes, got ${checkedCount}`);
+  } finally {
+    await server.stop();
+    store.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('api-server openapi.json, every endpoint happy path + bad input, idempotent bootstrap, fake connector', async () => {
   const dir = makeTempDir();
   const songsDir = path.join(dir, 'songs-folder');
@@ -133,6 +189,8 @@ test('api-server openapi.json, every endpoint happy path + bad input, idempotent
     listBibles: () => [{ id: 'kjv', name: 'KJV', shortName: 'KJV' }],
     getDisplays: () => displays,
     connectorSource: fakeSource,
+    schedulesDir: dir,
+    approvedSongsRoots: [dir],
   });
   const server = createApiServer({ host: '127.0.0.1', port: 0, store, commands });
   const { port } = await server.start();
@@ -237,7 +295,9 @@ test('api-server openapi.json, every endpoint happy path + bad input, idempotent
     // Settings + displays + MIDI map
     assert.equal((await req(base, 'GET', '/settings/displays', { token: tok })).json.displays.length, 2);
     assert.equal((await req(base, 'PUT', '/settings/output-display', { token: tok, body: { displayId: 2 } })).status, 200);
-    assert.equal((await req(base, 'PUT', '/settings', { token: tok, body: { jlyccBaseUrl: 'https://app.jlycc.org', jlyccToken: 'secret-val' } })).status, 200);
+    assert.equal((await req(base, 'PUT', '/settings', { token: tok, body: { jlyccBaseUrl: 'https://app.jlycc.org' } })).status, 200);
+    // Secret connector token is UI/IPC-only (rejected over REST PUT /settings).
+    commands.updateSettings({ jlyccToken: 'secret-val' }, { allowSensitive: true });
     const settingsRead = await req(base, 'GET', '/settings', { token: tok });
     assert.equal(settingsRead.json.settings.jlyccToken, '***');
 
@@ -316,6 +376,160 @@ test('api-server enforces rate limit and returns 429', async () => {
     const blocked = await req(base, 'GET', '/state', { token: tok });
     assert.equal(blocked.status, 429);
     assert.ok(blocked.headers.get('retry-after'));
+  } finally {
+    await server.stop();
+    store.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('api-server blocks path traversal, symlinks, oversize files, unapproved songsFolder, masked pairingCode, forbidden settings, Host 421, 401 audit, and malformed URI', async () => {
+  const dir = makeTempDir();
+  const schedulesDir = path.join(dir, 'schedules');
+  const songsRoot = path.join(dir, 'approved-songs');
+  const outsideDir = path.join(dir, 'outside');
+  fs.mkdirSync(schedulesDir, { recursive: true });
+  fs.mkdirSync(songsRoot, { recursive: true });
+  fs.mkdirSync(outsideDir, { recursive: true });
+
+  const secretFile = path.join(outsideDir, 'secret.txt');
+  fs.writeFileSync(secretFile, 'SUPER_SECRET_PASSWORD_LINE', 'utf8');
+
+  const outsideSong = path.join(outsideDir, 'leaked.txt');
+  fs.writeFileSync(outsideSong, 'PRIVATE_NOTES', 'utf8');
+
+  const symlinkSchedule = path.join(schedulesDir, 'evil.jlyw');
+  fs.symlinkSync(secretFile, symlinkSchedule);
+
+  const symlinkSong = path.join(songsRoot, 'symlink-song.txt');
+  fs.symlinkSync(secretFile, symlinkSong);
+
+  const bigSong = path.join(songsRoot, 'huge.txt');
+  fs.writeFileSync(bigSong, 'A'.repeat(300 * 1024), 'utf8');
+
+  const validSong = path.join(songsRoot, 'Safe Song.txt');
+  fs.writeFileSync(validSong, 'Verse 1\nSafe lyric line', 'utf8');
+
+  const badJsonSchedule = path.join(schedulesDir, 'bad.jlyw');
+  fs.writeFileSync(badJsonSchedule, 'TOP_SECRET_BYTES_NOT_JSON', 'utf8');
+
+  const bigSchedule = path.join(schedulesDir, 'huge.jlyw');
+  fs.writeFileSync(bigSchedule, 'X'.repeat(2 * 1024 * 1024 + 1024), 'utf8');
+
+  const store = createStore(path.join(dir, 'sec.db'));
+  const presState = createPresentationState();
+  const commands = createCommands({
+    store,
+    presState,
+    schedulesDir,
+    approvedSongsRoots: [songsRoot],
+  });
+  const server = createApiServer({ host: '127.0.0.1', port: 0, store, commands });
+  const { port } = await server.start();
+  const base = `http://127.0.0.1:${port}`;
+  const writeTok = store.createToken({ name: 'writer', scope: 'write' }).token;
+  const readTok = store.createToken({ name: 'reader', scope: 'read' }).token;
+
+  try {
+    // Path traversal rejected on save & open
+    assert.equal((await req(base, 'POST', '/schedule/save', { token: writeTok, body: { filePath: '../../etc/passwd' } })).status, 400);
+    assert.equal((await req(base, 'POST', '/schedule/open', { token: writeTok, body: { filePath: '../../etc/passwd' } })).status, 400);
+
+    // Symlink schedule rejected
+    const symOpen = await req(base, 'POST', '/schedule/open', { token: writeTok, body: { filePath: symlinkSchedule } });
+    assert.equal(symOpen.status, 400);
+    assert.match(symOpen.json.error, /symlink/i);
+
+    // Oversize schedule rejected
+    const bigOpen = await req(base, 'POST', '/schedule/open', { token: writeTok, body: { filePath: bigSchedule } });
+    assert.equal(bigOpen.status, 400);
+    assert.match(bigOpen.json.error, /2 MB/i);
+
+    // Invalid JSON schedule returns generic error (no file content leaked)
+    const badJsonOpen = await req(base, 'POST', '/schedule/open', { token: writeTok, body: { filePath: badJsonSchedule } });
+    assert.equal(badJsonOpen.status, 400);
+    assert.equal(badJsonOpen.json.error, 'Invalid schedule file.');
+    assert.ok(!badJsonOpen.json.error.includes('TOP_SECRET_BYTES'));
+
+    // songsFolder outside approved root rejected
+    const badFolder = await req(base, 'POST', '/setup/bootstrap', { token: writeTok, body: { songsFolder: outsideDir } });
+    assert.equal(badFolder.status, 400);
+
+    // Approved songsFolder skips symlink and oversize file, imports only valid song
+    const goodFolder = await req(base, 'POST', '/setup/bootstrap', { token: writeTok, body: { songsFolder: songsRoot } });
+    assert.equal(goodFolder.status, 200);
+    assert.equal(goodFolder.json.songsImported, 1);
+    const titles = (await req(base, 'GET', '/songs', { token: readTok })).json.songs.map((s) => s.title);
+    assert.ok(titles.includes('Safe Song'));
+    assert.ok(!titles.includes('symlink-song'));
+    assert.ok(!titles.includes('huge'));
+
+    // GET /settings masks pairingCode even for read token
+    const settingsRead = await req(base, 'GET', '/settings', { token: readTok });
+    assert.equal(settingsRead.status, 200);
+    assert.equal(settingsRead.json.settings.pairingCode, '***');
+    assert.equal(settingsRead.json.settings.pairingCodeSet, true);
+
+    // PUT /settings rejects security-sensitive keys
+    for (const key of ['apiAllowLan', 'apiEnabled', 'apiPort', 'wsEnabled', 'pairingCode', 'jlyccToken']) {
+      const res = await req(base, 'PUT', '/settings', { token: writeTok, body: { [key]: key.includes('Port') ? 9999 : true } });
+      assert.equal(res.status, 400, `expected 400 for forbidden settings key ${key}`);
+    }
+
+    // PUT /settings rejects non-https and non-allowlisted jlyccBaseUrl
+    assert.equal((await req(base, 'PUT', '/settings', { token: writeTok, body: { jlyccBaseUrl: 'http://app.jlycc.org' } })).status, 400);
+    assert.equal((await req(base, 'PUT', '/settings', { token: writeTok, body: { jlyccBaseUrl: 'https://evil.example' } })).status, 400);
+    assert.equal((await req(base, 'PUT', '/settings', { token: writeTok, body: { jlyccBaseUrl: 'https://127.0.0.1:8080' } })).status, 400);
+
+    // Malformed percent encoding returns 400, not 500
+    const badUri = await new Promise((resolve, reject) => {
+      const r = http.request(
+        {
+          hostname: '127.0.0.1',
+          port,
+          path: '/songs/%E0%A4%A',
+          method: 'GET',
+          headers: { Authorization: `Bearer ${readTok}` },
+        },
+        (res) => {
+          res.resume();
+          res.on('end', () => resolve({ status: res.statusCode }));
+        }
+      );
+      r.on('error', reject);
+      r.end();
+    });
+    assert.equal(badUri.status, 400);
+
+    // Host header check returns 421 when allowLan is false
+    const badHost = await new Promise((resolve, reject) => {
+      const r = http.request(
+        {
+          hostname: '127.0.0.1',
+          port,
+          path: '/state',
+          method: 'GET',
+          headers: { Host: 'rebind.evil.example', Authorization: `Bearer ${readTok}` },
+        },
+        (res) => {
+          res.resume();
+          res.on('end', () => resolve({ status: res.statusCode }));
+        }
+      );
+      r.on('error', reject);
+      r.end();
+    });
+    assert.equal(badHost.status, 421);
+
+    // Audit log records 401 with IP and path, never the raw token
+    const fakeSecretToken = 'jlyw_secret_never_log_me';
+    const unauth = await req(base, 'GET', '/state', { token: fakeSecretToken });
+    assert.equal(unauth.status, 401);
+    const audit = store.listAuditLog(50);
+    const entry401 = audit.find((a) => a.status === 401 && a.path === '/state');
+    assert.ok(entry401, 'expected 401 entry in audit log');
+    assert.ok(entry401.summary.includes('127.0.0.1'), 'expected IP in 401 audit summary');
+    assert.ok(!entry401.summary.includes(fakeSecretToken), 'raw token must never be logged');
   } finally {
     await server.stop();
     store.close();

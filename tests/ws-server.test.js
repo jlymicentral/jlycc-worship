@@ -122,3 +122,84 @@ test('ws-server rejects wrong pairing code and accepts valid commands on ephemer
     await server.stop();
   }
 });
+
+test('ws-server rejects non-allowlisted Origin header', async () => {
+  const presState = createPresentationState();
+  const server = createWsControlServer({
+    host: '127.0.0.1',
+    port: 0,
+    getPairingCode: () => '123456',
+    presentationState: presState,
+    allowedOrigins: ['https://trusted.local'],
+  });
+  const { port } = await server.start();
+
+  try {
+    // Disallowed browser Origin must be rejected during handshake
+    await assert.rejects(
+      () =>
+        new Promise((resolve, reject) => {
+          const ws = new WebSocket(`ws://127.0.0.1:${port}`, {
+            headers: { Origin: 'https://evil.example' },
+          });
+          ws.once('open', () => {
+            ws.close();
+            resolve();
+          });
+          ws.once('error', reject);
+        }),
+      /403/
+    );
+
+    // Allowlisted Origin succeeds
+    const okWs = await new Promise((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}`, {
+        headers: { Origin: 'https://trusted.local' },
+      });
+      ws.once('open', () => resolve(ws));
+      ws.once('error', reject);
+    });
+    okWs.close();
+  } finally {
+    await server.stop();
+  }
+});
+
+test('ws-server throttles failed pairing attempts per IP and closes socket', async () => {
+  const presState = createPresentationState();
+  const server = createWsControlServer({
+    host: '127.0.0.1',
+    port: 0,
+    getPairingCode: () => '555666',
+    presentationState: presState,
+    maxFailedAttempts: 5,
+    throttleWindowMs: 60_000,
+  });
+  const { port } = await server.start();
+
+  try {
+    const ws = await connectClient(port);
+    const closed = new Promise((resolve) => ws.once('close', (code) => resolve(code)));
+
+    for (let i = 0; i < 4; i += 1) {
+      const res = await sendAndWait(ws, { cmd: 'auth', code: '000000' });
+      assert.equal(res.ok, false);
+      assert.match(res.error, /pairing code/i);
+    }
+
+    const fifth = await sendAndWait(ws, { cmd: 'auth', code: '000000' });
+    assert.equal(fifth.ok, false);
+    assert.match(fifth.error, /too many failed attempts/i);
+
+    const closeCode = await closed;
+    assert.equal(closeCode, 1008);
+
+    // Subsequent connection from same IP is rejected while throttled
+    await assert.rejects(
+      () => connectClient(port),
+      /429/
+    );
+  } finally {
+    await server.stop();
+  }
+});

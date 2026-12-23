@@ -62,9 +62,23 @@ function resolveSafePath(root, targetPath, { ext = null, allowMissing = false } 
   const rootReal = fs.existsSync(rootResolved) ? fs.realpathSync(rootResolved) : rootResolved;
 
   const trimmed = targetPath.trim();
-  const candidate = path.isAbsolute(trimmed) ? path.resolve(trimmed) : path.resolve(rootReal, trimmed);
-
   const inRoot = (p) => p === rootReal || p.startsWith(rootReal + path.sep);
+  let candidate;
+  if (path.isAbsolute(trimmed)) {
+    const abs = path.resolve(trimmed);
+    if (inRoot(abs)) {
+      candidate = abs;
+    } else if (abs === rootResolved || abs.startsWith(rootResolved + path.sep)) {
+      // Normalize OS-level root aliases (e.g. /var -> /private/var on macOS)
+      // without following any symlinks inside the root directory.
+      candidate = path.join(rootReal, path.relative(rootResolved, abs));
+    } else {
+      throw new Error('Path is outside the allowed directory.');
+    }
+  } else {
+    candidate = path.resolve(rootReal, trimmed);
+  }
+
   if (!inRoot(candidate)) {
     throw new Error('Path is outside the allowed directory.');
   }

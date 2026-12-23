@@ -13,6 +13,7 @@ test('store defaults wsPort to 8780 and persists songs, themes, and presentation
   try {
     const settings = store.getSettings();
     assert.equal(settings.wsPort, 8780);
+    assert.equal(settings.wsEnabled, false);
     assert.match(settings.pairingCode, /^\d{6}$/);
 
     const saved = store.saveSong({
