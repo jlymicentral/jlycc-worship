@@ -11,6 +11,7 @@
     import AiTranscription from "./AiTranscription.svelte"
     import AiVisual from "./AiVisual.svelte"
     import SmartAction from "./SmartAction.svelte"
+    import { clampOrbPos, loadOrbPos, saveOrbPos } from "./orbPosition"
 
     let state: "loading" | "inactive" | "error" | "listening" | "processing" = "loading"
 
@@ -175,6 +176,46 @@
         if (isEnabled && micDeviceId && !$sttTempDisabled) state = result.ok ? "listening" : "error"
     }
 
+    // DRAG (closed orb only): a press without movement still toggles via AiVisual's click
+    const DRAG_THRESHOLD = 4
+    const viewport = () => ({ width: window.innerWidth, height: window.innerHeight })
+    let orbPos = clampOrbPos(loadOrbPos(window.localStorage), viewport())
+    let dragging = false
+    let suppressClick = false
+
+    function onOrbPointerDown(e: PointerEvent) {
+        if (isOpen || e.button !== 0) return
+        const start = { x: e.clientX, y: e.clientY, ...orbPos }
+        suppressClick = false
+
+        const move = (ev: PointerEvent) => {
+            const dx = ev.clientX - start.x
+            const dy = ev.clientY - start.y
+            if (!dragging && Math.hypot(dx, dy) < DRAG_THRESHOLD) return
+            dragging = true
+            orbPos = clampOrbPos({ right: start.right - dx, bottom: start.bottom - dy }, viewport())
+        }
+        const up = () => {
+            window.removeEventListener("pointermove", move)
+            window.removeEventListener("pointerup", up)
+            window.removeEventListener("pointercancel", up)
+            if (!dragging) return
+            dragging = false
+            suppressClick = true // the click that follows a drag must not open the modal
+            saveOrbPos(window.localStorage, orbPos)
+        }
+        window.addEventListener("pointermove", move)
+        window.addEventListener("pointerup", up)
+        window.addEventListener("pointercancel", up)
+    }
+
+    function onOrbClickCapture(e: MouseEvent) {
+        if (!suppressClick) return
+        suppressClick = false
+        e.stopPropagation()
+        e.preventDefault()
+    }
+
     function openSettings() {
         isOpen = false
         settingsTab.set("ai")
@@ -182,7 +223,7 @@
     }
 </script>
 
-<svelte:window on:keydown={(e) => isOpen && e.key === "Escape" && toggleExpand()} />
+<svelte:window on:keydown={(e) => isOpen && e.key === "Escape" && toggleExpand()} on:resize={() => (orbPos = clampOrbPos(orbPos, viewport()))} />
 
 {#if isOpen}
     <div class="backdrop" on:mousedown|self={toggleExpand} transition:fade={{ duration: 250 }}></div>
@@ -192,7 +233,9 @@
     <SmartAction />
 {/if}
 
-<div class="speech-widget {isOpen ? 'is-open' : 'is-closed'}">
+<!-- capture-phase click only swallows the click that ends a drag; keyboard users use the inner button -->
+<!-- svelte-ignore a11y-click-events-have-key-events -->
+<div class="speech-widget {isOpen ? 'is-open' : 'is-closed'}" class:dragging style={isOpen ? "" : `right: ${orbPos.right}px; bottom: ${orbPos.bottom}px;`} on:pointerdown={onOrbPointerDown} on:click|capture={onOrbClickCapture}>
     <AiRing {state} {audioLevel} borderRadius={isOpen ? "20px" : "50%"} opacity={state === "inactive" || isOpen ? 0.8 : 0.4} fill {wordConfirmTick} {wordConfirmDurationMs}>
         {#if !isOpen}
             <AiVisual {state} on:click={toggleExpand} />
@@ -248,12 +291,16 @@
             transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
+    /* right/bottom come from the inline style (draggable, see orbPosition.ts) */
     .speech-widget.is-closed {
-        bottom: 45px;
-        right: 45px;
+        touch-action: none;
         width: 62px;
         height: 62px;
         transform: translate(0, 0);
+    }
+    .speech-widget.dragging {
+        transition: none;
+        cursor: grabbing;
     }
     .speech-widget.is-open {
         bottom: 50%;
