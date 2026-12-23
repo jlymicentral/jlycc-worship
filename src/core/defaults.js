@@ -148,6 +148,121 @@ const STARTER_SONGS = [
 ];
 
 const { cloneDefaultMidiMap } = require('./midi');
+const { DEFAULT_PANEL_LAYOUT, DEFAULT_VIEW_MODES } = require('./layout');
+
+const STARTER_PRESENTATIONS = [
+  {
+    id: 'pres-introduction',
+    title: 'Introduction',
+    slides: [
+      {
+        label: 'Speakers Name',
+        text: 'Speakers Name\nTitle',
+        mediaPath: '',
+        mediaType: '',
+        durationSec: 5,
+        autoAdvance: true,
+        lowerThird: true,
+      },
+      {
+        label: 'Slide 2',
+        text: '',
+        mediaPath: '',
+        mediaType: '',
+        durationSec: 5,
+        autoAdvance: false,
+        lowerThird: false,
+      },
+    ],
+  },
+];
+
+const DEFAULT_SLIDE_LABELS = [
+  { name: 'BRIDGE', color: '#581c87', textColor: '#e9d5ff', shortcut: 'B' },
+  { name: 'CHORUS', color: '#831843', textColor: '#fbcfe8', shortcut: 'C' },
+  { name: 'END', color: '#1e3a8a', textColor: '#bfdbfe', shortcut: 'E' },
+  { name: 'ENDING', color: '#7f1d1d', textColor: '#fecaca', shortcut: 'E' },
+  { name: 'INTERLUDE', color: '#1d4ed8', textColor: '#dbeafe', shortcut: '' },
+  { name: 'INTRO', color: '#14532d', textColor: '#bbf7d0', shortcut: 'I' },
+  { name: 'INTRODUCTION', color: '#166534', textColor: '#bbf7d0', shortcut: 'I' },
+  { name: 'MISC', color: '#1e40af', textColor: '#dbeafe', shortcut: 'M' },
+  { name: 'PRE-CHORUS', color: '#9d174d', textColor: '#fce7f3', shortcut: 'R' },
+  { name: 'SLIDE', color: '#1d4ed8', textColor: '#dbeafe', shortcut: '' },
+  { name: 'TAG', color: '#6b21a8', textColor: '#f3e8ff', shortcut: 'T' },
+  { name: 'VAMP', color: '#1e40af', textColor: '#dbeafe', shortcut: '' },
+  { name: 'VERSE', color: '#1e3a8a', textColor: '#dbeafe', shortcut: 'V' },
+];
+
+const DEFAULT_EW_SETTINGS = {
+  mainOutput: {
+    monitor: 'auto',
+    alphaChannel: 'Disabled',
+    left: 0,
+    top: 0,
+    width: 1920,
+    height: 1080,
+    marginLeft: 0,
+    marginTop: 0,
+    marginRight: 0,
+    marginBottom: 0,
+    defaultFont: 'Segoe UI',
+    disableLogo: false,
+    showVerseLabel: false,
+    labelFont: 'Segoe UI',
+    displayCopyright: true,
+    copyrightFont: 'Segoe UI',
+    licenseInfo: '',
+    copyrightFirstSlideOnly: false,
+    transition: 'Fade',
+    transitionDurationMs: 400,
+    alertPosition: 'Top',
+    alertSpeed: 4,
+  },
+  alternateOutput: {
+    monitor: 'none',
+    alphaChannel: 'Disabled',
+    left: 0,
+    top: 0,
+    width: 1920,
+    height: 1080,
+    marginLeft: 0,
+    marginTop: 0,
+    marginRight: 0,
+    marginBottom: 0,
+    defaultFont: 'Segoe UI',
+    disableLogo: false,
+    transition: 'Fade',
+    transitionDurationMs: 400,
+  },
+  foldback: {
+    monitor: 'none',
+    alphaChannel: 'Disabled',
+    left: 0,
+    top: 0,
+    width: 1920,
+    height: 1080,
+    marginLeft: 0,
+    marginTop: 0,
+    marginRight: 0,
+    marginBottom: 0,
+    defaultFont: 'Segoe UI',
+    disableLogo: true,
+    showNextLine: true,
+    showClock: true,
+    transition: 'Cut',
+    transitionDurationMs: 0,
+  },
+  serviceIntervals: [],
+  slideLabels: DEFAULT_SLIDE_LABELS,
+  advanced: {
+    showLiveOnStartup: true,
+    advanceScheduleAfterGoLive: true,
+    preventDvdSpinDown: false,
+    alwaysSaveStandalone: false,
+    enableRemoteControl: true,
+    remoteControlName: 'My Worship Remote',
+  },
+};
 
 const DEFAULT_SETTINGS = {
   themeMode: 'dark',
@@ -157,6 +272,10 @@ const DEFAULT_SETTINGS = {
   activeSongThemeId: 'classic-dark',
   activeScriptureThemeId: 'classic-dark',
   activePresentationThemeId: 'classic-dark',
+  autoExpandOnDrag: true,
+  panelLayout: { ...DEFAULT_PANEL_LAYOUT },
+  viewModes: { ...DEFAULT_VIEW_MODES },
+  ewSettings: DEFAULT_EW_SETTINGS,
   alertHistory: [],
   outputDisplayId: null,
   logoPath: '',
@@ -178,4 +297,11 @@ const DEFAULT_SETTINGS = {
   jlyccToken: '',
 };
 
-module.exports = { DEFAULT_THEMES, STARTER_SONGS, DEFAULT_SETTINGS };
+module.exports = {
+  DEFAULT_THEMES,
+  STARTER_SONGS,
+  STARTER_PRESENTATIONS,
+  DEFAULT_SLIDE_LABELS,
+  DEFAULT_EW_SETTINGS,
+  DEFAULT_SETTINGS,
+};

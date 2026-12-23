@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
-const { DEFAULT_THEMES, STARTER_SONGS, DEFAULT_SETTINGS } = require('../core/defaults');
+const { DEFAULT_THEMES, STARTER_SONGS, STARTER_PRESENTATIONS, DEFAULT_SETTINGS } = require('../core/defaults');
+const { migrateDarkOnlySettings } = require('../core/layout');
 const { validateSong, validateCollection, validateTheme, validatePresentation, validateTokenInput } = require('../core/validate');
 const { emptyMarkData, normalizeMarkData } = require('../core/video-marks');
 
@@ -125,6 +126,15 @@ function createStore(dbPath) {
       const now = new Date().toISOString();
       for (const song of STARTER_SONGS) {
         stmt.run(song.id, song.title, song.author, song.lyrics, now);
+      }
+    }
+
+    const presCount = db.prepare('SELECT COUNT(*) AS c FROM presentations').get().c;
+    if (presCount === 0) {
+      const stmt = db.prepare('INSERT INTO presentations (id, title, slides_json, updated_at) VALUES (?, ?, ?, ?)');
+      const now = new Date().toISOString();
+      for (const pres of STARTER_PRESENTATIONS) {
+        stmt.run(pres.id, pres.title, JSON.stringify(pres.slides), now);
       }
     }
 
@@ -369,9 +379,9 @@ function createStore(dbPath) {
       return { ok: true };
     },
 
-    // Settings
+    // Settings (dark-only UI: always migrate saved "light" to "dark")
     getSettings() {
-      return { ...DEFAULT_SETTINGS, ...getSettingsRaw() };
+      return migrateDarkOnlySettings({ ...DEFAULT_SETTINGS, ...getSettingsRaw() });
     },
     updateSettings(patch) {
       if (!patch || typeof patch !== 'object') return this.getSettings();
@@ -381,7 +391,8 @@ function createStore(dbPath) {
       );
       for (const [key, value] of Object.entries(patch)) {
         if (key in DEFAULT_SETTINGS) {
-          stmt.run(key, JSON.stringify(value));
+          const finalVal = key === 'themeMode' ? 'dark' : value;
+          stmt.run(key, JSON.stringify(finalVal));
         }
       }
       return this.getSettings();

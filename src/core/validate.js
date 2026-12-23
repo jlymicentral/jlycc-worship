@@ -357,6 +357,7 @@ function validatePresentation(input) {
     const mediaType = obj.mediaType === 'video' || obj.mediaType === 'image' ? obj.mediaType : '';
     const durationSec = clampNumber(obj.durationSec, 0, 3600, 5);
     const autoAdvance = Boolean(obj.autoAdvance);
+    const lowerThird = Boolean(obj.lowerThird);
     const bgColor = typeof obj.bgColor === 'string' && COLOR_RE.test(obj.bgColor.trim()) ? obj.bgColor.trim() : '';
     return {
       label: cleanString(obj.label, 80) || `Slide ${idx + 1}`,
@@ -365,6 +366,7 @@ function validatePresentation(input) {
       mediaType,
       durationSec,
       autoAdvance,
+      lowerThird,
       bgColor,
     };
   });
