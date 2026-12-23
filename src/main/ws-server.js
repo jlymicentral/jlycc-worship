@@ -15,7 +15,7 @@ function safeEqual(a, b) {
  * Local LAN WebSocket control server for Phase 2 Android remote.
  * Binds 0.0.0.0 (LAN) and requires a valid pairing code on every unauthenticated client.
  */
-function createWsControlServer({ host = '0.0.0.0', port = 8780, getPairingCode, presentationState }) {
+function createWsControlServer({ host = '0.0.0.0', port = 8780, getPairingCode, presentationState, commands = null }) {
   let wss = null;
   let actualPort = port;
   const authedClients = new Set();
@@ -88,7 +88,9 @@ function createWsControlServer({ host = '0.0.0.0', port = 8780, getPairingCode, 
             return;
           }
 
-          const handled = presentationState.handleCommand(cmd);
+          const handled = commands
+            ? commands.liveCommand(cmd).ok
+            : presentationState.handleCommand(cmd);
           if (!handled) {
             sendJson(ws, { ok: false, cmd, error: `Unsupported command: ${cmd}` });
             return;
