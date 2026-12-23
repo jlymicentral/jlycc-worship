@@ -114,8 +114,89 @@ function validateWsMessage(raw) {
   return { ok: true, value: { cmd, code } };
 }
 
+const ALLOWED_TOKEN_SCOPES = new Set(['read', 'live', 'write']);
+
+function validateTokenInput(input) {
+  if (!isPlainObject(input)) return { ok: false, error: 'Token payload must be an object.' };
+  const name = cleanString(input.name, 80);
+  if (!name) return { ok: false, error: 'Token name is required.' };
+  const scope = cleanString(input.scope, 16) || 'read';
+  if (!ALLOWED_TOKEN_SCOPES.has(scope)) {
+    return { ok: false, error: `Invalid token scope "${scope}". Allowed: read, live, write.` };
+  }
+  return { ok: true, value: { name, scope } };
+}
+
+function validateSongsImport(input) {
+  if (!isPlainObject(input)) return { ok: false, error: 'Import payload must be an object.' };
+  if (typeof input.text === 'string') {
+    if (!input.text.trim()) return { ok: false, error: 'Import text is empty.' };
+    if (input.text.length > 500000) return { ok: false, error: 'Import text exceeds max length.' };
+    return { ok: true, value: { text: input.text, songs: null } };
+  }
+  if (Array.isArray(input.songs)) {
+    if (input.songs.length === 0) return { ok: false, error: 'songs array is empty.' };
+    if (input.songs.length > 200) return { ok: false, error: 'Cannot import more than 200 songs at once.' };
+    const validated = [];
+    for (let i = 0; i < input.songs.length; i += 1) {
+      const res = validateSong(input.songs[i]);
+      if (!res.ok) return { ok: false, error: `Song ${i}: ${res.error}` };
+      validated.push(res.value);
+    }
+    return { ok: true, value: { text: null, songs: validated } };
+  }
+  return { ok: false, error: 'Provide either "text" (string) or "songs" (array).' };
+}
+
+function validateReorder(input) {
+  if (!isPlainObject(input)) return { ok: false, error: 'Reorder payload must be an object.' };
+  const fromIndex = Number(input.fromIndex);
+  const toIndex = Number(input.toIndex);
+  if (!Number.isInteger(fromIndex) || fromIndex < 0) {
+    return { ok: false, error: 'fromIndex must be a non-negative integer.' };
+  }
+  if (!Number.isInteger(toIndex) || toIndex < 0) {
+    return { ok: false, error: 'toIndex must be a non-negative integer.' };
+  }
+  return { ok: true, value: { fromIndex, toIndex } };
+}
+
+function validateGoto(input) {
+  if (!isPlainObject(input)) return { ok: false, error: 'Goto payload must be an object.' };
+  const itemIndex = Number(input.itemIndex);
+  const slideIndex = input.slideIndex === undefined ? 0 : Number(input.slideIndex);
+  if (!Number.isInteger(itemIndex) || itemIndex < 0) {
+    return { ok: false, error: 'itemIndex must be a non-negative integer.' };
+  }
+  if (!Number.isInteger(slideIndex) || slideIndex < 0) {
+    return { ok: false, error: 'slideIndex must be a non-negative integer.' };
+  }
+  return { ok: true, value: { itemIndex, slideIndex } };
+}
+
+function validateBootstrap(input) {
+  if (input === undefined || input === null) return { ok: true, value: { songsFolder: '' } };
+  if (!isPlainObject(input)) return { ok: false, error: 'Bootstrap payload must be an object.' };
+  const songsFolder = typeof input.songsFolder === 'string' ? input.songsFolder.trim().slice(0, 1024) : '';
+  const preferExternalDisplay = input.preferExternalDisplay !== false;
+  return { ok: true, value: { songsFolder, preferExternalDisplay } };
+}
+
+function validateConnectorPull(input) {
+  if (input === undefined || input === null) return { ok: true, value: { date: '', bibleId: 'kjv', replaceSchedule: false } };
+  if (!isPlainObject(input)) return { ok: false, error: 'Pull payload must be an object.' };
+  const date = typeof input.date === 'string' ? input.date.trim().slice(0, 32) : '';
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return { ok: false, error: 'date must be formatted as YYYY-MM-DD.' };
+  }
+  const bibleId = cleanString(input.bibleId, 64) || 'kjv';
+  const replaceSchedule = Boolean(input.replaceSchedule);
+  return { ok: true, value: { date, bibleId, replaceSchedule } };
+}
+
 module.exports = {
   ALLOWED_WS_COMMANDS,
+  ALLOWED_TOKEN_SCOPES,
   isPlainObject,
   cleanString,
   cleanColor,
@@ -126,4 +207,10 @@ module.exports = {
   validateAlert,
   validateCountdown,
   validateWsMessage,
+  validateTokenInput,
+  validateSongsImport,
+  validateReorder,
+  validateGoto,
+  validateBootstrap,
+  validateConnectorPull,
 };

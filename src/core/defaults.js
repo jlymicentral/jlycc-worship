@@ -93,6 +93,8 @@ const STARTER_SONGS = [
   },
 ];
 
+const { cloneDefaultMidiMap } = require('./midi');
+
 const DEFAULT_SETTINGS = {
   themeMode: 'dark',
   activeThemeId: 'classic-dark',
@@ -102,6 +104,16 @@ const DEFAULT_SETTINGS = {
   wsEnabled: true,
   pairingCode: '246810',
   recentFiles: [],
+  // Phase 1.5 REST API (off by default, localhost only unless allowLan is true)
+  apiEnabled: false,
+  apiPort: 8790,
+  apiAllowLan: false,
+  // Phase 1.5 MIDI map
+  midiEnabled: true,
+  midiMap: cloneDefaultMidiMap(),
+  // Phase 1.5 app.jlycc.org read-only connector
+  jlyccBaseUrl: '',
+  jlyccToken: '',
 };
 
 module.exports = { DEFAULT_THEMES, STARTER_SONGS, DEFAULT_SETTINGS };

@@ -5,7 +5,19 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 const { DEFAULT_THEMES, STARTER_SONGS, DEFAULT_SETTINGS } = require('../core/defaults');
-const { validateSong, validateTheme, validatePresentation } = require('../core/validate');
+const { validateSong, validateTheme, validatePresentation, validateTokenInput } = require('../core/validate');
+
+function hashToken(rawToken) {
+  return crypto.createHash('sha256').update(String(rawToken || '')).digest('hex');
+}
+
+function safeEqualHex(hexA, hexB) {
+  if (typeof hexA !== 'string' || typeof hexB !== 'string') return false;
+  const a = Buffer.from(hexA, 'hex');
+  const b = Buffer.from(hexB, 'hex');
+  if (a.length === 0 || a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
 
 function makeId(prefix) {
   return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
@@ -50,6 +62,26 @@ function createStore(dbPath) {
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY,
       value_json TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS api_tokens (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      token_hash TEXT NOT NULL,
+      scope TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      revoked_at TEXT,
+      last_used_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS audit_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      ts TEXT NOT NULL,
+      token_id TEXT,
+      token_name TEXT,
+      scope TEXT,
+      method TEXT NOT NULL,
+      path TEXT NOT NULL,
+      status INTEGER NOT NULL,
+      summary TEXT NOT NULL DEFAULT ''
     );
   `);
 
@@ -226,6 +258,71 @@ function createStore(dbPath) {
         }
       }
       return this.getSettings();
+    },
+
+    // API tokens (SHA-256 hashed at rest; raw token returned ONCE on creation)
+    createToken(input) {
+      const res = validateTokenInput(input);
+      if (!res.ok) throw new Error(res.error);
+      const id = makeId('tok');
+      const rawToken = `jlyw_${crypto.randomBytes(24).toString('hex')}`;
+      const tokenHash = hashToken(rawToken);
+      const now = new Date().toISOString();
+      db.prepare(
+        'INSERT INTO api_tokens (id, name, token_hash, scope, created_at) VALUES (?, ?, ?, ?, ?)'
+      ).run(id, res.value.name, tokenHash, res.value.scope, now);
+      return {
+        id,
+        name: res.value.name,
+        scope: res.value.scope,
+        createdAt: now,
+        token: rawToken,
+      };
+    },
+    listTokens() {
+      return db
+        .prepare(
+          'SELECT id, name, scope, created_at AS createdAt, revoked_at AS revokedAt, last_used_at AS lastUsedAt FROM api_tokens ORDER BY created_at DESC'
+        )
+        .all();
+    },
+    revokeToken(id) {
+      const now = new Date().toISOString();
+      db.prepare('UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL').run(now, String(id || ''));
+      return { ok: true };
+    },
+    verifyToken(rawToken) {
+      if (typeof rawToken !== 'string' || !rawToken.trim()) return null;
+      const candidateHash = hashToken(rawToken.trim());
+      const rows = db
+        .prepare('SELECT id, name, token_hash AS tokenHash, scope FROM api_tokens WHERE revoked_at IS NULL')
+        .all();
+      let matched = null;
+      for (const row of rows) {
+        if (safeEqualHex(row.tokenHash, candidateHash)) {
+          matched = { id: row.id, name: row.name, scope: row.scope };
+        }
+      }
+      if (matched) {
+        db.prepare('UPDATE api_tokens SET last_used_at = ? WHERE id = ?').run(new Date().toISOString(), matched.id);
+      }
+      return matched;
+    },
+
+    // Audit log (write/mutation API calls)
+    logAudit({ tokenId = '', tokenName = '', scope = '', method = '', path: reqPath = '', status = 0, summary = '' }) {
+      const now = new Date().toISOString();
+      db.prepare(
+        'INSERT INTO audit_log (ts, token_id, token_name, scope, method, path, status, summary) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      ).run(now, String(tokenId), String(tokenName), String(scope), String(method), String(reqPath), Number(status) || 0, String(summary).slice(0, 300));
+    },
+    listAuditLog(limit = 50) {
+      const safeLimit = Math.max(1, Math.min(500, Number(limit) || 50));
+      return db
+        .prepare(
+          'SELECT id, ts, token_id AS tokenId, token_name AS tokenName, scope, method, path, status, summary FROM audit_log ORDER BY id DESC LIMIT ?'
+        )
+        .all(safeLimit);
     },
 
     close() {
