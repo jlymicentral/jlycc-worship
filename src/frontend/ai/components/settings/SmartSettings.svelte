@@ -1,8 +1,10 @@
 <script lang="ts">
     import MaterialToggleSwitch from "../../../components/inputs/MaterialToggleSwitch.svelte"
     import Tip from "../../../components/main/Tip.svelte"
+    import { convertText } from "../../../converters/txt"
     import { activePopup, ai, popupData, sttTempDisabled } from "../../../stores"
-    import { parseAiSongImportJson, type ImportedSong } from "../../../utils/aiJsonImport"
+    import { formatImportedSongText, parseAiSongImportJson, type ImportedSong } from "../../../utils/aiJsonImport"
+    import { newToast } from "../../../utils/common"
     import { translateText } from "../../../utils/language"
     import AutoScriptureOptions from "./AutoScriptureOptions.svelte"
     import STTOptions from "./STTOptions.svelte"
@@ -36,7 +38,20 @@
             return
         }
         importedSongs = result.songs
-        importStatus = `Validated ${result.songs.length} song(s) locally (no cloud call).`
+        let savedCount = 0
+        for (const song of result.songs) {
+            convertText({
+                name: song.title,
+                category: "song",
+                text: formatImportedSongText(song),
+                noFormatting: true,
+                open: false
+            })
+            savedCount += 1
+        }
+        const msg = `Imported ${savedCount} song${savedCount === 1 ? "" : "s"}`
+        importStatus = `${msg} into Songs library (offline).`
+        newToast(msg)
     }
 
     function onDrop(e: DragEvent) {

@@ -71,3 +71,15 @@ export function parseAiSongImportJson(input: string): AiImportResult {
     }
     return { ok: true, songs }
 }
+
+/**
+ * Format an ImportedSong into plain-text sections compatible with `convertText`
+ * so songs can be saved directly into the Shows store (category: "song").
+ */
+export function formatImportedSongText(song: ImportedSong): string {
+    const meta: string[] = []
+    if (song.author) meta.push(`Author=${song.author}`)
+    if (song.copyright) meta.push(`Copyright=${song.copyright}`)
+    const body = song.slides.join("\n\n")
+    return meta.length ? `${meta.join("\n")}\n\n${body}` : body
+}

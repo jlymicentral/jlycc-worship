@@ -13,7 +13,7 @@ import {
     buildSongActivityReport,
     buildSongListReport
 } from "../src/frontend/utils/reports.ts"
-import { MAX_AI_IMPORT_BYTES, parseAiSongImportJson } from "../src/frontend/utils/aiJsonImport.ts"
+import { MAX_AI_IMPORT_BYTES, formatImportedSongText, parseAiSongImportJson } from "../src/frontend/utils/aiJsonImport.ts"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, "..")
@@ -94,5 +94,28 @@ test("QR pairing, Reports menu, and offline AI dropzone are wired", () => {
 
     const smart = fs.readFileSync(path.join(ROOT, "src/frontend/ai/components/settings/SmartSettings.svelte"), "utf8")
     assert.ok(smart.includes("parseAiSongImportJson"))
+    assert.ok(smart.includes("convertText"))
+    assert.ok(smart.includes('category: "song"'))
+    assert.ok(smart.includes("newToast"))
     assert.equal(smart.includes("fetch("), false)
+})
+
+test("formatImportedSongText roundtrips parsed songs into FreeShow plain-text sections", () => {
+    const sample = JSON.stringify({
+        songs: [
+            { title: "Song One", author: "Author A", copyright: "2026 Church", slides: ["Verse 1 line 1", "Chorus line 1"] },
+            { title: "Song Two", slides: ["Bridge line 1"] }
+        ]
+    })
+    const parsed = parseAiSongImportJson(sample)
+    assert.equal(parsed.ok, true)
+    assert.equal(parsed.songs.length, 2)
+
+    const formatted1 = formatImportedSongText(parsed.songs[0])
+    assert.ok(formatted1.includes("Author=Author A"))
+    assert.ok(formatted1.includes("Copyright=2026 Church"))
+    assert.ok(formatted1.includes("Verse 1 line 1\n\nChorus line 1"))
+
+    const formatted2 = formatImportedSongText(parsed.songs[1])
+    assert.equal(formatted2, "Bridge line 1")
 })
