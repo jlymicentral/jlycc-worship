@@ -15,6 +15,7 @@
     import { clearAll, clearBackground, clearOverlays, clearSlide, restoreOutput } from "../output/clear"
     import ListenPanel from "../drawer/bible/ListenPanel.svelte"
     import { listenStore, toggleListenPanel } from "../drawer/bible/listenStore"
+    import EwExtrasModal from "./popups/EwExtrasModal.svelte"
 
     export let isWindows = false
 
@@ -154,6 +155,7 @@
 </script>
 
 <ListenPanel />
+<EwExtrasModal />
 
 {#if users.length}
     <div class="users" style="{isWindows ? 'top: 25px;' : ''}width: calc(17px + ((22px - 5px) * {users.length}));" data-title={translateText("settings.connections")}>
