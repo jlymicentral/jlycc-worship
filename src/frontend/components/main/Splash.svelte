@@ -62,13 +62,7 @@
             </span>
         </p>
     {:else if Object.keys($shows).length < 20}
-        <!-- shows up for new users (can be found in "About" menu) -->
-        <p style="padding-top: 30px">
-            <Link url="">
-                <T id="main.docs" />
-                <Icon id="launch" white />
-            </Link>
-        </p>
+        <p style="padding-top: 24px;opacity: 0.65;">My Worship</p>
     {:else if votd}
         <p class="votd" style="padding-top: 30px" data-title="Verse of the Day [votd.org]">
             <Link url="https://votd.org/">

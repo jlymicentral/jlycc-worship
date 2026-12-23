@@ -250,7 +250,7 @@
     }
 
     .waveform-container :global(.wave-bar) {
-        background: linear-gradient(0deg, rgb(240, 0, 140) 0%, rgb(169, 0, 240) 100%);
+        background: linear-gradient(0deg, #396dce 0%, #4f7fe0 100%);
         min-height: 2px;
         max-height: 100%;
 

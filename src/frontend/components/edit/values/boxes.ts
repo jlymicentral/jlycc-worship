@@ -582,7 +582,7 @@ export const itemBoxes: Box2 = {
                         {
                             id: "tracker.accent",
                             type: "color",
-                            value: "#F0008C",
+                            value: "#396dce",
                             values: {
                                 label: "edit.accent_color",
                                 allowEmpty: true,

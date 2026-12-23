@@ -43,7 +43,7 @@
     }
 
     const defaultGroups = {
-        break: { name: "break", default: true, color: "#f5255e" },
+        break: { name: "break", default: true, color: "#4b5563" },
         bridge: { name: "bridge", default: true, color: "#f52598", shortcut: "B" },
         chorus: { name: "chorus", default: true, color: "#f525d2", shortcut: "C" },
         intro: { name: "intro", default: true, color: "#d525f5" },
