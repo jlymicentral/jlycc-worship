@@ -117,7 +117,7 @@ import { bindSlidesToOutput, checkName, formatToFileName, getLayoutRef, openShow
 import { changeSingleOutputStyle, sendMidi } from "../helpers/showActions"
 import { _show } from "../helpers/shows"
 import { getMenuTagId, openTagManager, toggleSelectionTags, toggleTagFilter } from "../helpers/tags"
-import { clearSlide } from "../output/clear"
+import { clearAll, clearSlide } from "../output/clear"
 import { defaultThemes } from "../settings/tabs/defaultThemes"
 import { activeProject } from "./../../stores"
 import type { ContextMenuItem } from "./contextMenus"
@@ -143,6 +143,24 @@ export function menuClick(id: string, enabled = true, menu: ContextMenuItem | nu
 
 const clickActions = {
     // file
+    new_schedule: () => {
+        activePage.set("show")
+        projectView.set(false)
+        showRecentlyUsedProjects.set(false)
+        history({ id: "UPDATE", location: { page: "show", id: "project" } })
+    },
+    new_song: () => {
+        activePage.set("show")
+        activePopup.set("show")
+    },
+    new_presentation: () => {
+        activePage.set("show")
+        activePopup.set("show")
+    },
+    close_schedule: () => {
+        activeProject.set(null)
+        projectView.set(true)
+    },
     save: () => save(),
     import_more: () => activePopup.set("import"),
     export_more: () => activePopup.set("export"),
@@ -151,6 +169,13 @@ const clickActions = {
         else if (get(activePage) === "settings") settingsTab.set("general")
         activePage.set("settings")
     },
+    open_profiles: () => {
+        settingsTab.set("profiles")
+        activePage.set("settings")
+    },
+    live_black: () => clearAll(),
+    live_clear_text: () => clearSlide(),
+    live_toggle_output: () => toggleOutputs(),
     quit: () => initializeClosing(),
     // view
     focus_mode: () => {
