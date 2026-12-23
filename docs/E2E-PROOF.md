@@ -99,3 +99,30 @@ LAN_IP=192.168.18.14 LAN_PORT=53453
 === KILLED CLEAN ===
 ```
 Note: `LAN_IP=192.168.18.14` verified on the same Mac over its LAN interface (not from a separate physical machine).
+
+
+## after gate round 1
+
+Re-ran against live Electron app (`--user-data-dir <tmp> --api-enabled --api-port 18794`) after gate round 1 fixes (2026-12-23):
+
+```text
+=== create-token default scope check ===
+READ_TOK_PREFIX=jlyw_ len=53
+=== create-token explicit write ===
+WRITE_TOK_PREFIX=jlyw_ len=53
+--- GET /state (no token -> expect 401) ---
+401
+--- POST /live/black (default read token -> expect 403) ---
+403
+--- GET /settings (pairingCode masked) ---
+{ wsEnabled: false, pairingCode: '***', pairingCodeSet: true }
+--- PUT /settings forbidden key apiAllowLan (expect 400) ---
+{"ok":false,"error":"Setting \"apiAllowLan\" cannot be changed via REST API."} [400]
+--- POST /schedule/save traversal (expect 400) ---
+{"ok":false,"error":"Path is outside the allowed directory."} [400]
+--- GET /state bad Host header (expect 421) ---
+421
+--- POST /live/black (write token -> expect 200) ---
+{ ok: true, black: true }
+--- E2E4 DONE ---
+```
