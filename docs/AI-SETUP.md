@@ -16,6 +16,7 @@ The REST API is **OFF by default** and binds to `127.0.0.1:8790` (localhost only
 
 ### Option B: CLI (no UI clicking)
 ```bash
+# Defaults to --scope read (least privilege); pass --scope live|write explicitly when needed.
 npx electron . --create-token --name agy-agent --scope write
 ```
 Prints the raw token once to stdout and exits `0`.

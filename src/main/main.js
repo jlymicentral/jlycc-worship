@@ -13,7 +13,6 @@ const { createApiServer } = require('./api-server');
 const { createCommands } = require('./commands');
 const { parseLyrics } = require('../core/lyrics');
 const { normalizeBibleJson } = require('../core/scripture');
-const { serializeSchedule, parseSchedule } = require('../core/schedule');
 const { MIDI_ACTIONS, cloneDefaultMidiMap, parseMidiBytes, resolveMidi } = require('../core/midi');
 const {
   isPlainObject,
@@ -128,17 +127,6 @@ function getDisplaysInfo() {
   }));
 }
 
-function getActiveTheme() {
-  const settings = store.getSettings();
-  const themes = store.listThemes();
-  const found = themes.find((t) => t.id === settings.activeThemeId) || themes[0];
-  return found ? { ...found, bgImageUrl: getFileUrl(found.bgImage) } : null;
-}
-
-function buildEnrichedState() {
-  return commands.getState();
-}
-
 function broadcast(channel, payload) {
   for (const win of [mainWindow, outputWindow]) {
     if (win && !win.isDestroyed()) {
@@ -148,7 +136,7 @@ function broadcast(channel, payload) {
 }
 
 function pushState() {
-  broadcast('event:state', buildEnrichedState());
+  broadcast('event:state', commands.getState());
 }
 
 function addRecentFile(filePath) {
@@ -292,6 +280,7 @@ async function startApiServer() {
   apiServer = createApiServer({
     host,
     port,
+    allowLan: apiAllowLan,
     store,
     commands,
     onSettingsChanged: (updated) => {
@@ -346,11 +335,9 @@ async function openScheduleDialog(explicitPath) {
     if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true };
     filePath = res.filePaths[0];
   }
-  const raw = fs.readFileSync(filePath, 'utf8');
-  const schedule = parseSchedule(raw);
-  presState.setSchedule(schedule, filePath);
-  addRecentFile(filePath);
-  return { ok: true, filePath, schedule };
+  const opened = commands.openScheduleFromPath(filePath, { trusted: true });
+  addRecentFile(opened.filePath);
+  return opened;
 }
 
 async function saveScheduleDialog(saveAs = false) {
@@ -363,13 +350,11 @@ async function saveScheduleDialog(saveAs = false) {
       filters: [{ name: 'My Worship Schedule', extensions: ['jlyw'] }],
     });
     if (res.canceled || !res.filePath) return { ok: false, canceled: true };
-    filePath = res.filePath.endsWith('.jlyw') ? res.filePath : `${res.filePath}.jlyw`;
+    filePath = res.filePath;
   }
-  const content = serializeSchedule(snapshot.schedule);
-  fs.writeFileSync(filePath, content, 'utf8');
-  presState.setScheduleMeta({ filePath });
-  addRecentFile(filePath);
-  return { ok: true, filePath };
+  const saved = commands.saveScheduleToPath(filePath, { trusted: true });
+  addRecentFile(saved.filePath);
+  return saved;
 }
 
 function buildMenu() {
@@ -528,10 +513,10 @@ function registerIpc() {
     const settings = store.getSettings();
     return {
       ok: true,
-      state: buildEnrichedState(),
+      state: commands.getState(),
       settings,
-      themes: store.listThemes().map((t) => ({ ...t, bgImageUrl: getFileUrl(t.bgImage) })),
-      songs: store.listSongs(),
+      themes: commands.listThemes(),
+      songs: commands.listSongs(),
       media: store.listMedia().map((m) => ({ ...m, url: getFileUrl(m.filePath) })),
       presentations: store.listPresentations(),
       bibles: listBibleMeta(),
@@ -552,7 +537,6 @@ function registerIpc() {
   handle('songs:save', (song) => commands.saveSong(song));
   handle('songs:delete', (id) => commands.deleteSong(id));
   handle('songs:parse', (text) => commands.parseLyrics(text));
-  handle('songs:import', (payload) => commands.importSongs(payload));
 
   // Bibles / Scriptures
   handle('bibles:list', () => commands.listBibles());
@@ -582,17 +566,17 @@ function registerIpc() {
   });
 
   // Themes
-  handle('themes:list', () => store.listThemes().map((t) => ({ ...t, bgImageUrl: getFileUrl(t.bgImage) })));
+  handle('themes:list', () => commands.listThemes());
   handle('themes:save', (theme) => {
-    const saved = store.saveTheme(theme);
-    const enriched = store.listThemes().map((t) => ({ ...t, bgImageUrl: getFileUrl(t.bgImage) }));
+    const saved = commands.saveTheme(theme);
+    const enriched = commands.listThemes();
     broadcast('event:themes', enriched);
     pushState();
-    return { ...saved, bgImageUrl: getFileUrl(saved.bgImage) };
+    return saved;
   });
   handle('themes:delete', (id) => {
-    store.deleteTheme(cleanString(id, 100));
-    const enriched = store.listThemes().map((t) => ({ ...t, bgImageUrl: getFileUrl(t.bgImage) }));
+    commands.deleteTheme(id);
+    const enriched = commands.listThemes();
     broadcast('event:themes', enriched);
     pushState();
     return { ok: true, themes: enriched };
@@ -665,25 +649,18 @@ function registerIpc() {
   });
 
   // Live control
-  handle('control:previewItem', (p) => {
-    if (!isPlainObject(p)) return { ok: false, error: 'Invalid preview payload.' };
-    presState.selectPreviewItem(Number(p.itemIndex), Number(p.slideIndex) || 0);
-    return { ok: true };
-  });
-  handle('control:previewSlide', (idx) => {
-    presState.selectPreviewSlide(Number(idx));
-    return { ok: true };
-  });
+  handle('control:previewItem', (p) => commands.previewItem(p));
+  handle('control:previewSlide', (idx) => commands.previewSlide(idx));
   handle('control:goLive', (p) => {
-    const idx = isPlainObject(p) && Number.isInteger(p.itemIndex) ? p.itemIndex : undefined;
-    const sIdx = isPlainObject(p) && Number.isInteger(p.slideIndex) ? p.slideIndex : undefined;
-    presState.goLive(idx, sIdx);
-    return { ok: true };
+    if (isPlainObject(p) && p.itemIndex !== undefined && p.itemIndex !== null) {
+      return commands.goLive({
+        itemIndex: p.itemIndex,
+        slideIndex: p.slideIndex !== undefined && p.slideIndex !== null ? p.slideIndex : 0,
+      });
+    }
+    return commands.goLive(null);
   });
-  handle('control:liveSlide', (idx) => {
-    presState.setLiveSlide(Number(idx));
-    return { ok: true };
-  });
+  handle('control:liveSlide', (idx) => commands.liveSlide(idx));
   handle('control:command', (cmd) => commands.liveCommand(cmd));
   handle('control:setAlert', (payload) => commands.setAlert(payload));
   handle('control:clearAlert', () => commands.setAlert({ text: '' }));
@@ -692,7 +669,7 @@ function registerIpc() {
 
   // Settings & output
   handle('settings:update', (patch) => {
-    const updated = commands.updateSettings(patch);
+    const updated = commands.updateSettings(patch, { allowSensitive: true });
     broadcast('event:settings', updated);
     pushState();
     buildMenu();
@@ -752,18 +729,7 @@ function registerIpc() {
     const midiMap = commands.getMidiMap();
     const action = resolveMidi(midiMap, bytes);
     if (!action) return { ok: false, action: null };
-
-    const alertMatch = action.match(/^alert\((\d+)\)$/);
-    if (alertMatch) {
-      const text = (midiMap.alertPresets && midiMap.alertPresets[alertMatch[1]]) || '';
-      return { ...commands.setAlert({ text }), action };
-    }
-    const timerMatch = action.match(/^timer\((\d+)\)$/);
-    if (timerMatch) {
-      const preset = (midiMap.timerPresets && midiMap.timerPresets[timerMatch[1]]) || { minutes: 5, label: '' };
-      return { ...commands.startTimer(preset), action };
-    }
-    return { ...commands.liveCommand(action), action };
+    return commands.runMidiAction(action, midiMap);
   });
 
   // Phase 1.5 Bootstrap & JLYCC App connector
@@ -784,7 +750,7 @@ async function boot() {
 
   if (IS_CREATE_TOKEN) {
     const name = readCliArg('--name', 'cli-agent');
-    const scope = readCliArg('--scope', 'write');
+    const scope = readCliArg('--scope', 'read');
     try {
       const created = store.createToken({ name, scope });
       console.log(created.token);
@@ -814,6 +780,8 @@ async function boot() {
       return { ok: true };
     },
     getFileUrl,
+    schedulesDir: path.join(app.getPath('userData'), 'schedules'),
+    approvedSongsRoots: [path.join(app.getPath('userData'), 'songs')],
   });
 
   // Seed one starter song in the schedule so first launch feels immediately usable.

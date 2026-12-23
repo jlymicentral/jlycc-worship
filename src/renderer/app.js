@@ -702,7 +702,7 @@
         <div class="field"><label>Port</label><input id="m-ws-port" type="number" min="1024" max="65535" value="${Number(s.wsPort || 8780)}" /></div>
         <div class="field"><label>Pairing Code (min 4 chars)</label><input id="m-ws-code" type="text" value="${escapeHtml(s.pairingCode || '')}" /></div>
       </div>
-      <label style="display:flex;align-items:center;gap:6px;"><input id="m-ws-enabled" type="checkbox"${s.wsEnabled !== false ? ' checked' : ''} /> Enable LAN WebSocket server</label>
+      <label style="display:flex;align-items:center;gap:6px;"><input id="m-ws-enabled" type="checkbox"${s.wsEnabled === true ? ' checked' : ''} /> Enable LAN WebSocket server (off by default)</label>
       <div class="muted">JSON commands: <code>next, prev, nextItem, prevItem, clear, logo, black, getState</code>. Pass <code>{"cmd":"auth","code":"..."}</code> first.</div>
     `;
 

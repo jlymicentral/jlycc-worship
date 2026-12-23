@@ -10,7 +10,7 @@
   - `src/core/validate.js`: IPC and WebSocket payload validation.
   - `src/core/defaults.js`: default themes, settings, sample songs.
   - `src/db/store.js`: SQLite persistence behind one seam (`createStore(dbPath)` using `node:sqlite`).
-  - `src/main/ws-server.js`: LAN WebSocket server with pairing code auth.
+  - `src/main/ws-server.js`: LAN WebSocket server (off by default) with pairing code auth, Origin allowlist check, and per-IP failed-attempt throttle.
   - `src/main/state.js`: central presentation state machine (schedule, preview, live, overlay, flags).
   - `src/main/main.js`: Electron lifecycle, windows, menus, IPC handlers, `--smoke` flag.
   - `src/main/preload.js`: `contextBridge` API (`contextIsolation: true`, `nodeIntegration: false`).
