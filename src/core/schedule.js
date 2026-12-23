@@ -141,11 +141,12 @@ const DEFAULT_MAX_EMBED_BYTES = 10 * 1024 * 1024; // 10 MB per file
  */
 function serializeStandaloneSchedule(
   schedule,
-  { resolveMedia = null, maxEmbedBytes = DEFAULT_MAX_EMBED_BYTES, ...options } = {}
+  { resolveMedia = null, maxEmbedBytes = DEFAULT_MAX_EMBED_BYTES, videoMarks = null, ...options } = {}
 ) {
   const base = JSON.parse(serializeSchedule(schedule, options));
   const embeddedMedia = {};
   const missingMedia = [];
+  const exportedMarks = {};
   const seen = new Set();
 
   for (const item of base.items) {
@@ -153,6 +154,9 @@ function serializeStandaloneSchedule(
       const ref = slide.mediaPath;
       if (!ref || seen.has(ref)) continue;
       seen.add(ref);
+      if (videoMarks && typeof videoMarks === 'object' && videoMarks[ref]) {
+        exportedMarks[ref] = videoMarks[ref];
+      }
       if (typeof resolveMedia === 'function') {
         let resolved = null;
         try {
@@ -179,6 +183,7 @@ function serializeStandaloneSchedule(
       items: base.items,
       embeddedMedia,
       missingMedia,
+      videoMarks: exportedMarks,
     },
     null,
     2

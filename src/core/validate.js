@@ -24,6 +24,7 @@ const ALLOWED_WS_COMMANDS = new Set([
   'logo',
   'black',
   'getState',
+  'jumpToMark',
 ]);
 
 function isSubpath(rootPath, candidatePath, pathMod, caseInsensitive) {
@@ -414,6 +415,16 @@ function validateWsMessage(raw) {
     }
     value.itemIndex = itemIndex;
     value.slideIndex = slideIndex;
+  }
+  if (cmd === 'jumpToMark') {
+    const markId = cleanString(parsed.markId || parsed.id, 64);
+    if (!markId) {
+      return { ok: false, error: 'markId is required for jumpToMark.' };
+    }
+    value.markId = markId;
+    if (typeof parsed.videoId === 'string' && parsed.videoId.trim()) {
+      value.videoId = cleanString(parsed.videoId, 512);
+    }
   }
   return { ok: true, value };
 }

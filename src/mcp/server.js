@@ -276,6 +276,72 @@ const TOOLS = [
       },
     },
   },
+  {
+    name: 'list_marks',
+    description: 'List cue-point marks and loop settings for a video (defaults to active live/preview video).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        videoId: { type: 'string', description: 'Media ID or file path.' },
+      },
+    },
+  },
+  {
+    name: 'add_mark',
+    description: 'Add a cue-point mark at a timestamp (seconds) for a video.',
+    inputSchema: {
+      type: 'object',
+      required: ['time'],
+      properties: {
+        videoId: { type: 'string' },
+        time: { type: 'number', minimum: 0 },
+        name: { type: 'string', maxLength: 40 },
+        duration: { type: 'number', minimum: 0 },
+      },
+    },
+  },
+  {
+    name: 'jump_to_mark',
+    description: 'Jump live or preview video playback to a mark ID.',
+    inputSchema: {
+      type: 'object',
+      required: ['id'],
+      properties: {
+        videoId: { type: 'string' },
+        id: { type: 'string' },
+        target: { type: 'string', enum: ['live', 'preview'] },
+      },
+    },
+  },
+  {
+    name: 'set_loop',
+    description: 'Set loop start/end (by mark ID or time in seconds), loopOn toggle, and optional startOffset.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        videoId: { type: 'string' },
+        startId: { type: 'string' },
+        endId: { type: 'string' },
+        startTime: { type: ['number', 'null'], minimum: 0 },
+        endTime: { type: ['number', 'null'], minimum: 0 },
+        loopOn: { type: 'boolean' },
+        startOffset: { type: ['number', 'null'], minimum: 0 },
+        duration: { type: 'number', minimum: 0 },
+      },
+    },
+  },
+  {
+    name: 'delete_mark',
+    description: 'Delete a video mark by ID.',
+    inputSchema: {
+      type: 'object',
+      required: ['id'],
+      properties: {
+        videoId: { type: 'string' },
+        id: { type: 'string' },
+      },
+    },
+  },
 ];
 
 async function apiRequest({ apiUrl, token, method, path, body }) {
@@ -362,6 +428,20 @@ async function callTool(name, args, cfg) {
       return req('POST', '/setup/bootstrap', a);
     case 'pull_jlycc_schedule':
       return req('POST', '/connectors/jlycc/pull', a);
+    case 'list_marks': {
+      const qs = a.videoId ? `?videoId=${encodeURIComponent(a.videoId)}` : '';
+      return req('GET', `/marks${qs}`);
+    }
+    case 'add_mark':
+      return req('POST', '/marks', a);
+    case 'jump_to_mark':
+      return req('POST', '/marks/jump', { videoId: a.videoId || '', id: a.id, target: a.target || 'live' });
+    case 'set_loop':
+      return req('PUT', '/marks/loop', a);
+    case 'delete_mark': {
+      const qs = a.videoId ? `?videoId=${encodeURIComponent(a.videoId)}` : '';
+      return req('DELETE', `/marks/${encodeURIComponent(a.id || '')}${qs}`);
+    }
     default:
       return { status: 404, ok: false, data: { ok: false, error: `Unknown tool: ${name}` } };
   }

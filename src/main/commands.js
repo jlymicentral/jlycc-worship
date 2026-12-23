@@ -22,6 +22,15 @@ const {
   validateBootstrap,
   validateConnectorPull,
 } = require('../core/validate');
+const {
+  computeVideoKey,
+  validateMarkInput,
+  addMark: addMarkPure,
+  updateMark: updateMarkPure,
+  deleteMark: deleteMarkPure,
+  setLoop: setLoopPure,
+  sanitizeMarkName,
+} = require('../core/video-marks');
 const { createJlyccConnector, validateConnectorBaseUrl } = require('../connectors/jlycc-app');
 
 const MAX_SCHEDULE_BYTES = 2 * 1024 * 1024; // 2 MB
@@ -177,7 +186,69 @@ function createCommands({
   mediaDir = null,
   approvedSongsRoots = null,
   getApprovedSongsRoots = null,
+  onVideoSeek = null,
 }) {
+  function resolveVideoInfo(videoId) {
+    const raw = cleanString(videoId, 512);
+    const mediaList = typeof store.listMedia === 'function' ? store.listMedia() : [];
+    let filePath = '';
+    let resolvedId = raw;
+
+    if (raw) {
+      const byId = mediaList.find((m) => m.id === raw);
+      if (byId && byId.filePath) {
+        filePath = byId.filePath;
+        resolvedId = byId.id;
+      } else {
+        filePath = raw;
+      }
+    } else {
+      const snap = presState.getSnapshot();
+      const slide = (snap.liveSlide && snap.liveSlide.mediaType === 'video' && snap.liveSlide)
+        || (snap.previewSlide && snap.previewSlide.mediaType === 'video' && snap.previewSlide)
+        || null;
+      if (slide && slide.mediaPath) {
+        resolvedId = slide.mediaPath;
+        const byId = mediaList.find((m) => m.id === slide.mediaPath);
+        filePath = byId && byId.filePath ? byId.filePath : slide.mediaPath;
+      }
+    }
+
+    let size = null;
+    let mtimeMs = null;
+    if (filePath) {
+      let statPath = filePath;
+      if (mediaDir && !path.isAbsolute(filePath)) {
+        try {
+          statPath = resolveSafePath(mediaDir, filePath, { allowMissing: false });
+        } catch {
+          statPath = filePath;
+        }
+      }
+      try {
+        const st = fs.statSync(statPath);
+        if (st.isFile()) {
+          size = st.size;
+          mtimeMs = st.mtimeMs;
+          filePath = statPath;
+        }
+      } catch {
+        // Fallback to path only
+      }
+    }
+
+    const videoKey = computeVideoKey({ filePath, size, mtimeMs, fallbackId: resolvedId });
+    return { videoId: resolvedId, videoKey, filePath };
+  }
+
+  function getVideoMarksForSlide(slide) {
+    if (!slide || slide.mediaType !== 'video' || !slide.mediaPath) return null;
+    if (typeof store.getVideoMarks !== 'function') return null;
+    const info = resolveVideoInfo(slide.mediaPath);
+    if (!info.videoKey) return null;
+    return { ...store.getVideoMarks(info.videoKey, info.filePath), videoId: info.videoId };
+  }
+
   function getMediaIds() {
     if (typeof store.listMedia !== 'function') return new Set();
     return new Set(store.listMedia().map((m) => m.id));
@@ -300,6 +371,8 @@ function createCommands({
       activeTheme,
       previewTheme: getThemeForItem(previewItem, settings, themes, activeTheme),
       liveTheme: getThemeForItem(liveItem, settings, themes, activeTheme),
+      previewVideoMarks: getVideoMarksForSlide(previewSlide),
+      liveVideoMarks: getVideoMarksForSlide(liveSlide),
       logoUrl: getFileUrl(settings.logoPath),
     };
   }
@@ -554,6 +627,114 @@ function createCommands({
         warnings.push(`Dropped ${droppedMedia.length} slide media reference(s) outside userData/media.`);
       }
       return { ok: true, filePath: finalPath, schedule, warnings };
+    },
+
+    // Video marks & loop (shared module src/core/video-marks.js)
+    listMarks(videoId = '') {
+      const info = resolveVideoInfo(videoId);
+      if (!info.videoKey) return { ok: true, videoId: '', videoKey: '', duration: 0, marks: [], loopStart: null, loopEnd: null, loopOn: false, startOffset: null };
+      const data = store.getVideoMarks(info.videoKey, info.filePath);
+      return { ok: true, videoId: info.videoId, ...data };
+    },
+    addMark(input) {
+      if (!isPlainObject(input)) throw new Error('Mark payload must be an object.');
+      const info = resolveVideoInfo(input.videoId);
+      if (!info.videoKey) throw new Error('videoId or active video slide is required.');
+      const current = store.getVideoMarks(info.videoKey, info.filePath);
+      const duration = Number.isFinite(Number(input.duration)) && Number(input.duration) > 0
+        ? Number(input.duration)
+        : (Number(current.duration) || 0);
+      const check = validateMarkInput(input, duration);
+      if (!check.ok) throw new Error(check.error);
+      const res = addMarkPure(current, {
+        time: check.value.time,
+        name: check.value.name || undefined,
+      }, duration);
+      if (!res.ok) throw new Error(res.error);
+      const saved = store.saveVideoMarks(info.videoKey, {
+        filePath: info.filePath,
+        duration,
+        ...res.data,
+      });
+      return { ok: true, videoId: info.videoId, mark: res.mark, ...saved };
+    },
+    updateMark(input) {
+      if (!isPlainObject(input)) throw new Error('Mark update payload must be an object.');
+      const info = resolveVideoInfo(input.videoId);
+      if (!info.videoKey) throw new Error('videoId or active video slide is required.');
+      const id = cleanString(input.id, 64);
+      if (!id) throw new Error('Mark id is required.');
+      const current = store.getVideoMarks(info.videoKey, info.filePath);
+      const duration = Number.isFinite(Number(input.duration)) && Number(input.duration) > 0
+        ? Number(input.duration)
+        : (Number(current.duration) || 0);
+      const patch = {};
+      if (input.time !== undefined) {
+        const check = validateMarkInput({ time: input.time, name: input.name }, duration);
+        if (!check.ok) throw new Error(check.error);
+        patch.time = check.value.time;
+      }
+      if (input.name !== undefined) {
+        if (typeof input.name !== 'string') throw new Error('Mark name must be a string.');
+        if (input.name.trim().length > 40) throw new Error('Mark name must be <= 40 characters.');
+        patch.name = sanitizeMarkName(input.name, 'Mark');
+      }
+      const res = updateMarkPure(current, id, patch, duration);
+      if (!res.ok) throw new Error(res.error);
+      const saved = store.saveVideoMarks(info.videoKey, {
+        filePath: info.filePath,
+        duration,
+        ...res.data,
+      });
+      return { ok: true, videoId: info.videoId, mark: res.mark, ...saved };
+    },
+    deleteMark(input) {
+      const videoId = isPlainObject(input) ? input.videoId : '';
+      const id = cleanString(isPlainObject(input) ? input.id : input, 64);
+      if (!id) throw new Error('Mark id is required.');
+      const info = resolveVideoInfo(videoId);
+      if (!info.videoKey) throw new Error('videoId or active video slide is required.');
+      const current = store.getVideoMarks(info.videoKey, info.filePath);
+      const res = deleteMarkPure(current, id);
+      if (!res.ok) throw new Error(res.error);
+      const saved = store.saveVideoMarks(info.videoKey, {
+        filePath: info.filePath,
+        duration: Number(current.duration) || 0,
+        ...res.data,
+      });
+      return { ok: true, videoId: info.videoId, ...saved };
+    },
+    setLoop(input) {
+      if (!isPlainObject(input)) throw new Error('Loop payload must be an object.');
+      const info = resolveVideoInfo(input.videoId);
+      if (!info.videoKey) throw new Error('videoId or active video slide is required.');
+      const current = store.getVideoMarks(info.videoKey, info.filePath);
+      const duration = Number.isFinite(Number(input.duration)) && Number(input.duration) > 0
+        ? Number(input.duration)
+        : (Number(current.duration) || 0);
+      const res = setLoopPure(current, input, duration);
+      if (!res.ok) throw new Error(res.error);
+      const saved = store.saveVideoMarks(info.videoKey, {
+        filePath: info.filePath,
+        duration,
+        ...res.data,
+      });
+      return { ok: true, videoId: info.videoId, ...saved };
+    },
+    jumpToMark(input) {
+      if (!isPlainObject(input)) throw new Error('jumpToMark payload must be an object.');
+      const info = resolveVideoInfo(input.videoId);
+      if (!info.videoKey) throw new Error('videoId or active video slide is required.');
+      const id = cleanString(input.id || input.markId, 64);
+      if (!id) throw new Error('Mark id is required.');
+      const current = store.getVideoMarks(info.videoKey, info.filePath);
+      const mark = current.marks.find((m) => m.id === id);
+      if (!mark) throw new Error(`Mark not found: ${id}`);
+      const target = input.target === 'preview' ? 'preview' : 'live';
+      if (typeof onVideoSeek === 'function') {
+        onVideoSeek({ videoId: info.videoId, videoKey: info.videoKey, time: mark.time, target, markId: mark.id });
+      }
+      return { ok: true, videoId: info.videoId, target, mark, time: mark.time };
     },
 
     // Live control

@@ -253,6 +253,47 @@ function buildRouteTable(deps = {}) {
     },
     {
       method: 'GET',
+      path: '/marks',
+      scope: 'read',
+      summary: 'List video marks and loop settings (?videoId=...)',
+      handler: async ({ url }) => ({
+        status: 200,
+        body: commands.listMarks(url.searchParams.get('videoId') || ''),
+      }),
+    },
+    {
+      method: 'POST',
+      path: '/marks',
+      scope: 'write',
+      summary: 'Add a video mark at time with optional name',
+      handler: async ({ body }) => ({ status: 201, body: commands.addMark(body) }),
+    },
+    {
+      method: 'PUT',
+      path: '/marks/loop',
+      scope: 'write',
+      summary: 'Set video loop start/end/on/startOffset',
+      handler: async ({ body }) => ({ status: 200, body: commands.setLoop(body) }),
+    },
+    {
+      method: 'POST',
+      path: '/marks/jump',
+      scope: 'live',
+      summary: 'Jump video playback to a mark id',
+      handler: async ({ body }) => ({ status: 200, body: commands.jumpToMark(body) }),
+    },
+    {
+      method: 'DELETE',
+      path: '/marks/{id}',
+      scope: 'write',
+      summary: 'Delete a video mark by ID (?videoId=...)',
+      handler: async ({ params, url }) => ({
+        status: 200,
+        body: commands.deleteMark({ videoId: url.searchParams.get('videoId') || '', id: params.id }),
+      }),
+    },
+    {
+      method: 'GET',
       path: '/settings',
       scope: 'read',
       summary: 'Get app settings (secrets masked)',

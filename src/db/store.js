@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 const { DEFAULT_THEMES, STARTER_SONGS, DEFAULT_SETTINGS } = require('../core/defaults');
 const { validateSong, validateCollection, validateTheme, validatePresentation, validateTokenInput } = require('../core/validate');
+const { emptyMarkData, normalizeMarkData } = require('../core/video-marks');
 
 const MAX_AUDIT_ROWS = 5000;
 
@@ -92,6 +93,13 @@ function createStore(dbPath) {
       path TEXT NOT NULL,
       status INTEGER NOT NULL,
       summary TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS video_marks (
+      video_key TEXT PRIMARY KEY,
+      file_path TEXT NOT NULL DEFAULT '',
+      duration REAL NOT NULL DEFAULT 0,
+      data_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL
     );
   `);
 
@@ -262,6 +270,79 @@ function createStore(dbPath) {
       const row = db.prepare('SELECT file_path AS filePath FROM media WHERE id = ?').get(String(id || ''));
       db.prepare('DELETE FROM media WHERE id = ?').run(String(id || ''));
       return { ok: true, filePath: row ? row.filePath : '' };
+    },
+
+    // Video marks & loop settings (per video, keyed by path+size+mtime with fallback path)
+    getVideoMarks(videoKey, fallbackPath = '') {
+      const key = String(videoKey || '').trim();
+      const fb = String(fallbackPath || '').trim().replace(/\\/g, '/');
+      let row = key
+        ? db.prepare('SELECT video_key AS videoKey, file_path AS filePath, duration, data_json AS dataJson, updated_at AS updatedAt FROM video_marks WHERE video_key = ?').get(key)
+        : null;
+      if (!row && fb) {
+        row = db
+          .prepare('SELECT video_key AS videoKey, file_path AS filePath, duration, data_json AS dataJson, updated_at AS updatedAt FROM video_marks WHERE file_path = ? ORDER BY updated_at DESC LIMIT 1')
+          .get(fb);
+      }
+      if (!row) {
+        return {
+          videoKey: key || fb,
+          filePath: fb,
+          duration: 0,
+          ...emptyMarkData(),
+        };
+      }
+      let parsed = {};
+      try { parsed = JSON.parse(row.dataJson || '{}'); } catch { parsed = {}; }
+      return {
+        videoKey: row.videoKey,
+        filePath: row.filePath,
+        duration: Number(row.duration) || 0,
+        updatedAt: row.updatedAt,
+        ...normalizeMarkData(parsed, Number(row.duration) || 0),
+      };
+    },
+    saveVideoMarks(videoKey, input = {}) {
+      const key = String(videoKey || '').trim();
+      if (!key) throw new Error('videoKey is required.');
+      const filePath = String(input.filePath || '').trim().replace(/\\/g, '/');
+      const duration = Number.isFinite(Number(input.duration)) && Number(input.duration) >= 0
+        ? Number(input.duration)
+        : 0;
+      const data = normalizeMarkData(input, duration);
+      const now = new Date().toISOString();
+      db.prepare(
+        `INSERT INTO video_marks (video_key, file_path, duration, data_json, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(video_key) DO UPDATE SET
+           file_path = excluded.file_path,
+           duration = excluded.duration,
+           data_json = excluded.data_json,
+           updated_at = excluded.updated_at`
+      ).run(key, filePath, duration, JSON.stringify(data), now);
+      return {
+        videoKey: key,
+        filePath,
+        duration,
+        updatedAt: now,
+        ...data,
+      };
+    },
+    listAllVideoMarks() {
+      const rows = db
+        .prepare('SELECT video_key AS videoKey, file_path AS filePath, duration, data_json AS dataJson, updated_at AS updatedAt FROM video_marks ORDER BY updated_at DESC')
+        .all();
+      return rows.map((row) => {
+        let parsed = {};
+        try { parsed = JSON.parse(row.dataJson || '{}'); } catch { parsed = {}; }
+        return {
+          videoKey: row.videoKey,
+          filePath: row.filePath,
+          duration: Number(row.duration) || 0,
+          updatedAt: row.updatedAt,
+          ...normalizeMarkData(parsed, Number(row.duration) || 0),
+        };
+      });
     },
 
     // Presentations

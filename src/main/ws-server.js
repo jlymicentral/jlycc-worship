@@ -349,7 +349,7 @@ function createWsControlServer({
             return;
           }
 
-          const { cmd, code, itemIndex, slideIndex } = parsed.value;
+          const { cmd, code, itemIndex, slideIndex, markId, videoId } = parsed.value;
           const expectedCode = String(getPairingCode() || '');
 
           if (!authedClients.has(ws)) {
@@ -403,6 +403,14 @@ function createWsControlServer({
               if (itemIndex >= 0 && itemIndex < items.length) {
                 presentationState.goLive(itemIndex, slideIndex || 0);
                 handled = true;
+              }
+            }
+          } else if (cmd === 'jumpToMark') {
+            if (commands && typeof commands.jumpToMark === 'function') {
+              try {
+                handled = Boolean(commands.jumpToMark({ videoId: videoId || '', id: markId, target: 'live' }).ok);
+              } catch {
+                handled = false;
               }
             }
           } else {
