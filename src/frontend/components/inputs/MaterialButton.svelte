@@ -14,7 +14,6 @@
     export let showOutline = false
     export let showHighlight = false
     export let disabled = false
-    export let gradient = false
     export let small = false
     export let tab = false
     export let red = false

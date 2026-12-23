@@ -609,25 +609,4 @@
         justify-content: space-between;
         background-color: #2b2b2b;
     }
-
-    .right {
-        display: contents;
-    }
-    .right.row :global(.scroll.split) {
-        flex-direction: row-reverse;
-    }
-    .right.row :global(.scroll.split .border) {
-        border-inline-end: 2px solid var(--primary-lighter);
-        overflow-y: auto;
-    }
-    /* scripture preview */
-    .right.row :global(.scroll.split .zoomed) {
-        flex: 1;
-    }
-
-    @media screen and (max-width: 750px) {
-        .tabs span {
-            display: none;
-        }
-    }
 </style>
