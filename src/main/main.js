@@ -305,12 +305,12 @@ function positionOutputWindow(win, displayId) {
 
 function createMainWindow() {
   mainWindow = new BrowserWindow({
-    width: 1380,
-    height: 860,
+    width: 1680,
+    height: 980,
     minWidth: 1024,
     minHeight: 640,
-    title: 'My Worship',
-    backgroundColor: '#0f172a',
+    title: 'My Worship - Default',
+    backgroundColor: '#2a2a2a',
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -546,6 +546,30 @@ function buildMenu() {
 
   const template = [
     {
+      label: 'My Worship',
+      submenu: [
+        {
+          label: 'About My Worship...',
+          click: () => dialog.showMessageBox(mainWindow, {
+            type: 'info',
+            title: 'About My Worship',
+            message: 'My Worship v1.0.0',
+            detail: 'Offline-first church worship presentation software for JLYCC.',
+          }),
+        },
+        { type: 'separator' },
+        {
+          label: 'Settings...',
+          accelerator: 'CmdOrCtrl+,',
+          click: () => broadcast('event:openModal', 'settings'),
+        },
+        { type: 'separator' },
+        { role: 'hide', label: 'Hide My Worship' },
+        { type: 'separator' },
+        { role: 'quit', label: 'Quit My Worship' },
+      ],
+    },
+    {
       label: 'File',
       submenu: [
         {
@@ -554,7 +578,7 @@ function buildMenu() {
           click: () => presState.setSchedule({ title: 'Sunday Service', items: [] }, ''),
         },
         {
-          label: 'Open Schedule...',
+          label: 'Open Schedule',
           accelerator: 'CmdOrCtrl+O',
           click: () => openScheduleDialog().catch((e) => sendToast(e.message, 'error')),
         },
@@ -591,28 +615,32 @@ function buildMenu() {
         },
         {
           label: 'Close Schedule',
+          accelerator: 'CmdOrCtrl+W',
           click: () => presState.setSchedule({ title: 'Sunday Service', items: [] }, ''),
         },
         { type: 'separator' },
-        { role: 'quit' },
+        {
+          label: 'Reports and Printing',
+          accelerator: 'CmdOrCtrl+P',
+          click: () => broadcast('event:openModal', 'reports'),
+        },
       ],
     },
     {
       label: 'Edit',
       submenu: [
-        { label: 'Cut', click: () => broadcast('event:editAction', 'cut') },
-        { label: 'Copy', click: () => broadcast('event:editAction', 'copy') },
-        { label: 'Paste', click: () => broadcast('event:editAction', 'paste') },
+        { label: 'Cut', accelerator: 'CmdOrCtrl+X', click: () => broadcast('event:editAction', 'cut') },
+        { label: 'Copy', accelerator: 'CmdOrCtrl+C', click: () => broadcast('event:editAction', 'copy') },
+        { label: 'Paste', accelerator: 'CmdOrCtrl+V', click: () => broadcast('event:editAction', 'paste') },
         { label: 'Delete', click: () => broadcast('event:editAction', 'delete') },
-        { type: 'separator' },
-        { label: 'Select All', click: () => broadcast('event:editAction', 'selectAll') },
+        { label: 'Select All', accelerator: 'CmdOrCtrl+A', click: () => broadcast('event:editAction', 'selectAll') },
       ],
     },
     {
       label: 'Live',
       submenu: [
-        { label: 'Go Live', click: () => commands.goLive(null) },
-        { label: 'Go Back', click: () => commands.liveCommand('back') },
+        { label: 'Go Live', accelerator: 'F5', click: () => commands.goLive(null) },
+        { label: 'Go Back', accelerator: 'Alt+Left', click: () => commands.liveCommand('back') },
         { type: 'separator' },
         { label: 'Show Logo on Live Output', click: () => commands.liveCommand('logo') },
         { label: 'Black on Live Output', click: () => commands.liveCommand('black') },
@@ -621,6 +649,36 @@ function buildMenu() {
         {
           label: 'Show Live Output',
           click: () => toggleOutputWindow(),
+        },
+      ],
+    },
+    {
+      label: 'Profiles',
+      submenu: [
+        { label: 'Default', type: 'radio', checked: true, click: () => sendToast('Active profile: Default') },
+        {
+          label: 'Profiles Manager...',
+          click: () => dialog.showMessageBox(mainWindow, {
+            type: 'info',
+            title: 'Profiles Manager',
+            message: 'Current Profile: Default',
+            detail: 'Multi-database profile switching is not yet built in this offline release.',
+          }),
+        },
+        { type: 'separator' },
+        {
+          label: 'Add/Remove Demo Data...',
+          click: () => sendToast('Starter public-domain hymns are already loaded in Songs.'),
+        },
+        { type: 'separator' },
+        {
+          label: 'Utilities',
+          submenu: [
+            { label: 'Remote Control (WebSocket)...', click: () => broadcast('event:openModal', 'ws') },
+            { label: 'Local API & Tokens...', click: () => broadcast('event:openModal', 'api') },
+            { label: 'MIDI Map...', click: () => broadcast('event:openModal', 'midi') },
+            { label: 'JLYCC App Connector...', click: () => broadcast('event:openModal', 'connector') },
+          ],
         },
       ],
     },
@@ -647,7 +705,7 @@ function buildMenu() {
         },
         { type: 'separator' },
         {
-          label: 'Interface Color...',
+          label: 'Interface Color',
           click: () => broadcast('event:openModal', 'settings'),
         },
         {
@@ -658,22 +716,6 @@ function buildMenu() {
             broadcast('event:settings', updated);
             buildMenu();
           },
-        },
-        {
-          label: 'Toggle Output Window',
-          click: () => toggleOutputWindow(),
-        },
-        { type: 'separator' },
-        { role: 'reload' },
-        { role: 'toggleDevTools' },
-      ],
-    },
-    {
-      label: 'Options',
-      submenu: [
-        {
-          label: 'Settings...',
-          click: () => broadcast('event:openModal', 'settings'),
         },
         {
           label: 'Output Monitor',
@@ -695,21 +737,58 @@ function buildMenu() {
             await handlePickLogo();
           },
         },
+        { type: 'separator' },
+        { role: 'reload' },
+        { role: 'toggleDevTools' },
+      ],
+    },
+    {
+      label: 'Window',
+      submenu: [
         {
-          label: 'Remote Control (WebSocket)...',
-          click: () => broadcast('event:openModal', 'ws'),
+          label: 'Fill',
+          click: () => {
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              const { workArea } = screen.getPrimaryDisplay();
+              mainWindow.setBounds(workArea);
+            }
+          },
         },
         {
-          label: 'Local API & Tokens...',
-          click: () => broadcast('event:openModal', 'api'),
+          label: 'Center',
+          click: () => {
+            if (mainWindow && !mainWindow.isDestroyed()) mainWindow.center();
+          },
+        },
+        { type: 'separator' },
+        { label: 'My Worship - Default', enabled: false },
+      ],
+    },
+    {
+      label: 'Help',
+      submenu: [
+        {
+          label: 'My Worship Help',
+          click: () => broadcast('event:openModal', 'help'),
         },
         {
-          label: 'MIDI Map...',
-          click: () => broadcast('event:openModal', 'midi'),
+          label: 'Show Getting Started...',
+          click: () => broadcast('event:openModal', 'help'),
         },
+        { type: 'separator' },
         {
-          label: 'JLYCC App Connector...',
-          click: () => broadcast('event:openModal', 'connector'),
+          label: 'Troubleshooting Logs',
+          click: () => dialog.showMessageBox(mainWindow, {
+            type: 'info',
+            title: 'Troubleshooting Logs',
+            message: 'Local Data Directory',
+            detail: app.getPath('userData'),
+          }),
+        },
+        { type: 'separator' },
+        {
+          label: 'Check for Updates...',
+          click: () => sendToast('Offline mode: automatic update check is disabled.'),
         },
       ],
     },
@@ -751,6 +830,30 @@ function registerIpc() {
     });
   };
 
+  function enrichPresentation(p) {
+    const mediaList = store.listMedia();
+    const byId = new Map(mediaList.map((m) => [m.id, m]));
+    const mediaDir = path.join(app.getPath('userData'), 'media');
+    return {
+      ...p,
+      slides: (p.slides || []).map((s) => {
+        let mediaUrl = '';
+        if (s.mediaPath) {
+          const m = byId.get(s.mediaPath);
+          if (m && m.filePath) mediaUrl = getFileUrl(m.filePath);
+          else {
+            try {
+              mediaUrl = getFileUrl(resolveSafePath(mediaDir, s.mediaPath, { allowMissing: false }));
+            } catch {
+              mediaUrl = '';
+            }
+          }
+        }
+        return { ...s, mediaUrl };
+      }),
+    };
+  }
+
   handle('app:bootstrap', () => {
     const settings = store.getSettings();
     return {
@@ -761,7 +864,7 @@ function registerIpc() {
       songs: commands.listSongs(),
       collections: commands.listCollections(),
       media: store.listMedia().map((m) => ({ ...m, url: getFileUrl(m.filePath) })),
-      presentations: store.listPresentations(),
+      presentations: store.listPresentations().map(enrichPresentation),
       bibles: listBibleMeta(),
       displays: getDisplaysInfo(),
       midiActions: MIDI_ACTIONS,
@@ -787,6 +890,76 @@ function registerIpc() {
       bibleId: payload.bibleId || 'kjv',
       reference: payload.reference || '',
     });
+  });
+  handle('bibles:books', (bibleId) => {
+    const bible = bibleCache.get(cleanString(bibleId, 64) || 'kjv') || bibleCache.values().next().value;
+    if (!bible || !bible.books) return { ok: false, error: 'No Bible loaded.' };
+    const books = Object.entries(bible.books).map(([name, chapters]) => ({
+      name,
+      chapterCount: Object.keys(chapters || {}).length,
+    }));
+    return { ok: true, books };
+  });
+  handle('bibles:chapter', (payload) => {
+    if (!isPlainObject(payload)) return { ok: false, error: 'Invalid chapter payload.' };
+    const bible = bibleCache.get(cleanString(payload.bibleId, 64) || 'kjv') || bibleCache.values().next().value;
+    if (!bible || !bible.books) return { ok: false, error: 'No Bible loaded.' };
+    const bookName = cleanString(payload.book, 100);
+    const ch = String(Number(payload.chapter) || 1);
+    const chapterObj = bible.books[bookName] && bible.books[bookName][ch];
+    if (!chapterObj) return { ok: false, error: `Chapter not found: ${bookName} ${ch}` };
+    const verses = Object.entries(chapterObj)
+      .sort((a, b) => Number(a[0]) - Number(b[0]))
+      .map(([vNum, text]) => ({
+        book: bookName,
+        chapter: Number(ch),
+        verse: Number(vNum),
+        reference: `${bookName} ${ch}:${vNum}`,
+        text: String(text || ''),
+      }));
+    return {
+      ok: true,
+      bible: { id: bible.id, shortName: bible.shortName, name: bible.name },
+      reference: `${bookName} ${ch}`,
+      verses,
+    };
+  });
+  handle('bibles:search', (payload) => {
+    if (!isPlainObject(payload)) return { ok: false, error: 'Invalid search payload.' };
+    const bible = bibleCache.get(cleanString(payload.bibleId, 64) || 'kjv') || bibleCache.values().next().value;
+    if (!bible || !bible.books) return { ok: false, error: 'No Bible loaded.' };
+    const q = cleanString(payload.query, 120).toLowerCase();
+    if (!q) return { ok: true, bible: { id: bible.id, shortName: bible.shortName, name: bible.name }, reference: '', verses: [] };
+    const matches = [];
+    for (const [bookName, chapters] of Object.entries(bible.books)) {
+      for (const [chNum, versesObj] of Object.entries(chapters || {})) {
+        for (const [vNum, text] of Object.entries(versesObj || {})) {
+          if (String(text).toLowerCase().includes(q)) {
+            matches.push({
+              book: bookName,
+              chapter: Number(chNum),
+              verse: Number(vNum),
+              reference: `${bookName} ${chNum}:${vNum}`,
+              text: String(text),
+            });
+            if (matches.length >= 100) {
+              return {
+                ok: true,
+                bible: { id: bible.id, shortName: bible.shortName, name: bible.name },
+                reference: `Search: "${payload.query}"`,
+                verses: matches,
+              };
+            }
+          }
+        }
+      }
+    }
+    return {
+      ok: true,
+      bible: { id: bible.id, shortName: bible.shortName, name: bible.name },
+      reference: `Search: "${payload.query}"`,
+      verses: matches,
+    };
   });
   handle('bibles:import', async () => {
     const res = await dialog.showOpenDialog(mainWindow, {
@@ -838,13 +1011,29 @@ function registerIpc() {
     return { ok: true, filePath: destName, url: getFileUrl(dest) };
   });
 
+  handle('themes:pickVideo', async () => {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose Theme Background Video',
+      filters: [{ name: 'Videos', extensions: ['mp4', 'webm', 'mov'] }],
+      properties: ['openFile'],
+    });
+    if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true };
+    const destDir = path.join(app.getPath('userData'), 'media');
+    fs.mkdirSync(destDir, { recursive: true });
+    const src = res.filePaths[0];
+    const destName = `bgvid-${Date.now()}${path.extname(src)}`;
+    const dest = path.join(destDir, destName);
+    fs.copyFileSync(src, dest);
+    return { ok: true, filePath: destName, url: getFileUrl(dest) };
+  });
+
   // Media
   handle('media:list', () => store.listMedia().map((m) => ({ ...m, url: getFileUrl(m.filePath) })));
   handle('media:import', async () => {
     const res = await dialog.showOpenDialog(mainWindow, {
       title: 'Import Media',
       filters: [
-        { name: 'Images & Videos', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'mp4', 'webm', 'mov'] },
+        { name: 'Images, Videos & Audio', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'mp4', 'webm', 'mov', 'mp3', 'wav', 'm4a', 'ogg', 'flac'] },
       ],
       properties: ['openFile', 'multiSelections'],
     });
@@ -854,7 +1043,11 @@ function registerIpc() {
     const added = [];
     for (const src of res.filePaths) {
       const ext = path.extname(src).toLowerCase();
-      const mediaType = ['.mp4', '.webm', '.mov'].includes(ext) ? 'video' : 'image';
+      const mediaType = ['.mp4', '.webm', '.mov'].includes(ext)
+        ? 'video'
+        : ['.mp3', '.wav', '.m4a', '.ogg', '.flac'].includes(ext)
+          ? 'audio'
+          : 'image';
       const dest = path.join(destDir, `${Date.now()}-${path.basename(src)}`);
       fs.copyFileSync(src, dest);
       const item = store.addMedia({ name: path.basename(src, ext), filePath: dest, mediaType });
@@ -865,9 +1058,39 @@ function registerIpc() {
   handle('media:delete', (id) => store.deleteMedia(cleanString(id, 100)));
 
   // Presentations
-  handle('presentations:list', () => store.listPresentations());
-  handle('presentations:save', (pres) => store.savePresentation(pres));
+  handle('presentations:list', () => store.listPresentations().map(enrichPresentation));
+  handle('presentations:save', (pres) => enrichPresentation(store.savePresentation(pres)));
   handle('presentations:delete', (id) => store.deletePresentation(cleanString(id, 100)));
+  handle('presentations:importImages', async (titleArg) => {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Import Presentation Slide Images',
+      filters: [{ name: 'Slide Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+      properties: ['openFile', 'multiSelections'],
+    });
+    if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true };
+    const destDir = path.join(app.getPath('userData'), 'media');
+    fs.mkdirSync(destDir, { recursive: true });
+    const slides = [];
+    for (let i = 0; i < res.filePaths.length; i += 1) {
+      const src = res.filePaths[i];
+      const ext = path.extname(src).toLowerCase();
+      const baseName = path.basename(src, ext);
+      const dest = path.join(destDir, `pres-${Date.now()}-${i}${ext}`);
+      fs.copyFileSync(src, dest);
+      const mediaItem = store.addMedia({ name: baseName, filePath: dest, mediaType: 'image' });
+      slides.push({
+        label: baseName || `Slide ${i + 1}`,
+        text: '',
+        mediaPath: mediaItem.id,
+        mediaType: 'image',
+        durationSec: 5,
+        autoAdvance: false,
+      });
+    }
+    const title = cleanString(titleArg, 200) || path.basename(res.filePaths[0], path.extname(res.filePaths[0])) || 'Imported Presentation';
+    const saved = enrichPresentation(store.savePresentation({ title, slides }));
+    return { ok: true, presentation: saved };
+  });
 
   // Schedule
   handle('schedule:add', (item) => commands.addScheduleItem(item));

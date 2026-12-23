@@ -24,6 +24,9 @@ contextBridge.exposeInMainWorld('jly', {
   // Scriptures
   listBibles: () => ipcRenderer.invoke('bibles:list'),
   lookupScripture: (payload) => ipcRenderer.invoke('bibles:lookup', payload),
+  listBibleBooks: (bibleId) => ipcRenderer.invoke('bibles:books', bibleId),
+  getBibleChapter: (payload) => ipcRenderer.invoke('bibles:chapter', payload),
+  searchScriptureText: (payload) => ipcRenderer.invoke('bibles:search', payload),
   importBible: () => ipcRenderer.invoke('bibles:import'),
 
   // Themes
@@ -31,6 +34,7 @@ contextBridge.exposeInMainWorld('jly', {
   saveTheme: (theme) => ipcRenderer.invoke('themes:save', theme),
   deleteTheme: (id) => ipcRenderer.invoke('themes:delete', id),
   pickBackgroundImage: () => ipcRenderer.invoke('themes:pickBg'),
+  pickBackgroundVideo: () => ipcRenderer.invoke('themes:pickVideo'),
 
   // Media
   listMedia: () => ipcRenderer.invoke('media:list'),
@@ -41,6 +45,7 @@ contextBridge.exposeInMainWorld('jly', {
   listPresentations: () => ipcRenderer.invoke('presentations:list'),
   savePresentation: (pres) => ipcRenderer.invoke('presentations:save', pres),
   deletePresentation: (id) => ipcRenderer.invoke('presentations:delete', id),
+  importPresentationImages: (title) => ipcRenderer.invoke('presentations:importImages', title),
 
   // Schedule
   addScheduleItem: (item) => ipcRenderer.invoke('schedule:add', item),
