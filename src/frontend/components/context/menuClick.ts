@@ -161,6 +161,18 @@ const clickActions = {
         activeProject.set(null)
         projectView.set(true)
     },
+    report_summary: () => {
+        popupData.set({ tab: "summary" })
+        activePopup.set("reports")
+    },
+    report_activity: () => {
+        popupData.set({ tab: "activity" })
+        activePopup.set("reports")
+    },
+    report_songs: () => {
+        popupData.set({ tab: "songs" })
+        activePopup.set("reports")
+    },
     save: () => save(),
     import_more: () => activePopup.set("import"),
     export_more: () => activePopup.set("export"),

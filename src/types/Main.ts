@@ -474,6 +474,7 @@ export type Popups =
     | "restore"
     | "reset_all"
     | "alert"
+    | "reports"
     | "new_update"
     | "history"
     | "action_history"
