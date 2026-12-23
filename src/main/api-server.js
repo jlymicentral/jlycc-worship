@@ -5,6 +5,7 @@ const { URL } = require('node:url');
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
 const DEFAULT_RATE_LIMIT = 120; // requests per minute per client key
+const AUDIT_401_COALESCE_MS = 60_000;
 
 const SCOPE_GRANTS = {
   read: new Set(['read']),
@@ -480,6 +481,7 @@ function createApiServer({
   let actualPort = port;
   const isLoopbackOnly = !allowLan && (host === '127.0.0.1' || host === 'localhost');
   const checkRate = createRateLimiter({ maxPerMinute: rateLimitPerMinute });
+  const recent401ByIp = new Map();
   const routes = buildRouteTable({
     commands,
     store,
@@ -559,15 +561,26 @@ function createApiServer({
     const rawToken = extractBearer(req);
     const tokenInfo = rawToken ? store.verifyToken(rawToken) : null;
     if (!tokenInfo) {
-      store.logAudit({
-        tokenId: '',
-        tokenName: '',
-        scope: '',
-        method,
-        path: pathname,
-        status: 401,
-        summary: `Unauthorized from ${clientKey}`,
-      });
+      const now = Date.now();
+      if (recent401ByIp.size > 100) {
+        const cutoff = now - AUDIT_401_COALESCE_MS;
+        for (const [ip, ts] of recent401ByIp.entries()) {
+          if (ts <= cutoff) recent401ByIp.delete(ip);
+        }
+      }
+      const lastLogged = recent401ByIp.get(clientKey) || 0;
+      if (now - lastLogged >= AUDIT_401_COALESCE_MS) {
+        recent401ByIp.set(clientKey, now);
+        store.logAudit({
+          tokenId: '',
+          tokenName: '',
+          scope: '',
+          method,
+          path: pathname,
+          status: 401,
+          summary: `Unauthorized from ${clientKey}`,
+        });
+      }
       sendJson(res, 401, { ok: false, error: 'Missing or invalid Bearer token.' });
       return;
     }

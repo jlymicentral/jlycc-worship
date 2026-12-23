@@ -7,6 +7,8 @@ const { DatabaseSync } = require('node:sqlite');
 const { DEFAULT_THEMES, STARTER_SONGS, DEFAULT_SETTINGS } = require('../core/defaults');
 const { validateSong, validateTheme, validatePresentation, validateTokenInput } = require('../core/validate');
 
+const MAX_AUDIT_ROWS = 5000;
+
 function hashToken(rawToken) {
   return crypto.createHash('sha256').update(String(rawToken || '')).digest('hex');
 }
@@ -309,12 +311,15 @@ function createStore(dbPath) {
       return matched;
     },
 
-    // Audit log (write/mutation API calls)
+    // Audit log (write/mutation API calls), retained up to MAX_AUDIT_ROWS.
     logAudit({ tokenId = '', tokenName = '', scope = '', method = '', path: reqPath = '', status = 0, summary = '' }) {
       const now = new Date().toISOString();
       db.prepare(
         'INSERT INTO audit_log (ts, token_id, token_name, scope, method, path, status, summary) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
       ).run(now, String(tokenId), String(tokenName), String(scope), String(method), String(reqPath), Number(status) || 0, String(summary).slice(0, 300));
+      db.prepare(
+        'DELETE FROM audit_log WHERE id <= (SELECT id FROM audit_log ORDER BY id DESC LIMIT 1 OFFSET ?)'
+      ).run(MAX_AUDIT_ROWS);
     },
     listAuditLog(limit = 50) {
       const safeLimit = Math.max(1, Math.min(500, Number(limit) || 50));
