@@ -213,7 +213,7 @@ const clickActions = {
         activePage.set("settings")
     },
     toggle_demo_data: () => {
-        const existingId = Object.keys(get(projects)).find((id) => get(projects)[id]?.name === "Demo Schedule")
+        const existingId = Object.keys(get(projects)).find((id) => id.startsWith("demo-") && get(projects)[id]?.name === "Demo Schedule")
         if (existingId) {
             if (!window.confirm("Remove Demo Schedule?")) return
             projects.update((p) => {
