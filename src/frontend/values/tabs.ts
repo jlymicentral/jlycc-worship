@@ -15,6 +15,22 @@ export const drawerTabs = {
     functions: { name: "tabs.functions", icon: "functions", title: "" }
 }
 
+// EasyWorship 8 bottom library tabs (5 primary tabs + hidden tabs kept reachable via More menu).
+export const ewPrimaryTabs = [
+    { id: "songs", label: "Songs", drawerTab: "shows" as const, subTab: "song" },
+    { id: "scriptures", label: "Scriptures", drawerTab: "scripture" as const },
+    { id: "media", label: "Media", drawerTab: "media" as const },
+    { id: "presentations", label: "Presentations", drawerTab: "shows" as const, subTab: "presentation" },
+    { id: "themes", label: "Themes", drawerTab: "templates" as const }
+]
+
+export const ewMoreTabs = [
+    { id: "audio" as const, label: "Audio", icon: "audio" },
+    { id: "overlays" as const, label: "Overlays", icon: "overlays" },
+    { id: "calendar" as const, label: "Calendar", icon: "calendar" },
+    { id: "functions" as const, label: "Functions", icon: "functions" }
+]
+
 // export const drawerTabs = {
 //     shows: { name: "tabs.shows", icon: "shows", style: "background-color: #4b0b0b !important;color: #ff3a3a;" },
 //     media: { name: "tabs.media", icon: "media", style: "background-color: #0b3a4b !important;color: #3affff;" },

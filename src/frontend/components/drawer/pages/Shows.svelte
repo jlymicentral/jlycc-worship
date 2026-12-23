@@ -176,8 +176,16 @@
     $: showWithNumber = filteredShows.some((a) => a.quickAccess?.number)
     $: sortType = $sorted.shows?.type || "name"
     $: modifiedType = ["modified", "created", "used"].includes(sortType.replace("_old", "")) ? sortType.replace("_old", "") : "modified"
-    // All sortable columns share the same metadata so the UI + store stay in sync
-    $: sortHeaders = [{ id: "name", style: "flex: 1;", label: translateText("show.name"), asc: "name", desc: "name_des", default: "asc" }, ...(showWithNumber ? [{ id: "number", style: "min-width: var(--number-width);", label: translateText("meta.number"), asc: "number", desc: "number_des", default: "asc" }] : []), { id: "modified", style: "min-width: var(--modified-width);", label: translateText(`info.${modifiedType}`), asc: `${modifiedType}_old`, desc: modifiedType, default: "desc" }]
+    // EW8 table header: Title | Author | Copyright (fallback to modified date for non-songs)
+    $: sortHeaders = [
+        { id: "name", style: "flex: 1.4;", label: "Title", asc: "name", desc: "name_des", default: "asc" },
+        ...(active === "presentation"
+            ? [{ id: "modified", style: "min-width: var(--modified-width);", label: "Modified", asc: `${modifiedType}_old`, desc: modifiedType, default: "desc" }]
+            : [
+                  { id: "author", style: "flex: 0.9;", label: "Author", asc: "name", desc: "name_des", default: "asc" },
+                  { id: "copyright", style: "flex: 0.8;", label: "Copyright", asc: "name", desc: "name_des", default: "asc" }
+              ])
+    ]
 
     function toggleSort(columnId: string) {
         const definition = sortHeaders.find((header) => header.id === columnId)
