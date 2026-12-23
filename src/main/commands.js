@@ -32,6 +32,7 @@ const {
   sanitizeMarkName,
 } = require('../core/video-marks');
 const { createJlyccConnector, validateConnectorBaseUrl } = require('../connectors/jlycc-app');
+const { formatRemaining, derivePresenterState } = require('../core/presenter-share');
 
 const MAX_SCHEDULE_BYTES = 2 * 1024 * 1024; // 2 MB
 const MAX_SONG_FILE_BYTES = 256 * 1024; // 256 KB
@@ -187,6 +188,9 @@ function createCommands({
   approvedSongsRoots = null,
   getApprovedSongsRoots = null,
   onVideoSeek = null,
+  getShareBaseUrl = () => 'http://127.0.0.1:8785',
+  onShareChanged = () => {},
+  shareClock = () => Date.now(),
 }) {
   function resolveVideoInfo(videoId) {
     const raw = cleanString(videoId, 512);
@@ -1088,6 +1092,95 @@ function createCommands({
         unresolved,
         schedule: presState.getSnapshot().schedule,
       };
+    },
+
+    // Presenter share links (operator side only)
+    createShare(input) {
+      if (!isPlainObject(input)) throw new Error('Share payload must be an object.');
+      if (typeof store.createPresenterShare !== 'function') {
+        throw new Error('Presenter share storage is not configured.');
+      }
+      const nowMs = shareClock();
+      const { share, token } = store.createPresenterShare(
+        {
+          label: input.label,
+          collectionIds: input.collectionIds,
+          itemIds: input.itemIds,
+          scope: input.scope,
+          requireRequest: Boolean(input.requireRequest),
+        },
+        { nowMs, ttlMs: input.ttlMs }
+      );
+      const base = String(getShareBaseUrl() || 'http://127.0.0.1:8785').replace(/\/+$/, '');
+      const url = `${base}/p/${token}`;
+      onShareChanged({ action: 'create', shareId: share.id });
+      const { tokenHash: _omit, ...safeShare } = share;
+      return {
+        ok: true,
+        share: {
+          ...safeShare,
+          presenterState: derivePresenterState(share, {
+            liveItem: presState.getSnapshot().liveItem || null,
+            nowMs,
+          }),
+          remainingText: formatRemaining(Date.parse(share.expiresAt), nowMs),
+        },
+        url,
+        token,
+      };
+    },
+    listShares() {
+      if (typeof store.listPresenterShares !== 'function') return [];
+      const nowMs = shareClock();
+      const liveItem = presState.getSnapshot().liveItem || null;
+      const cols = typeof store.listCollections === 'function' ? store.listCollections() : [];
+      const collectionsById = new Map(cols.map((c) => [c.id, c]));
+      return store.listPresenterShares().map((share) => {
+        const { tokenHash: _omit, ...safeShare } = share;
+        return {
+          ...safeShare,
+          presenterState: derivePresenterState(share, { liveItem, collectionsById, nowMs }),
+          remainingText: formatRemaining(Date.parse(share.expiresAt), nowMs),
+        };
+      });
+    },
+    revokeShare(id) {
+      const shareId = cleanString(id, 64);
+      if (!shareId) throw new Error('Share id is required.');
+      const updated = store.revokePresenterShare(shareId, { nowMs: shareClock(), reason: 'revoked' });
+      if (!updated) throw new Error('Share not found.');
+      onShareChanged({ action: 'revoke', shareId: updated.id });
+      const { tokenHash: _omit, ...safeShare } = updated;
+      return { ok: true, share: safeShare };
+    },
+    handoverShare(input) {
+      const id = isPlainObject(input) ? cleanString(input.id, 64) : cleanString(input, 64);
+      const active = isPlainObject(input) ? Boolean(input.active) : true;
+      if (!id) throw new Error('Share id is required.');
+      const nowMs = shareClock();
+      const current = store.getPresenterShareById(id);
+      if (!current) throw new Error('Share not found.');
+      const updated = store.updatePresenterShare(
+        id,
+        {
+          handoverActive: active,
+          requestPending: false,
+          activityEntry: { who: 'operator', what: active ? 'handed control to presenter' : 'took back control' },
+        },
+        { nowMs }
+      );
+      onShareChanged({ action: 'handover', shareId: updated.id, active });
+      const { tokenHash: _omit, ...safeShare } = updated;
+      return { ok: true, share: safeShare };
+    },
+    extendShare(id) {
+      const shareId = cleanString(id, 64);
+      if (!shareId) throw new Error('Share id is required.');
+      const res = store.extendPresenterShare(shareId, { nowMs: shareClock() });
+      if (!res.ok) return res;
+      onShareChanged({ action: 'extend', shareId: res.share.id });
+      const { tokenHash: _omit, ...safeShare } = res.share;
+      return { ok: true, share: safeShare };
     },
   };
 }

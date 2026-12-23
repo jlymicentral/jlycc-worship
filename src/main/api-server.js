@@ -363,6 +363,40 @@ function buildRouteTable(deps = {}) {
         return { status: res.ok ? 200 : res.notWired ? 501 : 400, body: res };
       },
     },
+    {
+      method: 'GET',
+      path: '/shares',
+      scope: 'read',
+      summary: 'List presenter share links (operator only; token hashes never exposed)',
+      handler: async () => ({ status: 200, body: { ok: true, shares: commands.listShares() } }),
+    },
+    {
+      method: 'POST',
+      path: '/shares',
+      scope: 'write',
+      summary: 'Create a presenter share link for selected collections or schedule items',
+      handler: async ({ body }) => {
+        const res = commands.createShare(body);
+        return { status: 201, body: res };
+      },
+    },
+    {
+      method: 'DELETE',
+      path: '/shares/{id}',
+      scope: 'write',
+      summary: 'Revoke a presenter share link immediately',
+      handler: async ({ params }) => ({ status: 200, body: commands.revokeShare(params.id) }),
+    },
+    {
+      method: 'POST',
+      path: '/shares/{id}/handover',
+      scope: 'live',
+      summary: 'Hand over or take back live control for a presenter share link',
+      handler: async ({ params, body }) => ({
+        status: 200,
+        body: commands.handoverShare({ id: params.id, active: body && body.active !== undefined ? Boolean(body.active) : true }),
+      }),
+    },
   ];
 
   return rawRoutes.map((r) => ({ ...r, ...compileRoutePattern(r.path) }));

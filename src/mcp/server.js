@@ -342,6 +342,45 @@ const TOOLS = [
       },
     },
   },
+  {
+    name: 'create_share',
+    description: 'Create a presenter share link for selected collections or schedule items (operator only).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        label: { type: 'string' },
+        collectionIds: { type: 'array', items: { type: 'string' } },
+        itemIds: { type: 'array', items: { type: 'string' } },
+        requireRequest: { type: 'boolean' },
+      },
+    },
+  },
+  {
+    name: 'list_shares',
+    description: 'List active and expired presenter share links (operator only).',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'revoke_share',
+    description: 'Revoke a presenter share link immediately (operator only).',
+    inputSchema: {
+      type: 'object',
+      required: ['id'],
+      properties: { id: { type: 'string' } },
+    },
+  },
+  {
+    name: 'handover_share',
+    description: 'Hand over or take back live slide control for a presenter share link (operator only).',
+    inputSchema: {
+      type: 'object',
+      required: ['id'],
+      properties: {
+        id: { type: 'string' },
+        active: { type: 'boolean' },
+      },
+    },
+  },
 ];
 
 async function apiRequest({ apiUrl, token, method, path, body }) {
@@ -442,6 +481,21 @@ async function callTool(name, args, cfg) {
       const qs = a.videoId ? `?videoId=${encodeURIComponent(a.videoId)}` : '';
       return req('DELETE', `/marks/${encodeURIComponent(a.id || '')}${qs}`);
     }
+    case 'create_share':
+      return req('POST', '/shares', {
+        label: a.label || '',
+        collectionIds: a.collectionIds || [],
+        itemIds: a.itemIds || [],
+        requireRequest: Boolean(a.requireRequest),
+      });
+    case 'list_shares':
+      return req('GET', '/shares');
+    case 'revoke_share':
+      return req('DELETE', `/shares/${encodeURIComponent(a.id || '')}`);
+    case 'handover_share':
+      return req('POST', `/shares/${encodeURIComponent(a.id || '')}/handover`, {
+        active: a.active !== undefined ? Boolean(a.active) : true,
+      });
     default:
       return { status: 404, ok: false, data: { ok: false, error: `Unknown tool: ${name}` } };
   }

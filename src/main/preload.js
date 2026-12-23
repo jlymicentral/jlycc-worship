@@ -127,6 +127,19 @@ contextBridge.exposeInMainWorld('jly', {
   listenDownloadModel: (modelId) => ipcRenderer.invoke('listen:downloadModel', modelId),
   listenPopupAction: (payload) => ipcRenderer.invoke('listen:popupAction', payload),
 
+  // Presenter share links
+  shareStatus: () => ipcRenderer.invoke('share:status'),
+  shareRestart: () => ipcRenderer.invoke('share:restart'),
+  shareList: () => ipcRenderer.invoke('share:list'),
+  shareCreate: (payload) => ipcRenderer.invoke('share:create', payload),
+  shareRevoke: (id) => ipcRenderer.invoke('share:revoke', id),
+  shareHandover: (payload) => ipcRenderer.invoke('share:handover', payload),
+  shareExtend: (id) => ipcRenderer.invoke('share:extend', id),
+  shareRespondRequest: (payload) => ipcRenderer.invoke('share:respondRequest', payload),
+  shareRespondPostPrompt: (payload) => ipcRenderer.invoke('share:respondPostPrompt', payload),
+  shareCheckFunnel: () => ipcRenderer.invoke('share:checkFunnel'),
+  shareRunFunnel: (action) => ipcRenderer.invoke('share:runFunnel', action),
+
   // Events
   onState: (cb) => subscribe('event:state', cb),
   onSettings: (cb) => subscribe('event:settings', cb),
@@ -137,4 +150,7 @@ contextBridge.exposeInMainWorld('jly', {
   onVideoSeek: (cb) => subscribe('event:videoSeek', cb),
   onListenPopup: (cb) => subscribe('event:listenPopup', cb),
   onListenStatus: (cb) => subscribe('event:listenStatus', cb),
+  onShares: (cb) => subscribe('event:shares', cb),
+  onSharePrompt: (cb) => subscribe('event:sharePrompt', cb),
+  onShareRequest: (cb) => subscribe('event:shareRequest', cb),
 });

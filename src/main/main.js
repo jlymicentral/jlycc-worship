@@ -11,6 +11,14 @@ const { createStore } = require('../db/store');
 const { createPresentationState } = require('./state');
 const { createWsControlServer, selectWsBindAddress } = require('./ws-server');
 const { createApiServer } = require('./api-server');
+const { createPresenterServer } = require('./presenter-server');
+const {
+  HOURLY_CHECK_MS,
+  isItemInScope,
+  isShareExpired,
+  buildTailscaleFunnelInfo,
+  parseTailscaleFunnelUrl,
+} = require('../core/presenter-share');
 const { createCommands } = require('./commands');
 const { createAiClient, writeBufferNoFollow } = require('./ai');
 const { runSkill, applySkillPreview } = require('./ai-skills');
@@ -48,6 +56,10 @@ let presState = null;
 let commands = null;
 let wsServer = null;
 let apiServer = null;
+let presenterServer = null;
+let shareExpiryTimer = null;
+let prevLiveItemRef = null;
+let presenterFunnelCache = { installed: false, activeUrl: '', rawStatus: '' };
 let aiClient = null;
 let listenPopup = null;
 let listenEngine = null;
@@ -1653,6 +1665,197 @@ function registerIpc() {
     }
     return { ok: false, error: `Unknown Listen popup action: ${action}` };
   });
+
+  // Presenter share link IPC (operator side only)
+  handle('share:status', () => getPresenterInfo());
+  handle('share:restart', async () => startPresenterServer());
+  handle('share:list', () => commands.listShares());
+  handle('share:create', async (payload) => {
+    // Auto-start presenter server on first share click if not running.
+    if (!presenterServer) {
+      store.updateSettings({ presenterEnabled: true });
+      await startPresenterServer();
+    }
+    const res = commands.createShare(payload);
+    pushShares();
+    return res;
+  });
+  handle('share:revoke', (id) => {
+    const res = commands.revokeShare(id);
+    if (presenterServer) presenterServer.broadcastShareUpdate(id);
+    pushShares();
+    return res;
+  });
+  handle('share:handover', (payload) => {
+    const res = commands.handoverShare(payload);
+    if (presenterServer) {
+      if (payload && payload.active) presenterServer.markUnlocked(res.share.id);
+      presenterServer.broadcastShareUpdate(res.share.id);
+    }
+    pushShares();
+    return res;
+  });
+  handle('share:extend', (id) => {
+    const res = commands.extendShare(id);
+    if (res.ok && presenterServer) presenterServer.broadcastShareUpdate(res.share.id);
+    pushShares();
+    return res;
+  });
+  handle('share:respondRequest', (payload) => {
+    if (!isPlainObject(payload)) return { ok: false, error: 'Invalid payload.' };
+    const id = cleanString(payload.id, 64);
+    const approved = Boolean(payload.approved);
+    const current = store.getPresenterShareById(id);
+    if (!current) return { ok: false, error: 'Share not found.' };
+    store.updatePresenterShare(id, {
+      requestPending: false,
+      handoverActive: approved,
+      activityEntry: { who: 'operator', what: approved ? 'approved control request' : 'denied control request' },
+    });
+    if (presenterServer) {
+      if (approved) presenterServer.markUnlocked(id);
+      presenterServer.broadcastShareUpdate(id);
+    }
+    pushShares();
+    return { ok: true };
+  });
+  handle('share:respondPostPrompt', (payload) => {
+    if (!isPlainObject(payload)) return { ok: false, error: 'Invalid payload.' };
+    const id = cleanString(payload.id, 64);
+    const choice = cleanString(payload.choice, 16);
+    if (choice === 'expire') {
+      commands.revokeShare(id);
+      if (presenterServer) presenterServer.broadcastShareUpdate(id);
+    } else if (choice === 'keep') {
+      store.updatePresenterShare(id, {
+        postPromptState: 'keep',
+        activityEntry: { who: 'operator', what: 'kept link active until 4-day limit' },
+      });
+    } else {
+      store.updatePresenterShare(id, { postPromptState: 'later' });
+    }
+    pushShares();
+    return { ok: true };
+  });
+  handle('share:checkFunnel', async () => {
+    presenterFunnelCache = await checkTailscaleFunnelStatus();
+    return getPresenterInfo();
+  });
+  handle('share:runFunnel', async (action) => {
+    const port = presenterServer ? presenterServer.getPort() : (Number(store.getSettings().presenterPort) || 8785);
+    const args = action === 'off' ? ['funnel', '--bg', 'off'] : ['funnel', '--bg', String(port)];
+    const res = await new Promise((resolve) => {
+      execFile('tailscale', args, { timeout: 10000 }, (err, stdout, stderr) => {
+        if (err) {
+          resolve({ ok: false, error: (stderr || err.message || 'tailscale command failed').trim() });
+          return;
+        }
+        resolve({ ok: true, output: String(stdout || '').trim() });
+      });
+    });
+    presenterFunnelCache = await checkTailscaleFunnelStatus();
+    return { ...res, info: getPresenterInfo() };
+  });
+}
+
+function getPresenterBaseUrl() {
+  if (presenterFunnelCache.activeUrl) return presenterFunnelCache.activeUrl;
+  const settings = store ? store.getSettings() : { presenterPort: 8785, wsAllowLan: false };
+  const bind = selectWsBindAddress({
+    allowLan: Boolean(settings.presenterAllowLan || settings.wsAllowLan),
+    preferredInterface: settings.wsPreferredInterface || '',
+  });
+  const port = presenterServer ? presenterServer.getPort() : (Number(settings.presenterPort) || 8785);
+  const host = presenterServer ? presenterServer.getHost() : bind.host;
+  return `http://${host}:${port}`;
+}
+
+function getPresenterInfo() {
+  const settings = store ? store.getSettings() : { presenterPort: 8785 };
+  const port = presenterServer ? presenterServer.getPort() : (Number(settings.presenterPort) || 8785);
+  const host = presenterServer ? presenterServer.getHost() : '127.0.0.1';
+  const funnel = buildTailscaleFunnelInfo(port, presenterFunnelCache);
+  return {
+    running: Boolean(presenterServer),
+    host,
+    port,
+    baseUrl: getPresenterBaseUrl(),
+    funnel,
+  };
+}
+
+function checkTailscaleFunnelStatus() {
+  const port = presenterServer ? presenterServer.getPort() : (Number(store.getSettings().presenterPort) || 8785);
+  return new Promise((resolve) => {
+    execFile('tailscale', ['funnel', 'status'], { timeout: 5000 }, (err, stdout, stderr) => {
+      if (err && err.code === 'ENOENT') {
+        resolve({ installed: false, activeUrl: '', rawStatus: '' });
+        return;
+      }
+      const raw = String(stdout || stderr || '').trim();
+      const activeUrl = err ? '' : parseTailscaleFunnelUrl(raw, port);
+      resolve({ installed: true, activeUrl, rawStatus: raw });
+    });
+  });
+}
+
+function pushShares() {
+  if (!commands) return;
+  broadcast('event:shares', commands.listShares());
+}
+
+function emitPostPresentationPromptsForItem(leftItem) {
+  if (!leftItem || !store) return;
+  const cols = store.listCollections ? store.listCollections() : [];
+  const collectionsById = new Map(cols.map((c) => [c.id, c]));
+  const nowMs = Date.now();
+  const shares = store.listPresenterShares();
+  for (const share of shares) {
+    if (isShareExpired(share, nowMs)) continue;
+    if (share.postPromptState === 'keep') continue;
+    if (isItemInScope(leftItem, share.scope, collectionsById)) {
+      broadcast('event:sharePrompt', {
+        id: share.id,
+        label: share.label,
+        message: `Presentation done. Expire the link for ${share.label} now?`,
+      });
+    }
+  }
+}
+
+async function startPresenterServer() {
+  if (presenterServer) {
+    await presenterServer.stop();
+    presenterServer = null;
+  }
+  const settings = store.getSettings();
+  const bind = selectWsBindAddress({
+    allowLan: Boolean(settings.presenterAllowLan || settings.wsAllowLan),
+    preferredInterface: settings.wsPreferredInterface || '',
+  });
+  const port = IS_SMOKE ? 0 : (Number(settings.presenterPort) || 8785);
+  if (!settings.presenterEnabled && !IS_SMOKE) {
+    return getPresenterInfo();
+  }
+  presenterServer = createPresenterServer({
+    host: bind.host,
+    port,
+    store,
+    presentationState: presState,
+    onActivity: () => pushShares(),
+    onRequestControl: (share) => {
+      broadcast('event:shareRequest', { id: share.id, label: share.label });
+      pushShares();
+    },
+  });
+  try {
+    await presenterServer.start();
+    return getPresenterInfo();
+  } catch (err) {
+    console.error('Presenter server failed to start:', err.message);
+    presenterServer = null;
+    return { ...getPresenterInfo(), error: err.message };
+  }
 }
 
 async function boot() {
@@ -1709,6 +1912,11 @@ async function boot() {
         }
       }
     },
+    getShareBaseUrl: getPresenterBaseUrl,
+    onShareChanged: ({ shareId }) => {
+      if (presenterServer && shareId) presenterServer.broadcastShareUpdate(shareId);
+      pushShares();
+    },
   });
 
   aiClient = createAiClient({
@@ -1757,18 +1965,42 @@ async function boot() {
       slides: parseLyrics(firstSong.lyrics),
     });
   }
-  presState.onChange(() => pushState());
+  presState.onChange((snapshot) => {
+    pushState();
+    const nextLive = snapshot.liveItem || null;
+    if (prevLiveItemRef && (!nextLive || nextLive.id !== prevLiveItemRef.id)) {
+      emitPostPresentationPromptsForItem(prevLiveItemRef);
+    }
+    prevLiveItemRef = nextLive;
+  });
+
+  // Expire any shares past their 4-day hard cap on startup and hourly thereafter.
+  store.expireStalePresenterShares(Date.now());
+  shareExpiryTimer = setInterval(() => {
+    if (!store) return;
+    const expired = store.expireStalePresenterShares(Date.now());
+    if (expired.length > 0) {
+      if (presenterServer) {
+        for (const s of expired) presenterServer.broadcastShareUpdate(s.id);
+      }
+      pushShares();
+    }
+  }, HOURLY_CHECK_MS);
+  if (typeof shareExpiryTimer.unref === 'function') shareExpiryTimer.unref();
 
   registerIpc();
   buildMenu();
   await startWsServer();
   await startApiServer();
+  await startPresenterServer();
   createMainWindow();
   createOutputWindow(!IS_SMOKE);
 
   if (IS_SMOKE) {
     setTimeout(async () => {
       try {
+        if (shareExpiryTimer) clearInterval(shareExpiryTimer);
+        if (presenterServer) await presenterServer.stop();
         if (apiServer) await apiServer.stop();
         if (wsServer) await wsServer.stop();
         if (store) store.close();
@@ -1797,6 +2029,8 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', async () => {
+  if (shareExpiryTimer) clearInterval(shareExpiryTimer);
+  if (presenterServer) await presenterServer.stop();
   if (apiServer) await apiServer.stop();
   if (wsServer) await wsServer.stop();
   if (store) store.close();
