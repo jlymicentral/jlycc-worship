@@ -153,6 +153,9 @@ const clickActions = {
     },
     quit: () => initializeClosing(),
     // view
+    page_show: () => activePage.set("show"),
+    page_edit: () => activePage.set("edit"),
+    page_stage: () => activePage.set("stage"),
     focus_mode: () => {
         const project = get(projects)[get(activeProject) || ""]
         if (!project?.shows?.length) {
