@@ -20,7 +20,98 @@ const {
   validateBootstrap,
   validateConnectorPull,
 } = require('../core/validate');
-const { createJlyccConnector } = require('../connectors/jlycc-app');
+const { createJlyccConnector, validateConnectorBaseUrl } = require('../connectors/jlycc-app');
+
+const MAX_SCHEDULE_BYTES = 2 * 1024 * 1024; // 2 MB
+const MAX_SONG_FILE_BYTES = 256 * 1024; // 256 KB
+const MAX_SONGS_IMPORT_FILES = 500;
+
+const REST_ALLOWED_SETTINGS_KEYS = new Set([
+  'themeMode',
+  'activeThemeId',
+  'wsPort',
+  'midiEnabled',
+  'jlyccBaseUrl',
+]);
+
+const SENSITIVE_SETTINGS_KEYS = new Set([
+  'apiAllowLan',
+  'apiEnabled',
+  'apiPort',
+  'wsEnabled',
+  'pairingCode',
+  'jlyccToken',
+]);
+
+/**
+ * Resolve a target path safely inside `root`, rejecting traversal, symlinks,
+ * null bytes, and disallowed file extensions.
+ */
+function resolveSafePath(root, targetPath, { ext = null, allowMissing = false } = {}) {
+  if (typeof root !== 'string' || !root.trim()) {
+    throw new Error('Allowed root directory is not configured.');
+  }
+  if (typeof targetPath !== 'string' || !targetPath.trim()) {
+    throw new Error('Path is required.');
+  }
+  if (root.includes('\0') || targetPath.includes('\0')) {
+    throw new Error('Invalid path.');
+  }
+
+  const rootResolved = path.resolve(root);
+  const rootReal = fs.existsSync(rootResolved) ? fs.realpathSync(rootResolved) : rootResolved;
+
+  const trimmed = targetPath.trim();
+  const candidate = path.isAbsolute(trimmed) ? path.resolve(trimmed) : path.resolve(rootReal, trimmed);
+
+  const inRoot = (p) => p === rootReal || p.startsWith(rootReal + path.sep);
+  if (!inRoot(candidate)) {
+    throw new Error('Path is outside the allowed directory.');
+  }
+
+  // Walk each existing segment inside root to reject symlinks anywhere in the path.
+  const rel = path.relative(rootReal, candidate);
+  if (rel) {
+    const parts = rel.split(path.sep);
+    let current = rootReal;
+    for (let i = 0; i < parts.length; i += 1) {
+      current = path.join(current, parts[i]);
+      let lstat;
+      try {
+        lstat = fs.lstatSync(current);
+      } catch (err) {
+        if (err && err.code === 'ENOENT') {
+          if (!allowMissing) {
+            throw new Error('File not found.');
+          }
+          break;
+        }
+        throw new Error('Invalid path.');
+      }
+      if (lstat.isSymbolicLink()) {
+        throw new Error('Symlinks are not allowed.');
+      }
+      const realCurrent = fs.realpathSync(current);
+      if (!inRoot(realCurrent)) {
+        throw new Error('Path is outside the allowed directory.');
+      }
+    }
+  } else if (!fs.existsSync(rootReal) && !allowMissing) {
+    throw new Error('File not found.');
+  }
+
+  if (ext !== null && ext !== undefined) {
+    const allowed = (Array.isArray(ext) ? ext : [ext]).map((e) =>
+      String(e || '').toLowerCase().startsWith('.') ? String(e).toLowerCase() : `.${String(e).toLowerCase()}`
+    );
+    const actualExt = path.extname(candidate).toLowerCase();
+    if (!allowed.includes(actualExt)) {
+      throw new Error(`Invalid file extension. Allowed: ${allowed.join(', ')}.`);
+    }
+  }
+
+  return candidate;
+}
 
 /**
  * Parse a batch lyrics text string into song objects.
@@ -95,7 +186,45 @@ function createCommands({
   setOutputDisplay = () => ({ ok: true }),
   getFileUrl = (p) => p || '',
   connectorSource = null,
+  schedulesDir = null,
+  approvedSongsRoots = null,
+  getApprovedSongsRoots = null,
 }) {
+  function getSongsRoots() {
+    if (typeof getApprovedSongsRoots === 'function') {
+      const list = getApprovedSongsRoots();
+      return Array.isArray(list) ? list.filter(Boolean) : [];
+    }
+    if (Array.isArray(approvedSongsRoots)) return approvedSongsRoots.filter(Boolean);
+    return [];
+  }
+
+  function resolveApprovedSongsDir(folderPath) {
+    const raw = String(folderPath || '').trim();
+    if (!raw) throw new Error('Songs folder path is required.');
+    const roots = getSongsRoots();
+    if (roots.length === 0) {
+      throw new Error('Songs folder import requires an approved root directory configured in Options.');
+    }
+    for (const root of roots) {
+      try {
+        return resolveSafePath(root, raw, { allowMissing: false });
+      } catch (err) {
+        if (err.message === 'Symlinks are not allowed.') throw err;
+      }
+    }
+    throw new Error('Songs folder is outside approved roots.');
+  }
+
+  function setOutputDisplayCmd(displayId) {
+    const id = displayId === null || displayId === undefined ? null : Number(displayId);
+    if (id !== null && !Number.isFinite(id)) throw new Error('Invalid displayId.');
+    const res = setOutputDisplay(id);
+    if (res && res.ok === false) return res;
+    store.updateSettings({ outputDisplayId: id });
+    return { ok: true, outputDisplayId: id };
+  }
+
   function getActiveTheme() {
     const settings = store.getSettings();
     const themes = store.listThemes();
@@ -198,19 +327,43 @@ function createCommands({
   }
 
   function importSongsFromFolder(folderPath) {
-    const dir = String(folderPath || '').trim();
-    if (!dir) return { imported: [], skipped: [] };
-    if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
-      throw new Error(`Songs folder not found: ${dir}`);
+    const rawDir = String(folderPath || '').trim();
+    if (!rawDir) return { imported: [], skipped: [] };
+    const safeDir = resolveApprovedSongsDir(rawDir);
+    const dirStat = fs.lstatSync(safeDir);
+    if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+      throw new Error('Songs folder not found.');
     }
     const existingTitles = new Set(store.listSongs().map((s) => s.title.trim().toLowerCase()));
     const imported = [];
     const skipped = [];
-    const entries = fs.readdirSync(dir).sort();
+    const entries = fs.readdirSync(safeDir).sort();
+    let processed = 0;
     for (const file of entries) {
+      if (processed >= MAX_SONGS_IMPORT_FILES) break;
       if (!/\.(txt|md)$/i.test(file)) continue;
-      const fullPath = path.join(dir, file);
-      if (!fs.statSync(fullPath).isFile()) continue;
+      let fullPath;
+      try {
+        fullPath = resolveSafePath(safeDir, path.join(safeDir, file), { ext: ['.txt', '.md'], allowMissing: false });
+      } catch {
+        skipped.push(file);
+        continue;
+      }
+      let stat;
+      try {
+        stat = fs.lstatSync(fullPath);
+      } catch {
+        continue;
+      }
+      if (stat.isSymbolicLink() || !stat.isFile()) {
+        skipped.push(file);
+        continue;
+      }
+      if (stat.size > MAX_SONG_FILE_BYTES) {
+        skipped.push(file);
+        continue;
+      }
+      processed += 1;
       const title = path.basename(file, path.extname(file)).trim();
       if (existingTitles.has(title.toLowerCase())) {
         skipped.push(title);
@@ -294,32 +447,136 @@ function createCommands({
       presState.moveScheduleItem(res.value.fromIndex, res.value.toIndex);
       return { ok: true, schedule: presState.getSnapshot().schedule };
     },
-    saveScheduleToPath(filePath) {
+    saveScheduleToPath(filePath, { trusted = false } = {}) {
       const target = String(filePath || '').trim() || presState.getSnapshot().schedule.filePath;
       if (!target) throw new Error('filePath is required.');
-      const finalPath = target.endsWith('.jlyw') ? target : `${target}.jlyw`;
+      const withExt = target.toLowerCase().endsWith('.jlyw') ? target : `${target}.jlyw`;
+      let finalPath;
+      if (trusted) {
+        finalPath = path.resolve(withExt);
+      } else {
+        if (!schedulesDir) {
+          throw new Error('Schedules directory is not configured.');
+        }
+        fs.mkdirSync(schedulesDir, { recursive: true });
+        finalPath = resolveSafePath(schedulesDir, withExt, { ext: '.jlyw', allowMissing: true });
+      }
       const content = serializeSchedule(presState.getSnapshot().schedule);
+      if (Buffer.byteLength(content, 'utf8') > MAX_SCHEDULE_BYTES) {
+        throw new Error('Schedule exceeds 2 MB size limit.');
+      }
       fs.mkdirSync(path.dirname(finalPath), { recursive: true });
       fs.writeFileSync(finalPath, content, 'utf8');
       presState.setScheduleMeta({ filePath: finalPath });
       return { ok: true, filePath: finalPath };
     },
-    openScheduleFromPath(filePath) {
+    openScheduleFromPath(filePath, { trusted = false } = {}) {
       const target = String(filePath || '').trim();
       if (!target) throw new Error('filePath is required.');
-      if (!fs.existsSync(target)) throw new Error(`Schedule file not found: ${target}`);
-      const raw = fs.readFileSync(target, 'utf8');
-      const schedule = parseSchedule(raw);
-      presState.setSchedule(schedule, target);
-      return { ok: true, filePath: target, schedule };
+      let finalPath;
+      if (trusted) {
+        finalPath = path.resolve(target);
+        const lstat = fs.existsSync(finalPath) ? fs.lstatSync(finalPath) : null;
+        if (!lstat) throw new Error('Schedule file not found.');
+        if (lstat.isSymbolicLink() || !lstat.isFile()) {
+          throw new Error('Invalid schedule file.');
+        }
+        const ext = path.extname(finalPath).toLowerCase();
+        if (ext !== '.jlyw' && ext !== '.json') {
+          throw new Error('Invalid file extension. Allowed: .jlyw, .json.');
+        }
+      } else {
+        if (!schedulesDir) {
+          throw new Error('Schedules directory is not configured.');
+        }
+        finalPath = resolveSafePath(schedulesDir, target, { ext: '.jlyw', allowMissing: false });
+      }
+      const stat = fs.lstatSync(finalPath);
+      if (stat.isSymbolicLink() || !stat.isFile()) {
+        throw new Error('Invalid schedule file.');
+      }
+      if (stat.size > MAX_SCHEDULE_BYTES) {
+        throw new Error('Schedule file exceeds 2 MB limit.');
+      }
+      const raw = fs.readFileSync(finalPath, 'utf8');
+      let schedule;
+      try {
+        schedule = parseSchedule(raw);
+      } catch {
+        throw new Error('Invalid schedule file.');
+      }
+      presState.setSchedule(schedule, finalPath);
+      return { ok: true, filePath: finalPath, schedule };
     },
 
     // Live control
+    previewItem(input) {
+      if (!isPlainObject(input)) throw new Error('Preview payload must be an object.');
+      const itemIndex = Number(input.itemIndex);
+      const slideIndex = input.slideIndex === undefined ? 0 : Number(input.slideIndex);
+      const items = presState.getSnapshot().schedule.items;
+      if (!Number.isInteger(itemIndex) || itemIndex < 0 || itemIndex >= items.length) {
+        throw new Error(`itemIndex ${input.itemIndex} out of range.`);
+      }
+      const slideCount = (items[itemIndex].slides || []).length;
+      const safeSlide = Number.isInteger(slideIndex) && slideIndex >= 0
+        ? Math.min(slideIndex, Math.max(0, slideCount - 1))
+        : 0;
+      presState.selectPreviewItem(itemIndex, safeSlide);
+      return { ok: true, state: getState() };
+    },
+    previewSlide(index) {
+      const idx = Number(index);
+      const previewItem = presState.getSnapshot().previewItem;
+      const len = previewItem ? (previewItem.slides || []).length : 0;
+      if (!Number.isInteger(idx) || idx < 0 || (len > 0 && idx >= len)) {
+        throw new Error(`slideIndex ${index} out of range.`);
+      }
+      presState.selectPreviewSlide(idx);
+      return { ok: true, state: getState() };
+    },
+    liveSlide(index) {
+      const idx = Number(index);
+      const liveItem = presState.getSnapshot().liveItem;
+      const len = liveItem ? (liveItem.slides || []).length : 0;
+      if (!Number.isInteger(idx) || idx < 0 || (len > 0 && idx >= len)) {
+        throw new Error(`slideIndex ${index} out of range.`);
+      }
+      presState.setLiveSlide(idx);
+      return { ok: true, state: getState() };
+    },
     liveCommand(cmd) {
       const clean = cleanString(cmd, 32);
       const ok = presState.handleCommand(clean);
       if (!ok) return { ok: false, error: `Unknown command: ${clean}` };
       return { ok: true, cmd: clean, state: getState() };
+    },
+    runMidiAction(action, midiMap = null) {
+      const clean = cleanString(action, 64);
+      if (!clean) return { ok: false, action: null };
+      const map = midiMap && typeof midiMap === 'object' ? midiMap : (store.getSettings().midiMap || cloneDefaultMidiMap());
+
+      const alertMatch = clean.match(/^alert\((\d+)\)$/);
+      if (alertMatch) {
+        const text = (map.alertPresets && map.alertPresets[alertMatch[1]]) || '';
+        const res = validateAlert({ text });
+        if (!res.ok) throw new Error(res.error);
+        if (!res.value.text) presState.clearAlert();
+        else presState.setAlert(res.value.text);
+        return { ok: true, action: clean, alertText: getState().alertText, state: getState() };
+      }
+      const timerMatch = clean.match(/^timer\((\d+)\)$/);
+      if (timerMatch) {
+        const preset = (map.timerPresets && map.timerPresets[timerMatch[1]]) || { minutes: 5, label: '' };
+        const res = validateCountdown(preset);
+        if (!res.ok) throw new Error(res.error);
+        if (res.value.minutes <= 0) presState.clearCountdown();
+        else presState.startCountdown(res.value);
+        return { ok: true, action: clean, countdown: getState().countdown, state: getState() };
+      }
+      const ok = presState.handleCommand(clean);
+      if (!ok) return { ok: false, action: clean, error: `Unknown command: ${clean}` };
+      return { ok: true, action: clean, cmd: clean, state: getState() };
     },
     goLive(input) {
       if (input === undefined || input === null) {
@@ -353,49 +610,61 @@ function createCommands({
     // Settings & displays
     getSettings() {
       const s = store.getSettings();
-      // Never leak raw connector token over API reads.
+      // Never leak raw connector token or pairing code over API reads.
       return {
         ...s,
+        pairingCode: s.pairingCode ? '***' : '',
+        pairingCodeSet: Boolean(s.pairingCode),
         jlyccToken: s.jlyccToken ? '***' : '',
         jlyccTokenSet: Boolean(s.jlyccToken),
       };
     },
-    updateSettings(patch) {
+    updateSettings(patch, { allowSensitive = false } = {}) {
       if (!isPlainObject(patch)) throw new Error('Settings patch must be an object.');
       const clean = {};
+
+      for (const key of Object.keys(patch)) {
+        if (!allowSensitive && !REST_ALLOWED_SETTINGS_KEYS.has(key)) {
+          if (SENSITIVE_SETTINGS_KEYS.has(key)) {
+            throw new Error(`Setting "${key}" cannot be changed via REST API.`);
+          }
+          throw new Error(`Unknown or disallowed setting "${key}".`);
+        }
+      }
+
       if (patch.themeMode === 'dark' || patch.themeMode === 'light') clean.themeMode = patch.themeMode;
       if (typeof patch.activeThemeId === 'string') clean.activeThemeId = cleanString(patch.activeThemeId, 100);
       if (typeof patch.wsPort === 'number' || typeof patch.wsPort === 'string') {
         const p = Number.parseInt(patch.wsPort, 10);
         if (Number.isInteger(p) && p >= 1024 && p <= 65535) clean.wsPort = p;
       }
-      if (typeof patch.wsEnabled === 'boolean') clean.wsEnabled = patch.wsEnabled;
-      if (typeof patch.pairingCode === 'string') {
-        const c = cleanString(patch.pairingCode, 20);
-        if (c.length >= 4) clean.pairingCode = c;
-      }
-      if (typeof patch.apiEnabled === 'boolean') clean.apiEnabled = patch.apiEnabled;
-      if (typeof patch.apiAllowLan === 'boolean') clean.apiAllowLan = patch.apiAllowLan;
-      if (typeof patch.apiPort === 'number' || typeof patch.apiPort === 'string') {
-        const p = Number.parseInt(patch.apiPort, 10);
-        if (Number.isInteger(p) && p >= 1024 && p <= 65535) clean.apiPort = p;
-      }
       if (typeof patch.midiEnabled === 'boolean') clean.midiEnabled = patch.midiEnabled;
-      if (typeof patch.jlyccBaseUrl === 'string') clean.jlyccBaseUrl = cleanString(patch.jlyccBaseUrl, 500);
-      if (typeof patch.jlyccToken === 'string' && patch.jlyccToken !== '***') {
-        clean.jlyccToken = patch.jlyccToken.trim().slice(0, 500);
+      if (typeof patch.jlyccBaseUrl === 'string') {
+        const urlCheck = validateConnectorBaseUrl(patch.jlyccBaseUrl);
+        if (!urlCheck.ok) throw new Error(urlCheck.error);
+        clean.jlyccBaseUrl = urlCheck.value;
+      }
+
+      if (allowSensitive) {
+        if (typeof patch.wsEnabled === 'boolean') clean.wsEnabled = patch.wsEnabled;
+        if (typeof patch.pairingCode === 'string') {
+          const c = cleanString(patch.pairingCode, 20);
+          if (c.length >= 4) clean.pairingCode = c;
+        }
+        if (typeof patch.apiEnabled === 'boolean') clean.apiEnabled = patch.apiEnabled;
+        if (typeof patch.apiAllowLan === 'boolean') clean.apiAllowLan = patch.apiAllowLan;
+        if (typeof patch.apiPort === 'number' || typeof patch.apiPort === 'string') {
+          const p = Number.parseInt(patch.apiPort, 10);
+          if (Number.isInteger(p) && p >= 1024 && p <= 65535) clean.apiPort = p;
+        }
+        if (typeof patch.jlyccToken === 'string' && patch.jlyccToken !== '***') {
+          clean.jlyccToken = patch.jlyccToken.trim().slice(0, 500);
+        }
       }
       return store.updateSettings(clean);
     },
     getDisplays: () => getDisplays(),
-    setOutputDisplay(displayId) {
-      const id = displayId === null || displayId === undefined ? null : Number(displayId);
-      if (id !== null && !Number.isFinite(id)) throw new Error('Invalid displayId.');
-      const res = setOutputDisplay(id);
-      if (res && res.ok === false) return res;
-      store.updateSettings({ outputDisplayId: id });
-      return { ok: true, outputDisplayId: id };
-    },
+    setOutputDisplay: setOutputDisplayCmd,
 
     // MIDI map
     getMidiMap() {
@@ -446,7 +715,7 @@ function createCommands({
         const external = res.value.preferExternalDisplay ? displays.find((d) => !d.isPrimary) : null;
         const chosen = external || displays.find((d) => d.isPrimary) || displays[0];
         outputDisplayId = chosen.id;
-        this.setOutputDisplay(outputDisplayId);
+        setOutputDisplayCmd(outputDisplayId);
         changes.push('selected-output-display');
       }
 
@@ -546,4 +815,13 @@ function createCommands({
   };
 }
 
-module.exports = { createCommands, parseBatchSongsText };
+module.exports = {
+  createCommands,
+  parseBatchSongsText,
+  resolveSafePath,
+  MAX_SCHEDULE_BYTES,
+  MAX_SONG_FILE_BYTES,
+  MAX_SONGS_IMPORT_FILES,
+  REST_ALLOWED_SETTINGS_KEYS,
+  SENSITIVE_SETTINGS_KEYS,
+};

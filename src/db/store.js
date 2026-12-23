@@ -110,7 +110,7 @@ function createStore(dbPath) {
       if (!(key in existingSettings)) {
         const finalVal =
           key === 'pairingCode'
-            ? String(Math.floor(100000 + Math.random() * 900000))
+            ? String(crypto.randomInt(100000, 1000000))
             : value;
         stmt.run(key, JSON.stringify(finalVal));
       }

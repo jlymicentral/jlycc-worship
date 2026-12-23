@@ -1,5 +1,7 @@
 'use strict';
 
+const { URL } = require('node:url');
+
 /**
  * Read-only connector adapter for app.jlycc.org.
  *
@@ -8,6 +10,34 @@
  * development and testing. Live HTTP calls are NOT wired yet.
  * Never hardcode credentials or tokens in source.
  */
+
+const ALLOWED_CONNECTOR_HOSTS = new Set(['app.jlycc.org']);
+
+/**
+ * Validate a connector base URL before saving or making HTTP calls.
+ * Accepts empty string to clear, or https:// on an allowlisted host only.
+ */
+function validateConnectorBaseUrl(rawUrl) {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return { ok: true, value: '' };
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { ok: false, error: 'Connector base URL must be a valid URL.' };
+  }
+  if (parsed.protocol !== 'https:') {
+    return { ok: false, error: 'Connector base URL must use https:.' };
+  }
+  const hostname = parsed.hostname.toLowerCase();
+  if (!ALLOWED_CONNECTOR_HOSTS.has(hostname)) {
+    return { ok: false, error: `Connector host "${hostname}" is not allowlisted.` };
+  }
+  if (parsed.username || parsed.password) {
+    return { ok: false, error: 'Connector base URL must not contain credentials.' };
+  }
+  return { ok: true, value: parsed.toString().replace(/\/+$/, '') };
+}
 
 function normalizeConnectorItem(raw, idx) {
   if (!raw || typeof raw !== 'object') return null;
@@ -131,6 +161,8 @@ function createJlyccConnector({ baseUrl = '', token = '', source = null } = {}) 
 }
 
 module.exports = {
+  ALLOWED_CONNECTOR_HOSTS,
+  validateConnectorBaseUrl,
   createJlyccConnector,
   createFakeJlyccSource,
   normalizeConnectorItem,

@@ -63,8 +63,8 @@ function parseSchedule(jsonString) {
   let parsed;
   try {
     parsed = JSON.parse(jsonString);
-  } catch (err) {
-    throw new Error(`Invalid JSON in schedule file: ${err.message}`);
+  } catch {
+    throw new Error('Invalid schedule file.');
   }
 
   if (!isPlainObject(parsed)) {
