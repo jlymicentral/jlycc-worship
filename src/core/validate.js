@@ -6,6 +6,7 @@ const path = require('node:path');
 const COLOR_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 const WINDOWS_RESERVED_NAME_RE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
 const WINDOWS_DRIVE_RE = /^[a-zA-Z]:/;
+const WINDOWS_DRIVE_ABS_RE = /^[a-zA-Z]:[\\/]/;
 const URL_SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]+:/;
 const MEDIA_ID_RE = /^media-[a-zA-Z0-9_-]+$/;
 const ALLOWED_ALIGN = new Set(['left', 'center', 'right']);
@@ -21,11 +22,24 @@ const ALLOWED_WS_COMMANDS = new Set([
   'getState',
 ]);
 
+function isSubpath(rootPath, candidatePath, pathMod, caseInsensitive) {
+  const lhs = caseInsensitive ? rootPath.toLowerCase() : rootPath;
+  const rhs = caseInsensitive ? candidatePath.toLowerCase() : candidatePath;
+  const rel = pathMod.relative(lhs, rhs);
+  if (!rel) return true;
+  if (pathMod.isAbsolute(rel)) return false;
+  return rel.split(pathMod.sep)[0] !== '..';
+}
+
 /**
  * Resolve a target path safely inside `root`, rejecting traversal, symlinks,
  * null bytes, Windows reserved device names, and disallowed file extensions.
  */
-function resolveSafePath(root, targetPath, { ext = null, allowMissing = false } = {}) {
+function resolveSafePath(
+  root,
+  targetPath,
+  { ext = null, allowMissing = false, platform = process.platform, pathImpl = null, fsImpl = fs } = {}
+) {
   if (typeof root !== 'string' || !root.trim()) {
     throw new Error('Allowed root directory is not configured.');
   }
@@ -36,25 +50,43 @@ function resolveSafePath(root, targetPath, { ext = null, allowMissing = false } 
     throw new Error('Invalid path.');
   }
 
-  const rootResolved = path.resolve(root);
-  const rootReal = fs.existsSync(rootResolved) ? fs.realpathSync(rootResolved) : rootResolved;
+  const isWin = platform === 'win32';
+  const pathMod = pathImpl || (isWin ? path.win32 : path);
+
+  const rootResolved = pathMod.resolve(root);
+  const rootReal = fsImpl.existsSync(rootResolved) ? fsImpl.realpathSync(rootResolved) : rootResolved;
 
   const trimmed = targetPath.trim();
-  const inRoot = (p) => p === rootReal || p.startsWith(rootReal + path.sep);
+  const inRoot = (p) => isSubpath(rootReal, p, pathMod, isWin);
   let candidate;
-  if (path.isAbsolute(trimmed)) {
-    const abs = path.resolve(trimmed);
+  if (pathMod.isAbsolute(trimmed)) {
+    const abs = pathMod.resolve(trimmed);
     if (inRoot(abs)) {
       candidate = abs;
-    } else if (abs === rootResolved || abs.startsWith(rootResolved + path.sep)) {
-      // Normalize OS-level root aliases (e.g. /var -> /private/var on macOS)
+    } else if (isSubpath(rootResolved, abs, pathMod, isWin)) {
+      // Normalize OS-level root aliases (e.g. /var -> /private/var on macOS,
+      // 8.3 short names like RUNNER~1 -> runneradmin on Windows)
       // without following any symlinks inside the root directory.
-      candidate = path.join(rootReal, path.relative(rootResolved, abs));
+      candidate = pathMod.join(rootReal, pathMod.relative(rootResolved, abs));
+    } else if (fsImpl.existsSync(abs)) {
+      // Handle mismatched alias forms between root and target (e.g. target uses
+      // 8.3 short name while root already uses realpath). Reject symlinks and
+      // require the target's realpath to stay strictly inside rootReal.
+      const lstatAbs = fsImpl.lstatSync(abs);
+      if (lstatAbs.isSymbolicLink()) {
+        throw new Error('Symlinks are not allowed.');
+      }
+      const targetReal = fsImpl.realpathSync(abs);
+      if (inRoot(targetReal)) {
+        candidate = targetReal;
+      } else {
+        throw new Error('Path is outside the allowed directory.');
+      }
     } else {
       throw new Error('Path is outside the allowed directory.');
     }
   } else {
-    candidate = path.resolve(rootReal, trimmed);
+    candidate = pathMod.resolve(rootReal, trimmed);
   }
 
   if (!inRoot(candidate)) {
@@ -63,9 +95,9 @@ function resolveSafePath(root, targetPath, { ext = null, allowMissing = false } 
 
   // Walk each existing segment inside root to reject symlinks anywhere in the path,
   // and reject Windows reserved device names in any segment.
-  const rel = path.relative(rootReal, candidate);
+  const rel = pathMod.relative(rootReal, candidate);
   if (rel) {
-    const parts = rel.split(path.sep);
+    const parts = rel.split(pathMod.sep);
     for (const part of parts) {
       if (WINDOWS_RESERVED_NAME_RE.test(part)) {
         throw new Error('Reserved device name is not allowed.');
@@ -73,10 +105,10 @@ function resolveSafePath(root, targetPath, { ext = null, allowMissing = false } 
     }
     let current = rootReal;
     for (let i = 0; i < parts.length; i += 1) {
-      current = path.join(current, parts[i]);
+      current = pathMod.join(current, parts[i]);
       let lstat;
       try {
-        lstat = fs.lstatSync(current);
+        lstat = fsImpl.lstatSync(current);
       } catch (err) {
         if (err && err.code === 'ENOENT') {
           if (!allowMissing) {
@@ -89,12 +121,12 @@ function resolveSafePath(root, targetPath, { ext = null, allowMissing = false } 
       if (lstat.isSymbolicLink()) {
         throw new Error('Symlinks are not allowed.');
       }
-      const realCurrent = fs.realpathSync(current);
+      const realCurrent = fsImpl.realpathSync(current);
       if (!inRoot(realCurrent)) {
         throw new Error('Path is outside the allowed directory.');
       }
     }
-  } else if (!fs.existsSync(rootReal) && !allowMissing) {
+  } else if (!fsImpl.existsSync(rootReal) && !allowMissing) {
     throw new Error('File not found.');
   }
 
@@ -102,7 +134,7 @@ function resolveSafePath(root, targetPath, { ext = null, allowMissing = false } 
     const allowed = (Array.isArray(ext) ? ext : [ext]).map((e) =>
       String(e || '').toLowerCase().startsWith('.') ? String(e).toLowerCase() : `.${String(e).toLowerCase()}`
     );
-    const actualExt = path.extname(candidate).toLowerCase();
+    const actualExt = pathMod.extname(candidate).toLowerCase();
     if (!allowed.includes(actualExt)) {
       throw new Error(`Invalid file extension. Allowed: ${allowed.join(', ')}.`);
     }
@@ -121,7 +153,17 @@ function resolveSafePath(root, targetPath, { ext = null, allowMissing = false } 
  * URL schemes (`file:`, `http:`, `https:`, etc.), Windows drive-absolute paths,
  * `..` traversal, null bytes, and paths outside `mediaDir`.
  */
-function validateMediaPath(rawPath, { mediaDir = null, mediaIds = null, allowMissing = false } = {}) {
+function validateMediaPath(
+  rawPath,
+  {
+    mediaDir = null,
+    mediaIds = null,
+    allowMissing = false,
+    platform = process.platform,
+    pathImpl = null,
+    fsImpl = fs,
+  } = {}
+) {
   if (rawPath === undefined || rawPath === null || rawPath === '') {
     return { ok: true, value: '', resolvedPath: '', isMediaId: false };
   }
@@ -139,16 +181,23 @@ function validateMediaPath(rawPath, { mediaDir = null, mediaIds = null, allowMis
     return { ok: false, error: 'Media path exceeds max length.' };
   }
 
-  // Reject UNC paths (\\host\share, //host), device paths (\\?\..., \\.\...), URLs (file:, http:, https:, ...),
-  // and Windows drive-absolute paths (C:\..., C:/..., C:...).
+  const isWin = platform === 'win32';
+  const pathMod = pathImpl || (isWin ? path.win32 : path);
+
+  // Reject UNC paths (\\host\share, //host), device paths (\\?\..., \\.\...), URLs (file:, http:, https:, ...).
   if (trimmed.startsWith('\\\\') || trimmed.startsWith('//')) {
     return { ok: false, error: 'UNC and device media paths are not allowed.' };
   }
   if (URL_SCHEME_RE.test(trimmed)) {
     return { ok: false, error: 'URL media paths are not allowed.' };
   }
+  // Drive-letter paths are only permitted when running on Windows with a configured
+  // mediaDir and a full drive-absolute form (C:\... or C:/...); resolveSafePath then
+  // strictly confines them to mediaDir.
   if (WINDOWS_DRIVE_RE.test(trimmed)) {
-    return { ok: false, error: 'Drive-absolute media paths are not allowed.' };
+    if (!mediaDir || !isWin || !WINDOWS_DRIVE_ABS_RE.test(trimmed)) {
+      return { ok: false, error: 'Drive-absolute media paths are not allowed.' };
+    }
   }
 
   // Reject path traversal segments anywhere in the value.
@@ -166,17 +215,17 @@ function validateMediaPath(rawPath, { mediaDir = null, mediaIds = null, allowMis
   if (idSet && idSet.has(trimmed)) {
     return { ok: true, value: trimmed, resolvedPath: '', isMediaId: true };
   }
-  if (!idSet && MEDIA_ID_RE.test(trimmed) && !path.extname(trimmed)) {
+  if (!idSet && MEDIA_ID_RE.test(trimmed) && !pathMod.extname(trimmed)) {
     return { ok: true, value: trimmed, resolvedPath: '', isMediaId: true };
   }
 
   // File path check: if mediaDir is configured, strictly confine via resolveSafePath.
   if (mediaDir) {
     try {
-      const resolved = resolveSafePath(mediaDir, trimmed, { allowMissing });
-      const rootResolved = path.resolve(mediaDir);
-      const rootReal = fs.existsSync(rootResolved) ? fs.realpathSync(rootResolved) : rootResolved;
-      const rel = path.relative(rootReal, resolved);
+      const resolved = resolveSafePath(mediaDir, trimmed, { allowMissing, platform, pathImpl, fsImpl });
+      const rootResolved = pathMod.resolve(mediaDir);
+      const rootReal = fsImpl.existsSync(rootResolved) ? fsImpl.realpathSync(rootResolved) : rootResolved;
+      const rel = pathMod.relative(rootReal, resolved);
       if (!rel) {
         return { ok: false, error: 'Media path must point to a file inside userData/media.' };
       }
@@ -187,7 +236,7 @@ function validateMediaPath(rawPath, { mediaDir = null, mediaIds = null, allowMis
   }
 
   // Without mediaDir configured (e.g. pure unit/store validation), reject any absolute path.
-  if (path.isAbsolute(trimmed)) {
+  if (pathMod.isAbsolute(trimmed)) {
     return { ok: false, error: 'Absolute media paths are not allowed.' };
   }
 

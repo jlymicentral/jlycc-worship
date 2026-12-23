@@ -144,3 +144,122 @@ test('normalizeScheduleItem rejects invalid mediaPath and parseSchedule drops le
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function makeWin32Fs(entries) {
+  const map = new Map();
+  for (const [k, v] of Object.entries(entries)) {
+    map.set(k.toLowerCase(), v);
+  }
+  const lookup = (p) => map.get(path.win32.resolve(p).toLowerCase());
+  return {
+    existsSync: (p) => Boolean(lookup(p)),
+    realpathSync: (p) => {
+      const entry = lookup(p);
+      if (!entry) {
+        const err = new Error('ENOENT');
+        err.code = 'ENOENT';
+        throw err;
+      }
+      return entry.real;
+    },
+    lstatSync: (p) => {
+      const entry = lookup(p);
+      if (!entry) {
+        const err = new Error('ENOENT');
+        err.code = 'ENOENT';
+        throw err;
+      }
+      return {
+        isSymbolicLink: () => Boolean(entry.symlink),
+      };
+    },
+  };
+}
+
+test('validateMediaPath win32 semantics: accepts inside userData/media (8.3, case, separators), rejects escapes', () => {
+  const mediaShort = 'C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\jlyw-1\\media';
+  const mediaLong = 'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\jlyw-1\\media';
+  const fsImpl = makeWin32Fs({
+    [mediaShort]: { real: mediaLong },
+    [mediaLong]: { real: mediaLong },
+    [`${mediaLong}\\bg.png`]: { real: `${mediaLong}\\bg.png` },
+    [`${mediaShort}\\bg.png`]: { real: `${mediaLong}\\bg.png` },
+    [`${mediaLong}\\sub`]: { real: `${mediaLong}\\sub` },
+    [`${mediaLong}\\sub\\bg.png`]: { real: `${mediaLong}\\sub\\bg.png` },
+    [`${mediaLong}\\link.png`]: { real: 'C:\\Users\\runneradmin\\secret.png', symlink: true },
+    [`${mediaLong}\\CON.png`]: { real: `${mediaLong}\\CON.png` },
+    'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\jlyw-1\\media2\\bg.png': {
+      real: 'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\jlyw-1\\media2\\bg.png',
+    },
+    'C:\\Users\\runneradmin\\secret.png': { real: 'C:\\Users\\runneradmin\\secret.png' },
+    'D:\\Users\\runneradmin\\AppData\\Local\\Temp\\jlyw-1\\media\\bg.png': {
+      real: 'D:\\Users\\runneradmin\\AppData\\Local\\Temp\\jlyw-1\\media\\bg.png',
+    },
+  });
+
+  const opts = {
+    mediaDir: mediaShort,
+    mediaIds: new Set(['media-abc123']),
+    allowMissing: false,
+    platform: 'win32',
+    pathImpl: path.win32,
+    fsImpl,
+  };
+
+  // Accepted: relative, absolute with 8.3 short name, absolute with long realpath,
+  // mixed case, forward slashes, nested subdirectory, valid media ID.
+  assert.deepEqual(validateMediaPath('bg.png', opts), {
+    ok: true,
+    value: 'bg.png',
+    resolvedPath: `${mediaLong}\\bg.png`,
+    isMediaId: false,
+  });
+  assert.deepEqual(validateMediaPath(`${mediaShort}\\bg.png`, opts), {
+    ok: true,
+    value: 'bg.png',
+    resolvedPath: `${mediaLong}\\bg.png`,
+    isMediaId: false,
+  });
+  assert.deepEqual(validateMediaPath(`${mediaLong}\\bg.png`, opts), {
+    ok: true,
+    value: 'bg.png',
+    resolvedPath: `${mediaLong}\\bg.png`,
+    isMediaId: false,
+  });
+  const mixedCase = validateMediaPath(mediaLong.toLowerCase() + '/BG.PNG', opts);
+  assert.equal(mixedCase.ok, true);
+  assert.equal(mixedCase.value, 'BG.PNG');
+  assert.equal(mixedCase.isMediaId, false);
+  assert.equal(mixedCase.resolvedPath.toLowerCase(), `${mediaLong}\\BG.PNG`.toLowerCase());
+  assert.deepEqual(validateMediaPath('sub/bg.png', opts), {
+    ok: true,
+    value: 'sub\\bg.png',
+    resolvedPath: `${mediaLong}\\sub\\bg.png`,
+    isMediaId: false,
+  });
+  assert.equal(validateMediaPath('media-abc123', opts).isMediaId, true);
+
+  // Accepted when root is long realpath and target uses 8.3 short name.
+  const longRootOpts = { ...opts, mediaDir: mediaLong };
+  assert.equal(validateMediaPath(`${mediaShort}\\bg.png`, longRootOpts).ok, true);
+
+  // Rejected: UNC, extended-length device path, drive-relative, different drive,
+  // sibling prefix directory (media2 vs media), traversal, outside file, symlink, reserved name.
+  const winRejected = [
+    '\\\\attacker\\share\\evil.png',
+    '//attacker/share/evil.png',
+    '\\\\?\\C:\\Windows\\System32\\evil.png',
+    'C:bg.png',
+    'C:\\Users\\runneradmin\\secret.png',
+    'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\jlyw-1\\media2\\bg.png',
+    'D:\\Users\\runneradmin\\AppData\\Local\\Temp\\jlyw-1\\media\\bg.png',
+    '..\\secret.png',
+    'sub\\..\\..\\secret.png',
+    'link.png',
+    `${mediaLong}\\link.png`,
+    'CON.png',
+  ];
+  for (const sample of winRejected) {
+    assert.equal(validateMediaPath(sample, opts).ok, false, `expected win32 rejection for ${sample}`);
+  }
+});
