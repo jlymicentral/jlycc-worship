@@ -26,6 +26,55 @@ const MAX_SCHEDULE_BYTES = 2 * 1024 * 1024; // 2 MB
 const MAX_SONG_FILE_BYTES = 256 * 1024; // 256 KB
 const MAX_SONGS_IMPORT_FILES = 500;
 
+const WINDOWS_RESERVED_NAME_RE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
+const O_NOFOLLOW = fs.constants.O_NOFOLLOW || 0;
+
+function readFileNoFollow(filePath, maxBytes, tooLargeError = 'File exceeds size limit.') {
+  let fd;
+  try {
+    fd = fs.openSync(filePath, fs.constants.O_RDONLY | O_NOFOLLOW);
+  } catch (err) {
+    if (err && err.code === 'ELOOP') throw new Error('Symlinks are not allowed.');
+    if (err && err.code === 'ENOENT') throw new Error('File not found.');
+    throw new Error('Invalid file.');
+  }
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) {
+      throw new Error('Invalid file.');
+    }
+    if (stat.size > maxBytes) {
+      throw new Error(tooLargeError);
+    }
+    return fs.readFileSync(fd, 'utf8');
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function writeFileNoFollow(filePath, content) {
+  let fd;
+  try {
+    fd = fs.openSync(filePath, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | O_NOFOLLOW, 0o600);
+  } catch (err) {
+    if (err && err.code === 'ELOOP') throw new Error('Symlinks are not allowed.');
+    throw err;
+  }
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) {
+      throw new Error('Invalid target file.');
+    }
+    const buf = Buffer.from(content, 'utf8');
+    let offset = 0;
+    while (offset < buf.length) {
+      offset += fs.writeSync(fd, buf, offset, buf.length - offset);
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 const REST_ALLOWED_SETTINGS_KEYS = new Set([
   'themeMode',
   'activeThemeId',
@@ -83,10 +132,16 @@ function resolveSafePath(root, targetPath, { ext = null, allowMissing = false } 
     throw new Error('Path is outside the allowed directory.');
   }
 
-  // Walk each existing segment inside root to reject symlinks anywhere in the path.
+  // Walk each existing segment inside root to reject symlinks anywhere in the path,
+  // and reject Windows reserved device names in any segment.
   const rel = path.relative(rootReal, candidate);
   if (rel) {
     const parts = rel.split(path.sep);
+    for (const part of parts) {
+      if (WINDOWS_RESERVED_NAME_RE.test(part)) {
+        throw new Error('Reserved device name is not allowed.');
+      }
+    }
     let current = rootReal;
     for (let i = 0; i < parts.length; i += 1) {
       current = path.join(current, parts[i]);
@@ -218,7 +273,7 @@ function createCommands({
     if (!raw) throw new Error('Songs folder path is required.');
     const roots = getSongsRoots();
     if (roots.length === 0) {
-      throw new Error('Songs folder import requires an approved root directory configured in Options.');
+      throw new Error('Songs folder import is restricted to the userData/songs directory.');
     }
     for (const root of roots) {
       try {
@@ -227,7 +282,7 @@ function createCommands({
         if (err.message === 'Symlinks are not allowed.') throw err;
       }
     }
-    throw new Error('Songs folder is outside approved roots.');
+    throw new Error('Songs folder must be inside the userData/songs directory.');
   }
 
   function setOutputDisplayCmd(displayId) {
@@ -363,17 +418,10 @@ function createCommands({
         skipped.push(file);
         continue;
       }
-      let stat;
+      let lyrics;
       try {
-        stat = fs.lstatSync(fullPath);
+        lyrics = readFileNoFollow(fullPath, MAX_SONG_FILE_BYTES, 'Song file exceeds 256 KB limit.').trim();
       } catch {
-        continue;
-      }
-      if (stat.isSymbolicLink() || !stat.isFile()) {
-        skipped.push(file);
-        continue;
-      }
-      if (stat.size > MAX_SONG_FILE_BYTES) {
         skipped.push(file);
         continue;
       }
@@ -383,7 +431,6 @@ function createCommands({
         skipped.push(title);
         continue;
       }
-      const lyrics = fs.readFileSync(fullPath, 'utf8').trim();
       const saved = store.saveSong({ title, author: '', lyrics });
       existingTitles.add(title.toLowerCase());
       imported.push(saved);
@@ -433,7 +480,9 @@ function createCommands({
       const title = cleanString(input.title, 120) || 'Sunday Service';
       const rawItems = Array.isArray(input.items) ? input.items : [];
       const items = rawItems.map((it, idx) => buildScheduleItemFromInput(it, idx));
-      presState.setSchedule({ title, items }, cleanString(input.filePath, 1024));
+      // Never accept filePath from setSchedule (REST/MCP/WS callers);
+      // only save/open dialogs and openScheduleFromPath set schedule.filePath.
+      presState.setSchedule({ title, items }, '');
       return presState.getSnapshot().schedule;
     },
     addScheduleItem(input) {
@@ -466,6 +515,7 @@ function createCommands({
       if (!target) throw new Error('filePath is required.');
       const withExt = target.toLowerCase().endsWith('.jlyw') ? target : `${target}.jlyw`;
       let finalPath;
+      let rootReal = null;
       if (trusted) {
         finalPath = path.resolve(withExt);
       } else {
@@ -473,6 +523,7 @@ function createCommands({
           throw new Error('Schedules directory is not configured.');
         }
         fs.mkdirSync(schedulesDir, { recursive: true });
+        rootReal = fs.realpathSync(path.resolve(schedulesDir));
         finalPath = resolveSafePath(schedulesDir, withExt, { ext: '.jlyw', allowMissing: true });
       }
       const content = serializeSchedule(presState.getSnapshot().schedule);
@@ -480,9 +531,12 @@ function createCommands({
         throw new Error('Schedule exceeds 2 MB size limit.');
       }
       fs.mkdirSync(path.dirname(finalPath), { recursive: true });
-      fs.writeFileSync(finalPath, content, 'utf8');
+      writeFileNoFollow(finalPath, content);
       presState.setScheduleMeta({ filePath: finalPath });
-      return { ok: true, filePath: finalPath };
+      return {
+        ok: true,
+        filePath: trusted ? finalPath : path.relative(rootReal, finalPath),
+      };
     },
     openScheduleFromPath(filePath, { trusted = false } = {}) {
       const target = String(filePath || '').trim();
@@ -490,11 +544,6 @@ function createCommands({
       let finalPath;
       if (trusted) {
         finalPath = path.resolve(target);
-        const lstat = fs.existsSync(finalPath) ? fs.lstatSync(finalPath) : null;
-        if (!lstat) throw new Error('Schedule file not found.');
-        if (lstat.isSymbolicLink() || !lstat.isFile()) {
-          throw new Error('Invalid schedule file.');
-        }
         const ext = path.extname(finalPath).toLowerCase();
         if (ext !== '.jlyw' && ext !== '.json') {
           throw new Error('Invalid file extension. Allowed: .jlyw, .json.');
@@ -505,14 +554,7 @@ function createCommands({
         }
         finalPath = resolveSafePath(schedulesDir, target, { ext: '.jlyw', allowMissing: false });
       }
-      const stat = fs.lstatSync(finalPath);
-      if (stat.isSymbolicLink() || !stat.isFile()) {
-        throw new Error('Invalid schedule file.');
-      }
-      if (stat.size > MAX_SCHEDULE_BYTES) {
-        throw new Error('Schedule file exceeds 2 MB limit.');
-      }
-      const raw = fs.readFileSync(finalPath, 'utf8');
+      const raw = readFileNoFollow(finalPath, MAX_SCHEDULE_BYTES, 'Schedule file exceeds 2 MB limit.');
       let schedule;
       try {
         schedule = parseSchedule(raw);
@@ -663,7 +705,10 @@ function createCommands({
         if (typeof patch.wsEnabled === 'boolean') clean.wsEnabled = patch.wsEnabled;
         if (typeof patch.pairingCode === 'string') {
           const c = cleanString(patch.pairingCode, 20);
-          if (c.length >= 4) clean.pairingCode = c;
+          if (!/^\d{6,20}$/.test(c)) {
+            throw new Error('Pairing code must be at least 6 digits.');
+          }
+          clean.pairingCode = c;
         }
         if (typeof patch.apiEnabled === 'boolean') clean.apiEnabled = patch.apiEnabled;
         if (typeof patch.apiAllowLan === 'boolean') clean.apiAllowLan = patch.apiAllowLan;
