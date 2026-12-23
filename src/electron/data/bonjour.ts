@@ -3,6 +3,7 @@ import { type ChildProcess, spawn } from "child_process"
 import crypto from "crypto"
 import os from "os"
 import { isMac } from ".."
+import { sortLocalIPs } from "./localIps"
 
 // On macOS, bonjour-service (pure-JS mDNS) bypasses mDNSResponder and sends raw
 // mDNS packets including host/A records. mDNSResponder detects this as a hostname
@@ -133,7 +134,7 @@ function publishViaDnsSd(name: string, port: number, uniqueName: string) {
 /// HELPERS ///
 
 export function getLocalIPs() {
-    const results: Record<string, string[]> = {}
+    const results: { name: string; address: string }[] = []
 
     try {
         const interfaces = os.networkInterfaces()
@@ -147,13 +148,12 @@ export function getLocalIPs() {
                 const familyV4Value = typeof net.family === "string" ? "IPv4" : 4
                 if (net.family !== familyV4Value) continue
 
-                if (!results[name]) results[name] = []
-                results[name].push(net.address)
+                results.push({ name, address: net.address })
             }
         }
     } catch (err) {
         console.warn("Bonjour: Failed to get network interfaces:", err instanceof Error ? err.message : String(err))
     }
 
-    return [...(results.en0 || []), ...(results.eth0 || []), ...(results["Wi-Fi"] || []), ...Object.values(results).flat(), "localhost"]
+    return [...sortLocalIPs(results), "localhost"]
 }

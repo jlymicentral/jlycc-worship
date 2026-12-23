@@ -23,9 +23,13 @@
     import { stopPcoPlanChangeWatcher } from "../../../utils/pcoPlanSync"
 
     let ip = "localhost"
+    let localIps: string[] = []
+    let ipsLoaded = false
 
     onMount(async () => {
-        ip = ((await requestMain(Main.IP)) || ["localhost"])[0]
+        localIps = ((await requestMain(Main.IP)) || []).filter((a: string) => a !== "localhost")
+        ip = localIps[0] || "localhost"
+        ipsLoaded = true
     })
 
     // WIP reset in popups
@@ -367,8 +371,9 @@
     }
     $: remoteUrl = `http://${ip || "127.0.0.1"}:${Number($ports.remote) || 5510}`
     $: stageUrl = `http://${ip || "127.0.0.1"}:${Number($ports.stage) || 5511}`
-    $: remoteQr = makeQrDataUrl(remoteUrl)
-    $: stageQr = makeQrDataUrl(stageUrl)
+    // a localhost QR can never work on a phone
+    $: remoteQr = ip === "localhost" ? "" : makeQrDataUrl(remoteUrl)
+    $: stageQr = ip === "localhost" ? "" : makeQrDataUrl(stageUrl)
     async function copyPairingUrl(url: string, label: string) {
         try {
             await navigator.clipboard.writeText(url)
@@ -655,6 +660,11 @@
 
 <!-- Phone Pairing (QR) -->
 <Title label="Phone Pairing (QR)" icon="connection" />
+{#if localIps.length > 1}
+    <MaterialDropdown label="Network address" options={localIps.map((a) => ({ value: a, label: a }))} value={ip} on:change={(e) => (ip = e.detail)} />
+{:else if ipsLoaded && !localIps.length}
+    <Tip type="warning" value="No network found. Connect this computer to Wi-Fi or a network, then reopen this page." />
+{/if}
 <div style="display: flex;gap: 14px;flex-wrap: wrap;margin: 8px 0;">
     {#each [
         { label: "Remote", url: remoteUrl, qr: remoteQr },
