@@ -371,8 +371,8 @@ function createCommands({
       activeTheme,
       previewTheme: getThemeForItem(previewItem, settings, themes, activeTheme),
       liveTheme: getThemeForItem(liveItem, settings, themes, activeTheme),
-      previewVideoMarks: getVideoMarksForSlide(previewSlide),
-      liveVideoMarks: getVideoMarksForSlide(liveSlide),
+      previewVideoMarks: getVideoMarksForSlide(snapshot.previewSlide),
+      liveVideoMarks: getVideoMarksForSlide(snapshot.liveSlide),
       logoUrl: getFileUrl(settings.logoPath),
     };
   }

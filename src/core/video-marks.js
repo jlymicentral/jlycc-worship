@@ -18,8 +18,8 @@ function makeMarkId() {
 function computeVideoKey({ filePath = '', size = null, mtimeMs = null, fallbackId = '' } = {}) {
   const normPath = String(filePath || '').trim().replace(/\\/g, '/');
   if (!normPath) return String(fallbackId || '').trim();
-  const hasSize = Number.isFinite(Number(size)) && Number(size) >= 0;
-  const hasMtime = Number.isFinite(Number(mtimeMs)) && Number(mtimeMs) >= 0;
+  const hasSize = size !== null && size !== undefined && Number.isFinite(Number(size)) && Number(size) >= 0;
+  const hasMtime = mtimeMs !== null && mtimeMs !== undefined && Number.isFinite(Number(mtimeMs)) && Number(mtimeMs) >= 0;
   if (hasSize && hasMtime) {
     return `${normPath}|${Math.floor(Number(size))}|${Math.floor(Number(mtimeMs))}`;
   }
