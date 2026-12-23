@@ -88,6 +88,23 @@ test("api.ts enforces localhost default bind, LAN password guard, timingSafeEqua
     assert.match(src, /app\.get\("\/openapi\.json"/)
     assert.match(src, /isBlockedAction\(data\)/)
     assert.equal(src.includes("app.use(cors("), false)
+    // Finding 1: WS and OSC must enforce authLimiter and isBlockedAction
+    const wsBlock = src.slice(src.indexOf('socket.on("data"'), src.indexOf('socket.on("disconnect"'))
+    assert.match(wsBlock, /authLimiter\.check\(/)
+    assert.match(wsBlock, /authLimiter\.fail\(/)
+    assert.match(wsBlock, /isBlockedAction\(parsedData\)/)
+    const oscBlock = src.slice(src.indexOf('osc.on("/freeshow/*"'), src.indexOf('osc.on("open"'))
+    assert.match(oscBlock, /authLimiter\.check\(/)
+    assert.match(oscBlock, /authLimiter\.fail\(/)
+    assert.match(oscBlock, /isBlockedAction\(payload\)/)
+    // Finding 2: reject absolute/UNC/drive paths
+    assert.match(src, /path\.isAbsolute\(rawPath\)/)
+    assert.match(src, /WIN_ABS_OR_UNC_RE/)
+    // Finding 3: REST auth must not read req.query
+    const restBlock = src.slice(src.indexOf('app.all("/"'), src.indexOf("// Open Sound Control"))
+    assert.equal(/getAuthToken\([^)]*req\.query/.test(restBlock), false)
+    // Finding 6: Socket.IO uses dedicated http.createServer (not shared Express app)
+    assert.equal(src.includes("http.createServer(app)"), false)
 })
 
 test("MCP stdio handshake: initialize, tools/list (all actions + list_actions), tools/call next_slide with Bearer auth", async () => {

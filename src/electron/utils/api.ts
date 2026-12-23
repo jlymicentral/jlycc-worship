@@ -64,11 +64,17 @@ export function createAuthRateLimiter({ maxAttempts = 10, windowMs = 60_000, loc
 const authLimiter = createAuthRateLimiter()
 
 const BLOCKED_ACTION_RE = /(^|_)(fs|exec|shell|eval|spawn|read_file|write_file|delete_file|unlink|rmdir)(_|$)/i
+const WIN_ABS_OR_UNC_RE = /^([a-zA-Z]:[\\/]|\\\\|\/\/)/
 export function isBlockedAction(data: any): boolean {
     const action = data?.action
     if (typeof action !== "string" || !/^[a-z0-9_]+$/i.test(action)) return true
     if (BLOCKED_ACTION_RE.test(action)) return true
-    if (typeof data?.path === "string" && (data.path.includes("\0") || data.path.split(/[\\/]/).includes(".."))) return true
+    if (typeof data?.path === "string" && data.path.length > 0) {
+        const rawPath = data.path.trim()
+        if (rawPath.includes("\0")) return true
+        if (rawPath.split(/[\\/]/).includes("..")) return true
+        if (path.isAbsolute(rawPath) || WIN_ABS_OR_UNC_RE.test(rawPath)) return true
+    }
     return false
 }
 
@@ -123,7 +129,11 @@ export function startWebSocketAndRest(options?: { port?: number; password?: stri
 
 let ioServer: Server | null = null
 function startWebSocket(PORT: number, bindHost = "127.0.0.1") {
-    const server = (servers.WebSocket = http.createServer(app))
+    // Dedicated http.Server so REST endpoints (/openapi.json, POST /) are not exposed on the WS port.
+    const server = (servers.WebSocket = http.createServer((_req, res) => {
+        res.writeHead(404)
+        res.end()
+    }))
 
     if (!PORT) PORT = DEFAULT_PORTS.WebSocket
     server.listen(PORT, bindHost, () => {
@@ -157,16 +167,32 @@ function connected(socket: Socket) {
             return
         }
 
-        if (!checkAuth(getAuthToken(socket.handshake.auth, socket.handshake.headers?.authorization, socket.handshake.headers, socket.handshake.query, parsedData))) {
+        const clientIp = socket.handshake.address || socket.id || "ws-unknown"
+        const limit = authLimiter.check(clientIp)
+        if (!limit.allowed) {
+            log("Too many failed authentication attempts (429)", true)
+            safeEmit("data", { status: 429, error: "Too many failed authentication attempts" })
+            return
+        }
+
+        if (!checkAuth(getAuthToken(socket.handshake.auth, socket.handshake.headers?.authorization, socket.handshake.headers, parsedData))) {
+            authLimiter.fail(clientIp)
             log("Unauthorized request (401)", true)
             safeEmit("data", { status: 401, error: "Unauthorized" })
             return
         }
+        authLimiter.reset(clientIp)
 
         socket.join(AUTH_ROOM)
 
         if (parsedData.isVariable) {
             await sendVariables(Array.isArray(parsedData.keys) ? parsedData.keys : [])
+            return
+        }
+
+        if (isBlockedAction(parsedData)) {
+            log("Invalid or disallowed action (400)", true)
+            safeEmit("data", { status: 400, error: "Invalid or disallowed action" })
             return
         }
 
@@ -253,7 +279,7 @@ function startRestListener(PORT: number, bindHost = "127.0.0.1") {
             return
         }
 
-        if (!checkAuth(getAuthToken(req.headers.authorization, req.headers, req.query, req.body))) {
+        if (!checkAuth(getAuthToken(req.headers.authorization, req.headers["x-api-key"]))) {
             authLimiter.fail(clientIp)
             res.status(401).json({ status: 401, error: "Unauthorized" })
             return
@@ -294,7 +320,13 @@ function startOSC(PORT: number, bindHost = "127.0.0.1") {
     const osc = (servers.OSC = new OSC({ plugin: new OSC.DatagramPlugin() })) // UDP
 
     osc.on("/freeshow/*", async (msg: OSC.Message) => {
-        // const active = msg.args[1] || 0
+        const clientKey = "osc"
+        const limit = authLimiter.check(clientKey)
+        if (!limit.allowed) {
+            osc.send(new OSC.Message(msg.address, JSON.stringify({ status: 429, error: "Too many failed authentication attempts" })))
+            return
+        }
+
         let args: any = {}
         try {
             const data = msg.args[0]
@@ -304,12 +336,20 @@ function startOSC(PORT: number, bindHost = "127.0.0.1") {
         }
 
         if (!checkAuth(getAuthToken(args, msg.args))) {
+            authLimiter.fail(clientKey)
             osc.send(new OSC.Message(msg.address, JSON.stringify({ status: 401, error: "Unauthorized" })))
             return
         }
+        authLimiter.reset(clientKey)
 
-        const action = msg.address.replace("/freeshow", "")
-        const returnData = await receivedData({ action, ...(typeof args === "object" ? args : {}) }, (a: string) => console.info(`OSC: ${a}`))
+        const action = msg.address.replace("/freeshow", "").replace(/^\//, "")
+        const payload = { action, ...(typeof args === "object" && args ? args : {}) }
+        if (isBlockedAction(payload)) {
+            osc.send(new OSC.Message(msg.address, JSON.stringify({ status: 400, error: "Invalid or disallowed action" })))
+            return
+        }
+
+        const returnData = await receivedData(payload, (a: string) => console.info(`OSC: ${a}`))
         if (!returnData) return
 
         const message = new OSC.Message(msg.address, returnData)
