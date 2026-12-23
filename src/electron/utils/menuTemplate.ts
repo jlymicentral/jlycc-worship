@@ -41,12 +41,11 @@ export function template(_strings: Dictionary = {}): any[] {
                 ]
             },
             { label: "Open Schedule", click: () => mc("import_more") },
-            // TODO(lane-3): recent schedules submenu
-            { label: "Open Recent", enabled: false },
+            { label: "Open Recent", click: () => mc("open_recent") },
             { type: "separator" },
             { label: "Save Schedule", click: () => mc("save") },
             { label: "Save Schedule As...", click: () => mc("export_more") },
-            { label: "Export Standalone Schedule...", click: () => mc("export_more") },
+            { label: "Export Standalone Schedule...", click: () => mc("export_standalone") },
             { label: "Close Schedule", click: () => mc("close_schedule") },
             { type: "separator" },
             {
@@ -94,8 +93,7 @@ export function template(_strings: Dictionary = {}): any[] {
         submenu: [
             // TODO(lane-2): decoupled Preview -> Go Live
             { label: "Go Live", enabled: false },
-            // TODO(lane-2): return to previous live item
-            { label: "Go Back", enabled: false },
+            { label: "Go Back", click: () => mc("live_go_back") },
             { type: "separator" },
             // TODO(lane-2): dedicated Logo layer toggle
             { label: "Show Logo on Live Output", enabled: false },
@@ -112,15 +110,13 @@ export function template(_strings: Dictionary = {}): any[] {
             // TODO(lane-6): dynamic profile quick-switch list
             { label: "Default", type: "checkbox", checked: true, enabled: false },
             { label: "Profiles Manager...", click: () => mc("open_profiles") },
-            // TODO(lane-6): add/remove demo data utility
-            { label: "Add/Remove Demo Data...", enabled: false },
+            { label: "Add/Remove Demo Data...", click: () => mc("toggle_demo_data") },
             {
                 label: "Utilities",
                 submenu: [
-                    // TODO(lane-6): profile maintenance utilities
-                    { label: "Reset Songs to Default Theme", enabled: false },
-                    { label: "Rebuild Search Keys", enabled: false },
-                    { label: "Clear Thumbnail Cache", enabled: false }
+                    { label: "Reset Songs to Default Theme", click: () => mc("util_reset_songs_theme") },
+                    { label: "Rebuild Search Keys", click: () => mc("util_rebuild_search_keys") },
+                    { label: "Clear Thumbnail Cache", click: () => mc("util_clear_thumbnails") }
                 ]
             }
         ]
@@ -130,10 +126,9 @@ export function template(_strings: Dictionary = {}): any[] {
         label: "View",
         submenu: [
             ...(isProd ? [] : [{ role: "reload" }, { role: "toggleDevTools" }, { type: "separator" }]),
-            // TODO(lane-2): EW8 workspace view layouts
-            { label: "Preview and Live", type: "checkbox", checked: true, enabled: false },
-            { label: "Preview and Live Combined", enabled: false },
-            { label: "Live with Resource Preview", enabled: false },
+            { label: "Preview and Live", type: "checkbox", checked: true, click: () => mc("view_preview_live") },
+            { label: "Preview and Live Combined", click: () => mc("view_combined") },
+            { label: "Live with Resource Preview", click: () => mc("view_live_resource") },
             { type: "separator" },
             { label: "Show", click: () => mc("page_show") },
             { label: "Edit", click: () => mc("page_edit") },
@@ -149,15 +144,14 @@ export function template(_strings: Dictionary = {}): any[] {
         label: "Help",
         submenu: [
             { label: "My Worship Help", click: () => mc("shortcuts") },
-            { label: "Show Getting Started...", click: () => mc("quick_start_guide") },
+            { label: "Show Getting Started...", click: () => mc("getting_started") },
             {
                 label: "Troubleshooting Logs",
                 submenu: [
-                    // TODO(lane-6): offline troubleshooting log viewers
-                    { label: "Video Codec Troubleshooting", enabled: false },
-                    { label: "PowerPoint Troubleshooting", enabled: false },
-                    { label: "Auto-reporting Troubleshooting", enabled: false },
-                    { label: "General Troubleshooting Log", enabled: false }
+                    { label: "Video Codec Troubleshooting", click: () => mc("log_video") },
+                    { label: "PowerPoint Troubleshooting", click: () => mc("log_powerpoint") },
+                    { label: "Auto-reporting Troubleshooting", click: () => mc("log_autoreport") },
+                    { label: "General Troubleshooting Log", click: () => mc("log_general") }
                 ]
             },
             { type: "separator" },

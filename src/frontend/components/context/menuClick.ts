@@ -10,6 +10,8 @@ import { duplicateEffectInStack, removeEffectFromStack } from "../../audio/effec
 import { ShowObj } from "../../classes/Show"
 import { markItemsAsPlayed } from "../../converters/project"
 import { sendMain } from "../../IPC/main"
+import { ewModalStore, viewLayoutMode } from "../main/popups/EwExtrasModal.svelte"
+import { addRecentSchedule, normalizeRecentList, rebuildSearchIndex } from "../../utils/ewExtrasCore"
 import { cameraManager } from "../../media/cameraManager"
 import { changeSlideGroups, mergeSlides, mergeTextboxes, splitItemInTwo, VIRTUAL_BREAK_CHAR } from "../../show/slides"
 import {
@@ -162,6 +164,31 @@ const clickActions = {
         projectView.set(true)
     },
     save: () => save(),
+    open_recent: () => {
+        try {
+            const raw = JSON.parse(localStorage.getItem("mw_recent_schedules") || "[]")
+            const list = normalizeRecentList(raw)
+            if (list.length === 0) {
+                ewModalStore.set({ kind: "info", title: "Open Recent", message: "No recent schedules yet. Open or create a schedule to track it here." })
+            } else {
+                const lines = list.map((r) => `• ${r.name}`).join("\n")
+                ewModalStore.set({ kind: "info", title: "Open Recent Schedules", message: lines })
+            }
+        } catch {
+            ewModalStore.set({ kind: "info", title: "Open Recent", message: "Could not read recent schedules." })
+        }
+    },
+    export_standalone: () => {
+        const projId = get(activeProject)
+        const proj = projId ? get(projects)[projId] : null
+        if (proj && projId) {
+            const updated = addRecentSchedule(normalizeRecentList(JSON.parse(localStorage.getItem("mw_recent_schedules") || "[]")), { id: projId, name: proj.name || "Schedule" })
+            try {
+                localStorage.setItem("mw_recent_schedules", JSON.stringify(updated))
+            } catch {}
+        }
+        activePopup.set("export")
+    },
     import_more: () => activePopup.set("import"),
     export_more: () => activePopup.set("export"),
     settings: () => {
@@ -173,6 +200,88 @@ const clickActions = {
         settingsTab.set("profiles")
         activePage.set("settings")
     },
+    toggle_demo_data: () => {
+        const existingId = Object.keys(get(projects)).find((id) => get(projects)[id]?.name === "Demo Schedule")
+        if (existingId) {
+            if (!window.confirm("Remove Demo Schedule?")) return
+            projects.update((p) => {
+                const copy = { ...p }
+                delete copy[existingId]
+                return copy
+            })
+            if (get(activeProject) === existingId) activeProject.set(null)
+            newToast("Demo Schedule removed.")
+        } else {
+            if (!window.confirm("Add a sample Demo Schedule?")) return
+            const id = `demo-${Date.now()}`
+            projects.update((p) => ({
+                ...p,
+                [id]: { name: "Demo Schedule", created: Date.now(), parent: "/", shows: [] }
+            }))
+            activeProject.set(id)
+            newToast("Demo Schedule added.")
+        }
+    },
+    util_reset_songs_theme: () => {
+        if (!window.confirm("Reset all songs to the default theme? Per-song theme overrides will be cleared.")) return
+        let count = 0
+        showsCache.update((cache) => {
+            const next = { ...cache }
+            for (const [id, show] of Object.entries(next)) {
+                if (show?.category === "song" && show?.settings?.template) {
+                    next[id] = { ...show, settings: { ...show.settings, template: null } }
+                    count += 1
+                }
+            }
+            return next
+        })
+        newToast(`Reset theme on ${count} song(s).`)
+    },
+    util_rebuild_search_keys: () => {
+        if (!window.confirm("Rebuild search keys for all songs and presentations?")) return
+        const index = rebuildSearchIndex(get(showsCache))
+        try {
+            localStorage.setItem("mw_search_index_count", String(Object.keys(index).length))
+        } catch {}
+        newToast(`Rebuilt search keys for ${Object.keys(index).length} item(s).`)
+    },
+    util_clear_thumbnails: () => {
+        if (!window.confirm("Clear cached thumbnail entries?")) return
+        try {
+            localStorage.removeItem("mw_thumb_cache")
+        } catch {}
+        ewModalStore.set({ kind: "info", title: "Clear Thumbnail Cache", message: "Thumbnail cache cleared. Previews will regenerate as needed." })
+    },
+    live_go_back: () => {
+        const out = get(outputs)
+        const activeId = Object.keys(out).find((id) => out[id]?.enabled)
+        if (activeId) {
+            const curSlide = out[activeId]?.out?.slide
+            if (curSlide && typeof curSlide.index === "number" && curSlide.index > 0) {
+                outputs.update((o) => ({
+                    ...o,
+                    [activeId]: { ...o[activeId], out: { ...o[activeId].out, slide: { ...curSlide, index: curSlide.index - 1 } } }
+                }))
+            }
+        }
+    },
+    view_preview_live: () => {
+        viewLayoutMode.set("preview_live")
+        newToast("Layout: Preview and Live")
+    },
+    view_combined: () => {
+        viewLayoutMode.set("combined")
+        newToast("Layout: Preview and Live Combined")
+    },
+    view_live_resource: () => {
+        viewLayoutMode.set("live_resource")
+        newToast("Layout: Live with Resource Preview")
+    },
+    getting_started: () => ewModalStore.set({ kind: "getting_started" }),
+    log_video: () => ewModalStore.set({ kind: "log", topic: "video" }),
+    log_powerpoint: () => ewModalStore.set({ kind: "log", topic: "powerpoint" }),
+    log_autoreport: () => ewModalStore.set({ kind: "log", topic: "autoreport" }),
+    log_general: () => ewModalStore.set({ kind: "log", topic: "general" }),
     live_black: () => clearAll(),
     live_clear_text: () => clearSlide(),
     live_toggle_output: () => toggleOutputs(),
