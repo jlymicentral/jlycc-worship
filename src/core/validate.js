@@ -276,9 +276,21 @@ function validateSong(input) {
   const title = cleanString(input.title, 200);
   if (!title) return { ok: false, error: 'Song title is required.' };
   const author = cleanString(input.author, 200);
+  const copyright = cleanString(input.copyright, 200);
   const lyrics = typeof input.lyrics === 'string' ? input.lyrics.slice(0, 50000) : '';
   const id = cleanString(input.id, 100);
-  return { ok: true, value: { id, title, author, lyrics } };
+  return { ok: true, value: { id, title, author, copyright, lyrics } };
+}
+
+function validateCollection(input) {
+  if (!isPlainObject(input)) return { ok: false, error: 'Collection payload must be an object.' };
+  const name = cleanString(input.name, 100);
+  if (!name) return { ok: false, error: 'Collection name is required.' };
+  const id = cleanString(input.id, 100);
+  const kind = input.kind === 'system' ? 'system' : 'user';
+  const rawIds = Array.isArray(input.songIds) ? input.songIds : [];
+  const songIds = Array.from(new Set(rawIds.map((x) => cleanString(x, 100)).filter(Boolean))).slice(0, 5000);
+  return { ok: true, value: { id, name, kind, songIds } };
 }
 
 function validateTheme(input, options = {}) {
@@ -443,6 +455,7 @@ module.exports = {
   resolveSafePath,
   validateMediaPath,
   validateSong,
+  validateCollection,
   validateTheme,
   validatePresentation,
   validateAlert,

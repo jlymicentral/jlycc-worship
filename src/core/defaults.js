@@ -97,6 +97,8 @@ const { cloneDefaultMidiMap } = require('./midi');
 
 const DEFAULT_SETTINGS = {
   themeMode: 'dark',
+  layoutMode: 'split',
+  accentColor: '#3b82f6',
   activeThemeId: 'classic-dark',
   outputDisplayId: null,
   logoPath: '',

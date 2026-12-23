@@ -122,11 +122,68 @@ function parseSchedule(jsonString, options = {}) {
   return schedule;
 }
 
+const STANDALONE_FORMAT = 'jlyw-standalone';
+const DEFAULT_MAX_EMBED_BYTES = 10 * 1024 * 1024; // 10 MB per file
+
+/**
+ * Serialize a schedule as a single self-contained JSON payload.
+ * When `resolveMedia(mediaPath)` returns `{ data: Buffer, mimeType }` and the file
+ * is within `maxEmbedBytes`, it is embedded as a base64 data URI inside `embeddedMedia`.
+ * Otherwise the reference is listed in `missingMedia` so nothing is silently dropped.
+ */
+function serializeStandaloneSchedule(
+  schedule,
+  { resolveMedia = null, maxEmbedBytes = DEFAULT_MAX_EMBED_BYTES, ...options } = {}
+) {
+  const base = JSON.parse(serializeSchedule(schedule, options));
+  const embeddedMedia = {};
+  const missingMedia = [];
+  const seen = new Set();
+
+  for (const item of base.items) {
+    for (const slide of item.slides || []) {
+      const ref = slide.mediaPath;
+      if (!ref || seen.has(ref)) continue;
+      seen.add(ref);
+      if (typeof resolveMedia === 'function') {
+        let resolved = null;
+        try {
+          resolved = resolveMedia(ref);
+        } catch {
+          resolved = null;
+        }
+        if (resolved && Buffer.isBuffer(resolved.data) && resolved.data.length <= maxEmbedBytes) {
+          const mime = resolved.mimeType || 'application/octet-stream';
+          embeddedMedia[ref] = `data:${mime};base64,${resolved.data.toString('base64')}`;
+          continue;
+        }
+      }
+      missingMedia.push(ref);
+    }
+  }
+
+  return JSON.stringify(
+    {
+      format: STANDALONE_FORMAT,
+      version: SCHEDULE_VERSION,
+      title: base.title,
+      exportedAt: new Date().toISOString(),
+      items: base.items,
+      embeddedMedia,
+      missingMedia,
+    },
+    null,
+    2
+  );
+}
+
 module.exports = {
   SCHEDULE_FORMAT,
+  STANDALONE_FORMAT,
   SCHEDULE_VERSION,
   VALID_ITEM_TYPES,
   serializeSchedule,
+  serializeStandaloneSchedule,
   parseSchedule,
   normalizeScheduleItem,
 };

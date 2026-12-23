@@ -9,6 +9,8 @@ const EventEmitter = require('node:events');
 function createPresentationState(initialSchedule = null) {
   const emitter = new EventEmitter();
 
+  const MAX_LIVE_HISTORY = 50;
+
   const state = {
     schedule: initialSchedule || {
       format: 'jlyw',
@@ -21,6 +23,7 @@ function createPresentationState(initialSchedule = null) {
     previewSlideIndex: 0,
     liveItemIndex: -1,
     liveSlideIndex: 0,
+    liveHistory: [],
     black: false,
     clear: false,
     logo: false,
@@ -31,6 +34,18 @@ function createPresentationState(initialSchedule = null) {
       endTimeMs: 0,
     },
   };
+
+  function pushLiveHistory() {
+    if (state.liveItemIndex < 0) return;
+    const prev = state.liveHistory[state.liveHistory.length - 1];
+    if (prev && prev.itemIndex === state.liveItemIndex && prev.slideIndex === state.liveSlideIndex) {
+      return;
+    }
+    state.liveHistory.push({ itemIndex: state.liveItemIndex, slideIndex: state.liveSlideIndex });
+    if (state.liveHistory.length > MAX_LIVE_HISTORY) {
+      state.liveHistory.shift();
+    }
+  }
 
   function getItemAt(idx) {
     if (!Number.isInteger(idx) || idx < 0 || idx >= state.schedule.items.length) return null;
@@ -60,6 +75,8 @@ function createPresentationState(initialSchedule = null) {
       liveSlideIndex: state.liveSlideIndex,
       liveItem,
       liveSlide: getSlide(liveItem, state.liveSlideIndex),
+      canGoBack: state.liveHistory.length > 0,
+      liveHistoryDepth: state.liveHistory.length,
       black: state.black,
       clear: state.clear,
       logo: state.logo,
@@ -91,6 +108,7 @@ function createPresentationState(initialSchedule = null) {
       state.previewSlideIndex = 0;
       state.liveItemIndex = -1;
       state.liveSlideIndex = 0;
+      state.liveHistory = [];
       emitChange();
     },
 
@@ -169,20 +187,45 @@ function createPresentationState(initialSchedule = null) {
     goLive(itemIndex = state.previewItemIndex, slideIndex = state.previewSlideIndex) {
       const item = getItemAt(itemIndex);
       if (!item) return;
-      state.liveItemIndex = itemIndex;
       const maxSlide = Math.max(0, (item.slides || []).length - 1);
-      state.liveSlideIndex = Math.max(0, Math.min(slideIndex, maxSlide));
+      const targetSlide = Math.max(0, Math.min(slideIndex, maxSlide));
+      if (state.liveItemIndex !== itemIndex || state.liveSlideIndex !== targetSlide) {
+        pushLiveHistory();
+      }
+      state.liveItemIndex = itemIndex;
+      state.liveSlideIndex = targetSlide;
       state.black = false;
       state.clear = false;
       state.logo = false;
       emitChange();
     },
 
+    goBack() {
+      while (state.liveHistory.length > 0) {
+        const entry = state.liveHistory.pop();
+        const item = getItemAt(entry.itemIndex);
+        if (!item) continue;
+        const maxSlide = Math.max(0, (item.slides || []).length - 1);
+        state.liveItemIndex = entry.itemIndex;
+        state.liveSlideIndex = Math.max(0, Math.min(entry.slideIndex, maxSlide));
+        state.black = false;
+        state.clear = false;
+        state.logo = false;
+        emitChange();
+        return true;
+      }
+      return false;
+    },
+
     setLiveSlide(slideIndex) {
       const item = getItemAt(state.liveItemIndex);
       if (!item) return;
       const maxSlide = Math.max(0, (item.slides || []).length - 1);
-      state.liveSlideIndex = Math.max(0, Math.min(slideIndex, maxSlide));
+      const targetSlide = Math.max(0, Math.min(slideIndex, maxSlide));
+      if (state.liveSlideIndex !== targetSlide) {
+        pushLiveHistory();
+      }
+      state.liveSlideIndex = targetSlide;
       state.black = false;
       state.clear = false;
       state.logo = false;
@@ -196,6 +239,7 @@ function createPresentationState(initialSchedule = null) {
         return;
       }
       if (state.liveSlideIndex + 1 < item.slides.length) {
+        pushLiveHistory();
         state.liveSlideIndex += 1;
         state.black = false;
         state.clear = false;
@@ -210,6 +254,7 @@ function createPresentationState(initialSchedule = null) {
       const item = getItemAt(state.liveItemIndex);
       if (!item) return;
       if (state.liveSlideIndex > 0) {
+        pushLiveHistory();
         state.liveSlideIndex -= 1;
         state.black = false;
         state.clear = false;
@@ -303,6 +348,10 @@ function createPresentationState(initialSchedule = null) {
           return true;
         case 'prev':
           this.prevSlide();
+          return true;
+        case 'back':
+        case 'goBack':
+          this.goBack();
           return true;
         case 'nextItem':
           this.nextItem();

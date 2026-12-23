@@ -5,7 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 const { DEFAULT_THEMES, STARTER_SONGS, DEFAULT_SETTINGS } = require('../core/defaults');
-const { validateSong, validateTheme, validatePresentation, validateTokenInput } = require('../core/validate');
+const { validateSong, validateCollection, validateTheme, validatePresentation, validateTokenInput } = require('../core/validate');
 
 const MAX_AUDIT_ROWS = 5000;
 
@@ -39,7 +39,15 @@ function createStore(dbPath) {
       id TEXT PRIMARY KEY,
       title TEXT NOT NULL,
       author TEXT NOT NULL DEFAULT '',
+      copyright TEXT NOT NULL DEFAULT '',
       lyrics TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS collections (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'user',
+      song_ids_json TEXT NOT NULL DEFAULT '[]',
       updated_at TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS themes (
@@ -88,6 +96,12 @@ function createStore(dbPath) {
   `);
 
   function seedIfEmpty() {
+    // Backward-compatible migration: ensure copyright column exists on older DBs.
+    const songCols = db.prepare('PRAGMA table_info(songs)').all();
+    if (!songCols.some((c) => c.name === 'copyright')) {
+      db.exec("ALTER TABLE songs ADD COLUMN copyright TEXT NOT NULL DEFAULT ''");
+    }
+
     const themeCount = db.prepare('SELECT COUNT(*) AS c FROM themes').get().c;
     if (themeCount === 0) {
       const stmt = db.prepare('INSERT INTO themes (id, name, data_json, updated_at) VALUES (?, ?, ?, ?)');
@@ -140,19 +154,19 @@ function createStore(dbPath) {
       const q = String(query || '').trim().toLowerCase();
       if (!q) {
         return db
-          .prepare('SELECT id, title, author, lyrics, updated_at AS updatedAt FROM songs ORDER BY LOWER(title) ASC')
+          .prepare('SELECT id, title, author, copyright, lyrics, updated_at AS updatedAt FROM songs ORDER BY LOWER(title) ASC')
           .all();
       }
       const like = `%${q}%`;
       return db
         .prepare(
-          'SELECT id, title, author, lyrics, updated_at AS updatedAt FROM songs WHERE LOWER(title) LIKE ? OR LOWER(author) LIKE ? OR LOWER(lyrics) LIKE ? ORDER BY LOWER(title) ASC'
+          'SELECT id, title, author, copyright, lyrics, updated_at AS updatedAt FROM songs WHERE LOWER(title) LIKE ? OR LOWER(author) LIKE ? OR LOWER(copyright) LIKE ? OR LOWER(lyrics) LIKE ? ORDER BY LOWER(title) ASC'
         )
-        .all(like, like, like);
+        .all(like, like, like, like);
     },
     getSong(id) {
       return db
-        .prepare('SELECT id, title, author, lyrics, updated_at AS updatedAt FROM songs WHERE id = ?')
+        .prepare('SELECT id, title, author, copyright, lyrics, updated_at AS updatedAt FROM songs WHERE id = ?')
         .get(String(id || '')) || null;
     },
     saveSong(input) {
@@ -161,14 +175,44 @@ function createStore(dbPath) {
       const id = res.value.id || makeId('song');
       const now = new Date().toISOString();
       db.prepare(
-        `INSERT INTO songs (id, title, author, lyrics, updated_at)
-         VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET title = excluded.title, author = excluded.author, lyrics = excluded.lyrics, updated_at = excluded.updated_at`
-      ).run(id, res.value.title, res.value.author, res.value.lyrics, now);
+        `INSERT INTO songs (id, title, author, copyright, lyrics, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET title = excluded.title, author = excluded.author, copyright = excluded.copyright, lyrics = excluded.lyrics, updated_at = excluded.updated_at`
+      ).run(id, res.value.title, res.value.author, res.value.copyright || '', res.value.lyrics, now);
       return this.getSong(id);
     },
     deleteSong(id) {
       db.prepare('DELETE FROM songs WHERE id = ?').run(String(id || ''));
+      return { ok: true };
+    },
+
+    // Collections (user-defined song groups)
+    listCollections() {
+      return db
+        .prepare('SELECT id, name, kind, song_ids_json AS songIdsJson, updated_at AS updatedAt FROM collections ORDER BY LOWER(name) ASC')
+        .all()
+        .map((r) => ({
+          id: r.id,
+          name: r.name,
+          kind: r.kind,
+          songIds: JSON.parse(r.songIdsJson || '[]'),
+          updatedAt: r.updatedAt,
+        }));
+    },
+    saveCollection(input) {
+      const res = validateCollection(input);
+      if (!res.ok) throw new Error(res.error);
+      const id = res.value.id || makeId('col');
+      const now = new Date().toISOString();
+      db.prepare(
+        `INSERT INTO collections (id, name, kind, song_ids_json, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, kind = excluded.kind, song_ids_json = excluded.song_ids_json, updated_at = excluded.updated_at`
+      ).run(id, res.value.name, res.value.kind, JSON.stringify(res.value.songIds), now);
+      return { id, name: res.value.name, kind: res.value.kind, songIds: res.value.songIds, updatedAt: now };
+    },
+    deleteCollection(id) {
+      db.prepare('DELETE FROM collections WHERE id = ?').run(String(id || ''));
       return { ok: true };
     },
 

@@ -12,11 +12,14 @@ function subscribe(channel, cb) {
 contextBridge.exposeInMainWorld('jly', {
   getBootstrap: () => ipcRenderer.invoke('app:bootstrap'),
 
-  // Songs
+  // Songs & Collections
   listSongs: (query) => ipcRenderer.invoke('songs:list', query),
   saveSong: (song) => ipcRenderer.invoke('songs:save', song),
   deleteSong: (id) => ipcRenderer.invoke('songs:delete', id),
   parseLyrics: (text) => ipcRenderer.invoke('songs:parse', text),
+  listCollections: () => ipcRenderer.invoke('collections:list'),
+  saveCollection: (col) => ipcRenderer.invoke('collections:save', col),
+  deleteCollection: (id) => ipcRenderer.invoke('collections:delete', id),
 
   // Scriptures
   listBibles: () => ipcRenderer.invoke('bibles:list'),
@@ -44,8 +47,10 @@ contextBridge.exposeInMainWorld('jly', {
   removeScheduleItem: (index) => ipcRenderer.invoke('schedule:remove', index),
   moveScheduleItem: (fromIndex, toIndex) => ipcRenderer.invoke('schedule:move', { fromIndex, toIndex }),
   newSchedule: () => ipcRenderer.invoke('schedule:new'),
+  closeSchedule: () => ipcRenderer.invoke('schedule:close'),
   openSchedule: (filePath) => ipcRenderer.invoke('schedule:open', filePath),
   saveSchedule: (saveAs) => ipcRenderer.invoke('schedule:save', Boolean(saveAs)),
+  exportStandaloneSchedule: () => ipcRenderer.invoke('schedule:exportStandalone'),
   setScheduleTitle: (title) => ipcRenderer.invoke('schedule:title', title),
 
   // Live control
@@ -93,5 +98,6 @@ contextBridge.exposeInMainWorld('jly', {
   onSettings: (cb) => subscribe('event:settings', cb),
   onThemes: (cb) => subscribe('event:themes', cb),
   onOpenModal: (cb) => subscribe('event:openModal', cb),
+  onEditAction: (cb) => subscribe('event:editAction', cb),
   onToast: (cb) => subscribe('event:toast', cb),
 });

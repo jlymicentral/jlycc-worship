@@ -78,11 +78,16 @@ function writeFileNoFollow(filePath, content) {
 
 const REST_ALLOWED_SETTINGS_KEYS = new Set([
   'themeMode',
+  'layoutMode',
+  'accentColor',
   'activeThemeId',
   'wsPort',
   'midiEnabled',
   'jlyccBaseUrl',
 ]);
+
+const ALLOWED_LAYOUT_MODES = new Set(['split', 'combined', 'live-resource']);
+const ACCENT_HEX_RE = /^#[0-9a-fA-F]{6}$/;
 
 const SENSITIVE_SETTINGS_KEYS = new Set([
   'apiAllowLan',
@@ -394,6 +399,9 @@ function createCommands({
       return store.saveSong(res.value);
     },
     deleteSong: (id) => store.deleteSong(cleanString(id, 100)),
+    listCollections: () => (typeof store.listCollections === 'function' ? store.listCollections() : []),
+    saveCollection: (input) => store.saveCollection(input),
+    deleteCollection: (id) => store.deleteCollection(cleanString(id, 100)),
     parseLyrics: (text) => parseLyrics(typeof text === 'string' ? text : ''),
     importSongs(payload) {
       const res = validateSongsImport(payload);
@@ -640,6 +648,10 @@ function createCommands({
       }
 
       if (patch.themeMode === 'dark' || patch.themeMode === 'light') clean.themeMode = patch.themeMode;
+      if (ALLOWED_LAYOUT_MODES.has(patch.layoutMode)) clean.layoutMode = patch.layoutMode;
+      if (typeof patch.accentColor === 'string' && ACCENT_HEX_RE.test(patch.accentColor.trim())) {
+        clean.accentColor = patch.accentColor.trim();
+      }
       if (typeof patch.activeThemeId === 'string') clean.activeThemeId = cleanString(patch.activeThemeId, 100);
       if (typeof patch.wsPort === 'number' || typeof patch.wsPort === 'string') {
         const p = Number.parseInt(patch.wsPort, 10);

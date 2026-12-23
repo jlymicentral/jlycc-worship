@@ -87,7 +87,7 @@
     textEl.style.fontFamily = theme.fontFamily || 'inherit';
     textEl.style.textAlign = theme.align || 'center';
     textEl.style.textShadow = theme.textShadow ? '0 2px 10px rgba(0,0,0,0.85)' : 'none';
-    textEl.style.fontSize = `${Math.max(10, Math.min(24, Math.round((theme.fontSize || 54) * 0.28)))}px`;
+    textEl.style.fontSize = `${Math.max(5, Math.min(8, Math.round((theme.fontSize || 54) * 0.11)))}px`;
   }
 
   function renderStage(prefix, slide, theme, flags = {}) {

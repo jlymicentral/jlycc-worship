@@ -14,10 +14,13 @@ const { createApiServer } = require('./api-server');
 const { createCommands } = require('./commands');
 const { parseLyrics } = require('../core/lyrics');
 const { normalizeBibleJson } = require('../core/scripture');
+const { serializeStandaloneSchedule } = require('../core/schedule');
+const { pushRecentFile } = require('../core/recent');
 const { MIDI_ACTIONS, cloneDefaultMidiMap, parseMidiBytes, resolveMidi } = require('../core/midi');
 const {
   isPlainObject,
   cleanString,
+  resolveSafePath,
 } = require('../core/validate');
 
 const IS_SMOKE = process.argv.includes('--smoke');
@@ -142,11 +145,60 @@ function pushState() {
 
 function addRecentFile(filePath) {
   const settings = store.getSettings();
-  const current = Array.isArray(settings.recentFiles) ? settings.recentFiles : [];
-  const next = [filePath, ...current.filter((p) => p !== filePath)].slice(0, 8);
+  const next = pushRecentFile(settings.recentFiles, filePath, 8);
   const updated = store.updateSettings({ recentFiles: next });
   broadcast('event:settings', updated);
   buildMenu();
+}
+
+const MIME_BY_EXT = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
+};
+
+async function exportStandaloneScheduleDialog() {
+  const snapshot = presState.getSnapshot();
+  const res = await dialog.showSaveDialog(mainWindow, {
+    title: 'Export Standalone Schedule',
+    defaultPath: `${snapshot.schedule.title || 'Sunday Service'}-standalone.jlyw.json`,
+    filters: [{ name: 'Standalone Schedule JSON', extensions: ['json', 'jlyw'] }],
+  });
+  if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+
+  const mediaDir = path.join(app.getPath('userData'), 'media');
+  const mediaList = store.listMedia();
+  const mediaIds = new Set(mediaList.map((m) => m.id));
+
+  const json = serializeStandaloneSchedule(snapshot.schedule, {
+    mediaDir,
+    mediaIds,
+    allowMissing: false,
+    onInvalidMedia: 'drop',
+    resolveMedia(ref) {
+      const byId = mediaList.find((m) => m.id === ref);
+      const target = byId ? byId.filePath : ref;
+      const safe = resolveSafePath(mediaDir, target, { allowMissing: false });
+      const data = fs.readFileSync(safe);
+      const ext = path.extname(safe).toLowerCase();
+      return { data, mimeType: MIME_BY_EXT[ext] || 'application/octet-stream' };
+    },
+  });
+
+  const parsed = JSON.parse(json);
+  fs.writeFileSync(res.filePath, json, 'utf8');
+  return {
+    ok: true,
+    filePath: res.filePath,
+    embeddedCount: Object.keys(parsed.embeddedMedia || {}).length,
+    missingCount: (parsed.missingMedia || []).length,
+  };
 }
 
 function positionOutputWindow(win, displayId) {
@@ -392,7 +444,7 @@ function buildMenu() {
       label: 'File',
       submenu: [
         {
-          label: 'New Schedule',
+          label: 'New',
           accelerator: 'CmdOrCtrl+N',
           click: () => presState.setSchedule({ title: 'Sunday Service', items: [] }, ''),
         },
@@ -401,6 +453,18 @@ function buildMenu() {
           accelerator: 'CmdOrCtrl+O',
           click: () => openScheduleDialog().catch((e) => sendToast(e.message, 'error')),
         },
+        {
+          label: 'Open Recent',
+          submenu:
+            recentFiles.length > 0
+              ? recentFiles.map((fp) => ({
+                  label: path.basename(fp),
+                  sublabel: fp,
+                  click: () => openScheduleDialog(fp).catch((e) => sendToast(e.message, 'error')),
+                }))
+              : [{ label: '(None)', enabled: false }],
+        },
+        { type: 'separator' },
         {
           label: 'Save Schedule',
           accelerator: 'CmdOrCtrl+S',
@@ -412,23 +476,95 @@ function buildMenu() {
           click: () => saveScheduleDialog(true).catch((e) => sendToast(e.message, 'error')),
         },
         {
-          label: 'Recent Schedules',
-          submenu:
-            recentFiles.length > 0
-              ? recentFiles.map((fp) => ({
-                  label: path.basename(fp),
-                  sublabel: fp,
-                  click: () => openScheduleDialog(fp).catch((e) => sendToast(e.message, 'error')),
-                }))
-              : [{ label: '(None)', enabled: false }],
+          label: 'Export Standalone Schedule...',
+          click: () =>
+            exportStandaloneScheduleDialog()
+              .then((r) => {
+                if (r && r.ok) sendToast(`Exported standalone (${r.embeddedCount} embedded, ${r.missingCount} listed)`);
+              })
+              .catch((e) => sendToast(e.message, 'error')),
+        },
+        {
+          label: 'Close Schedule',
+          click: () => presState.setSchedule({ title: 'Sunday Service', items: [] }, ''),
         },
         { type: 'separator' },
         { role: 'quit' },
       ],
     },
     {
+      label: 'Edit',
+      submenu: [
+        { label: 'Cut', click: () => broadcast('event:editAction', 'cut') },
+        { label: 'Copy', click: () => broadcast('event:editAction', 'copy') },
+        { label: 'Paste', click: () => broadcast('event:editAction', 'paste') },
+        { label: 'Delete', click: () => broadcast('event:editAction', 'delete') },
+        { type: 'separator' },
+        { label: 'Select All', click: () => broadcast('event:editAction', 'selectAll') },
+      ],
+    },
+    {
+      label: 'Live',
+      submenu: [
+        { label: 'Go Live', click: () => commands.goLive(null) },
+        { label: 'Go Back', click: () => commands.liveCommand('back') },
+        { type: 'separator' },
+        { label: 'Show Logo on Live Output', click: () => commands.liveCommand('logo') },
+        { label: 'Black on Live Output', click: () => commands.liveCommand('black') },
+        { label: 'Clear Text on Live Output', click: () => commands.liveCommand('clear') },
+        { type: 'separator' },
+        {
+          label: 'Show Live Output',
+          click: () => {
+            if (outputWindow && !outputWindow.isDestroyed() && outputWindow.isVisible()) {
+              outputWindow.hide();
+            } else {
+              const win = createOutputWindow(true);
+              positionOutputWindow(win, store.getSettings().outputDisplayId);
+              win.show();
+            }
+          },
+        },
+      ],
+    },
+    {
       label: 'View',
       submenu: [
+        {
+          label: 'Preview and Live',
+          type: 'radio',
+          checked: !settings.layoutMode || settings.layoutMode === 'split',
+          click: () => {
+            const updated = store.updateSettings({ layoutMode: 'split' });
+            broadcast('event:settings', updated);
+            buildMenu();
+          },
+        },
+        {
+          label: 'Preview and Live Combined',
+          type: 'radio',
+          checked: settings.layoutMode === 'combined',
+          click: () => {
+            const updated = store.updateSettings({ layoutMode: 'combined' });
+            broadcast('event:settings', updated);
+            buildMenu();
+          },
+        },
+        {
+          label: 'Live with Resource Preview',
+          type: 'radio',
+          checked: settings.layoutMode === 'live-resource',
+          click: () => {
+            const updated = store.updateSettings({ layoutMode: 'live-resource' });
+            broadcast('event:settings', updated);
+            buildMenu();
+          },
+        },
+        { type: 'separator' },
+        {
+          label: 'Interface Color...',
+          click: () => broadcast('event:openModal', 'settings'),
+        },
         {
           label: settings.themeMode === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode',
           click: () => {
@@ -458,6 +594,10 @@ function buildMenu() {
     {
       label: 'Options',
       submenu: [
+        {
+          label: 'Settings...',
+          click: () => broadcast('event:openModal', 'settings'),
+        },
         {
           label: 'Output Monitor',
           submenu: displays.map((d) => ({
@@ -542,6 +682,7 @@ function registerIpc() {
       settings,
       themes: commands.listThemes(),
       songs: commands.listSongs(),
+      collections: commands.listCollections(),
       media: store.listMedia().map((m) => ({ ...m, url: getFileUrl(m.filePath) })),
       presentations: store.listPresentations(),
       bibles: listBibleMeta(),
@@ -552,11 +693,14 @@ function registerIpc() {
     };
   });
 
-  // Songs
+  // Songs & Collections
   handle('songs:list', (query) => commands.listSongs(query));
   handle('songs:save', (song) => commands.saveSong(song));
   handle('songs:delete', (id) => commands.deleteSong(id));
   handle('songs:parse', (text) => commands.parseLyrics(text));
+  handle('collections:list', () => commands.listCollections());
+  handle('collections:save', (col) => commands.saveCollection(col));
+  handle('collections:delete', (id) => commands.deleteCollection(id));
 
   // Bibles / Scriptures
   handle('bibles:list', () => commands.listBibles());
@@ -662,8 +806,13 @@ function registerIpc() {
     presState.setSchedule({ title: 'Sunday Service', items: [] }, '');
     return { ok: true };
   });
+  handle('schedule:close', () => {
+    presState.setSchedule({ title: 'Sunday Service', items: [] }, '');
+    return { ok: true };
+  });
   handle('schedule:open', (fp) => openScheduleDialog(typeof fp === 'string' && fp ? fp : undefined));
   handle('schedule:save', (saveAs) => saveScheduleDialog(Boolean(saveAs)));
+  handle('schedule:exportStandalone', () => exportStandaloneScheduleDialog());
   handle('schedule:title', (title) => {
     presState.setScheduleMeta({ title: cleanString(title, 120) });
     return { ok: true };
