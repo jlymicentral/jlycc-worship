@@ -1,0 +1,6019 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "My Worship REST API",
+    "version": "0.5.0",
+    "description": "Local/LAN REST API for controlling My Worship. Authenticate with Bearer token or x-api-key header when a password is configured."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:5506",
+      "description": "Local My Worship REST API (default WS port 5505 + 1)"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    },
+    {
+      "apiKeyAuth": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "API password sent as Authorization: Bearer <MYWORSHIP_KEY>"
+      },
+      "apiKeyAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-api-key",
+        "description": "API password sent in the x-api-key header"
+      }
+    },
+    "schemas": {
+      "ActionResponse": {
+        "type": "object",
+        "description": "JSON response returned by get_* actions (other actions return 204 No Content).",
+        "additionalProperties": true
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "error"
+        ]
+      },
+      "Action_id_select_project": {
+        "type": "object",
+        "description": "Select a project by ID.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "id_select_project"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_index_select_project": {
+        "type": "object",
+        "description": "Select a project by 1-based index.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "index_select_project"
+          },
+          "index": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "action",
+          "index"
+        ]
+      },
+      "Action_name_select_project": {
+        "type": "object",
+        "description": "Select a project by name.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "name_select_project"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "value"
+        ]
+      },
+      "Action_next_project_item": {
+        "type": "object",
+        "description": "Select the next item in the active project.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "next_project_item"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_previous_project_item": {
+        "type": "object",
+        "description": "Select the previous item in the active project.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "previous_project_item"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_index_select_project_item": {
+        "type": "object",
+        "description": "Select a project item by 1-based index.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "index_select_project_item"
+          },
+          "index": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "action",
+          "index"
+        ]
+      },
+      "Action_name_start_project_item": {
+        "type": "object",
+        "description": "Start a project item by name.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "name_start_project_item"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "value"
+        ]
+      },
+      "Action_mark_active_as_played": {
+        "type": "object",
+        "description": "Mark active as played.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "mark_active_as_played"
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_unmark_all_as_played": {
+        "type": "object",
+        "description": "Unmark all as played.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "unmark_all_as_played"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_id_select_show": {
+        "type": "object",
+        "description": "Select a show by ID without starting output.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "id_select_show"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_name_select_show": {
+        "type": "object",
+        "description": "Select a show by name.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "name_select_show"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "value"
+        ]
+      },
+      "Action_start_show": {
+        "type": "object",
+        "description": "Start presenting a show by ID.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "start_show"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_change_layout": {
+        "type": "object",
+        "description": "Change layout.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "change_layout"
+          },
+          "showId": {
+            "type": "string"
+          },
+          "layoutId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "showId",
+          "layoutId"
+        ]
+      },
+      "Action_set_plain_text": {
+        "type": "object",
+        "description": "Set plain text.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "set_plain_text"
+          },
+          "id": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id",
+          "value"
+        ]
+      },
+      "Action_set_show": {
+        "type": "object",
+        "description": "Set show.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "set_show"
+          },
+          "id": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id",
+          "value"
+        ]
+      },
+      "Action_rearrange_groups": {
+        "type": "object",
+        "description": "Rearrange groups.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "rearrange_groups"
+          },
+          "showId": {
+            "type": "string"
+          },
+          "from": {
+            "type": "number"
+          },
+          "to": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "action",
+          "showId",
+          "from",
+          "to"
+        ]
+      },
+      "Action_add_group": {
+        "type": "object",
+        "description": "Add group.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "add_group"
+          },
+          "showId": {
+            "type": "string"
+          },
+          "groupId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "showId",
+          "groupId"
+        ]
+      },
+      "Action_set_template": {
+        "type": "object",
+        "description": "Set template.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "set_template"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_set_next_slide_timer": {
+        "type": "object",
+        "description": "Set next slide timer.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "set_next_slide_timer"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "action",
+          "value"
+        ]
+      },
+      "Action_change_slide_timeline_speed": {
+        "type": "object",
+        "description": "Change slide timeline speed.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "change_slide_timeline_speed"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "action",
+          "value"
+        ]
+      },
+      "Action_transpose_show_up": {
+        "type": "object",
+        "description": "Transpose show up.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "transpose_show_up"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_transpose_show_down": {
+        "type": "object",
+        "description": "Transpose show down.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "transpose_show_down"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_next_slide": {
+        "type": "object",
+        "description": "Advance all active outputs to the next slide.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "next_slide"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_previous_slide": {
+        "type": "object",
+        "description": "Move all active outputs to the previous slide.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "previous_slide"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_random_slide": {
+        "type": "object",
+        "description": "Jump to a random slide in the active show.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "random_slide"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_index_select_slide": {
+        "type": "object",
+        "description": "Select a slide by 1-based index (optional showId/layoutId).",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "index_select_slide"
+          },
+          "showId": {
+            "type": "string"
+          },
+          "layoutId": {
+            "type": "string"
+          },
+          "index": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "action",
+          "index"
+        ]
+      },
+      "Action_name_select_slide": {
+        "type": "object",
+        "description": "Select a slide by group or label name.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "name_select_slide"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "value"
+        ]
+      },
+      "Action_id_select_group": {
+        "type": "object",
+        "description": "Jump to a slide group by ID.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "id_select_group"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_disable_slide": {
+        "type": "object",
+        "description": "Enable, disable, or toggle a slide by index.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "disable_slide"
+          },
+          "showId": {
+            "type": "string"
+          },
+          "layoutId": {
+            "type": "string"
+          },
+          "index": {
+            "type": "number"
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action",
+          "index"
+        ]
+      },
+      "Action_restore_output": {
+        "type": "object",
+        "description": "Restore the previously cleared output.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "restore_output"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_clear_all": {
+        "type": "object",
+        "description": "Clear all outputs (background, slide, overlays, audio, timers).",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "clear_all"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_clear_background": {
+        "type": "object",
+        "description": "Clear background media on active outputs.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "clear_background"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_show_live_source": {
+        "type": "object",
+        "description": "Show live source.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "show_live_source"
+          },
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "ndi",
+              "omt"
+            ]
+          },
+          "outputId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_clear_slide": {
+        "type": "object",
+        "description": "Clear slide text on active outputs.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "clear_slide"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_clear_overlays": {
+        "type": "object",
+        "description": "Clear all overlays on active outputs.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "clear_overlays"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_clear_overlay": {
+        "type": "object",
+        "description": "Clear a specific overlay by ID.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "clear_overlay"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_clear_audio": {
+        "type": "object",
+        "description": "Stop all playing audio and playlists.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "clear_audio"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_clear_next_timer": {
+        "type": "object",
+        "description": "Clear active next-slide timers.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "clear_next_timer"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_clear_scene": {
+        "type": "object",
+        "description": "Clear a scene by ID.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "clear_scene"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_clear_drawing": {
+        "type": "object",
+        "description": "Clear drawing overlay.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "clear_drawing"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_start_camera": {
+        "type": "object",
+        "description": "Start camera.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "start_camera"
+          },
+          "name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "groupId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_start_screen": {
+        "type": "object",
+        "description": "Start screen.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "start_screen"
+          },
+          "name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_play_media": {
+        "type": "object",
+        "description": "Play media.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "play_media"
+          },
+          "path": {
+            "type": "string"
+          },
+          "index": {
+            "type": "number"
+          },
+          "data": {}
+        },
+        "required": [
+          "action",
+          "path"
+        ]
+      },
+      "Action_toggle_playing_media": {
+        "type": "object",
+        "description": "Toggle playing media.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "toggle_playing_media"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_toggle_media_loop": {
+        "type": "object",
+        "description": "Toggle media loop.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "toggle_media_loop"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_toggle_media_mute": {
+        "type": "object",
+        "description": "Toggle media mute.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "toggle_media_mute"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_get_media_loop_state": {
+        "type": "object",
+        "description": "Get media loop state.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_media_loop_state"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_video_seekto": {
+        "type": "object",
+        "description": "Video seekto.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "video_seekto"
+          },
+          "id": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "action",
+          "seconds"
+        ]
+      },
+      "Action_id_start_effect": {
+        "type": "object",
+        "description": "Id start effect.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "id_start_effect"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_index_select_overlay": {
+        "type": "object",
+        "description": "Index select overlay.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "index_select_overlay"
+          },
+          "index": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "action",
+          "index"
+        ]
+      },
+      "Action_name_select_overlay": {
+        "type": "object",
+        "description": "Name select overlay.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "name_select_overlay"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "value"
+        ]
+      },
+      "Action_id_select_overlay": {
+        "type": "object",
+        "description": "Id select overlay.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "id_select_overlay"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_start_scripture": {
+        "type": "object",
+        "description": "Display a scripture reference.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "start_scripture"
+          },
+          "id": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "play": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action",
+          "reference"
+        ]
+      },
+      "Action_scripture_next": {
+        "type": "object",
+        "description": "Advance to the next scripture verse.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "scripture_next"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_scripture_previous": {
+        "type": "object",
+        "description": "Return to the previous scripture verse.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "scripture_previous"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_start_scene": {
+        "type": "object",
+        "description": "Start scene.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "start_scene"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_start_webrtc_stream": {
+        "type": "object",
+        "description": "Start webrtc stream.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "start_webrtc_stream"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_stop_webrtc_stream": {
+        "type": "object",
+        "description": "Stop webrtc stream.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "stop_webrtc_stream"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_start_rtmp_stream": {
+        "type": "object",
+        "description": "Start rtmp stream.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "start_rtmp_stream"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_stop_rtmp_stream": {
+        "type": "object",
+        "description": "Stop rtmp stream.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "stop_rtmp_stream"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_start_output_recording": {
+        "type": "object",
+        "description": "Start output recording.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "start_output_recording"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_stop_output_recording": {
+        "type": "object",
+        "description": "Stop output recording.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "stop_output_recording"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_lock_output": {
+        "type": "object",
+        "description": "Lock or unlock output updates.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "lock_output"
+          },
+          "value": {
+            "type": "boolean"
+          },
+          "outputId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_toggle_output_windows": {
+        "type": "object",
+        "description": "Toggle output windows.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "toggle_output_windows"
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_toggle_output": {
+        "type": "object",
+        "description": "Toggle output.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "toggle_output"
+          },
+          "id": {
+            "type": "string"
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_id_select_output_style": {
+        "type": "object",
+        "description": "Id select output style.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "id_select_output_style"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_change_output_style": {
+        "type": "object",
+        "description": "Change output style.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "change_output_style"
+          },
+          "outputId": {
+            "type": "string"
+          },
+          "styleId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_change_stage_output_layout": {
+        "type": "object",
+        "description": "Change stage output layout.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "change_stage_output_layout"
+          },
+          "outputId": {
+            "type": "string"
+          },
+          "stageLayoutId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "stageLayoutId"
+        ]
+      },
+      "Action_change_transition": {
+        "type": "object",
+        "description": "Change transition.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "change_transition"
+          },
+          "id": {
+            "type": "string",
+            "enum": [
+              "text",
+              "media"
+            ]
+          },
+          "type": {
+            "type": "string"
+          },
+          "duration": {
+            "type": "number"
+          },
+          "easing": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_id_select_stage_layout": {
+        "type": "object",
+        "description": "Id select stage layout.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "id_select_stage_layout"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_play_audio": {
+        "type": "object",
+        "description": "Play an audio file.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "play_audio"
+          },
+          "path": {
+            "type": "string"
+          },
+          "index": {
+            "type": "number"
+          },
+          "data": {}
+        },
+        "required": [
+          "action",
+          "path"
+        ]
+      },
+      "Action_pause_audio": {
+        "type": "object",
+        "description": "Pause an audio file.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "pause_audio"
+          },
+          "path": {
+            "type": "string"
+          },
+          "index": {
+            "type": "number"
+          },
+          "data": {}
+        },
+        "required": [
+          "action",
+          "path"
+        ]
+      },
+      "Action_stop_audio": {
+        "type": "object",
+        "description": "Stop an audio file.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "stop_audio"
+          },
+          "path": {
+            "type": "string"
+          },
+          "index": {
+            "type": "number"
+          },
+          "data": {}
+        },
+        "required": [
+          "action",
+          "path"
+        ]
+      },
+      "Action_audio_seekto": {
+        "type": "object",
+        "description": "Audio seekto.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "audio_seekto"
+          },
+          "id": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "action",
+          "seconds"
+        ]
+      },
+      "Action_change_volume": {
+        "type": "object",
+        "description": "Set or adjust audio volume.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "change_volume"
+          },
+          "volume": {
+            "type": "number"
+          },
+          "channelId": {
+            "type": "string"
+          },
+          "useDB": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_mute": {
+        "type": "object",
+        "description": "Mute or unmute audio.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "mute"
+          },
+          "id": {
+            "type": "string"
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_start_audio_stream": {
+        "type": "object",
+        "description": "Start audio stream.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "start_audio_stream"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_toggle_audio_recording": {
+        "type": "object",
+        "description": "Toggle audio recording.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "toggle_audio_recording"
+          },
+          "id": {
+            "type": "string"
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_toggle_icecast": {
+        "type": "object",
+        "description": "Toggle icecast.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "toggle_icecast"
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_start_playlist": {
+        "type": "object",
+        "description": "Start playlist.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "start_playlist"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_name_start_playlist": {
+        "type": "object",
+        "description": "Name start playlist.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "name_start_playlist"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "value"
+        ]
+      },
+      "Action_playlist_next": {
+        "type": "object",
+        "description": "Playlist next.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "playlist_next"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_start_metronome": {
+        "type": "object",
+        "description": "Start metronome.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "start_metronome"
+          },
+          "metadataBPM": {
+            "type": "boolean"
+          },
+          "tempo": {
+            "type": "number"
+          },
+          "beats": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_start_audio_effect": {
+        "type": "object",
+        "description": "Start audio effect.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "start_audio_effect"
+          },
+          "path": {
+            "type": "string"
+          },
+          "index": {
+            "type": "number"
+          },
+          "data": {}
+        },
+        "required": [
+          "action",
+          "path"
+        ]
+      },
+      "Action_start_microphone": {
+        "type": "object",
+        "description": "Start microphone.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "start_microphone"
+          },
+          "name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_stop_microphone": {
+        "type": "object",
+        "description": "Stop microphone.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "stop_microphone"
+          },
+          "name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_name_start_timer": {
+        "type": "object",
+        "description": "Name start timer.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "name_start_timer"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "value"
+        ]
+      },
+      "Action_id_start_timer": {
+        "type": "object",
+        "description": "Id start timer.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "id_start_timer"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_start_slide_timers": {
+        "type": "object",
+        "description": "Start slide timers.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "start_slide_timers"
+          },
+          "showId": {
+            "type": "string"
+          },
+          "slideId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_pause_timers": {
+        "type": "object",
+        "description": "Pause all timers.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "pause_timers"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_stop_timers": {
+        "type": "object",
+        "description": "Stop all timers.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "stop_timers"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_timer_seekto": {
+        "type": "object",
+        "description": "Timer seekto.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "timer_seekto"
+          },
+          "id": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "action",
+          "seconds"
+        ]
+      },
+      "Action_timer_seek_add": {
+        "type": "object",
+        "description": "Timer seek add.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "timer_seek_add"
+          },
+          "id": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "action",
+          "seconds"
+        ]
+      },
+      "Action_edit_timer": {
+        "type": "object",
+        "description": "Edit timer.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "edit_timer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "value": {}
+        },
+        "required": [
+          "action",
+          "id",
+          "key",
+          "value"
+        ]
+      },
+      "Action_id_pause_timer": {
+        "type": "object",
+        "description": "Id pause timer.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "id_pause_timer"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_name_pause_timer": {
+        "type": "object",
+        "description": "Name pause timer.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "name_pause_timer"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "value"
+        ]
+      },
+      "Action_id_stop_timer": {
+        "type": "object",
+        "description": "Id stop timer.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "id_stop_timer"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_name_stop_timer": {
+        "type": "object",
+        "description": "Name stop timer.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "name_stop_timer"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "value"
+        ]
+      },
+      "Action_start_timeline": {
+        "type": "object",
+        "description": "Start timeline.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "start_timeline"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_stop_timeline": {
+        "type": "object",
+        "description": "Stop timeline.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "stop_timeline"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_pause_timeline": {
+        "type": "object",
+        "description": "Pause timeline.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "pause_timeline"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_set_timeline_time": {
+        "type": "object",
+        "description": "Set timeline time.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "set_timeline_time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "action",
+          "seconds"
+        ]
+      },
+      "Action_change_variable": {
+        "type": "object",
+        "description": "Change variable.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "change_variable"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "index": {
+            "type": "number"
+          },
+          "key": {
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "value": {
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "variableAction": {
+            "type": "string",
+            "enum": [
+              "increment",
+              "decrement"
+            ]
+          },
+          "text_set": {
+            "type": "string"
+          },
+          "text_set_number": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_change_draw_zoom": {
+        "type": "object",
+        "description": "Change draw zoom.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "change_draw_zoom"
+          },
+          "size": {
+            "type": "number"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_sync_content_provider": {
+        "type": "object",
+        "description": "Sync content provider.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "sync_content_provider"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_send_midi": {
+        "type": "object",
+        "description": "Send midi.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "send_midi"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "noteon",
+              "noteoff",
+              "control"
+            ]
+          },
+          "note": {
+            "type": "number"
+          },
+          "velocity": {
+            "type": "number"
+          },
+          "channel": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "action",
+          "type"
+        ]
+      },
+      "Action_send_rest_command": {
+        "type": "object",
+        "description": "Send rest command.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "send_rest_command"
+          },
+          "url": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "url",
+          "method",
+          "contentType",
+          "payload"
+        ]
+      },
+      "Action_emit_action": {
+        "type": "object",
+        "description": "Emit action.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "emit_action"
+          },
+          "emitter": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string"
+          },
+          "templateValues": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "emitter"
+        ]
+      },
+      "Action_interaction_start": {
+        "type": "object",
+        "description": "Interaction start.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "interaction_start"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_interaction_stop": {
+        "type": "object",
+        "description": "Interaction stop.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "interaction_stop"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_interaction_next": {
+        "type": "object",
+        "description": "Interaction next.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "interaction_next"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_interaction_previous": {
+        "type": "object",
+        "description": "Interaction previous.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "interaction_previous"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_obs_set_scene": {
+        "type": "object",
+        "description": "Obs set scene.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "obs_set_scene"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_obs_start_livestream": {
+        "type": "object",
+        "description": "Obs start livestream.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "obs_start_livestream"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_obs_stop_livestream": {
+        "type": "object",
+        "description": "Obs stop livestream.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "obs_stop_livestream"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_obs_start_recording": {
+        "type": "object",
+        "description": "Obs start recording.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "obs_start_recording"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_obs_stop_recording": {
+        "type": "object",
+        "description": "Obs stop recording.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "obs_stop_recording"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_spotify_play": {
+        "type": "object",
+        "description": "Spotify play.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "spotify_play"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_spotify_pause": {
+        "type": "object",
+        "description": "Spotify pause.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "spotify_pause"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_spotify_fade_out": {
+        "type": "object",
+        "description": "Spotify fade out.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "spotify_fade_out"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_spotify_next": {
+        "type": "object",
+        "description": "Spotify next.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "spotify_next"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_spotify_previous": {
+        "type": "object",
+        "description": "Spotify previous.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "spotify_previous"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_smart_toggle_stt": {
+        "type": "object",
+        "description": "Smart toggle stt.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "smart_toggle_stt"
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_close": {
+        "type": "object",
+        "description": "Close.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "close"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_toggle_log_song_usage": {
+        "type": "object",
+        "description": "Toggle log song usage.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "toggle_log_song_usage"
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_name_run_action": {
+        "type": "object",
+        "description": "Name run action.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "name_run_action"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "value"
+        ]
+      },
+      "Action_run_action": {
+        "type": "object",
+        "description": "Run action.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "run_action"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_toggle_action": {
+        "type": "object",
+        "description": "Toggle action.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "toggle_action"
+          },
+          "id": {
+            "type": "string"
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_add_to_project": {
+        "type": "object",
+        "description": "Add to project.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "add_to_project"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "data": {}
+        },
+        "required": [
+          "action",
+          "projectId",
+          "id"
+        ]
+      },
+      "Action_create_show": {
+        "type": "object",
+        "description": "Create a new show from plain text.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "create_show"
+          },
+          "text": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "overwrite": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action",
+          "text"
+        ]
+      },
+      "Action_create_project": {
+        "type": "object",
+        "description": "Create a new project.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "create_project"
+          },
+          "name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "name"
+        ]
+      },
+      "Action_delete_show": {
+        "type": "object",
+        "description": "Delete show.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "delete_show"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_delete_project": {
+        "type": "object",
+        "description": "Delete project.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "delete_project"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_remove_project_item": {
+        "type": "object",
+        "description": "Remove project item.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "remove_project_item"
+          },
+          "id": {
+            "type": "string"
+          },
+          "index": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "action",
+          "id",
+          "index"
+        ]
+      },
+      "Action_rename_project": {
+        "type": "object",
+        "description": "Rename project.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "rename_project"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id",
+          "name"
+        ]
+      },
+      "Action_get_shows": {
+        "type": "object",
+        "description": "List all shows.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_shows"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_get_show": {
+        "type": "object",
+        "description": "Get details for a show by ID.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_show"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_get_show_layout": {
+        "type": "object",
+        "description": "Get show layout.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_show_layout"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_get_projects": {
+        "type": "object",
+        "description": "List all projects.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_projects"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_get_project": {
+        "type": "object",
+        "description": "Get details for a project by ID.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_project"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_get_categories": {
+        "type": "object",
+        "description": "List all categories.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_categories"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_get_plain_text": {
+        "type": "object",
+        "description": "Get plain text.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_plain_text"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_get_groups": {
+        "type": "object",
+        "description": "Get groups.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_groups"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_get_output": {
+        "type": "object",
+        "description": "Get current output state.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_output"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_get_output_slide_text": {
+        "type": "object",
+        "description": "Get text of the currently displayed slide.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_output_slide_text"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_get_output_group_name": {
+        "type": "object",
+        "description": "Get group name of the currently displayed slide.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_output_group_name"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_get_dynamic_value": {
+        "type": "object",
+        "description": "Get dynamic value.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_dynamic_value"
+          },
+          "value": {
+            "type": "string"
+          },
+          "ref": {}
+        },
+        "required": [
+          "action",
+          "value"
+        ]
+      },
+      "Action_get_playing_video_duration": {
+        "type": "object",
+        "description": "Get playing video duration.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_playing_video_duration"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_get_playing_video_state": {
+        "type": "object",
+        "description": "Get playing video state.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_playing_video_state"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_get_playing_video_time": {
+        "type": "object",
+        "description": "Get playing video time.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_playing_video_time"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_get_playing_video_time_left": {
+        "type": "object",
+        "description": "Get playing video time left.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_playing_video_time_left"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_get_playing_audio_duration": {
+        "type": "object",
+        "description": "Get playing audio duration.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_playing_audio_duration"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_get_playing_audio_time": {
+        "type": "object",
+        "description": "Get playing audio time.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_playing_audio_time"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_get_playing_audio_time_left": {
+        "type": "object",
+        "description": "Get playing audio time left.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_playing_audio_time_left"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_get_playing_audio_data": {
+        "type": "object",
+        "description": "Get playing audio data.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_playing_audio_data"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_get_variables": {
+        "type": "object",
+        "description": "Get variables.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_variables"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_get_variable": {
+        "type": "object",
+        "description": "Get variable.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_variable"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_get_timers": {
+        "type": "object",
+        "description": "Get timers.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_timers"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_get_actions": {
+        "type": "object",
+        "description": "Get actions.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_actions"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_get_playlists": {
+        "type": "object",
+        "description": "Get playlists.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_playlists"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_get_playlist": {
+        "type": "object",
+        "description": "Get playlist.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_playlist"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_get_slide": {
+        "type": "object",
+        "description": "Get slide.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_slide"
+          },
+          "showId": {
+            "type": "string"
+          },
+          "slideId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_get_thumbnail": {
+        "type": "object",
+        "description": "Get thumbnail.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_thumbnail"
+          },
+          "path": {
+            "type": "string"
+          },
+          "index": {
+            "type": "number"
+          },
+          "data": {}
+        },
+        "required": [
+          "action",
+          "path"
+        ]
+      },
+      "Action_get_slide_thumbnail": {
+        "type": "object",
+        "description": "Get slide thumbnail.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_slide_thumbnail"
+          },
+          "showId": {
+            "type": "string"
+          },
+          "layoutId": {
+            "type": "string"
+          },
+          "index": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_get_pdf_thumbnails": {
+        "type": "object",
+        "description": "Get pdf thumbnails.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_pdf_thumbnails"
+          },
+          "path": {
+            "type": "string"
+          },
+          "index": {
+            "type": "number"
+          },
+          "data": {}
+        },
+        "required": [
+          "action",
+          "path"
+        ]
+      },
+      "Action_get_cleared": {
+        "type": "object",
+        "description": "Get cleared state flags for active outputs.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_cleared"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_send_chat_message": {
+        "type": "object",
+        "description": "Send chat message.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "send_chat_message"
+          },
+          "text": {
+            "type": "string"
+          },
+          "sender": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "callbackUrl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "text"
+        ]
+      },
+      "Action_get_chat_messages": {
+        "type": "object",
+        "description": "Get chat messages.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_chat_messages"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      }
+    }
+  },
+  "paths": {
+    "/": {
+      "post": {
+        "summary": "Execute a My Worship action",
+        "operationId": "executeAction",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Action_id_select_project"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_index_select_project"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_name_select_project"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_next_project_item"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_previous_project_item"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_index_select_project_item"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_name_start_project_item"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_mark_active_as_played"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_unmark_all_as_played"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_id_select_show"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_name_select_show"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_start_show"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_change_layout"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_set_plain_text"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_set_show"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_rearrange_groups"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_add_group"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_set_template"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_set_next_slide_timer"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_change_slide_timeline_speed"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_transpose_show_up"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_transpose_show_down"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_next_slide"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_previous_slide"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_random_slide"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_index_select_slide"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_name_select_slide"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_id_select_group"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_disable_slide"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_restore_output"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_clear_all"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_clear_background"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_show_live_source"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_clear_slide"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_clear_overlays"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_clear_overlay"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_clear_audio"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_clear_next_timer"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_clear_scene"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_clear_drawing"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_start_camera"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_start_screen"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_play_media"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_toggle_playing_media"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_toggle_media_loop"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_toggle_media_mute"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_media_loop_state"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_video_seekto"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_id_start_effect"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_index_select_overlay"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_name_select_overlay"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_id_select_overlay"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_start_scripture"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_scripture_next"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_scripture_previous"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_start_scene"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_start_webrtc_stream"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_stop_webrtc_stream"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_start_rtmp_stream"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_stop_rtmp_stream"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_start_output_recording"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_stop_output_recording"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_lock_output"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_toggle_output_windows"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_toggle_output"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_id_select_output_style"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_change_output_style"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_change_stage_output_layout"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_change_transition"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_id_select_stage_layout"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_play_audio"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_pause_audio"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_stop_audio"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_audio_seekto"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_change_volume"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_mute"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_start_audio_stream"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_toggle_audio_recording"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_toggle_icecast"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_start_playlist"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_name_start_playlist"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_playlist_next"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_start_metronome"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_start_audio_effect"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_start_microphone"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_stop_microphone"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_name_start_timer"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_id_start_timer"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_start_slide_timers"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_pause_timers"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_stop_timers"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_timer_seekto"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_timer_seek_add"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_edit_timer"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_id_pause_timer"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_name_pause_timer"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_id_stop_timer"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_name_stop_timer"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_start_timeline"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_stop_timeline"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_pause_timeline"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_set_timeline_time"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_change_variable"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_change_draw_zoom"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_sync_content_provider"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_send_midi"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_send_rest_command"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_emit_action"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_interaction_start"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_interaction_stop"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_interaction_next"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_interaction_previous"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_obs_set_scene"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_obs_start_livestream"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_obs_stop_livestream"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_obs_start_recording"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_obs_stop_recording"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_spotify_play"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_spotify_pause"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_spotify_fade_out"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_spotify_next"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_spotify_previous"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_smart_toggle_stt"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_close"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_toggle_log_song_usage"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_name_run_action"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_run_action"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_toggle_action"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_add_to_project"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_create_show"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_create_project"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_delete_show"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_delete_project"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_remove_project_item"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_rename_project"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_shows"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_show"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_show_layout"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_projects"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_project"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_categories"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_plain_text"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_groups"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_output"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_output_slide_text"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_output_group_name"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_dynamic_value"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_playing_video_duration"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_playing_video_state"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_playing_video_time"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_playing_video_time_left"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_playing_audio_duration"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_playing_audio_time"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_playing_audio_time_left"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_playing_audio_data"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_variables"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_variable"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_timers"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_actions"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_playlists"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_playlist"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_slide"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_thumbnail"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_slide_thumbnail"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_pdf_thumbnails"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_cleared"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_send_chat_message"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_chat_messages"
+                  }
+                ]
+              },
+              "examples": {
+                "next_slide": {
+                  "summary": "Advance to next slide",
+                  "value": {
+                    "action": "next_slide"
+                  }
+                },
+                "previous_slide": {
+                  "summary": "Go to previous slide",
+                  "value": {
+                    "action": "previous_slide"
+                  }
+                },
+                "start_show": {
+                  "summary": "Start a show by ID",
+                  "value": {
+                    "action": "start_show",
+                    "id": "show-123"
+                  }
+                },
+                "clear_all": {
+                  "summary": "Clear all outputs",
+                  "value": {
+                    "action": "clear_all"
+                  }
+                },
+                "id_select_project": {
+                  "summary": "Select project by ID",
+                  "value": {
+                    "action": "id_select_project",
+                    "id": "proj-123"
+                  }
+                },
+                "index_select_slide": {
+                  "summary": "Jump to slide 2 (1-based)",
+                  "value": {
+                    "action": "index_select_slide",
+                    "index": 2
+                  }
+                },
+                "name_select_show": {
+                  "summary": "Select show by name",
+                  "value": {
+                    "action": "name_select_show",
+                    "value": "Amazing Grace"
+                  }
+                },
+                "clear_background": {
+                  "summary": "Clear background layer",
+                  "value": {
+                    "action": "clear_background"
+                  }
+                },
+                "clear_slide": {
+                  "summary": "Clear slide text layer",
+                  "value": {
+                    "action": "clear_slide"
+                  }
+                },
+                "get_shows": {
+                  "summary": "List all shows",
+                  "value": {
+                    "action": "get_shows"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Action result (for get_* actions and send_chat_message)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionResponse"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "Action executed with no response body"
+          },
+          "400": {
+            "description": "Missing, invalid, or blocked action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized (missing or invalid API key)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many failed authentication attempts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "summary": "Download this OpenAPI 3.1 specification",
+        "operationId": "getOpenApiSpec",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OpenAPI 3.1 JSON document"
+          }
+        }
+      }
+    }
+  },
+  "x-myworship-actions": [
+    {
+      "name": "id_select_project",
+      "description": "Select a project by ID.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "index_select_project",
+      "description": "Select a project by 1-based index.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "index"
+        ]
+      }
+    },
+    {
+      "name": "name_select_project",
+      "description": "Select a project by name.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+    },
+    {
+      "name": "next_project_item",
+      "description": "Select the next item in the active project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "previous_project_item",
+      "description": "Select the previous item in the active project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "index_select_project_item",
+      "description": "Select a project item by 1-based index.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "index"
+        ]
+      }
+    },
+    {
+      "name": "name_start_project_item",
+      "description": "Start a project item by name.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+    },
+    {
+      "name": "mark_active_as_played",
+      "description": "Mark active as played.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "unmark_all_as_played",
+      "description": "Unmark all as played.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "id_select_show",
+      "description": "Select a show by ID without starting output.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "name_select_show",
+      "description": "Select a show by name.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+    },
+    {
+      "name": "start_show",
+      "description": "Start presenting a show by ID.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "change_layout",
+      "description": "Change layout.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "showId": {
+            "type": "string"
+          },
+          "layoutId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "showId",
+          "layoutId"
+        ]
+      }
+    },
+    {
+      "name": "set_plain_text",
+      "description": "Set plain text.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "value"
+        ]
+      }
+    },
+    {
+      "name": "set_show",
+      "description": "Set show.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "value"
+        ]
+      }
+    },
+    {
+      "name": "rearrange_groups",
+      "description": "Rearrange groups.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "showId": {
+            "type": "string"
+          },
+          "from": {
+            "type": "number"
+          },
+          "to": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "showId",
+          "from",
+          "to"
+        ]
+      }
+    },
+    {
+      "name": "add_group",
+      "description": "Add group.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "showId": {
+            "type": "string"
+          },
+          "groupId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "showId",
+          "groupId"
+        ]
+      }
+    },
+    {
+      "name": "set_template",
+      "description": "Set template.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "set_next_slide_timer",
+      "description": "Set next slide timer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+    },
+    {
+      "name": "change_slide_timeline_speed",
+      "description": "Change slide timeline speed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+    },
+    {
+      "name": "transpose_show_up",
+      "description": "Transpose show up.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "transpose_show_down",
+      "description": "Transpose show down.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "next_slide",
+      "description": "Advance all active outputs to the next slide.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "previous_slide",
+      "description": "Move all active outputs to the previous slide.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "random_slide",
+      "description": "Jump to a random slide in the active show.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "index_select_slide",
+      "description": "Select a slide by 1-based index (optional showId/layoutId).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "showId": {
+            "type": "string"
+          },
+          "layoutId": {
+            "type": "string"
+          },
+          "index": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "index"
+        ]
+      }
+    },
+    {
+      "name": "name_select_slide",
+      "description": "Select a slide by group or label name.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+    },
+    {
+      "name": "id_select_group",
+      "description": "Jump to a slide group by ID.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "disable_slide",
+      "description": "Enable, disable, or toggle a slide by index.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "showId": {
+            "type": "string"
+          },
+          "layoutId": {
+            "type": "string"
+          },
+          "index": {
+            "type": "number"
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "index"
+        ]
+      }
+    },
+    {
+      "name": "restore_output",
+      "description": "Restore the previously cleared output.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "clear_all",
+      "description": "Clear all outputs (background, slide, overlays, audio, timers).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "clear_background",
+      "description": "Clear background media on active outputs.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "show_live_source",
+      "description": "Show live source.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "ndi",
+              "omt"
+            ]
+          },
+          "outputId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "clear_slide",
+      "description": "Clear slide text on active outputs.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "clear_overlays",
+      "description": "Clear all overlays on active outputs.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "clear_overlay",
+      "description": "Clear a specific overlay by ID.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "clear_audio",
+      "description": "Stop all playing audio and playlists.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "clear_next_timer",
+      "description": "Clear active next-slide timers.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "clear_scene",
+      "description": "Clear a scene by ID.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "clear_drawing",
+      "description": "Clear drawing overlay.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "start_camera",
+      "description": "Start camera.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "groupId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "start_screen",
+      "description": "Start screen.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "play_media",
+      "description": "Play media.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "index": {
+            "type": "number"
+          },
+          "data": {}
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "toggle_playing_media",
+      "description": "Toggle playing media.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "toggle_media_loop",
+      "description": "Toggle media loop.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "toggle_media_mute",
+      "description": "Toggle media mute.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "get_media_loop_state",
+      "description": "Get media loop state.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "video_seekto",
+      "description": "Video seekto.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "seconds"
+        ]
+      }
+    },
+    {
+      "name": "id_start_effect",
+      "description": "Id start effect.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "index_select_overlay",
+      "description": "Index select overlay.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "index"
+        ]
+      }
+    },
+    {
+      "name": "name_select_overlay",
+      "description": "Name select overlay.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+    },
+    {
+      "name": "id_select_overlay",
+      "description": "Id select overlay.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "start_scripture",
+      "description": "Display a scripture reference.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "play": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reference"
+        ]
+      }
+    },
+    {
+      "name": "scripture_next",
+      "description": "Advance to the next scripture verse.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "scripture_previous",
+      "description": "Return to the previous scripture verse.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "start_scene",
+      "description": "Start scene.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "start_webrtc_stream",
+      "description": "Start webrtc stream.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "stop_webrtc_stream",
+      "description": "Stop webrtc stream.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "start_rtmp_stream",
+      "description": "Start rtmp stream.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "stop_rtmp_stream",
+      "description": "Stop rtmp stream.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "start_output_recording",
+      "description": "Start output recording.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "stop_output_recording",
+      "description": "Stop output recording.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "lock_output",
+      "description": "Lock or unlock output updates.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "boolean"
+          },
+          "outputId": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "toggle_output_windows",
+      "description": "Toggle output windows.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "toggle_output",
+      "description": "Toggle output.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "id_select_output_style",
+      "description": "Id select output style.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "change_output_style",
+      "description": "Change output style.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "outputId": {
+            "type": "string"
+          },
+          "styleId": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "change_stage_output_layout",
+      "description": "Change stage output layout.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "outputId": {
+            "type": "string"
+          },
+          "stageLayoutId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "stageLayoutId"
+        ]
+      }
+    },
+    {
+      "name": "change_transition",
+      "description": "Change transition.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "text",
+              "media"
+            ]
+          },
+          "type": {
+            "type": "string"
+          },
+          "duration": {
+            "type": "number"
+          },
+          "easing": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "id_select_stage_layout",
+      "description": "Id select stage layout.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "play_audio",
+      "description": "Play an audio file.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "index": {
+            "type": "number"
+          },
+          "data": {}
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "pause_audio",
+      "description": "Pause an audio file.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "index": {
+            "type": "number"
+          },
+          "data": {}
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "stop_audio",
+      "description": "Stop an audio file.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "index": {
+            "type": "number"
+          },
+          "data": {}
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "audio_seekto",
+      "description": "Audio seekto.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "seconds"
+        ]
+      }
+    },
+    {
+      "name": "change_volume",
+      "description": "Set or adjust audio volume.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "volume": {
+            "type": "number"
+          },
+          "channelId": {
+            "type": "string"
+          },
+          "useDB": {
+            "type": "boolean"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "mute",
+      "description": "Mute or unmute audio.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "start_audio_stream",
+      "description": "Start audio stream.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "toggle_audio_recording",
+      "description": "Toggle audio recording.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "toggle_icecast",
+      "description": "Toggle icecast.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "start_playlist",
+      "description": "Start playlist.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "name_start_playlist",
+      "description": "Name start playlist.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+    },
+    {
+      "name": "playlist_next",
+      "description": "Playlist next.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "start_metronome",
+      "description": "Start metronome.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "metadataBPM": {
+            "type": "boolean"
+          },
+          "tempo": {
+            "type": "number"
+          },
+          "beats": {
+            "type": "number"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "start_audio_effect",
+      "description": "Start audio effect.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "index": {
+            "type": "number"
+          },
+          "data": {}
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "start_microphone",
+      "description": "Start microphone.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "stop_microphone",
+      "description": "Stop microphone.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "name_start_timer",
+      "description": "Name start timer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+    },
+    {
+      "name": "id_start_timer",
+      "description": "Id start timer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "start_slide_timers",
+      "description": "Start slide timers.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "showId": {
+            "type": "string"
+          },
+          "slideId": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "pause_timers",
+      "description": "Pause all timers.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "stop_timers",
+      "description": "Stop all timers.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "timer_seekto",
+      "description": "Timer seekto.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "seconds"
+        ]
+      }
+    },
+    {
+      "name": "timer_seek_add",
+      "description": "Timer seek add.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "seconds"
+        ]
+      }
+    },
+    {
+      "name": "edit_timer",
+      "description": "Edit timer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "value": {}
+        },
+        "required": [
+          "id",
+          "key",
+          "value"
+        ]
+      }
+    },
+    {
+      "name": "id_pause_timer",
+      "description": "Id pause timer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "name_pause_timer",
+      "description": "Name pause timer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+    },
+    {
+      "name": "id_stop_timer",
+      "description": "Id stop timer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "name_stop_timer",
+      "description": "Name stop timer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+    },
+    {
+      "name": "start_timeline",
+      "description": "Start timeline.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "stop_timeline",
+      "description": "Stop timeline.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "pause_timeline",
+      "description": "Pause timeline.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "set_timeline_time",
+      "description": "Set timeline time.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "seconds"
+        ]
+      }
+    },
+    {
+      "name": "change_variable",
+      "description": "Change variable.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "index": {
+            "type": "number"
+          },
+          "key": {
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "value": {
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "variableAction": {
+            "type": "string",
+            "enum": [
+              "increment",
+              "decrement"
+            ]
+          },
+          "text_set": {
+            "type": "string"
+          },
+          "text_set_number": {
+            "type": "number"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "change_draw_zoom",
+      "description": "Change draw zoom.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "size": {
+            "type": "number"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "sync_content_provider",
+      "description": "Sync content provider.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "send_midi",
+      "description": "Send midi.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "noteon",
+              "noteoff",
+              "control"
+            ]
+          },
+          "note": {
+            "type": "number"
+          },
+          "velocity": {
+            "type": "number"
+          },
+          "channel": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      }
+    },
+    {
+      "name": "send_rest_command",
+      "description": "Send rest command.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "method",
+          "contentType",
+          "payload"
+        ]
+      }
+    },
+    {
+      "name": "emit_action",
+      "description": "Emit action.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "emitter": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string"
+          },
+          "templateValues": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "emitter"
+        ]
+      }
+    },
+    {
+      "name": "interaction_start",
+      "description": "Interaction start.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "interaction_stop",
+      "description": "Interaction stop.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "interaction_next",
+      "description": "Interaction next.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "interaction_previous",
+      "description": "Interaction previous.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "obs_set_scene",
+      "description": "Obs set scene.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "obs_start_livestream",
+      "description": "Obs start livestream.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "obs_stop_livestream",
+      "description": "Obs stop livestream.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "obs_start_recording",
+      "description": "Obs start recording.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "obs_stop_recording",
+      "description": "Obs stop recording.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "spotify_play",
+      "description": "Spotify play.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "spotify_pause",
+      "description": "Spotify pause.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "spotify_fade_out",
+      "description": "Spotify fade out.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "spotify_next",
+      "description": "Spotify next.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "spotify_previous",
+      "description": "Spotify previous.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "smart_toggle_stt",
+      "description": "Smart toggle stt.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "close",
+      "description": "Close.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "toggle_log_song_usage",
+      "description": "Toggle log song usage.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "name_run_action",
+      "description": "Name run action.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+    },
+    {
+      "name": "run_action",
+      "description": "Run action.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "toggle_action",
+      "description": "Toggle action.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "add_to_project",
+      "description": "Add to project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "data": {}
+        },
+        "required": [
+          "projectId",
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "create_show",
+      "description": "Create a new show from plain text.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "overwrite": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      }
+    },
+    {
+      "name": "create_project",
+      "description": "Create a new project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    {
+      "name": "delete_show",
+      "description": "Delete show.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "delete_project",
+      "description": "Delete project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "remove_project_item",
+      "description": "Remove project item.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "index": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "index"
+        ]
+      }
+    },
+    {
+      "name": "rename_project",
+      "description": "Rename project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      }
+    },
+    {
+      "name": "get_shows",
+      "description": "List all shows.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "get_show",
+      "description": "Get details for a show by ID.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "get_show_layout",
+      "description": "Get show layout.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "get_projects",
+      "description": "List all projects.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "get_project",
+      "description": "Get details for a project by ID.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "get_categories",
+      "description": "List all categories.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "get_plain_text",
+      "description": "Get plain text.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "get_groups",
+      "description": "Get groups.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "get_output",
+      "description": "Get current output state.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "get_output_slide_text",
+      "description": "Get text of the currently displayed slide.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "get_output_group_name",
+      "description": "Get group name of the currently displayed slide.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "get_dynamic_value",
+      "description": "Get dynamic value.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "ref": {}
+        },
+        "required": [
+          "value"
+        ]
+      }
+    },
+    {
+      "name": "get_playing_video_duration",
+      "description": "Get playing video duration.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "get_playing_video_state",
+      "description": "Get playing video state.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "get_playing_video_time",
+      "description": "Get playing video time.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "get_playing_video_time_left",
+      "description": "Get playing video time left.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "get_playing_audio_duration",
+      "description": "Get playing audio duration.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "get_playing_audio_time",
+      "description": "Get playing audio time.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "get_playing_audio_time_left",
+      "description": "Get playing audio time left.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "get_playing_audio_data",
+      "description": "Get playing audio data.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "get_variables",
+      "description": "Get variables.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "get_variable",
+      "description": "Get variable.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "get_timers",
+      "description": "Get timers.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "get_actions",
+      "description": "Get actions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "get_playlists",
+      "description": "Get playlists.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "get_playlist",
+      "description": "Get playlist.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "get_slide",
+      "description": "Get slide.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "showId": {
+            "type": "string"
+          },
+          "slideId": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "get_thumbnail",
+      "description": "Get thumbnail.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "index": {
+            "type": "number"
+          },
+          "data": {}
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "get_slide_thumbnail",
+      "description": "Get slide thumbnail.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "showId": {
+            "type": "string"
+          },
+          "layoutId": {
+            "type": "string"
+          },
+          "index": {
+            "type": "number"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "get_pdf_thumbnails",
+      "description": "Get pdf thumbnails.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "index": {
+            "type": "number"
+          },
+          "data": {}
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "get_cleared",
+      "description": "Get cleared state flags for active outputs.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "send_chat_message",
+      "description": "Send chat message.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "sender": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "callbackUrl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      }
+    },
+    {
+      "name": "get_chat_messages",
+      "description": "Get chat messages.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    }
+  ]
+}
