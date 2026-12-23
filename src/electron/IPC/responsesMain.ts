@@ -50,7 +50,8 @@ const lazy = {
     hid: () => require("../utils/hid") as typeof import("../utils/hid"),
     timecode: () => require("../timecode/timecode") as typeof import("../timecode/timecode"),
     spotify: () => require("../utils/spotify") as typeof import("../utils/spotify"),
-    importer: () => require("../data/import") as typeof import("../data/import")
+    importer: () => require("../data/import") as typeof import("../data/import"),
+    presenter: () => require("../presenter/presenterServer") as typeof import("../presenter/presenterServer")
 }
 
 // no need to await Promise returns here
@@ -315,7 +316,26 @@ export const mainResponses: MainResponses = {
     [Main.AI_GET_STATUS]: (data) => aiGetModelStatus(data),
     [Main.AI_SETUP]: (data) => aiHandleLocalSetup(data),
     [Main.AI_SET_KEY]: (data) => setAiKey(data),
-    [Main.AI_LLM_COMPLETE]: (data) => completeLLM(data)
+    [Main.AI_LLM_COMPLETE]: (data) => completeLLM(data),
+    // Presenter Share (default OFF until started in Settings > Share)
+    [Main.PRESENTER_STATUS]: () => lazy.presenter().getPresenterServer().getStatus(),
+    [Main.PRESENTER_START]: async (data) => {
+        try {
+            const addr = await lazy.presenter().getPresenterServer().start(data?.port)
+            return { ok: true, ...addr }
+        } catch (err: any) {
+            return { ok: false, error: err?.message || "Failed to start presenter server." }
+        }
+    },
+    [Main.PRESENTER_STOP]: async () => {
+        await lazy.presenter().getPresenterServer().stop()
+        return { ok: true }
+    },
+    [Main.PRESENTER_CREATE_LINK]: (data) => lazy.presenter().getPresenterServer().createLink(data || {}),
+    [Main.PRESENTER_REVOKE_LINK]: (data) => ({ ok: lazy.presenter().getPresenterServer().revokeLink(data.id) }),
+    [Main.PRESENTER_UPDATE_LIVE]: (data) => {
+        lazy.presenter().getPresenterServer().updateLive(data || {})
+    }
 }
 
 /// ///////

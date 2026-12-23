@@ -16,6 +16,7 @@
     import Profiles from "./tabs/Profiles.svelte"
     import ProfilesButtons from "./tabs/ProfilesButtons.svelte"
     import ProfilesTabs from "./tabs/ProfilesTabs.svelte"
+    import ShareSettings from "./tabs/ShareSettings.svelte"
     import Styles from "./tabs/Styles.svelte"
     import StylesButtons from "./tabs/StylesButtons.svelte"
     import StylesTabs from "./tabs/StylesTabs.svelte"
@@ -347,12 +348,8 @@
                         <label class="mw-field"><input type="checkbox" checked disabled /> Always ask operator before displaying</label>
                     </div>
                 {:else if activeRail === "share"}
-                    <!-- TODO(lane-9): wire Presenter Share settings -->
-                    <div class="mw-section-head"><span>Share (Presenter Control)</span></div>
-                    <div class="mw-scroll mw-disabled-panel">
-                        <p class="mw-note">Presenter share links and expiry controls will be wired in a follow-up lane.</p>
-                        <label class="mw-field">Link Expiry <select disabled><option>4 days (max)</option></select></label>
-                    </div>
+                    <div class="mw-section-head"><span>Share (Presenter View)</span></div>
+                    <ShareSettings />
                 {:else if activeRail === "ai"}
                     <div class="mw-section-head"><span>AI</span></div>
                     <div class="mw-scroll"><SmartSettings /></div>

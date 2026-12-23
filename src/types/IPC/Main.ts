@@ -208,7 +208,14 @@ export enum Main {
     AI_GET_STATUS = "AI_GET_STATUS",
     AI_SETUP = "AI_SETUP",
     AI_SET_KEY = "AI_SET_KEY",
-    AI_LLM_COMPLETE = "AI_LLM_COMPLETE"
+    AI_LLM_COMPLETE = "AI_LLM_COMPLETE",
+    // Presenter Share
+    PRESENTER_STATUS = "PRESENTER_STATUS",
+    PRESENTER_START = "PRESENTER_START",
+    PRESENTER_STOP = "PRESENTER_STOP",
+    PRESENTER_CREATE_LINK = "PRESENTER_CREATE_LINK",
+    PRESENTER_REVOKE_LINK = "PRESENTER_REVOKE_LINK",
+    PRESENTER_UPDATE_LIVE = "PRESENTER_UPDATE_LIVE"
 }
 
 export interface MainSendPayloads {
@@ -333,6 +340,13 @@ export interface MainSendPayloads {
     [Main.AI_SETUP]: AiSetupOptions
     [Main.AI_SET_KEY]: { providerId: AIProviderId; key: string }
     [Main.AI_LLM_COMPLETE]: { providerId: AIProviderId; model: string; options: { systemPrompt?: string; prompt: string; jsonSchema?: any; temperature?: number; maxTokens?: number } }
+    // Presenter Share
+    [Main.PRESENTER_STATUS]: undefined
+    [Main.PRESENTER_START]: { port?: number } | undefined
+    [Main.PRESENTER_STOP]: undefined
+    [Main.PRESENTER_CREATE_LINK]: { label?: string; expiresInHours?: number } | undefined
+    [Main.PRESENTER_REVOKE_LINK]: { id: string }
+    [Main.PRESENTER_UPDATE_LIVE]: { title?: string; currentSlide?: string; nextSlide?: string; itemText?: string; slideIndex?: number; totalSlides?: number }
 }
 
 export interface MainReturnPayloads {
@@ -452,6 +466,13 @@ export interface MainReturnPayloads {
     [Main.AI_SETUP]: Promise<boolean>
     [Main.AI_SET_KEY]: Promise<boolean>
     [Main.AI_LLM_COMPLETE]: Promise<{ text: string; error?: string; code?: string; retryAfter?: number }>
+    // Presenter Share
+    [Main.PRESENTER_STATUS]: { running: boolean; host: string; port: number; shares: Array<{ id: string; label: string; createdAt: number; expiresAt: number; revokedAt: number | null; remainingText: string }>; funnel: { port: number; active: boolean; publicUrl: string; enableCmd: string; disableCmd: string; statusCmd: string; warning: string } }
+    [Main.PRESENTER_START]: Promise<{ ok: boolean; host?: string; port?: number; error?: string }>
+    [Main.PRESENTER_STOP]: Promise<{ ok: boolean }>
+    [Main.PRESENTER_CREATE_LINK]: { id: string; label: string; expiresAt: number; remainingText: string; url: string }
+    [Main.PRESENTER_REVOKE_LINK]: { ok: boolean }
+    [Main.PRESENTER_UPDATE_LIVE]: void
 }
 
 ///////////
