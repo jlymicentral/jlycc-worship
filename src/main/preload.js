@@ -56,10 +56,14 @@ contextBridge.exposeInMainWorld('jly', {
   savePresentation: (pres) => ipcRenderer.invoke('presentations:save', pres),
   deletePresentation: (id) => ipcRenderer.invoke('presentations:delete', id),
   importPresentationImages: (title) => ipcRenderer.invoke('presentations:importImages', title),
+  importPptx: () => ipcRenderer.invoke('presentations:importPptx'),
+  saveReport: (payload) => ipcRenderer.invoke('reports:save', payload),
 
   // Schedule
   addScheduleItem: (item) => ipcRenderer.invoke('schedule:add', item),
   removeScheduleItem: (index) => ipcRenderer.invoke('schedule:remove', index),
+  updateScheduleItem: (index, patch) => ipcRenderer.invoke('schedule:updateItem', { index, patch }),
+  duplicateScheduleItem: (index) => ipcRenderer.invoke('schedule:duplicateItem', index),
   moveScheduleItem: (fromIndex, toIndex) => ipcRenderer.invoke('schedule:move', { fromIndex, toIndex }),
   newSchedule: () => ipcRenderer.invoke('schedule:new'),
   closeSchedule: () => ipcRenderer.invoke('schedule:close'),

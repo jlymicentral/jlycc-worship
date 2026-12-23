@@ -860,7 +860,8 @@ function createCommands({
         }
       }
 
-      if (patch.themeMode === 'dark' || patch.themeMode === 'light') clean.themeMode = patch.themeMode;
+      // Dark-only UI: always ignore/migrate "light" to "dark"
+      if (patch.themeMode !== undefined) clean.themeMode = 'dark';
       if (ALLOWED_LAYOUT_MODES.has(patch.layoutMode)) clean.layoutMode = patch.layoutMode;
       if (typeof patch.accentColor === 'string' && ACCENT_HEX_RE.test(patch.accentColor.trim())) {
         clean.accentColor = patch.accentColor.trim();
@@ -881,6 +882,10 @@ function createCommands({
         if (typeof patch.activeSongThemeId === 'string') clean.activeSongThemeId = cleanString(patch.activeSongThemeId, 100);
         if (typeof patch.activeScriptureThemeId === 'string') clean.activeScriptureThemeId = cleanString(patch.activeScriptureThemeId, 100);
         if (typeof patch.activePresentationThemeId === 'string') clean.activePresentationThemeId = cleanString(patch.activePresentationThemeId, 100);
+        if (typeof patch.autoExpandOnDrag === 'boolean') clean.autoExpandOnDrag = patch.autoExpandOnDrag;
+        if (isPlainObject(patch.panelLayout)) clean.panelLayout = patch.panelLayout;
+        if (isPlainObject(patch.viewModes)) clean.viewModes = patch.viewModes;
+        if (isPlainObject(patch.ewSettings)) clean.ewSettings = patch.ewSettings;
         if (Array.isArray(patch.alertHistory)) {
           clean.alertHistory = patch.alertHistory
             .filter((x) => typeof x === 'string' && x.trim())

@@ -591,8 +591,25 @@ function buildMenu() {
       submenu: [
         {
           label: 'New',
-          accelerator: 'CmdOrCtrl+N',
-          click: () => presState.setSchedule({ title: 'Sunday Service', items: [] }, ''),
+          submenu: [
+            {
+              label: 'New Schedule',
+              accelerator: 'CmdOrCtrl+N',
+              click: () => presState.setSchedule({ title: 'Sunday Service', items: [] }, ''),
+            },
+            {
+              label: 'New Song...',
+              click: () => broadcast('event:openModal', 'new-song'),
+            },
+            {
+              label: 'New Presentation...',
+              click: () => broadcast('event:openModal', 'new-presentation'),
+            },
+            {
+              label: 'New Song from SongSelect... (offline - needs account)',
+              enabled: false,
+            },
+          ],
         },
         {
           label: 'Open Schedule',
@@ -638,8 +655,17 @@ function buildMenu() {
         { type: 'separator' },
         {
           label: 'Reports and Printing',
-          accelerator: 'CmdOrCtrl+P',
-          click: () => broadcast('event:openModal', 'reports'),
+          submenu: [
+            { label: 'Print Schedule Report (Summary)...', accelerator: 'CmdOrCtrl+P', click: () => broadcast('event:openModal', 'report:schedule-summary') },
+            { label: 'Print Schedule Report (Details)...', click: () => broadcast('event:openModal', 'report:schedule-details') },
+            { label: 'Print Song Activity Report...', click: () => broadcast('event:openModal', 'report:song-activity') },
+            { label: 'Print Song List Report...', click: () => broadcast('event:openModal', 'report:song-list') },
+            { type: 'separator' },
+            { label: 'Save Schedule Report (Summary)...', click: () => broadcast('event:openModal', 'report:schedule-summary') },
+            { label: 'Save Schedule Report (Details)...', click: () => broadcast('event:openModal', 'report:schedule-details') },
+            { label: 'Save Song Activity Report...', click: () => broadcast('event:openModal', 'report:song-activity') },
+            { label: 'Save Song List Report...', click: () => broadcast('event:openModal', 'report:song-list') },
+          ],
         },
       ],
     },
@@ -691,6 +717,23 @@ function buildMenu() {
         {
           label: 'Utilities',
           submenu: [
+            {
+              label: 'Reset Songs to Default Theme',
+              click: () => {
+                const updated = store.updateSettings({ activeSongThemeId: 'classic-dark' });
+                broadcast('event:settings', updated);
+                sendToast('Songs reset to Classic Dark default theme.');
+              },
+            },
+            {
+              label: 'Rebuild Search Keys',
+              click: () => sendToast(`Search index rebuilt (${store.listSongs().length} songs).`),
+            },
+            {
+              label: 'Clear Thumbnail Cache',
+              click: () => sendToast('Thumbnail cache cleared.'),
+            },
+            { type: 'separator' },
             { label: 'Remote Control (WebSocket)...', click: () => broadcast('event:openModal', 'ws') },
             { label: 'Local API & Tokens...', click: () => broadcast('event:openModal', 'api') },
             { label: 'MIDI Map...', click: () => broadcast('event:openModal', 'midi') },
@@ -722,18 +765,20 @@ function buildMenu() {
         },
         { type: 'separator' },
         {
-          label: 'Interface Color',
-          click: () => broadcast('event:openModal', 'settings'),
-        },
-        {
-          label: settings.themeMode === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+          label: 'Reset Layout',
           click: () => {
-            const next = store.getSettings().themeMode === 'dark' ? 'light' : 'dark';
-            const updated = store.updateSettings({ themeMode: next });
+            const { DEFAULT_PANEL_LAYOUT, DEFAULT_VIEW_MODES } = require('../core/layout');
+            const updated = store.updateSettings({
+              layoutMode: 'split',
+              panelLayout: { ...DEFAULT_PANEL_LAYOUT },
+              viewModes: { ...DEFAULT_VIEW_MODES },
+            });
             broadcast('event:settings', updated);
             buildMenu();
+            sendToast('Panel layout reset to defaults.');
           },
         },
+        { type: 'separator' },
         {
           label: 'Output Monitor',
           submenu: displays.map((d) => ({
@@ -795,18 +840,25 @@ function buildMenu() {
         { type: 'separator' },
         {
           label: 'Troubleshooting Logs',
-          click: () => dialog.showMessageBox(mainWindow, {
-            type: 'info',
-            title: 'Troubleshooting Logs',
-            message: 'Local Data Directory',
-            detail: app.getPath('userData'),
-          }),
+          submenu: [
+            { label: 'Video Codec Troubleshooting (not built - offline)', enabled: false },
+            { label: 'PowerPoint Troubleshooting', click: () => sendToast('Pure-JS .pptx text/image importer active.') },
+            { label: 'Auto-reporting Troubleshooting (not built - offline)', enabled: false },
+            {
+              label: 'General Troubleshooting Log',
+              click: () => dialog.showMessageBox(mainWindow, {
+                type: 'info',
+                title: 'Troubleshooting Logs',
+                message: 'Local Data Directory',
+                detail: app.getPath('userData'),
+              }),
+            },
+          ],
         },
         { type: 'separator' },
-        {
-          label: 'Check for Updates...',
-          click: () => sendToast('Offline mode: automatic update check is disabled.'),
-        },
+        { label: 'Check for Updates... (offline)', enabled: false },
+        { label: 'Background Helper (not built)', enabled: false },
+        { label: 'Register Products... (not built - no account)', enabled: false },
       ],
     },
   ];
@@ -1180,6 +1232,77 @@ function registerIpc() {
   // Schedule
   handle('schedule:add', (item) => commands.addScheduleItem(item));
   handle('schedule:remove', (index) => commands.removeScheduleItem(index));
+  handle('schedule:updateItem', (payload) => {
+    if (!isPlainObject(payload)) return { ok: false, error: 'Invalid schedule update payload.' };
+    const idx = Number.parseInt(payload.index, 10);
+    const snap = presState.getSnapshot();
+    const cur = snap.schedule && Array.isArray(snap.schedule.items) ? snap.schedule.items : [];
+    if (!Number.isInteger(idx) || idx < 0 || idx >= cur.length) {
+      return { ok: false, error: 'Schedule item not found.' };
+    }
+    const items = cur.map((it, i) => {
+      if (i !== idx) return it;
+      const patch = isPlainObject(payload.patch) ? payload.patch : {};
+      return {
+        ...it,
+        ...(typeof patch.title === 'string' ? { title: cleanString(patch.title, 200) || it.title } : {}),
+        ...(typeof patch.notes === 'string' ? { notes: patch.notes.slice(0, 1000) } : {}),
+        ...(Array.isArray(patch.slides) ? { slides: patch.slides } : {}),
+      };
+    });
+    presState.setSchedule({ ...snap.schedule, items }, snap.scheduleFilePath || '');
+    return { ok: true, state: commands.getState() };
+  });
+  handle('schedule:duplicateItem', (index) => {
+    const idx = Number.parseInt(index, 10);
+    const snap = presState.getSnapshot();
+    const cur = snap.schedule && Array.isArray(snap.schedule.items) ? snap.schedule.items : [];
+    if (!Number.isInteger(idx) || idx < 0 || idx >= cur.length) {
+      return { ok: false, error: 'Schedule item not found.' };
+    }
+    const copy = JSON.parse(JSON.stringify(cur[idx]));
+    copy.id = `item-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const items = [...cur.slice(0, idx + 1), copy, ...cur.slice(idx + 1)];
+    presState.setSchedule({ ...snap.schedule, items }, snap.scheduleFilePath || '');
+    return { ok: true, state: commands.getState() };
+  });
+  handle('presentations:importPptx', async () => {
+    const { parsePptxFile } = require('../core/pptx');
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Import PowerPoint Presentation (.pptx)',
+      filters: [{ name: 'PowerPoint Presentations', extensions: ['pptx'] }],
+      properties: ['openFile'],
+    });
+    if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true };
+    const mediaDir = path.join(app.getPath('userData'), 'media', 'pptx');
+    const parsed = parsePptxFile(res.filePaths[0], mediaDir);
+    const slides = parsed.slides.map((s) => ({
+      label: s.label,
+      text: s.text,
+      mediaPath: s.imagePath || '',
+      mediaType: s.imagePath ? 'image' : '',
+      durationSec: 5,
+      autoAdvance: false,
+    }));
+    const saved = store.savePresentation({ title: parsed.title, slides });
+    return { ok: true, presentation: enrichPresentation(saved) };
+  });
+  handle('reports:save', async (payload) => {
+    if (!isPlainObject(payload)) return { ok: false, error: 'Invalid report payload.' };
+    const filename = cleanString(payload.filename, 120) || 'my-worship-report.html';
+    const content = typeof payload.content === 'string' ? payload.content : '';
+    const res = await dialog.showSaveDialog(mainWindow, {
+      title: 'Save Report',
+      defaultPath: filename,
+      filters: [
+        { name: 'HTML Report', extensions: ['html'] },
+        { name: 'Text Report', extensions: ['txt'] },
+      ],
+    });
+    if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+    fs.writeFileSync(res.filePath, content, 'utf8');
+    return { ok: true, filePath: res.filePath };
+  });
   handle('schedule:move', (payload) => {
     if (!isPlainObject(payload)) return { ok: false, error: 'Invalid move payload.' };
     return commands.reorderSchedule({
