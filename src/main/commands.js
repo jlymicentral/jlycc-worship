@@ -10,6 +10,8 @@ const { cloneDefaultMidiMap, validateMidiMap } = require('../core/midi');
 const {
   isPlainObject,
   cleanString,
+  resolveSafePath,
+  validateMediaPath,
   validateSong,
   validateTheme,
   validateAlert,
@@ -26,7 +28,6 @@ const MAX_SCHEDULE_BYTES = 2 * 1024 * 1024; // 2 MB
 const MAX_SONG_FILE_BYTES = 256 * 1024; // 256 KB
 const MAX_SONGS_IMPORT_FILES = 500;
 
-const WINDOWS_RESERVED_NAME_RE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
 const O_NOFOLLOW = fs.constants.O_NOFOLLOW || 0;
 
 function readFileNoFollow(filePath, maxBytes, tooLargeError = 'File exceeds size limit.') {
@@ -91,96 +92,6 @@ const SENSITIVE_SETTINGS_KEYS = new Set([
   'pairingCode',
   'jlyccToken',
 ]);
-
-/**
- * Resolve a target path safely inside `root`, rejecting traversal, symlinks,
- * null bytes, and disallowed file extensions.
- */
-function resolveSafePath(root, targetPath, { ext = null, allowMissing = false } = {}) {
-  if (typeof root !== 'string' || !root.trim()) {
-    throw new Error('Allowed root directory is not configured.');
-  }
-  if (typeof targetPath !== 'string' || !targetPath.trim()) {
-    throw new Error('Path is required.');
-  }
-  if (root.includes('\0') || targetPath.includes('\0')) {
-    throw new Error('Invalid path.');
-  }
-
-  const rootResolved = path.resolve(root);
-  const rootReal = fs.existsSync(rootResolved) ? fs.realpathSync(rootResolved) : rootResolved;
-
-  const trimmed = targetPath.trim();
-  const inRoot = (p) => p === rootReal || p.startsWith(rootReal + path.sep);
-  let candidate;
-  if (path.isAbsolute(trimmed)) {
-    const abs = path.resolve(trimmed);
-    if (inRoot(abs)) {
-      candidate = abs;
-    } else if (abs === rootResolved || abs.startsWith(rootResolved + path.sep)) {
-      // Normalize OS-level root aliases (e.g. /var -> /private/var on macOS)
-      // without following any symlinks inside the root directory.
-      candidate = path.join(rootReal, path.relative(rootResolved, abs));
-    } else {
-      throw new Error('Path is outside the allowed directory.');
-    }
-  } else {
-    candidate = path.resolve(rootReal, trimmed);
-  }
-
-  if (!inRoot(candidate)) {
-    throw new Error('Path is outside the allowed directory.');
-  }
-
-  // Walk each existing segment inside root to reject symlinks anywhere in the path,
-  // and reject Windows reserved device names in any segment.
-  const rel = path.relative(rootReal, candidate);
-  if (rel) {
-    const parts = rel.split(path.sep);
-    for (const part of parts) {
-      if (WINDOWS_RESERVED_NAME_RE.test(part)) {
-        throw new Error('Reserved device name is not allowed.');
-      }
-    }
-    let current = rootReal;
-    for (let i = 0; i < parts.length; i += 1) {
-      current = path.join(current, parts[i]);
-      let lstat;
-      try {
-        lstat = fs.lstatSync(current);
-      } catch (err) {
-        if (err && err.code === 'ENOENT') {
-          if (!allowMissing) {
-            throw new Error('File not found.');
-          }
-          break;
-        }
-        throw new Error('Invalid path.');
-      }
-      if (lstat.isSymbolicLink()) {
-        throw new Error('Symlinks are not allowed.');
-      }
-      const realCurrent = fs.realpathSync(current);
-      if (!inRoot(realCurrent)) {
-        throw new Error('Path is outside the allowed directory.');
-      }
-    }
-  } else if (!fs.existsSync(rootReal) && !allowMissing) {
-    throw new Error('File not found.');
-  }
-
-  if (ext !== null && ext !== undefined) {
-    const allowed = (Array.isArray(ext) ? ext : [ext]).map((e) =>
-      String(e || '').toLowerCase().startsWith('.') ? String(e).toLowerCase() : `.${String(e).toLowerCase()}`
-    );
-    const actualExt = path.extname(candidate).toLowerCase();
-    if (!allowed.includes(actualExt)) {
-      throw new Error(`Invalid file extension. Allowed: ${allowed.join(', ')}.`);
-    }
-  }
-
-  return candidate;
-}
 
 /**
  * Parse a batch lyrics text string into song objects.
@@ -256,9 +167,35 @@ function createCommands({
   getFileUrl = (p) => p || '',
   connectorSource = null,
   schedulesDir = null,
+  mediaDir = null,
   approvedSongsRoots = null,
   getApprovedSongsRoots = null,
 }) {
+  function getMediaIds() {
+    if (typeof store.listMedia !== 'function') return new Set();
+    return new Set(store.listMedia().map((m) => m.id));
+  }
+
+  function resolveMediaUrl(rawValue) {
+    if (!rawValue || typeof rawValue !== 'string' || !rawValue.trim()) return '';
+    const trimmed = rawValue.trim();
+    const mediaList = typeof store.listMedia === 'function' ? store.listMedia() : [];
+    const byId = mediaList.find((m) => m.id === trimmed);
+    if (byId && byId.filePath) {
+      if (mediaDir) {
+        try {
+          return getFileUrl(resolveSafePath(mediaDir, byId.filePath, { allowMissing: false }));
+        } catch {
+          return '';
+        }
+      }
+      return getFileUrl(byId.filePath);
+    }
+    const mediaIds = new Set(mediaList.map((m) => m.id));
+    const check = validateMediaPath(trimmed, { mediaDir, mediaIds, allowMissing: false });
+    if (!check.ok || !check.value) return '';
+    return getFileUrl(check.resolvedPath || check.value);
+  }
   function getSongsRoots() {
     if (typeof getApprovedSongsRoots === 'function') {
       const list = getApprovedSongsRoots();
@@ -298,7 +235,7 @@ function createCommands({
     const settings = store.getSettings();
     const themes = store.listThemes();
     const found = themes.find((t) => t.id === settings.activeThemeId) || themes[0];
-    return found ? { ...found, bgImageUrl: getFileUrl(found.bgImage) } : null;
+    return found ? { ...found, bgImageUrl: resolveMediaUrl(found.bgImage) } : null;
   }
 
   function getState() {
@@ -308,7 +245,7 @@ function createCommands({
       if (!slide) return null;
       return {
         ...slide,
-        mediaUrl: slide.mediaPath ? getFileUrl(slide.mediaPath) : '',
+        mediaUrl: slide.mediaPath ? resolveMediaUrl(slide.mediaPath) : '',
       };
     };
     const mapItem = (item) => {
@@ -392,7 +329,11 @@ function createCommands({
         index
       );
     }
-    return normalizeScheduleItem(input, index);
+    return normalizeScheduleItem(input, index, {
+      mediaDir,
+      mediaIds: getMediaIds(),
+      allowMissing: false,
+    });
   }
 
   function importSongsFromFolder(folderPath) {
@@ -464,12 +405,12 @@ function createCommands({
     },
 
     // Themes
-    listThemes: () => store.listThemes().map((t) => ({ ...t, bgImageUrl: getFileUrl(t.bgImage) })),
+    listThemes: () => store.listThemes().map((t) => ({ ...t, bgImageUrl: resolveMediaUrl(t.bgImage) })),
     saveTheme: (input) => {
-      const res = validateTheme(input);
+      const res = validateTheme(input, { mediaDir, mediaIds: getMediaIds(), allowMissing: false });
       if (!res.ok) throw new Error(res.error);
       const saved = store.saveTheme(res.value);
-      return { ...saved, bgImageUrl: getFileUrl(saved.bgImage) };
+      return { ...saved, bgImageUrl: resolveMediaUrl(saved.bgImage) };
     },
     deleteTheme: (id) => store.deleteTheme(cleanString(id, 100)),
 
@@ -555,14 +496,24 @@ function createCommands({
         finalPath = resolveSafePath(schedulesDir, target, { ext: '.jlyw', allowMissing: false });
       }
       const raw = readFileNoFollow(finalPath, MAX_SCHEDULE_BYTES, 'Schedule file exceeds 2 MB limit.');
+      const droppedMedia = [];
       let schedule;
       try {
-        schedule = parseSchedule(raw);
+        schedule = parseSchedule(raw, {
+          mediaDir,
+          mediaIds: getMediaIds(),
+          onInvalidMedia: 'drop',
+          droppedMedia,
+        });
       } catch {
         throw new Error('Invalid schedule file.');
       }
       presState.setSchedule(schedule, finalPath);
-      return { ok: true, filePath: finalPath, schedule };
+      const warnings = [];
+      if (droppedMedia.length > 0) {
+        warnings.push(`Dropped ${droppedMedia.length} slide media reference(s) outside userData/media.`);
+      }
+      return { ok: true, filePath: finalPath, schedule, warnings };
     },
 
     // Live control

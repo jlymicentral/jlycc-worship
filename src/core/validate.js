@@ -1,6 +1,13 @@
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
+
 const COLOR_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+const WINDOWS_RESERVED_NAME_RE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
+const WINDOWS_DRIVE_RE = /^[a-zA-Z]:/;
+const URL_SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]+:/;
+const MEDIA_ID_RE = /^media-[a-zA-Z0-9_-]+$/;
 const ALLOWED_ALIGN = new Set(['left', 'center', 'right']);
 const ALLOWED_WS_COMMANDS = new Set([
   'auth',
@@ -13,6 +20,186 @@ const ALLOWED_WS_COMMANDS = new Set([
   'black',
   'getState',
 ]);
+
+/**
+ * Resolve a target path safely inside `root`, rejecting traversal, symlinks,
+ * null bytes, Windows reserved device names, and disallowed file extensions.
+ */
+function resolveSafePath(root, targetPath, { ext = null, allowMissing = false } = {}) {
+  if (typeof root !== 'string' || !root.trim()) {
+    throw new Error('Allowed root directory is not configured.');
+  }
+  if (typeof targetPath !== 'string' || !targetPath.trim()) {
+    throw new Error('Path is required.');
+  }
+  if (root.includes('\0') || targetPath.includes('\0')) {
+    throw new Error('Invalid path.');
+  }
+
+  const rootResolved = path.resolve(root);
+  const rootReal = fs.existsSync(rootResolved) ? fs.realpathSync(rootResolved) : rootResolved;
+
+  const trimmed = targetPath.trim();
+  const inRoot = (p) => p === rootReal || p.startsWith(rootReal + path.sep);
+  let candidate;
+  if (path.isAbsolute(trimmed)) {
+    const abs = path.resolve(trimmed);
+    if (inRoot(abs)) {
+      candidate = abs;
+    } else if (abs === rootResolved || abs.startsWith(rootResolved + path.sep)) {
+      // Normalize OS-level root aliases (e.g. /var -> /private/var on macOS)
+      // without following any symlinks inside the root directory.
+      candidate = path.join(rootReal, path.relative(rootResolved, abs));
+    } else {
+      throw new Error('Path is outside the allowed directory.');
+    }
+  } else {
+    candidate = path.resolve(rootReal, trimmed);
+  }
+
+  if (!inRoot(candidate)) {
+    throw new Error('Path is outside the allowed directory.');
+  }
+
+  // Walk each existing segment inside root to reject symlinks anywhere in the path,
+  // and reject Windows reserved device names in any segment.
+  const rel = path.relative(rootReal, candidate);
+  if (rel) {
+    const parts = rel.split(path.sep);
+    for (const part of parts) {
+      if (WINDOWS_RESERVED_NAME_RE.test(part)) {
+        throw new Error('Reserved device name is not allowed.');
+      }
+    }
+    let current = rootReal;
+    for (let i = 0; i < parts.length; i += 1) {
+      current = path.join(current, parts[i]);
+      let lstat;
+      try {
+        lstat = fs.lstatSync(current);
+      } catch (err) {
+        if (err && err.code === 'ENOENT') {
+          if (!allowMissing) {
+            throw new Error('File not found.');
+          }
+          break;
+        }
+        throw new Error('Invalid path.');
+      }
+      if (lstat.isSymbolicLink()) {
+        throw new Error('Symlinks are not allowed.');
+      }
+      const realCurrent = fs.realpathSync(current);
+      if (!inRoot(realCurrent)) {
+        throw new Error('Path is outside the allowed directory.');
+      }
+    }
+  } else if (!fs.existsSync(rootReal) && !allowMissing) {
+    throw new Error('File not found.');
+  }
+
+  if (ext !== null && ext !== undefined) {
+    const allowed = (Array.isArray(ext) ? ext : [ext]).map((e) =>
+      String(e || '').toLowerCase().startsWith('.') ? String(e).toLowerCase() : `.${String(e).toLowerCase()}`
+    );
+    const actualExt = path.extname(candidate).toLowerCase();
+    if (!allowed.includes(actualExt)) {
+      throw new Error(`Invalid file extension. Allowed: ${allowed.join(', ')}.`);
+    }
+  }
+
+  return candidate;
+}
+
+/**
+ * Validate a slide `mediaPath` or theme `bgImage`.
+ * Accepts:
+ *  - empty string (no media)
+ *  - a media-library ID (checked against `mediaIds` when provided)
+ *  - a path inside `mediaDir` (confined via resolveSafePath: realpath, no symlinks)
+ * Rejects UNC (`\\host\share`, `//host`), extended-length device paths (`\\?\`),
+ * URL schemes (`file:`, `http:`, `https:`, etc.), Windows drive-absolute paths,
+ * `..` traversal, null bytes, and paths outside `mediaDir`.
+ */
+function validateMediaPath(rawPath, { mediaDir = null, mediaIds = null, allowMissing = false } = {}) {
+  if (rawPath === undefined || rawPath === null || rawPath === '') {
+    return { ok: true, value: '', resolvedPath: '', isMediaId: false };
+  }
+  if (typeof rawPath !== 'string') {
+    return { ok: false, error: 'Media path must be a string.' };
+  }
+  if (rawPath.includes('\0')) {
+    return { ok: false, error: 'Invalid media path.' };
+  }
+  const trimmed = rawPath.trim();
+  if (!trimmed) {
+    return { ok: true, value: '', resolvedPath: '', isMediaId: false };
+  }
+  if (trimmed.length > 1024) {
+    return { ok: false, error: 'Media path exceeds max length.' };
+  }
+
+  // Reject UNC paths (\\host\share, //host), device paths (\\?\..., \\.\...), URLs (file:, http:, https:, ...),
+  // and Windows drive-absolute paths (C:\..., C:/..., C:...).
+  if (trimmed.startsWith('\\\\') || trimmed.startsWith('//')) {
+    return { ok: false, error: 'UNC and device media paths are not allowed.' };
+  }
+  if (URL_SCHEME_RE.test(trimmed)) {
+    return { ok: false, error: 'URL media paths are not allowed.' };
+  }
+  if (WINDOWS_DRIVE_RE.test(trimmed)) {
+    return { ok: false, error: 'Drive-absolute media paths are not allowed.' };
+  }
+
+  // Reject path traversal segments anywhere in the value.
+  if (trimmed.split(/[\\/]/).includes('..')) {
+    return { ok: false, error: 'Media path traversal (..) is not allowed.' };
+  }
+
+  const idSet = mediaIds instanceof Set
+    ? mediaIds
+    : Array.isArray(mediaIds)
+      ? new Set(mediaIds)
+      : null;
+
+  // Media-library ID match.
+  if (idSet && idSet.has(trimmed)) {
+    return { ok: true, value: trimmed, resolvedPath: '', isMediaId: true };
+  }
+  if (!idSet && MEDIA_ID_RE.test(trimmed) && !path.extname(trimmed)) {
+    return { ok: true, value: trimmed, resolvedPath: '', isMediaId: true };
+  }
+
+  // File path check: if mediaDir is configured, strictly confine via resolveSafePath.
+  if (mediaDir) {
+    try {
+      const resolved = resolveSafePath(mediaDir, trimmed, { allowMissing });
+      const rootResolved = path.resolve(mediaDir);
+      const rootReal = fs.existsSync(rootResolved) ? fs.realpathSync(rootResolved) : rootResolved;
+      const rel = path.relative(rootReal, resolved);
+      if (!rel) {
+        return { ok: false, error: 'Media path must point to a file inside userData/media.' };
+      }
+      return { ok: true, value: rel, resolvedPath: resolved, isMediaId: false };
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : 'Invalid media path.' };
+    }
+  }
+
+  // Without mediaDir configured (e.g. pure unit/store validation), reject any absolute path.
+  if (path.isAbsolute(trimmed)) {
+    return { ok: false, error: 'Absolute media paths are not allowed.' };
+  }
+
+  // Reject reserved Windows device names in relative segments.
+  for (const part of trimmed.split(/[\\/]/)) {
+    if (part && WINDOWS_RESERVED_NAME_RE.test(part)) {
+      return { ok: false, error: 'Reserved device name is not allowed.' };
+    }
+  }
+
+  return { ok: true, value: trimmed, resolvedPath: '', isMediaId: false };
+}
 
 function isPlainObject(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -45,13 +232,15 @@ function validateSong(input) {
   return { ok: true, value: { id, title, author, lyrics } };
 }
 
-function validateTheme(input) {
+function validateTheme(input, options = {}) {
   if (!isPlainObject(input)) return { ok: false, error: 'Theme payload must be an object.' };
   const name = cleanString(input.name, 100);
   if (!name) return { ok: false, error: 'Theme name is required.' };
   const id = cleanString(input.id, 100);
   const bgColor = cleanColor(input.bgColor, '#0b1020');
-  const bgImage = cleanString(input.bgImage, 1024);
+  const bgCheck = validateMediaPath(input.bgImage, options);
+  if (!bgCheck.ok) return { ok: false, error: `Invalid theme bgImage: ${bgCheck.error}` };
+  const bgImage = bgCheck.value;
   const fontFamily = cleanString(input.fontFamily, 120) || 'Segoe UI, Arial, sans-serif';
   const fontSize = clampNumber(input.fontSize, 16, 140, 54);
   const fontColor = cleanColor(input.fontColor, '#ffffff');
@@ -197,10 +386,13 @@ function validateConnectorPull(input) {
 module.exports = {
   ALLOWED_WS_COMMANDS,
   ALLOWED_TOKEN_SCOPES,
+  WINDOWS_RESERVED_NAME_RE,
   isPlainObject,
   cleanString,
   cleanColor,
   clampNumber,
+  resolveSafePath,
+  validateMediaPath,
   validateSong,
   validateTheme,
   validatePresentation,

@@ -358,6 +358,9 @@ async function openScheduleDialog(explicitPath) {
     filePath = res.filePaths[0];
   }
   const opened = commands.openScheduleFromPath(filePath, { trusted: true });
+  if (opened.warnings && opened.warnings.length > 0) {
+    sendToast(opened.warnings.join(' '), 'error');
+  }
   addRecentFile(opened.filePath);
   return opened;
 }
@@ -608,9 +611,10 @@ function registerIpc() {
     const destDir = path.join(app.getPath('userData'), 'media');
     fs.mkdirSync(destDir, { recursive: true });
     const src = res.filePaths[0];
-    const dest = path.join(destDir, `bg-${Date.now()}${path.extname(src)}`);
+    const destName = `bg-${Date.now()}${path.extname(src)}`;
+    const dest = path.join(destDir, destName);
     fs.copyFileSync(src, dest);
-    return { ok: true, filePath: dest, url: getFileUrl(dest) };
+    return { ok: true, filePath: destName, url: getFileUrl(dest) };
   });
 
   // Media
@@ -807,6 +811,7 @@ async function boot() {
     },
     getFileUrl,
     schedulesDir: path.join(app.getPath('userData'), 'schedules'),
+    mediaDir: path.join(app.getPath('userData'), 'media'),
     approvedSongsRoots: [path.join(app.getPath('userData'), 'songs')],
   });
 

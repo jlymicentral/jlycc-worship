@@ -179,8 +179,8 @@ function createStore(dbPath) {
         .all()
         .map((r) => JSON.parse(r.data_json));
     },
-    saveTheme(input) {
-      const res = validateTheme(input);
+    saveTheme(input, options = {}) {
+      const res = validateTheme(input, options);
       if (!res.ok) throw new Error(res.error);
       const id = res.value.id || makeId('theme');
       const theme = { ...res.value, id };

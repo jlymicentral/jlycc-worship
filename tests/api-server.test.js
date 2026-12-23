@@ -606,3 +606,113 @@ test('api-server blocks path traversal, symlinks, oversize files, unapproved son
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('REST API confines slide mediaPath and theme bgImage to userData/media or media IDs', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jlyw-api-media-'));
+  const mediaDir = path.join(dir, 'media');
+  const schedulesDir = path.join(dir, 'schedules');
+  fs.mkdirSync(mediaDir, { recursive: true });
+  fs.mkdirSync(schedulesDir, { recursive: true });
+  const validFile = path.join(mediaDir, 'worship.png');
+  fs.writeFileSync(validFile, 'png-bytes');
+  const outsideFile = path.join(dir, 'outside.png');
+  fs.writeFileSync(outsideFile, 'secret-bytes');
+  fs.symlinkSync(outsideFile, path.join(mediaDir, 'symlink.png'));
+
+  const store = createStore(path.join(dir, 'test.sqlite'));
+  const mediaRecord = store.addMedia({ name: 'Worship BG', filePath: validFile, mediaType: 'image' });
+  const presState = createPresentationState();
+  const commands = createCommands({
+    store,
+    presState,
+    schedulesDir,
+    mediaDir,
+    getFileUrl: (p) => (p ? `file://${p}` : ''),
+  });
+  const writeTok = store.createToken({ name: 'writer', scope: 'write' }).token;
+  const server = createApiServer({ host: '127.0.0.1', port: 0, store, commands });
+  const { port } = await server.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  const badPaths = [
+    '\\\\attacker\\share\\evil.png',
+    '//attacker/share/evil.png',
+    '\\\\?\\C:\\evil.png',
+    'file:///etc/passwd',
+    'http://evil.example/x.png',
+    'https://evil.example/x.png',
+    'C:\\Windows\\x.png',
+    '../outside.png',
+    'symlink.png',
+    outsideFile,
+  ];
+
+  try {
+    for (const bad of badPaths) {
+      const th = await req(baseUrl, 'POST', '/themes', {
+        token: writeTok,
+        body: { name: 'BadTheme', bgImage: bad },
+      });
+      assert.equal(th.status, 400, `POST /themes should reject ${bad}`);
+
+      const putSch = await req(baseUrl, 'PUT', '/schedule', {
+        token: writeTok,
+        body: {
+          title: 'Bad',
+          items: [{ type: 'media', title: 'M', slides: [{ label: 'S1', mediaPath: bad, mediaType: 'image' }] }],
+        },
+      });
+      assert.equal(putSch.status, 400, `PUT /schedule should reject ${bad}`);
+
+      const addItem = await req(baseUrl, 'POST', '/schedule/items', {
+        token: writeTok,
+        body: { type: 'media', title: 'M', slides: [{ label: 'S1', mediaPath: bad, mediaType: 'image' }] },
+      });
+      assert.equal(addItem.status, 400, `POST /schedule/items should reject ${bad}`);
+    }
+
+    // Valid relative path inside mediaDir accepted
+    const okTheme = await req(baseUrl, 'POST', '/themes', {
+      token: writeTok,
+      body: { name: 'GoodTheme', bgImage: 'worship.png' },
+    });
+    assert.equal(okTheme.status, 201);
+    assert.equal(okTheme.json.theme.bgImage, 'worship.png');
+
+    // Valid media-library ID accepted
+    const okItem = await req(baseUrl, 'POST', '/schedule/items', {
+      token: writeTok,
+      body: { type: 'media', title: 'BG', slides: [{ label: 'S1', mediaPath: mediaRecord.id, mediaType: 'image' }] },
+    });
+    assert.equal(okItem.status, 201);
+    assert.equal(okItem.json.item.slides[0].mediaPath, mediaRecord.id);
+
+    // Opening legacy .jlyw with absolute outside mediaPath drops it with a warning
+    const legacyPath = path.join(schedulesDir, 'legacy.jlyw');
+    fs.writeFileSync(
+      legacyPath,
+      JSON.stringify({
+        format: 'jlyw',
+        version: 1,
+        title: 'Legacy',
+        items: [
+          {
+            id: 'i1',
+            type: 'media',
+            title: 'Legacy Media',
+            slides: [{ label: 'S1', text: '', mediaPath: outsideFile, mediaType: 'image' }],
+          },
+        ],
+      })
+    );
+    const opened = commands.openScheduleFromPath('legacy.jlyw');
+    assert.equal(opened.ok, true);
+    assert.equal(opened.schedule.items[0].slides[0].mediaPath, '');
+    assert.equal(opened.warnings.length, 1);
+    assert.match(opened.warnings[0], /Dropped 1/i);
+  } finally {
+    await server.stop();
+    store.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

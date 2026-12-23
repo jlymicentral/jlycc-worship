@@ -390,7 +390,7 @@
           refId: m.id,
           title: m.name,
           subtitle: m.mediaType,
-          slides: [{ label: m.mediaType.toUpperCase(), text: '', mediaPath: m.filePath, mediaType: m.mediaType }],
+          slides: [{ label: m.mediaType.toUpperCase(), text: '', mediaPath: m.id, mediaType: m.mediaType }],
         });
         toast(`Added "${m.name}" to schedule`);
       });
