@@ -1,0 +1,549 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { parseLyrics } = require('../core/lyrics');
+const { parseReference, formatReference, lookupVerses } = require('../core/scripture');
+const { normalizeScheduleItem, serializeSchedule, parseSchedule } = require('../core/schedule');
+const { DEFAULT_THEMES } = require('../core/defaults');
+const { cloneDefaultMidiMap, validateMidiMap } = require('../core/midi');
+const {
+  isPlainObject,
+  cleanString,
+  validateSong,
+  validateTheme,
+  validateAlert,
+  validateCountdown,
+  validateSongsImport,
+  validateReorder,
+  validateGoto,
+  validateBootstrap,
+  validateConnectorPull,
+} = require('../core/validate');
+const { createJlyccConnector } = require('../connectors/jlycc-app');
+
+/**
+ * Parse a batch lyrics text string into song objects.
+ * Songs are separated by a line containing only `---` (or `===`).
+ * Optional header lines at the start of each block: `Title: ...` / `Author: ...`.
+ * Otherwise the first non-empty line becomes the song title.
+ */
+function parseBatchSongsText(rawText) {
+  const normalized = String(rawText || '').replace(/\r\n?/g, '\n').trim();
+  if (!normalized) return [];
+
+  const blocks = normalized
+    .split(/\n[ \t]*(?:---+|===+)[ \t]*\n/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+
+  const songs = [];
+  for (const block of blocks) {
+    const lines = block.split('\n');
+    let title = '';
+    let author = '';
+    let bodyStart = 0;
+
+    while (bodyStart < lines.length) {
+      const line = lines[bodyStart].trim();
+      if (!line) {
+        bodyStart += 1;
+        continue;
+      }
+      const titleMatch = line.match(/^title\s*:\s*(.+)$/i);
+      const authorMatch = line.match(/^author\s*:\s*(.+)$/i);
+      if (titleMatch && !title) {
+        title = titleMatch[1].trim();
+        bodyStart += 1;
+        continue;
+      }
+      if (authorMatch && !author) {
+        author = authorMatch[1].trim();
+        bodyStart += 1;
+        continue;
+      }
+      break;
+    }
+
+    const bodyLines = lines.slice(bodyStart);
+    if (!title) {
+      const firstIdx = bodyLines.findIndex((l) => l.trim().length > 0);
+      if (firstIdx !== -1) {
+        title = bodyLines[firstIdx].trim();
+        bodyLines.splice(firstIdx, 1);
+      }
+    }
+
+    const lyrics = bodyLines.join('\n').trim();
+    if (title) {
+      songs.push({ title: title.slice(0, 200), author: author.slice(0, 200), lyrics });
+    }
+  }
+  return songs;
+}
+
+/**
+ * Single source of truth for all JLY Worship actions.
+ * UI IPC, WebSocket control server, and REST API server all delegate here.
+ */
+function createCommands({
+  store,
+  presState,
+  getBible = () => null,
+  listBibles = () => [],
+  getDisplays = () => [],
+  setOutputDisplay = () => ({ ok: true }),
+  getFileUrl = (p) => p || '',
+  connectorSource = null,
+}) {
+  function getActiveTheme() {
+    const settings = store.getSettings();
+    const themes = store.listThemes();
+    const found = themes.find((t) => t.id === settings.activeThemeId) || themes[0];
+    return found ? { ...found, bgImageUrl: getFileUrl(found.bgImage) } : null;
+  }
+
+  function getState() {
+    const snapshot = presState.getSnapshot();
+    const settings = store.getSettings();
+    const mapSlide = (slide) => {
+      if (!slide) return null;
+      return {
+        ...slide,
+        mediaUrl: slide.mediaPath ? getFileUrl(slide.mediaPath) : '',
+      };
+    };
+    const mapItem = (item) => {
+      if (!item) return null;
+      return { ...item, slides: (item.slides || []).map(mapSlide) };
+    };
+    return {
+      ...snapshot,
+      previewItem: mapItem(snapshot.previewItem),
+      previewSlide: mapSlide(snapshot.previewSlide),
+      liveItem: mapItem(snapshot.liveItem),
+      liveSlide: mapSlide(snapshot.liveSlide),
+      schedule: {
+        ...snapshot.schedule,
+        items: snapshot.schedule.items.map(mapItem),
+      },
+      activeTheme: getActiveTheme(),
+      logoUrl: getFileUrl(settings.logoPath),
+    };
+  }
+
+  function lookupScripture({ bibleId = 'kjv', reference = '' } = {}) {
+    const cleanRef = cleanString(reference, 120);
+    const bible = getBible(cleanString(bibleId, 64) || 'kjv');
+    if (!bible) return { ok: false, error: 'No Bible translation loaded.' };
+    const parsed = parseReference(cleanRef);
+    if (!parsed.ok) return parsed;
+    const found = lookupVerses(bible, parsed);
+    if (!found.ok) return found;
+    const formattedRef = formatReference(parsed);
+    const slides = found.verses.map((v) => ({
+      label: `${v.book} ${v.chapter}:${v.verse} (${bible.shortName})`,
+      text: v.text,
+    }));
+    return {
+      ok: true,
+      bible: { id: bible.id, shortName: bible.shortName, name: bible.name },
+      reference: formattedRef,
+      verses: found.verses,
+      slides,
+    };
+  }
+
+  function buildScheduleItemFromInput(input, index = 0) {
+    if (!isPlainObject(input)) {
+      throw new Error('Schedule item must be an object.');
+    }
+    const type = String(input.type || '');
+    if (type === 'song' && (!Array.isArray(input.slides) || input.slides.length === 0)) {
+      let song = input.refId ? store.getSong(input.refId) : null;
+      const lyrics = typeof input.lyrics === 'string' && input.lyrics.trim()
+        ? input.lyrics
+        : song ? song.lyrics : '';
+      const title = cleanString(input.title, 200) || (song ? song.title : 'Untitled Song');
+      const subtitle = cleanString(input.subtitle || input.author, 200) || (song ? song.author : '');
+      return normalizeScheduleItem(
+        {
+          id: input.id,
+          type: 'song',
+          refId: song ? song.id : cleanString(input.refId, 100),
+          title,
+          subtitle,
+          slides: parseLyrics(lyrics),
+        },
+        index
+      );
+    }
+    if (type === 'scripture' && (!Array.isArray(input.slides) || input.slides.length === 0)) {
+      const refStr = cleanString(input.reference || input.ref || input.title, 120);
+      const res = lookupScripture({ bibleId: input.bibleId || 'kjv', reference: refStr });
+      if (!res.ok) throw new Error(res.error);
+      return normalizeScheduleItem(
+        {
+          id: input.id,
+          type: 'scripture',
+          refId: `${res.bible.id}:${res.reference}`,
+          title: `${res.reference} (${res.bible.shortName})`,
+          subtitle: res.bible.name,
+          slides: res.slides,
+        },
+        index
+      );
+    }
+    return normalizeScheduleItem(input, index);
+  }
+
+  function importSongsFromFolder(folderPath) {
+    const dir = String(folderPath || '').trim();
+    if (!dir) return { imported: [], skipped: [] };
+    if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
+      throw new Error(`Songs folder not found: ${dir}`);
+    }
+    const existingTitles = new Set(store.listSongs().map((s) => s.title.trim().toLowerCase()));
+    const imported = [];
+    const skipped = [];
+    const entries = fs.readdirSync(dir).sort();
+    for (const file of entries) {
+      if (!/\.(txt|md)$/i.test(file)) continue;
+      const fullPath = path.join(dir, file);
+      if (!fs.statSync(fullPath).isFile()) continue;
+      const title = path.basename(file, path.extname(file)).trim();
+      if (existingTitles.has(title.toLowerCase())) {
+        skipped.push(title);
+        continue;
+      }
+      const lyrics = fs.readFileSync(fullPath, 'utf8').trim();
+      const saved = store.saveSong({ title, author: '', lyrics });
+      existingTitles.add(title.toLowerCase());
+      imported.push(saved);
+    }
+    return { imported, skipped };
+  }
+
+  return {
+    // State & Bibles
+    getState,
+    listBibles,
+    lookupScripture,
+
+    // Songs
+    listSongs: (query = '') => store.listSongs(cleanString(query, 200)),
+    getSong: (id) => store.getSong(cleanString(id, 100)),
+    saveSong: (input) => {
+      const res = validateSong(input);
+      if (!res.ok) throw new Error(res.error);
+      return store.saveSong(res.value);
+    },
+    deleteSong: (id) => store.deleteSong(cleanString(id, 100)),
+    parseLyrics: (text) => parseLyrics(typeof text === 'string' ? text : ''),
+    importSongs(payload) {
+      const res = validateSongsImport(payload);
+      if (!res.ok) throw new Error(res.error);
+      const list = res.value.songs ? res.value.songs : parseBatchSongsText(res.value.text);
+      if (list.length === 0) throw new Error('No songs found in import payload.');
+      const imported = list.map((song) => store.saveSong(song));
+      return { ok: true, count: imported.length, songs: imported };
+    },
+
+    // Themes
+    listThemes: () => store.listThemes().map((t) => ({ ...t, bgImageUrl: getFileUrl(t.bgImage) })),
+    saveTheme: (input) => {
+      const res = validateTheme(input);
+      if (!res.ok) throw new Error(res.error);
+      const saved = store.saveTheme(res.value);
+      return { ...saved, bgImageUrl: getFileUrl(saved.bgImage) };
+    },
+    deleteTheme: (id) => store.deleteTheme(cleanString(id, 100)),
+
+    // Schedule
+    getSchedule: () => presState.getSnapshot().schedule,
+    setSchedule(input) {
+      if (!isPlainObject(input)) throw new Error('Schedule payload must be an object.');
+      const title = cleanString(input.title, 120) || 'Sunday Service';
+      const rawItems = Array.isArray(input.items) ? input.items : [];
+      const items = rawItems.map((it, idx) => buildScheduleItemFromInput(it, idx));
+      presState.setSchedule({ title, items }, cleanString(input.filePath, 1024));
+      return presState.getSnapshot().schedule;
+    },
+    addScheduleItem(input) {
+      const idx = presState.getSnapshot().schedule.items.length;
+      const item = buildScheduleItemFromInput(input, idx);
+      presState.addScheduleItem(item);
+      return { ok: true, item, index: idx, schedule: presState.getSnapshot().schedule };
+    },
+    removeScheduleItem(index) {
+      const idx = Number(index);
+      const len = presState.getSnapshot().schedule.items.length;
+      if (!Number.isInteger(idx) || idx < 0 || idx >= len) {
+        throw new Error(`Schedule item index out of range: ${index}.`);
+      }
+      presState.removeScheduleItem(idx);
+      return { ok: true, schedule: presState.getSnapshot().schedule };
+    },
+    reorderSchedule(input) {
+      const res = validateReorder(input);
+      if (!res.ok) throw new Error(res.error);
+      const len = presState.getSnapshot().schedule.items.length;
+      if (res.value.fromIndex >= len || res.value.toIndex >= len) {
+        throw new Error('Reorder indices out of range.');
+      }
+      presState.moveScheduleItem(res.value.fromIndex, res.value.toIndex);
+      return { ok: true, schedule: presState.getSnapshot().schedule };
+    },
+    saveScheduleToPath(filePath) {
+      const target = String(filePath || '').trim() || presState.getSnapshot().schedule.filePath;
+      if (!target) throw new Error('filePath is required.');
+      const finalPath = target.endsWith('.jlyw') ? target : `${target}.jlyw`;
+      const content = serializeSchedule(presState.getSnapshot().schedule);
+      fs.mkdirSync(path.dirname(finalPath), { recursive: true });
+      fs.writeFileSync(finalPath, content, 'utf8');
+      presState.setScheduleMeta({ filePath: finalPath });
+      return { ok: true, filePath: finalPath };
+    },
+    openScheduleFromPath(filePath) {
+      const target = String(filePath || '').trim();
+      if (!target) throw new Error('filePath is required.');
+      if (!fs.existsSync(target)) throw new Error(`Schedule file not found: ${target}`);
+      const raw = fs.readFileSync(target, 'utf8');
+      const schedule = parseSchedule(raw);
+      presState.setSchedule(schedule, target);
+      return { ok: true, filePath: target, schedule };
+    },
+
+    // Live control
+    liveCommand(cmd) {
+      const clean = cleanString(cmd, 32);
+      const ok = presState.handleCommand(clean);
+      if (!ok) return { ok: false, error: `Unknown command: ${clean}` };
+      return { ok: true, cmd: clean, state: getState() };
+    },
+    goLive(input) {
+      if (input === undefined || input === null) {
+        presState.goLive();
+        return { ok: true, state: getState() };
+      }
+      const res = validateGoto(input);
+      if (!res.ok) throw new Error(res.error);
+      const len = presState.getSnapshot().schedule.items.length;
+      if (res.value.itemIndex >= len) {
+        throw new Error(`itemIndex ${res.value.itemIndex} out of range (${len} items).`);
+      }
+      presState.goLive(res.value.itemIndex, res.value.slideIndex);
+      return { ok: true, state: getState() };
+    },
+    setAlert(payload) {
+      const res = validateAlert(payload);
+      if (!res.ok) throw new Error(res.error);
+      if (!res.value.text) presState.clearAlert();
+      else presState.setAlert(res.value.text);
+      return { ok: true, alertText: getState().alertText, state: getState() };
+    },
+    startTimer(payload) {
+      const res = validateCountdown(payload);
+      if (!res.ok) throw new Error(res.error);
+      if (res.value.minutes <= 0) presState.clearCountdown();
+      else presState.startCountdown(res.value);
+      return { ok: true, countdown: getState().countdown, state: getState() };
+    },
+
+    // Settings & displays
+    getSettings() {
+      const s = store.getSettings();
+      // Never leak raw connector token over API reads.
+      return {
+        ...s,
+        jlyccToken: s.jlyccToken ? '***' : '',
+        jlyccTokenSet: Boolean(s.jlyccToken),
+      };
+    },
+    updateSettings(patch) {
+      if (!isPlainObject(patch)) throw new Error('Settings patch must be an object.');
+      const clean = {};
+      if (patch.themeMode === 'dark' || patch.themeMode === 'light') clean.themeMode = patch.themeMode;
+      if (typeof patch.activeThemeId === 'string') clean.activeThemeId = cleanString(patch.activeThemeId, 100);
+      if (typeof patch.wsPort === 'number' || typeof patch.wsPort === 'string') {
+        const p = Number.parseInt(patch.wsPort, 10);
+        if (Number.isInteger(p) && p >= 1024 && p <= 65535) clean.wsPort = p;
+      }
+      if (typeof patch.wsEnabled === 'boolean') clean.wsEnabled = patch.wsEnabled;
+      if (typeof patch.pairingCode === 'string') {
+        const c = cleanString(patch.pairingCode, 20);
+        if (c.length >= 4) clean.pairingCode = c;
+      }
+      if (typeof patch.apiEnabled === 'boolean') clean.apiEnabled = patch.apiEnabled;
+      if (typeof patch.apiAllowLan === 'boolean') clean.apiAllowLan = patch.apiAllowLan;
+      if (typeof patch.apiPort === 'number' || typeof patch.apiPort === 'string') {
+        const p = Number.parseInt(patch.apiPort, 10);
+        if (Number.isInteger(p) && p >= 1024 && p <= 65535) clean.apiPort = p;
+      }
+      if (typeof patch.midiEnabled === 'boolean') clean.midiEnabled = patch.midiEnabled;
+      if (typeof patch.jlyccBaseUrl === 'string') clean.jlyccBaseUrl = cleanString(patch.jlyccBaseUrl, 500);
+      if (typeof patch.jlyccToken === 'string' && patch.jlyccToken !== '***') {
+        clean.jlyccToken = patch.jlyccToken.trim().slice(0, 500);
+      }
+      return store.updateSettings(clean);
+    },
+    getDisplays: () => getDisplays(),
+    setOutputDisplay(displayId) {
+      const id = displayId === null || displayId === undefined ? null : Number(displayId);
+      if (id !== null && !Number.isFinite(id)) throw new Error('Invalid displayId.');
+      const res = setOutputDisplay(id);
+      if (res && res.ok === false) return res;
+      store.updateSettings({ outputDisplayId: id });
+      return { ok: true, outputDisplayId: id };
+    },
+
+    // MIDI map
+    getMidiMap() {
+      const s = store.getSettings();
+      return s.midiMap && typeof s.midiMap === 'object' ? s.midiMap : cloneDefaultMidiMap();
+    },
+    setMidiMap(input) {
+      const res = validateMidiMap(input);
+      if (!res.ok) throw new Error(res.error);
+      store.updateSettings({ midiMap: res.value });
+      return { ok: true, midiMap: res.value };
+    },
+
+    // Idempotent setup bootstrap
+    bootstrap(input) {
+      const res = validateBootstrap(input);
+      if (!res.ok) throw new Error(res.error);
+
+      const settings = store.getSettings();
+      const themes = store.listThemes();
+      const changes = [];
+
+      // 1. Default theme
+      let activeThemeId = settings.activeThemeId;
+      if (themes.length === 0) {
+        const saved = store.saveTheme(DEFAULT_THEMES[0]);
+        activeThemeId = saved.id;
+        changes.push('seeded-default-theme');
+      } else if (!themes.some((t) => t.id === activeThemeId)) {
+        activeThemeId = themes[0].id;
+        store.updateSettings({ activeThemeId });
+        changes.push('selected-default-theme');
+      }
+
+      // 2. Default MIDI map
+      let midiMap = settings.midiMap;
+      if (!midiMap || typeof midiMap !== 'object' || !midiMap.mappings || Object.keys(midiMap.mappings).length === 0) {
+        midiMap = cloneDefaultMidiMap();
+        store.updateSettings({ midiMap });
+        changes.push('seeded-default-midi-map');
+      }
+
+      // 3. Output display (prefer non-primary display when available)
+      const displays = getDisplays();
+      let outputDisplayId = settings.outputDisplayId;
+      const validExisting = displays.some((d) => d.id === outputDisplayId);
+      if ((!validExisting || outputDisplayId === null) && displays.length > 0) {
+        const external = res.value.preferExternalDisplay ? displays.find((d) => !d.isPrimary) : null;
+        const chosen = external || displays.find((d) => d.isPrimary) || displays[0];
+        outputDisplayId = chosen.id;
+        this.setOutputDisplay(outputDisplayId);
+        changes.push('selected-output-display');
+      }
+
+      // 4. Optional songs-folder import (deduped by title so re-running is idempotent)
+      const folderResult = res.value.songsFolder
+        ? importSongsFromFolder(res.value.songsFolder)
+        : { imported: [], skipped: [] };
+      if (folderResult.imported.length > 0) {
+        changes.push(`imported-${folderResult.imported.length}-songs`);
+      }
+
+      return {
+        ok: true,
+        changes,
+        activeThemeId,
+        outputDisplayId,
+        midiActionsCount: Object.keys(midiMap.mappings || {}).length,
+        songsImported: folderResult.imported.length,
+        songsSkipped: folderResult.skipped.length,
+      };
+    },
+
+    // Read-only JLYCC App connector pull
+    async pullJlycc(input) {
+      const res = validateConnectorPull(input);
+      if (!res.ok) throw new Error(res.error);
+
+      const settings = store.getSettings();
+      const connector = createJlyccConnector({
+        baseUrl: settings.jlyccBaseUrl,
+        token: settings.jlyccToken,
+        source: connectorSource,
+      });
+
+      const fetched = await connector.fetchServiceSchedule(res.value.date);
+      if (!fetched.ok) return fetched;
+
+      const added = [];
+      const unresolved = [];
+      const scheduleItems = [];
+
+      for (let i = 0; i < fetched.items.length; i += 1) {
+        const raw = fetched.items[i];
+        try {
+          if (raw.type === 'song') {
+            const match = store
+              .listSongs()
+              .find((s) => s.title.trim().toLowerCase() === raw.title.trim().toLowerCase());
+            const item = buildScheduleItemFromInput(
+              {
+                type: 'song',
+                refId: match ? match.id : '',
+                title: raw.title,
+                author: raw.author,
+                lyrics: raw.lyrics || (match ? match.lyrics : raw.notes || ''),
+              },
+              i
+            );
+            scheduleItems.push(item);
+            added.push({ type: 'song', title: item.title, matchedLibrary: Boolean(match) });
+          } else if (raw.type === 'scripture') {
+            const item = buildScheduleItemFromInput(
+              {
+                type: 'scripture',
+                bibleId: res.value.bibleId,
+                reference: raw.reference,
+              },
+              i
+            );
+            scheduleItems.push(item);
+            added.push({ type: 'scripture', title: item.title });
+          }
+        } catch (err) {
+          unresolved.push({ item: raw, error: err.message });
+        }
+      }
+
+      if (res.value.replaceSchedule) {
+        presState.setSchedule({ title: fetched.title, items: scheduleItems }, '');
+      } else {
+        for (const item of scheduleItems) {
+          presState.addScheduleItem(item);
+        }
+      }
+
+      return {
+        ok: true,
+        source: fetched.source,
+        date: fetched.date,
+        title: fetched.title,
+        addedCount: added.length,
+        added,
+        unresolved,
+        schedule: presState.getSnapshot().schedule,
+      };
+    },
+  };
+}
+
+module.exports = { createCommands, parseBatchSongsText };
