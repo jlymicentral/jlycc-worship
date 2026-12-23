@@ -58,6 +58,14 @@
           </svg>
           <span class="tool-label">Remote<span class="tb-caret">⌄</span></span>
         </button>
+        <button id="btn-tb-listen" class="tool-btn listen-btn" title="Listen for Bible references (always confirms before displaying)" aria-pressed="false">
+          <svg class="tool-svg" viewBox="0 0 28 28" aria-hidden="true">
+            <rect x="10.5" y="4" width="7" height="12" rx="3.5" fill="#9ca3af" stroke="#d1d5db" stroke-width="0.8"/>
+            <path d="M7.5 13a6.5 6.5 0 0 0 13 0M14 19.5V23M10 23h8" fill="none" stroke="#9ca3af" stroke-width="1.8" stroke-linecap="round"/>
+            <circle id="listen-tb-dot" cx="21" cy="7" r="3.2" fill="#6b7280"/>
+          </svg>
+          <span class="tool-label" id="listen-tb-label">Listen</span>
+        </button>
       </div>
 
       <div class="topbar-group topbar-live">
@@ -485,6 +493,10 @@
             <div class="lib-footer-left">
               <button id="btn-scripture-add" class="foot-btn" title="Add to Schedule">＋ Sched</button>
               <button id="btn-scripture-live" class="foot-btn" title="Go Live">▸ Live</button>
+              <button id="btn-scripture-listen" class="foot-btn listen-foot-btn" title="Listen for spoken Bible verses" aria-pressed="false">
+                <span class="listen-dot" id="listen-scr-dot"></span>
+                <span id="listen-scr-label">Listen: OFF</span>
+              </button>
             </div>
             <span id="scripture-count" class="lib-footer-count">0 verses</span>
             <div class="lib-footer-right">
@@ -662,6 +674,9 @@
       <div id="modal-footer" class="modal-footer"></div>
     </div>
   </div>
+
+  <!-- Non-modal Listen Confirmation Popup (never auto-displays; never steals live focus) -->
+  <aside id="listen-popup" class="listen-popup hidden" role="status" aria-live="polite" aria-label="Detected Bible verse suggestion"></aside>
 
   <div id="toast" class="toast hidden"></div>
 

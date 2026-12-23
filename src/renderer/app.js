@@ -2782,6 +2782,16 @@
       slideLabels: [],
       advanced: { showLiveOnStartup: true, advanceScheduleAfterGoLive: true, preventDvdSpinDown: false, alwaysSaveStandalone: false, enableRemoteControl: true, remoteControlName: 'My Worship Remote' },
     }));
+    const listenDraft = JSON.parse(JSON.stringify(s.listenSettings || {
+      engine: 'whisper',
+      model: 'base',
+      micDeviceId: '',
+      confidenceThreshold: 0.65,
+      popupTimeoutSec: 20,
+      language: 'both',
+      alwaysAsk: true,
+      saveTranscriptLog: false,
+    }));
     let activeCat = 'mainOutput';
     let activeSubTab = 'general';
 
@@ -2796,6 +2806,7 @@
         <button type="button" class="ew-set-cat" data-cat="serviceIntervals">Service Intervals</button>
         <button type="button" class="ew-set-cat" data-cat="slideLabels">Slide Labels</button>
         <div class="ew-set-sep"></div>
+        <button type="button" class="ew-set-cat" data-cat="listen">Listen</button>
         <button type="button" class="ew-set-cat" data-cat="advanced">Advanced</button>
         <div class="ew-set-preview-box">
           <div class="ew-set-preview-screen">
@@ -2989,6 +3000,145 @@
         content.querySelector('#m-open-ws').addEventListener('click', openWsModal);
         content.querySelector('#m-open-api').addEventListener('click', openApiModal);
         content.querySelector('#m-open-midi').addEventListener('click', openMidiModal);
+      } else if (activeCat === 'listen') {
+        const isGoogle = listenDraft.engine === 'google';
+        const isMac = /mac/i.test(navigator.platform || '');
+        const permHint = isMac
+          ? 'macOS: System Settings > Privacy & Security > Microphone > enable My Worship.'
+          : 'Windows: Settings > Privacy & security > Microphone > allow desktop apps to access your microphone.';
+        content.innerHTML = `
+          <div class="ew-set-group">
+            <div class="ew-set-group-title">Speech-to-Text Engine</div>
+            <div class="ew-set-group-body">
+              <div class="ew-set-row">
+                <label>Engine</label>
+                <select id="ewl-engine">
+                  <option value="whisper"${!isGoogle ? ' selected' : ''}>Offline (whisper.cpp — audio stays on PC)</option>
+                  <option value="google"${isGoogle ? ' selected' : ''}>Online (Google Cloud STT via My AI — billed)</option>
+                </select>
+              </div>
+              ${isGoogle ? `<div class="listen-warn-box">Cost warning: Google Cloud Speech-to-Text sends live microphone audio to Google Cloud and bills your My AI project per minute.</div>` : ''}
+              <div class="ew-set-row">
+                <label>Whisper Model</label>
+                <select id="ewl-model">
+                  <option value="tiny"${listenDraft.model === 'tiny' ? ' selected' : ''}>Tiny (74 MB — fastest)</option>
+                  <option value="base"${listenDraft.model === 'base' ? ' selected' : ''}>Base (141 MB — balanced)</option>
+                  <option value="small"${listenDraft.model === 'small' ? ' selected' : ''}>Small (465 MB — accurate)</option>
+                </select>
+                <button id="ewl-dl-model" type="button" class="small">Download</button>
+              </div>
+              <div id="ewl-status" class="muted" style="font-size:11px;margin-top:4px;">Checking engine status…</div>
+            </div>
+          </div>
+          <div class="ew-set-group">
+            <div class="ew-set-group-title">Microphone</div>
+            <div class="ew-set-group-body">
+              <div class="ew-set-row">
+                <label>Input Device</label>
+                <select id="ewl-mic" style="flex:1;"><option value="">Default microphone</option></select>
+                <button id="ewl-meter-btn" type="button" class="small">Test Mic</button>
+              </div>
+              <div class="listen-meter-wrap"><div id="ewl-meter-fill" class="listen-meter-fill"></div></div>
+              <div class="muted" style="font-size:11px;margin-top:5px;">${escapeHtml(permHint)}</div>
+            </div>
+          </div>
+          <div class="ew-set-group">
+            <div class="ew-set-group-title">Detection &amp; Safety</div>
+            <div class="ew-set-group-body">
+              <div class="ew-set-row">
+                <label>Languages</label>
+                <select id="ewl-lang">
+                  <option value="both"${listenDraft.language === 'both' ? ' selected' : ''}>English + Tagalog (Taglish)</option>
+                  <option value="en"${listenDraft.language === 'en' ? ' selected' : ''}>English only</option>
+                  <option value="tl"${listenDraft.language === 'tl' ? ' selected' : ''}>Tagalog only</option>
+                </select>
+              </div>
+              <div class="ew-set-row">
+                <label>Confidence</label>
+                <input id="ewl-thresh" type="range" min="0.3" max="0.95" step="0.05" value="${listenDraft.confidenceThreshold}" style="flex:1;" />
+                <span id="ewl-thresh-val" class="muted" style="width:36px;text-align:right;">${Number(listenDraft.confidenceThreshold).toFixed(2)}</span>
+              </div>
+              <div class="ew-set-row">
+                <label>Popup timeout</label>
+                <input id="ewl-timeout" type="number" min="5" max="60" value="${listenDraft.popupTimeoutSec}" style="width:66px;" />
+                <span class="muted">seconds</span>
+              </div>
+              <label style="display:flex;align-items:center;gap:6px;margin-top:4px;opacity:0.85;">
+                <input type="checkbox" checked disabled /> Always ask in popup before displaying (fixed — no auto mode)
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;margin-top:4px;">
+                <input id="ewl-log" type="checkbox"${listenDraft.saveTranscriptLog ? ' checked' : ''} /> Save transcript log to disk (off = memory only, last 20 lines)
+              </label>
+            </div>
+          </div>
+        `;
+        content.querySelector('#ewl-engine').addEventListener('change', (e) => { listenDraft.engine = e.target.value; drawContent(); });
+        content.querySelector('#ewl-model').addEventListener('change', (e) => { listenDraft.model = e.target.value; });
+        content.querySelector('#ewl-lang').addEventListener('change', (e) => { listenDraft.language = e.target.value; });
+        content.querySelector('#ewl-thresh').addEventListener('input', (e) => {
+          listenDraft.confidenceThreshold = Number(e.target.value);
+          content.querySelector('#ewl-thresh-val').textContent = listenDraft.confidenceThreshold.toFixed(2);
+        });
+        content.querySelector('#ewl-timeout').addEventListener('input', (e) => {
+          listenDraft.popupTimeoutSec = Number(e.target.value) || 20;
+        });
+        content.querySelector('#ewl-log').addEventListener('change', (e) => {
+          listenDraft.saveTranscriptLog = e.target.checked;
+        });
+        const statusEl = content.querySelector('#ewl-status');
+        if (window.jly.listenStatus) {
+          window.jly.listenStatus().then((st) => {
+            if (!statusEl || !st) return;
+            statusEl.textContent = isGoogle ? (st.google && st.google.message) : (st.whisper && st.whisper.message);
+          }).catch(() => {});
+        }
+        content.querySelector('#ewl-dl-model').addEventListener('click', async () => {
+          if (!window.jly.listenDownloadModel) return;
+          statusEl.textContent = `Downloading ${listenDraft.model} model over HTTPS (SHA256 verified)…`;
+          const res = await window.jly.listenDownloadModel(listenDraft.model);
+          statusEl.textContent = res && res.ok ? `Downloaded ${res.modelId} (${res.sizeLabel}), SHA256 verified.` : ((res && res.error) || 'Download failed.');
+        });
+        const micSel = content.querySelector('#ewl-mic');
+        micSel.addEventListener('change', (e) => { listenDraft.micDeviceId = e.target.value; });
+        if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+          navigator.mediaDevices.enumerateDevices().then((devices) => {
+            const inputs = devices.filter((d) => d.kind === 'audioinput');
+            micSel.innerHTML = `<option value="">Default microphone</option>` + inputs.map((d) =>
+              `<option value="${escapeHtml(d.deviceId)}"${listenDraft.micDeviceId === d.deviceId ? ' selected' : ''}>${escapeHtml(d.label || 'Microphone')}</option>`
+            ).join('');
+          }).catch(() => {});
+        }
+        content.querySelector('#ewl-meter-btn').addEventListener('click', async () => {
+          const fill = content.querySelector('#ewl-meter-fill');
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            statusEl.textContent = 'Microphone API unavailable in this environment.';
+            return;
+          }
+          try {
+            const constraints = { audio: listenDraft.micDeviceId ? { deviceId: { exact: listenDraft.micDeviceId } } : true };
+            const stream = await navigator.mediaDevices.getUserMedia(constraints);
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const src = ctx.createMediaStreamSource(stream);
+            const analyser = ctx.createAnalyser();
+            analyser.fftSize = 256;
+            src.connect(analyser);
+            const data = new Uint8Array(analyser.frequencyBinCount);
+            let ticks = 0;
+            const timer = setInterval(() => {
+              analyser.getByteFrequencyData(data);
+              const avg = data.reduce((a, b) => a + b, 0) / data.length;
+              if (fill) fill.style.width = `${Math.min(100, Math.round((avg / 128) * 100))}%`;
+              ticks += 1;
+              if (ticks > 60) {
+                clearInterval(timer);
+                stream.getTracks().forEach((t) => t.stop());
+                ctx.close().catch(() => {});
+              }
+            }, 80);
+          } catch (err) {
+            statusEl.textContent = `Mic access error: ${err && err.message ? err.message : 'permission denied'}. ${permHint}`;
+          }
+        });
       }
     };
 
@@ -3013,7 +3163,7 @@
         label: 'OK',
         className: 'primary',
         onClick: async () => {
-          await window.jly.updateSettings({ ewSettings: ew });
+          await window.jly.updateSettings({ ewSettings: ew, listenSettings: listenDraft });
           const monSel = shell.querySelector('#ews-mon');
           if (monSel) {
             const displayId = Number(monSel.value);
@@ -3092,6 +3242,12 @@
         closeMenus();
       }
     });
+
+    // Listen (preacher verse detector) buttons
+    const tbListen = $('btn-tb-listen');
+    const scrListen = $('btn-scripture-listen');
+    if (tbListen) tbListen.addEventListener('click', toggleListen);
+    if (scrListen) scrListen.addEventListener('click', toggleListen);
 
     // Bottom panel collapse/expand toggle
     const collapseBtn = $('btn-bin-collapse');
@@ -3643,7 +3799,13 @@
         else if (action === 'selectAll') editSelectAll();
       });
     }
-    window.jly.onToast((t) => { if (t && t.message) toast(t.message, t.kind); });
+    window.jly.onToast((t) => { if (t && t.message) toast(t.message, t.kind); else if (t && t.text) toast(t.text, t.type); });
+    if (typeof window.jly.onListenStatus === 'function') {
+      window.jly.onListenStatus((st) => updateListenUI(st));
+    }
+    if (typeof window.jly.onListenPopup === 'function') {
+      window.jly.onListenPopup((popupState) => renderListenPopup(popupState));
+    }
     if (typeof window.jly.onVideoSeek === 'function') {
       window.jly.onVideoSeek((payload) => {
         if (!payload) return;
@@ -3688,6 +3850,183 @@
     renderThemes();
     if (appState.songs[0]) appState.selectedSongId = appState.songs[0].id;
     renderSongs();
+  }
+
+  // --- Listen (Preacher Verse Detector; always confirm in non-modal popup) ---
+  let listenState = { active: false, pausedReason: '', popup: { active: null, queue: [], pendingCount: 0 } };
+  let listenCountdownTimer = null;
+
+  function updateListenUI(st) {
+    if (st) listenState = { ...listenState, ...st };
+    const active = Boolean(listenState.active);
+    const paused = Boolean(listenState.pausedReason && !active);
+    const tb = $('btn-tb-listen');
+    const tbDot = $('listen-tb-dot');
+    const tbLbl = $('listen-tb-label');
+    const scr = $('btn-scripture-listen');
+    const scrDot = $('listen-scr-dot');
+    const scrLbl = $('listen-scr-label');
+    if (tb) {
+      tb.classList.toggle('active', active);
+      tb.classList.toggle('paused', paused);
+      tb.setAttribute('aria-pressed', String(active));
+    }
+    if (tbDot) tbDot.setAttribute('fill', active ? '#22c55e' : paused ? '#f59e0b' : '#6b7280');
+    if (tbLbl) tbLbl.textContent = active ? 'Listening' : paused ? 'Paused' : 'Listen';
+    if (scr) {
+      scr.classList.toggle('active', active);
+      scr.setAttribute('aria-pressed', String(active));
+    }
+    if (scrDot) {
+      scrDot.classList.toggle('active', active);
+      scrDot.classList.toggle('paused', paused);
+    }
+    if (scrLbl) scrLbl.textContent = active ? 'Listen: ON' : paused ? 'Listen: PAUSED' : 'Listen: OFF';
+  }
+
+  async function toggleListen() {
+    if (!window.jly.listenStart || !window.jly.listenStop) return;
+    if (listenState.active) {
+      const res = await window.jly.listenStop();
+      updateListenUI(res);
+      toast('Listen stopped');
+    } else {
+      const res = await window.jly.listenStart();
+      if (!res || !res.ok) {
+        updateListenUI(res && res.status ? res.status : { active: false });
+        toast((res && res.error) || 'Listen engine unavailable. Check Settings > Listen.', 'error');
+        return;
+      }
+      updateListenUI(res);
+      toast('Listen ON — proposals will appear in popup for confirmation.');
+    }
+  }
+
+  function renderListenPopup(popupState) {
+    const el = $('listen-popup');
+    if (!el) return;
+    if (listenCountdownTimer) {
+      clearInterval(listenCountdownTimer);
+      listenCountdownTimer = null;
+    }
+    const item = popupState && popupState.active ? popupState.active : null;
+    if (!item) {
+      el.classList.add('hidden');
+      el.innerHTML = '';
+      return;
+    }
+    const d = item.draft || {};
+    const books = (appState.bibleBooks && appState.bibleBooks.length)
+      ? appState.bibleBooks
+      : [];
+    const bookOpts = books.length
+      ? books.map((b, i) => `<option value="${i}"${i === d.bookIndex ? ' selected' : ''}>${escapeHtml(b.name || b)}</option>`).join('')
+      : `<option value="${Number(d.bookIndex) || 0}" selected>${escapeHtml(d.book || '')}</option>`;
+    const bibleOpts = (appState.bibles || []).map((b) =>
+      `<option value="${escapeHtml(b.id)}"${b.id === d.bibleId ? ' selected' : ''}>${escapeHtml(b.shortName || b.name || b.id)}</option>`
+    ).join('');
+    const altsHtml = (item.alternatives || []).length
+      ? `<div class="listen-alts">${item.alternatives.map((a, idx) =>
+        `<button type="button" class="listen-alt-btn" data-alt-idx="${idx}">${escapeHtml(a.reference || '')}</button>`
+      ).join('')}</div>`
+      : '';
+    const remainSec = Math.max(0, Math.ceil(((item.expiresAtMs || Date.now()) - Date.now()) / 1000));
+
+    el.innerHTML = `
+      <div class="listen-popup-hdr">
+        <span class="listen-popup-title">Heard Bible Verse</span>
+        <div class="listen-popup-meta">
+          <span class="listen-badge">${Math.min(popupState.pendingCount || 1, 3)}/3</span>
+          <span id="lp-timer">${remainSec}s</span>
+        </div>
+      </div>
+      <div class="listen-heard">“${escapeHtml(item.heard || '')}”</div>
+      <div class="listen-fields">
+        <select id="lp-book" aria-label="Book">${bookOpts}</select>
+        <input id="lp-ch" type="number" min="1" value="${Number(d.chapter) || 1}" aria-label="Chapter" title="Chapter" />
+        <input id="lp-vs" type="number" min="1" value="${Number(d.startVerse) || 1}" aria-label="Verse from" title="Verse from" />
+        <input id="lp-ve" type="number" min="1" value="${d.endVerse === null ? '' : Number(d.endVerse) || Number(d.startVerse) || 1}" aria-label="Verse to" title="Verse to (blank = full chapter)" placeholder="all" />
+      </div>
+      <div class="listen-ver-row">
+        <label for="lp-ver">Version</label>
+        <select id="lp-ver">${bibleOpts}</select>
+        <span class="muted" style="margin-left:auto;">${escapeHtml(d.reference || '')}</span>
+      </div>
+      <div class="listen-preview">${escapeHtml(d.previewText || '(Verse preview unavailable)')}</div>
+      ${altsHtml}
+      <div class="listen-actions">
+        <button id="lp-btn-preview" type="button" class="primary">Send to Preview</button>
+        <button id="lp-btn-live" type="button" class="btn-lp-live">Go Live</button>
+        <button id="lp-btn-dismiss" type="button" class="btn-lp-dismiss">Dismiss</button>
+      </div>
+    `;
+    el.classList.remove('hidden');
+
+    const sendEdit = () => {
+      const veRaw = el.querySelector('#lp-ve').value.trim();
+      window.jly.listenPopupAction({
+        action: 'edit',
+        id: item.id,
+        bibleId: el.querySelector('#lp-ver').value,
+        patch: {
+          bookIndex: Number(el.querySelector('#lp-book').value),
+          chapter: Number(el.querySelector('#lp-ch').value),
+          startVerse: Number(el.querySelector('#lp-vs').value),
+          endVerse: veRaw === '' ? null : Number(veRaw),
+          bibleId: el.querySelector('#lp-ver').value,
+        },
+      }).then((res) => { if (res && res.popup) renderListenPopup(res.popup); });
+    };
+
+    ['#lp-book', '#lp-ch', '#lp-vs', '#lp-ve', '#lp-ver'].forEach((sel) => {
+      const node = el.querySelector(sel);
+      if (node) node.addEventListener('change', sendEdit);
+    });
+    el.querySelectorAll('.listen-alt-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        window.jly.listenPopupAction({
+          action: 'selectAlt',
+          id: item.id,
+          altIndex: Number(btn.dataset.altIdx),
+          bibleId: d.bibleId,
+        }).then((res) => { if (res && res.popup) renderListenPopup(res.popup); });
+      });
+    });
+    el.querySelector('#lp-btn-preview').addEventListener('click', () => {
+      window.jly.listenPopupAction({ action: 'confirmPreview', id: item.id })
+        .then((res) => { if (res && res.popup) renderListenPopup(res.popup); });
+    });
+    el.querySelector('#lp-btn-live').addEventListener('click', () => {
+      window.jly.listenPopupAction({ action: 'confirmLive', id: item.id })
+        .then((res) => { if (res && res.popup) renderListenPopup(res.popup); });
+    });
+    el.querySelector('#lp-btn-dismiss').addEventListener('click', () => {
+      window.jly.listenPopupAction({ action: 'dismiss', id: item.id })
+        .then((res) => { if (res && res.popup) renderListenPopup(res.popup); });
+    });
+    el.onkeydown = (ev) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        window.jly.listenPopupAction({ action: 'dismiss', id: item.id })
+          .then((res) => { if (res && res.popup) renderListenPopup(res.popup); });
+      } else if (ev.key === 'Enter' && ev.target.tagName !== 'BUTTON') {
+        ev.preventDefault();
+        window.jly.listenPopupAction({ action: 'confirmPreview', id: item.id })
+          .then((res) => { if (res && res.popup) renderListenPopup(res.popup); });
+      }
+    };
+
+    listenCountdownTimer = setInterval(() => {
+      const tEl = el.querySelector('#lp-timer');
+      const r = Math.max(0, Math.ceil(((item.expiresAtMs || Date.now()) - Date.now()) / 1000));
+      if (tEl) tEl.textContent = `${r}s`;
+      if (r <= 0) {
+        clearInterval(listenCountdownTimer);
+        listenCountdownTimer = null;
+        window.jly.listenPopupAction({ action: 'dismiss', id: item.id })
+          .then((res) => { if (res && res.popup) renderListenPopup(res.popup); });
+      }
+    }, 1000);
   }
 
   init();
