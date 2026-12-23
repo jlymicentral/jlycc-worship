@@ -12,4 +12,6 @@ function subscribe(channel, cb) {
 contextBridge.exposeInMainWorld('jly', {
   getBootstrap: () => ipcRenderer.invoke('app:bootstrap'),
   onState: (cb) => subscribe('event:state', cb),
+  onVideoSeek: (cb) => subscribe('event:videoSeek', cb),
+  notifySeekSettled: () => ipcRenderer.send('video:seekSettled'),
 });

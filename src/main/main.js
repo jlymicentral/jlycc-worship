@@ -17,6 +17,8 @@ const { runSkill, applySkillPreview } = require('./ai-skills');
 const { parseLyrics } = require('../core/lyrics');
 const { normalizeBibleJson } = require('../core/scripture');
 const { serializeStandaloneSchedule } = require('../core/schedule');
+const { createDebouncedSeeker } = require('../core/video-marks');
+const { execFile } = require('node:child_process');
 const { pushRecentFile } = require('../core/recent');
 const { MIDI_ACTIONS, cloneDefaultMidiMap, parseMidiBytes, resolveMidi } = require('../core/midi');
 const {
@@ -39,6 +41,11 @@ let wsServer = null;
 let apiServer = null;
 let aiClient = null;
 const bibleCache = new Map();
+const outputSeeker = createDebouncedSeeker((payload) => {
+  if (outputWindow && !outputWindow.isDestroyed()) {
+    outputWindow.webContents.send('event:videoSeek', payload);
+  }
+}, { debounceMs: 150, timeoutMs: 1500 });
 
 function readCliArg(flag, fallback = '') {
   const idx = process.argv.indexOf(flag);
@@ -251,12 +258,22 @@ async function exportStandaloneScheduleDialog() {
   const mediaDir = path.join(app.getPath('userData'), 'media');
   const mediaList = store.listMedia();
   const mediaIds = new Set(mediaList.map((m) => m.id));
+  const videoMarksMap = {};
+  for (const m of mediaList) {
+    if (m.mediaType !== 'video') continue;
+    const info = commands.listMarks(m.id);
+    if (info && info.ok) {
+      videoMarksMap[m.id] = info;
+      if (m.filePath) videoMarksMap[m.filePath] = info;
+    }
+  }
 
   const json = serializeStandaloneSchedule(snapshot.schedule, {
     mediaDir,
     mediaIds,
     allowMissing: false,
     onInvalidMedia: 'drop',
+    videoMarks: videoMarksMap,
     resolveMedia(ref) {
       const byId = mediaList.find((m) => m.id === ref);
       const target = byId ? byId.filePath : ref;
@@ -1092,6 +1109,74 @@ function registerIpc() {
     return { ok: true, presentation: saved };
   });
 
+  // Video marks & loop
+  handle('marks:list', (videoId) => commands.listMarks(videoId));
+  handle('marks:add', (payload) => {
+    const res = commands.addMark(payload);
+    pushState();
+    return res;
+  });
+  handle('marks:update', (payload) => {
+    const res = commands.updateMark(payload);
+    pushState();
+    return res;
+  });
+  handle('marks:delete', (payload) => {
+    const res = commands.deleteMark(payload);
+    pushState();
+    return res;
+  });
+  handle('marks:setLoop', (payload) => {
+    const res = commands.setLoop(payload);
+    pushState();
+    return res;
+  });
+  handle('marks:jump', (payload) => commands.jumpToMark(payload));
+  ipcMain.on('video:seekSettled', () => outputSeeker.markSettled());
+  handle('marks:seekOutput', (payload) => {
+    if (!isPlainObject(payload) || !Number.isFinite(Number(payload.time)) || Number(payload.time) < 0) {
+      return { ok: false, error: 'Invalid seek time.' };
+    }
+    const accepted = outputSeeker.requestSeek({
+      videoId: cleanString(payload.videoId, 512),
+      time: Number(payload.time),
+      target: 'live',
+    });
+    return { ok: true, accepted, pending: outputSeeker.isPending() };
+  });
+  handle('marks:optimizeForLoop', async (videoId) => {
+    const mediaList = store.listMedia();
+    const id = cleanString(videoId, 512);
+    const media = mediaList.find((m) => m.id === id);
+    const srcPath = media ? media.filePath : id;
+    if (!srcPath || !fs.existsSync(srcPath)) {
+      return { ok: false, error: 'Source video file not found.' };
+    }
+    const outDir = path.join(app.getPath('userData'), 'media', 'optimized');
+    fs.mkdirSync(outDir, { recursive: true });
+    const baseName = path.basename(srcPath, path.extname(srcPath)).replace(/[^a-zA-Z0-9_-]/g, '_');
+    const outPath = path.join(outDir, `${baseName}-gop12-${Date.now()}.mp4`);
+    return new Promise((resolve) => {
+      execFile(
+        'ffmpeg',
+        ['-y', '-i', srcPath, '-c:v', 'libx264', '-g', '12', '-keyint_min', '12', '-sc_threshold', '0', '-movflags', '+faststart', '-c:a', 'copy', outPath],
+        { timeout: 120000 },
+        (err) => {
+          if (err) {
+            if (err.code === 'ENOENT') {
+              resolve({ ok: false, error: 'ffmpeg is not installed on this system.' });
+            } else {
+              resolve({ ok: false, error: `ffmpeg failed: ${err.message}` });
+            }
+            return;
+          }
+          const added = store.addMedia({ name: `${(media && media.name) || baseName} (Loop-Optimized)`, filePath: outPath, mediaType: 'video' });
+          resolve({ ok: true, media: { ...added, url: getFileUrl(added.filePath) } });
+        }
+      );
+    });
+  });
+
   // Schedule
   handle('schedule:add', (item) => commands.addScheduleItem(item));
   handle('schedule:remove', (index) => commands.removeScheduleItem(index));
@@ -1276,6 +1361,18 @@ async function boot() {
     schedulesDir: path.join(app.getPath('userData'), 'schedules'),
     mediaDir: path.join(app.getPath('userData'), 'media'),
     approvedSongsRoots: [path.join(app.getPath('userData'), 'songs')],
+    onVideoSeek: (payload) => {
+      if (payload.target === 'preview') {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('event:videoSeek', payload);
+        }
+      } else {
+        outputSeeker.requestSeek(payload);
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('event:videoSeek', payload);
+        }
+      }
+    },
   });
 
   aiClient = createAiClient({

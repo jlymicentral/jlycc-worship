@@ -214,6 +214,11 @@
         </div>
       </div>
 
+      <div id="video-marks-card" class="card hidden">
+        <div class="section-title">Video Marks</div>
+        <div id="video-marks-list" class="grid-2"></div>
+      </div>
+
       <div class="card">
         <div class="section-title">Schedule (tap to select)</div>
         <div id="schedule-list" class="schedule"></div>
@@ -299,6 +304,31 @@
         btnLogo.classList.toggle('active', Boolean(state.logo));
         btnBlack.classList.toggle('active', Boolean(state.black));
         btnClear.classList.toggle('active', Boolean(state.clear));
+
+        const marksCard = $('video-marks-card');
+        const marksList = $('video-marks-list');
+        const liveMarks = state.liveVideoMarks && Array.isArray(state.liveVideoMarks.marks) ? state.liveVideoMarks.marks : [];
+        const isLiveVideo = Boolean(state.liveSlide && state.liveSlide.mediaType === 'video');
+        if (marksCard && marksList) {
+          marksList.innerHTML = '';
+          if (isLiveVideo && liveMarks.length > 0) {
+            marksCard.classList.remove('hidden');
+            liveMarks.forEach((m) => {
+              const b = document.createElement('button');
+              b.type = 'button';
+              b.className = 'small';
+              const s = Math.max(0, Math.floor(Number(m.time) || 0));
+              const ts = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+              b.textContent = (m.name || 'Mark') + ' · ' + ts;
+              b.addEventListener('click', () => {
+                send({ cmd: 'jumpToMark', markId: m.id, videoId: state.liveVideoMarks.videoId || '' });
+              });
+              marksList.appendChild(b);
+            });
+          } else {
+            marksCard.classList.add('hidden');
+          }
+        }
 
         const items = state.schedule && Array.isArray(state.schedule.items) ? state.schedule.items : [];
         scheduleList.innerHTML = '';

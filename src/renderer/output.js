@@ -13,6 +13,57 @@
 
   let currentState = null;
   let countdownTimer = null;
+  let activeVideoUrl = '';
+  let activeVideoLoop = null;
+  let rvfcHandle = null;
+  const SEEK_LEAD_SEC = 0.08;
+
+  function computeNextLoopTime(current, loop, duration) {
+    if (!loop || !loop.loopOn) return null;
+    const dur = Number(duration);
+    const cur = Number(current);
+    if (!Number.isFinite(cur) || !Number.isFinite(dur) || dur <= 0) return null;
+    const start = loop.loopStart !== null && loop.loopStart !== undefined && Number.isFinite(Number(loop.loopStart))
+      ? Math.max(0, Math.min(dur, Number(loop.loopStart)))
+      : 0;
+    const end = loop.loopEnd !== null && loop.loopEnd !== undefined && Number.isFinite(Number(loop.loopEnd))
+      ? Math.max(0, Math.min(dur, Number(loop.loopEnd)))
+      : dur;
+    if (end <= start) return null;
+    if (cur >= Math.max(start, end - SEEK_LEAD_SEC) || cur >= dur - 0.001) return start;
+    return null;
+  }
+
+  function checkLoopJump() {
+    if (!mediaVideo || mediaVideo.style.display === 'none' || !activeVideoLoop) return;
+    const target = computeNextLoopTime(mediaVideo.currentTime, activeVideoLoop, mediaVideo.duration);
+    if (target !== null && Math.abs(mediaVideo.currentTime - target) > 0.05) {
+      mediaVideo.currentTime = target;
+    }
+  }
+
+  function scheduleRvfc() {
+    if (typeof mediaVideo.requestVideoFrameCallback !== 'function') return;
+    if (rvfcHandle !== null && typeof mediaVideo.cancelVideoFrameCallback === 'function') {
+      mediaVideo.cancelVideoFrameCallback(rvfcHandle);
+    }
+    const tick = () => {
+      checkLoopJump();
+      if (mediaVideo.style.display !== 'none' && activeVideoLoop && activeVideoLoop.loopOn) {
+        rvfcHandle = mediaVideo.requestVideoFrameCallback(tick);
+      } else {
+        rvfcHandle = null;
+      }
+    };
+    rvfcHandle = mediaVideo.requestVideoFrameCallback(tick);
+  }
+
+  mediaVideo.addEventListener('timeupdate', checkLoopJump);
+  mediaVideo.addEventListener('seeked', () => {
+    if (window.jly && typeof window.jly.notifySeekSettled === 'function') {
+      window.jly.notifySeekSettled();
+    }
+  });
 
   function applyTheme(theme) {
     if (!theme) {
@@ -155,11 +206,23 @@
 
     if (slide.mediaUrl && slide.mediaType === 'video') {
       mediaImg.style.display = 'none';
-      if (mediaVideo.getAttribute('src') !== slide.mediaUrl) {
+      const loopData = state.liveVideoMarks || null;
+      activeVideoLoop = loopData;
+      mediaVideo.loop = !(loopData && loopData.loopOn && (loopData.loopStart !== null || loopData.loopEnd !== null));
+      const isNewVideo = activeVideoUrl !== slide.mediaUrl || mediaVideo.getAttribute('src') !== slide.mediaUrl;
+      if (isNewVideo) {
+        activeVideoUrl = slide.mediaUrl;
         mediaVideo.src = slide.mediaUrl;
+        const startOffset = loopData && Number.isFinite(Number(loopData.startOffset)) ? Number(loopData.startOffset) : null;
+        if (startOffset !== null && startOffset > 0) {
+          mediaVideo.addEventListener('loadedmetadata', () => {
+            try { mediaVideo.currentTime = Math.min(startOffset, mediaVideo.duration || startOffset); } catch {}
+          }, { once: true });
+        }
       }
       mediaVideo.style.display = 'block';
       mediaVideo.play().catch(() => {});
+      scheduleRvfc();
     } else if (slide.mediaUrl && slide.mediaType === 'image') {
       mediaVideo.pause();
       mediaVideo.style.display = 'none';
@@ -183,6 +246,21 @@
   });
 
   window.jly.onState(render);
+  if (typeof window.jly.onVideoSeek === 'function') {
+    window.jly.onVideoSeek((payload) => {
+      if (!payload || payload.target !== 'live') return;
+      const t = Number(payload.time);
+      if (Number.isFinite(t) && t >= 0 && mediaVideo.style.display !== 'none') {
+        try {
+          mediaVideo.currentTime = mediaVideo.duration ? Math.min(t, mediaVideo.duration) : t;
+        } catch {
+          if (window.jly.notifySeekSettled) window.jly.notifySeekSettled();
+        }
+      } else if (window.jly.notifySeekSettled) {
+        window.jly.notifySeekSettled();
+      }
+    });
+  }
   window.jly.getBootstrap().then((res) => {
     if (res && res.ok) render(res.state);
   });

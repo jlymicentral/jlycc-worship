@@ -41,6 +41,16 @@ contextBridge.exposeInMainWorld('jly', {
   importMedia: () => ipcRenderer.invoke('media:import'),
   deleteMedia: (id) => ipcRenderer.invoke('media:delete', id),
 
+  // Video marks & loop
+  listMarks: (videoId) => ipcRenderer.invoke('marks:list', videoId),
+  addMark: (payload) => ipcRenderer.invoke('marks:add', payload),
+  updateMark: (payload) => ipcRenderer.invoke('marks:update', payload),
+  deleteMark: (payload) => ipcRenderer.invoke('marks:delete', payload),
+  setLoop: (payload) => ipcRenderer.invoke('marks:setLoop', payload),
+  jumpToMark: (payload) => ipcRenderer.invoke('marks:jump', payload),
+  seekOutputVideo: (payload) => ipcRenderer.invoke('marks:seekOutput', payload),
+  optimizeVideoForLoop: (videoId) => ipcRenderer.invoke('marks:optimizeForLoop', videoId),
+
   // Presentations
   listPresentations: () => ipcRenderer.invoke('presentations:list'),
   savePresentation: (pres) => ipcRenderer.invoke('presentations:save', pres),
@@ -112,4 +122,5 @@ contextBridge.exposeInMainWorld('jly', {
   onOpenModal: (cb) => subscribe('event:openModal', cb),
   onEditAction: (cb) => subscribe('event:editAction', cb),
   onToast: (cb) => subscribe('event:toast', cb),
+  onVideoSeek: (cb) => subscribe('event:videoSeek', cb),
 });

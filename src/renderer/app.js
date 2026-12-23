@@ -253,6 +253,396 @@
     textEl.textContent = slide.text || '';
   }
 
+  // --- Video Marks + Loop Panels (Preview & Live Output) ---
+  const vmState = {
+    preview: { videoId: '', data: null, seekTimer: null },
+    live: { videoId: '', data: null, seekTimer: null },
+    ctxMenu: null,
+  };
+
+  function closeVmCtxMenu() {
+    if (vmState.ctxMenu && vmState.ctxMenu.parentNode) {
+      vmState.ctxMenu.parentNode.removeChild(vmState.ctxMenu);
+    }
+    vmState.ctxMenu = null;
+  }
+
+  function getActiveVmTarget() {
+    const st = appState.state;
+    if (st && st.liveSlide && st.liveSlide.mediaType === 'video') return 'live';
+    if (st && st.previewSlide && st.previewSlide.mediaType === 'video') return 'preview';
+    return null;
+  }
+
+  function getVmDuration(prefix) {
+    const vid = $(`${prefix}-video`);
+    if (vid && Number.isFinite(vid.duration) && vid.duration > 0) return vid.duration;
+    const d = vmState[prefix].data && Number(vmState[prefix].data.duration);
+    return Number.isFinite(d) && d > 0 ? d : 0;
+  }
+
+  function getVmCurrentTime(prefix) {
+    const vid = $(`${prefix}-video`);
+    return vid && Number.isFinite(vid.currentTime) ? vid.currentTime : 0;
+  }
+
+  function seekVideoPanel(prefix, time, syncOutput = true) {
+    const vid = $(`${prefix}-video`);
+    const dur = getVmDuration(prefix);
+    const clamped = Math.max(0, dur > 0 ? Math.min(dur, Number(time) || 0) : (Number(time) || 0));
+    if (vid) {
+      try { vid.currentTime = clamped; } catch {}
+    }
+    const seekEl = $(`${prefix}-vm-seek`);
+    if (seekEl) seekEl.value = String(clamped);
+    const timeEl = $(`${prefix}-vm-time`);
+    if (timeEl) timeEl.textContent = `${formatTime(clamped)} / ${formatTime(dur)}`;
+    if (prefix === 'live' && syncOutput && window.jly && typeof window.jly.seekOutputVideo === 'function') {
+      window.jly.seekOutputVideo({ videoId: vmState.live.videoId, time: clamped });
+    }
+  }
+
+  function openMarkContextMenu(e, prefix, mark) {
+    e.preventDefault();
+    e.stopPropagation();
+    closeVmCtxMenu();
+    const menu = document.createElement('div');
+    menu.className = 'vm-ctx-menu';
+    menu.style.left = `${Math.min(window.innerWidth - 165, e.clientX)}px`;
+    menu.style.top = `${Math.min(window.innerHeight - 130, e.clientY)}px`;
+
+    const videoId = vmState[prefix].videoId;
+    const duration = getVmDuration(prefix);
+    const items = [
+      {
+        label: 'Loop from here',
+        action: async () => {
+          const res = await window.jly.setLoop({ videoId, startId: mark.id, loopOn: true, duration });
+          if (res && res.ok) toast(`Loop start: ${mark.name} (${formatTime(mark.time)})`);
+          else if (res && res.error) toast(res.error, 'error');
+        },
+      },
+      {
+        label: 'Loop to here',
+        action: async () => {
+          const res = await window.jly.setLoop({ videoId, endId: mark.id, loopOn: true, duration });
+          if (res && res.ok) toast(`Loop end: ${mark.name} (${formatTime(mark.time)})`);
+          else if (res && res.error) toast(res.error, 'error');
+        },
+      },
+      {
+        label: 'Rename',
+        action: () => startInlineMarkRename(prefix, mark),
+      },
+      {
+        label: 'Delete',
+        danger: true,
+        action: async () => {
+          const res = await window.jly.deleteMark({ videoId, id: mark.id });
+          if (res && !res.ok && res.error) toast(res.error, 'error');
+        },
+      },
+    ];
+    items.forEach((it) => {
+      const btn = document.createElement('button');
+      if (it.danger) btn.className = 'danger';
+      btn.textContent = it.label;
+      btn.addEventListener('click', () => {
+        closeVmCtxMenu();
+        it.action();
+      });
+      menu.appendChild(btn);
+    });
+    document.body.appendChild(menu);
+    vmState.ctxMenu = menu;
+  }
+
+  function startInlineMarkRename(prefix, mark) {
+    const chip = document.querySelector(`#${prefix}-vm-list .vm-chip[data-mark-id="${CSS.escape(mark.id)}"]`);
+    if (!chip) return;
+    chip.innerHTML = '';
+    const input = document.createElement('input');
+    input.className = 'vm-inline-rename';
+    input.type = 'text';
+    input.maxLength = 40;
+    input.value = mark.name || '';
+    const commit = async () => {
+      const nextName = input.value.trim().slice(0, 40);
+      if (nextName && nextName !== mark.name) {
+        const res = await window.jly.updateMark({
+          videoId: vmState[prefix].videoId,
+          id: mark.id,
+          name: nextName,
+          duration: getVmDuration(prefix),
+        });
+        if (res && !res.ok && res.error) toast(res.error, 'error');
+      } else {
+        renderVideoMarksPanel(prefix, appState.state && appState.state[`${prefix}Slide`], vmState[prefix].data);
+      }
+    };
+    input.addEventListener('keydown', (ev) => {
+      ev.stopPropagation();
+      if (ev.key === 'Enter') { ev.preventDefault(); commit(); }
+      else if (ev.key === 'Escape') {
+        renderVideoMarksPanel(prefix, appState.state && appState.state[`${prefix}Slide`], vmState[prefix].data);
+      }
+    });
+    input.addEventListener('blur', commit);
+    chip.appendChild(input);
+    input.focus();
+    input.select();
+  }
+
+  function renderVideoMarksPanel(prefix, slide, marksData) {
+    const panel = $(`${prefix}-video-marks`);
+    if (!panel) return;
+    const isVideo = Boolean(slide && slide.mediaType === 'video' && slide.mediaPath);
+    panel.classList.toggle('hidden', !isVideo);
+    if (!isVideo) {
+      vmState[prefix].videoId = '';
+      vmState[prefix].data = null;
+      return;
+    }
+
+    vmState[prefix].videoId = slide.mediaPath;
+    const data = marksData || { marks: [], loopStart: null, loopEnd: null, loopOn: false, startOffset: null, duration: 0 };
+    vmState[prefix].data = data;
+
+    const vid = $(`${prefix}-video`);
+    const dur = getVmDuration(prefix);
+    const cur = getVmCurrentTime(prefix);
+    const seekEl = $(`${prefix}-vm-seek`);
+    const timeEl = $(`${prefix}-vm-time`);
+    if (seekEl) {
+      seekEl.max = String(dur > 0 ? dur : 100);
+      seekEl.value = String(dur > 0 ? Math.min(dur, cur) : cur);
+    }
+    if (timeEl) timeEl.textContent = `${formatTime(cur)} / ${formatTime(dur)}`;
+
+    const loopBtn = $(`${prefix}-vm-loop-toggle`);
+    if (loopBtn) loopBtn.classList.toggle('active', Boolean(data.loopOn));
+
+    const playBtn = $(`${prefix}-vm-play`);
+    if (playBtn && vid) playBtn.textContent = vid.paused ? '▶' : '❚❚';
+
+    const markersBox = $(`${prefix}-vm-markers`);
+    const loopBand = $(`${prefix}-vm-loop-band`);
+    if (loopBand) {
+      if (data.loopOn && dur > 0 && (data.loopStart !== null || data.loopEnd !== null)) {
+        const s = data.loopStart !== null ? Math.max(0, Math.min(dur, data.loopStart)) : 0;
+        const e = data.loopEnd !== null ? Math.max(s, Math.min(dur, data.loopEnd)) : dur;
+        const leftPct = (s / dur) * 100;
+        const widthPct = Math.max(0, ((e - s) / dur) * 100);
+        loopBand.style.left = `${leftPct * 0.72}%`;
+        loopBand.style.width = `${widthPct * 0.72}%`;
+        loopBand.classList.remove('hidden');
+      } else {
+        loopBand.classList.add('hidden');
+      }
+    }
+
+    const marks = Array.isArray(data.marks) ? data.marks : [];
+    if (markersBox) {
+      markersBox.innerHTML = '';
+      if (dur > 0) {
+        marks.forEach((m) => {
+          const pin = document.createElement('button');
+          pin.type = 'button';
+          pin.className = 'vm-pin';
+          if (data.loopStart !== null && Math.abs(m.time - data.loopStart) < 0.05) pin.classList.add('is-loop-start');
+          if (data.loopEnd !== null && Math.abs(m.time - data.loopEnd) < 0.05) pin.classList.add('is-loop-end');
+          pin.style.left = `${Math.max(0, Math.min(100, (m.time / dur) * 100))}%`;
+          pin.title = `${m.name} (${formatTime(m.time)}) — click jump, drag move, right-click menu`;
+          pin.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            seekVideoPanel(prefix, m.time, true);
+          });
+          pin.addEventListener('contextmenu', (ev) => openMarkContextMenu(ev, prefix, m));
+          pin.addEventListener('mousedown', (ev) => {
+            if (ev.button !== 0) return;
+            const rect = markersBox.getBoundingClientRect();
+            const startX = ev.clientX;
+            let moved = false;
+            const onMove = (mv) => {
+              if (Math.abs(mv.clientX - startX) < 3) return;
+              moved = true;
+              const pct = Math.max(0, Math.min(1, (mv.clientX - rect.left) / Math.max(1, rect.width)));
+              pin.style.left = `${pct * 100}%`;
+            };
+            const onUp = async (up) => {
+              window.removeEventListener('mousemove', onMove);
+              window.removeEventListener('mouseup', onUp);
+              if (!moved) return;
+              const pct = Math.max(0, Math.min(1, (up.clientX - rect.left) / Math.max(1, rect.width)));
+              const newTime = pct * dur;
+              await window.jly.updateMark({ videoId: vmState[prefix].videoId, id: m.id, time: newTime, duration: dur });
+            };
+            window.addEventListener('mousemove', onMove);
+            window.addEventListener('mouseup', onUp);
+          });
+          markersBox.appendChild(pin);
+        });
+      }
+    }
+
+    const listBox = $(`${prefix}-vm-list`);
+    if (listBox) {
+      listBox.innerHTML = '';
+      marks.forEach((m, idx) => {
+        const chip = document.createElement('span');
+        chip.className = 'vm-chip';
+        chip.dataset.markId = m.id;
+        chip.draggable = true;
+        chip.innerHTML = `<span class="vm-chip-name">${escapeHtml(m.name || `Mark ${idx + 1}`)}</span><span class="vm-chip-time">${formatTime(m.time)}</span><span class="vm-chip-del" title="Delete mark">×</span>`;
+        chip.addEventListener('click', (ev) => {
+          if (ev.target && ev.target.classList.contains('vm-chip-del')) {
+            ev.stopPropagation();
+            window.jly.deleteMark({ videoId: vmState[prefix].videoId, id: m.id });
+            return;
+          }
+          seekVideoPanel(prefix, m.time, true);
+        });
+        chip.addEventListener('dblclick', (ev) => {
+          ev.stopPropagation();
+          startInlineMarkRename(prefix, m);
+        });
+        chip.addEventListener('contextmenu', (ev) => openMarkContextMenu(ev, prefix, m));
+        chip.addEventListener('dragstart', (ev) => {
+          ev.dataTransfer.setData('text/plain', m.id);
+        });
+        chip.addEventListener('dragover', (ev) => ev.preventDefault());
+        chip.addEventListener('drop', async (ev) => {
+          ev.preventDefault();
+          const draggedId = ev.dataTransfer.getData('text/plain');
+          if (!draggedId || draggedId === m.id) return;
+          const targetTime = idx === 0 ? Math.max(0, m.time - 0.1) : m.time + 0.05;
+          await window.jly.updateMark({
+            videoId: vmState[prefix].videoId,
+            id: draggedId,
+            time: targetTime,
+            duration: dur,
+          });
+        });
+        listBox.appendChild(chip);
+      });
+    }
+  }
+
+  function wireVideoMarksPanel(prefix) {
+    const vid = $(`${prefix}-video`);
+    const seekEl = $(`${prefix}-vm-seek`);
+    const playBtn = $(`${prefix}-vm-play`);
+    const addBtn = $(`${prefix}-vm-add`);
+    const inBtn = $(`${prefix}-vm-loop-start`);
+    const outBtn = $(`${prefix}-vm-loop-end`);
+    const loopBtn = $(`${prefix}-vm-loop-toggle`);
+    const offBtn = $(`${prefix}-vm-start-offset`);
+    const optBtn = $(`${prefix}-vm-optimize`);
+
+    if (vid) {
+      vid.addEventListener('loadedmetadata', () => {
+        renderVideoMarksPanel(prefix, appState.state && appState.state[`${prefix}Slide`], vmState[prefix].data);
+      });
+      vid.addEventListener('timeupdate', () => {
+        const dur = getVmDuration(prefix);
+        const cur = getVmCurrentTime(prefix);
+        if (seekEl && dur > 0) {
+          seekEl.max = String(dur);
+          seekEl.value = String(Math.min(dur, cur));
+        }
+        const timeEl = $(`${prefix}-vm-time`);
+        if (timeEl) timeEl.textContent = `${formatTime(cur)} / ${formatTime(dur)}`;
+        const d = vmState[prefix].data;
+        if (prefix === 'preview' && d && d.loopOn && dur > 0) {
+          const s = d.loopStart !== null && d.loopStart !== undefined ? Math.max(0, Math.min(dur, d.loopStart)) : 0;
+          const e = d.loopEnd !== null && d.loopEnd !== undefined ? Math.max(s, Math.min(dur, d.loopEnd)) : dur;
+          if (e > s && cur >= Math.max(s, e - 0.08)) {
+            vid.currentTime = s;
+          }
+        }
+      });
+      vid.addEventListener('play', () => { if (playBtn) playBtn.textContent = '❚❚'; });
+      vid.addEventListener('pause', () => { if (playBtn) playBtn.textContent = '▶'; });
+    }
+    if (seekEl) {
+      seekEl.addEventListener('input', () => {
+        seekVideoPanel(prefix, Number(seekEl.value), true);
+      });
+    }
+    if (playBtn && vid) {
+      playBtn.addEventListener('click', () => {
+        if (vid.paused) vid.play().catch(() => {});
+        else vid.pause();
+      });
+    }
+    if (addBtn) {
+      addBtn.addEventListener('click', async () => {
+        const videoId = vmState[prefix].videoId;
+        if (!videoId) return;
+        const t = getVmCurrentTime(prefix);
+        const dur = getVmDuration(prefix);
+        const count = (vmState[prefix].data && Array.isArray(vmState[prefix].data.marks)) ? vmState[prefix].data.marks.length : 0;
+        const res = await window.jly.addMark({ videoId, time: t, name: `Mark ${count + 1}`, duration: dur });
+        if (res && !res.ok && res.error) toast(res.error, 'error');
+      });
+    }
+    if (inBtn) {
+      inBtn.addEventListener('click', async () => {
+        const videoId = vmState[prefix].videoId;
+        if (!videoId) return;
+        const res = await window.jly.setLoop({ videoId, startTime: getVmCurrentTime(prefix), duration: getVmDuration(prefix) });
+        if (res && res.ok) toast('Loop start set');
+        else if (res && res.error) toast(res.error, 'error');
+      });
+    }
+    if (outBtn) {
+      outBtn.addEventListener('click', async () => {
+        const videoId = vmState[prefix].videoId;
+        if (!videoId) return;
+        const res = await window.jly.setLoop({ videoId, endTime: getVmCurrentTime(prefix), duration: getVmDuration(prefix) });
+        if (res && res.ok) toast('Loop end set');
+        else if (res && res.error) toast(res.error, 'error');
+      });
+    }
+    if (loopBtn) {
+      loopBtn.addEventListener('click', async () => {
+        const videoId = vmState[prefix].videoId;
+        if (!videoId) return;
+        const curOn = Boolean(vmState[prefix].data && vmState[prefix].data.loopOn);
+        const res = await window.jly.setLoop({ videoId, loopOn: !curOn, duration: getVmDuration(prefix) });
+        if (res && res.ok) toast(`Loop ${!curOn ? 'ON' : 'OFF'}`);
+        else if (res && res.error) toast(res.error, 'error');
+      });
+    }
+    if (offBtn) {
+      offBtn.addEventListener('click', async () => {
+        const videoId = vmState[prefix].videoId;
+        if (!videoId) return;
+        const start = vmState[prefix].data && vmState[prefix].data.loopStart !== null
+          ? vmState[prefix].data.loopStart
+          : getVmCurrentTime(prefix);
+        const res = await window.jly.setLoop({ videoId, startOffset: start, duration: getVmDuration(prefix) });
+        if (res && res.ok) toast(`Start offset: ${formatTime(start)}`);
+        else if (res && res.error) toast(res.error, 'error');
+      });
+    }
+    if (optBtn) {
+      optBtn.addEventListener('click', async () => {
+        const videoId = vmState[prefix].videoId;
+        if (!videoId) return;
+        toast('Optimizing video for seamless loop (keyframe every 12 frames)...');
+        const res = await window.jly.optimizeVideoForLoop(videoId);
+        if (res && res.ok) {
+          toast('Loop-optimized copy added to Media library.');
+          const media = await window.jly.listMedia();
+          if (Array.isArray(media)) { appState.media = media; renderMedia(); }
+        } else {
+          toast((res && res.error) || 'Optimize failed', 'error');
+        }
+      });
+    }
+  }
+
   // --- Presentation Timeline Playback ---
   function stopPresTimer() {
     if (appState.presTimer) {
@@ -516,6 +906,7 @@
       (idx) => window.jly.goLive(st.previewItemIndex, idx)
     );
     updatePresTimelineUi();
+    renderVideoMarksPanel('preview', st.previewSlide, st.previewVideoMarks);
 
     const liveCount = st.liveItem && Array.isArray(st.liveItem.slides) ? st.liveItem.slides.length : 0;
     const liveTitle = st.liveItem ? st.liveItem.title : 'Standby';
@@ -536,6 +927,7 @@
       appState.liveViewMode,
       (idx) => window.jly.setLiveSlide(idx)
     );
+    renderVideoMarksPanel('live', st.liveSlide, st.liveVideoMarks);
 
     $('btn-logo').classList.toggle('active-flag', Boolean(st.logo));
     $('btn-clear').classList.toggle('active-flag', Boolean(st.clear));
@@ -2341,10 +2733,44 @@
         window.jly.command('clear');
       } else if (e.key === 'l' || e.key === 'L') {
         window.jly.command('logo');
+      } else if (e.key === 'm' || e.key === 'M') {
+        const target = getActiveVmTarget();
+        if (target) {
+          const btn = $(`${target}-vm-add`);
+          if (btn) btn.click();
+        }
+      } else if (e.key >= '1' && e.key <= '9') {
+        const target = getActiveVmTarget();
+        const marks = target && vmState[target].data && Array.isArray(vmState[target].data.marks) ? vmState[target].data.marks : [];
+        const idx = Number(e.key) - 1;
+        if (marks[idx]) {
+          e.preventDefault();
+          seekVideoPanel(target, marks[idx].time, true);
+        }
+      } else if (e.key === '[' || e.key === ']') {
+        const target = getActiveVmTarget();
+        const marks = target && vmState[target].data && Array.isArray(vmState[target].data.marks) ? vmState[target].data.marks : [];
+        if (target && marks.length > 0) {
+          e.preventDefault();
+          const cur = getVmCurrentTime(target);
+          let pick = null;
+          if (e.key === ']') {
+            pick = marks.find((m) => m.time > cur + 0.05) || null;
+          } else {
+            for (let i = marks.length - 1; i >= 0; i -= 1) {
+              if (marks[i].time < cur - 0.05) { pick = marks[i]; break; }
+            }
+          }
+          if (pick) seekVideoPanel(target, pick.time, true);
+        }
       } else if (e.key === 'Escape') {
         closeMenus();
+        closeVmCtxMenu();
       }
     });
+    document.addEventListener('click', closeVmCtxMenu);
+    wireVideoMarksPanel('preview');
+    wireVideoMarksPanel('live');
   }
 
   // --- Bootstrap ---
@@ -2383,6 +2809,13 @@
       });
     }
     window.jly.onToast((t) => { if (t && t.message) toast(t.message, t.kind); });
+    if (typeof window.jly.onVideoSeek === 'function') {
+      window.jly.onVideoSeek((payload) => {
+        if (!payload) return;
+        const prefix = payload.target === 'preview' ? 'preview' : 'live';
+        seekVideoPanel(prefix, Number(payload.time), false);
+      });
+    }
 
     const boot = await window.jly.getBootstrap();
     if (!boot || !boot.ok) {
