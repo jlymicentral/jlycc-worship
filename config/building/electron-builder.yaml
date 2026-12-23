@@ -1,6 +1,7 @@
 appId: com.jlycc.myworship
 productName: My Worship
 artifactName: My-Worship-${version}-${os}-${arch}.${ext}
+publish: null
 electronLanguages:
     - en-US
 
