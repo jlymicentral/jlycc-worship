@@ -864,7 +864,16 @@
           <div class="sched-note-line">${escapeHtml(item.notes || 'notes')}</div>
         </div>
         <span class="muted" style="font-size:10px;">${idx === st.liveItemIndex ? 'LIVE' : ''}</span>
+        <button type="button" class="sched-share-btn" title="Share this schedule item with a presenter" data-share-item="${escapeHtml(item.id || '')}">Share</button>
       `;
+
+      const shareBtn = row.querySelector('.sched-share-btn');
+      if (shareBtn) {
+        shareBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openSettingsModal('share', { itemIds: item.id ? [item.id] : [], label: item.title || '' });
+        });
+      }
 
       row.querySelector('.sched-exp-btn').addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1146,8 +1155,13 @@
     userCols.forEach((col) => {
       const btn = document.createElement('button');
       btn.className = `tree-item${appState.activeCollectionId === col.id ? ' active' : ''}`;
-      btn.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(col.name)}</span><span class="tree-del" data-del-col="${escapeHtml(col.id)}" title="Delete collection">✕</span>`;
+      btn.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(col.name)}</span><span style="display:flex;gap:4px;align-items:center;"><span class="tree-share" data-share-col="${escapeHtml(col.id)}" title="Share collection">↗</span><span class="tree-del" data-del-col="${escapeHtml(col.id)}" title="Delete collection">✕</span></span>`;
       btn.addEventListener('click', (e) => {
+        if (e.target.getAttribute('data-share-col')) {
+          e.stopPropagation();
+          openSettingsModal('share', { collectionIds: [col.id], label: col.name || '' });
+          return;
+        }
         if (e.target.getAttribute('data-del-col')) {
           e.stopPropagation();
           window.jly.deleteCollection(col.id).then(async () => {
@@ -2771,7 +2785,7 @@
   }
 
   // --- EW-style Settings Dialog (dark-only, refs: live/set-*.png) ---
-  async function openSettingsModal() {
+  async function openSettingsModal(initialCat = 'mainOutput', sharePreselect = null) {
     const s = appState.settings || {};
     const displays = (await window.jly.getDisplays()) || appState.displays || [];
     const ew = JSON.parse(JSON.stringify(s.ewSettings || {
@@ -2792,22 +2806,23 @@
       alwaysAsk: true,
       saveTranscriptLog: false,
     }));
-    let activeCat = 'mainOutput';
+    let activeCat = initialCat || 'mainOutput';
     let activeSubTab = 'general';
 
     const shell = document.createElement('div');
     shell.className = 'ew-settings-shell';
     shell.innerHTML = `
       <nav class="ew-set-nav">
-        <button type="button" class="ew-set-cat active" data-cat="mainOutput">Main Output</button>
-        <button type="button" class="ew-set-cat" data-cat="alternateOutput">Alternate Output</button>
-        <button type="button" class="ew-set-cat" data-cat="foldback">Foldback</button>
+        <button type="button" class="ew-set-cat${activeCat === 'mainOutput' ? ' active' : ''}" data-cat="mainOutput">Main Output</button>
+        <button type="button" class="ew-set-cat${activeCat === 'alternateOutput' ? ' active' : ''}" data-cat="alternateOutput">Alternate Output</button>
+        <button type="button" class="ew-set-cat${activeCat === 'foldback' ? ' active' : ''}" data-cat="foldback">Foldback</button>
         <div class="ew-set-sep"></div>
-        <button type="button" class="ew-set-cat" data-cat="serviceIntervals">Service Intervals</button>
-        <button type="button" class="ew-set-cat" data-cat="slideLabels">Slide Labels</button>
+        <button type="button" class="ew-set-cat${activeCat === 'serviceIntervals' ? ' active' : ''}" data-cat="serviceIntervals">Service Intervals</button>
+        <button type="button" class="ew-set-cat${activeCat === 'slideLabels' ? ' active' : ''}" data-cat="slideLabels">Slide Labels</button>
         <div class="ew-set-sep"></div>
-        <button type="button" class="ew-set-cat" data-cat="listen">Listen</button>
-        <button type="button" class="ew-set-cat" data-cat="advanced">Advanced</button>
+        <button type="button" class="ew-set-cat${activeCat === 'listen' ? ' active' : ''}" data-cat="listen">Listen</button>
+        <button type="button" class="ew-set-cat${activeCat === 'share' ? ' active' : ''}" data-cat="share">Share</button>
+        <button type="button" class="ew-set-cat${activeCat === 'advanced' ? ' active' : ''}" data-cat="advanced">Advanced</button>
         <div class="ew-set-preview-box">
           <div class="ew-set-preview-screen">
             <span class="ew-set-badge">12, 5</span>
@@ -3139,6 +3154,189 @@
             statusEl.textContent = `Mic access error: ${err && err.message ? err.message : 'permission denied'}. ${permHint}`;
           }
         });
+      } else if (activeCat === 'share') {
+        const preCols = new Set((sharePreselect && sharePreselect.collectionIds) || []);
+        const preItems = new Set((sharePreselect && sharePreselect.itemIds) || []);
+        const preLabel = (sharePreselect && sharePreselect.label) || '';
+        const userCols = (appState.collections || []).filter((c) => c.kind !== 'system');
+        const schedItems = (appState.state && appState.state.schedule && appState.state.schedule.items) || [];
+
+        content.innerHTML = `
+          <div class="ew-set-section">Presenter Share Link</div>
+          <div class="share-form">
+            <label class="ew-set-label">Label (e.g. "Pastor Mike - Sunday Jan 5")</label>
+            <input type="text" id="sh-label" class="ew-set-input" placeholder="Pastor Mike - Sunday" value="${escapeHtml(preLabel)}" />
+            <div class="share-scope-grid">
+              <div>
+                <div class="ew-set-subhdr">Collections</div>
+                <div id="sh-cols" class="share-check-list">
+                  ${userCols.length ? userCols.map((c) => `
+                    <label class="share-check"><input type="checkbox" data-col-id="${escapeHtml(c.id)}"${preCols.has(c.id) ? ' checked' : ''} /> ${escapeHtml(c.name)}</label>
+                  `).join('') : '<div class="muted" style="font-size:11px;">No custom collections yet.</div>'}
+                </div>
+              </div>
+              <div>
+                <div class="ew-set-subhdr">Schedule Items</div>
+                <div id="sh-items" class="share-check-list">
+                  ${schedItems.length ? schedItems.map((it) => `
+                    <label class="share-check"><input type="checkbox" data-item-id="${escapeHtml(it.id || '')}"${preItems.has(it.id) ? ' checked' : ''} /> ${escapeHtml(it.title || 'Untitled')}</label>
+                  `).join('') : '<div class="muted" style="font-size:11px;">No schedule items loaded.</div>'}
+                </div>
+              </div>
+            </div>
+            <label class="share-check" style="margin-top:6px;">
+              <input type="checkbox" id="sh-require-req" /> Presenter must request control (Ask → Approve/Deny)
+            </label>
+            <div style="margin-top:8px;display:flex;gap:8px;align-items:center;">
+              <button type="button" id="sh-create-btn" class="primary">Share (starts 4-day countdown)</button>
+              <span class="muted" style="font-size:11px;">Hard auto-expire at 96h. Collections/slides are never deleted.</span>
+            </div>
+            <div id="sh-created-box" class="share-created-box" style="display:none;"></div>
+          </div>
+
+          <div class="ew-set-section" style="margin-top:14px;">Active & Recent Links</div>
+          <div id="sh-links-list" class="share-links-list"><div class="muted" style="font-size:11px;">Loading…</div></div>
+
+          <div class="ew-set-section" style="margin-top:14px;">Public access via Tailscale Funnel</div>
+          <div id="sh-funnel-box" class="share-funnel-box"><div class="muted" style="font-size:11px;">Checking presenter server…</div></div>
+        `;
+
+        const renderLinks = (shares) => {
+          const box = content.querySelector('#sh-links-list');
+          if (!box) return;
+          if (!Array.isArray(shares) || shares.length === 0) {
+            box.innerHTML = '<div class="muted" style="font-size:11px;">No share links created yet.</div>';
+            return;
+          }
+          box.innerHTML = shares.map((sh) => {
+            const expired = sh.presenterState === 'expired' || Boolean(sh.revokedAt);
+            const scopeCount = ((sh.scope && sh.scope.collectionIds && sh.scope.collectionIds.length) || 0) +
+              ((sh.scope && sh.scope.itemIds && sh.scope.itemIds.length) || 0);
+            const lastAct = Array.isArray(sh.activity) && sh.activity[0]
+              ? `${escapeHtml(sh.activity[0].who)}: ${escapeHtml(sh.activity[0].what)}`
+              : '—';
+            const lastSeen = sh.lastSeenAt ? new Date(sh.lastSeenAt).toLocaleString() : 'never';
+            return `
+              <div class="share-link-row${expired ? ' is-expired' : ''}">
+                <div class="share-link-main">
+                  <div><strong>${escapeHtml(sh.label)}</strong> <span class="share-badge share-badge-${escapeHtml(sh.presenterState || 'preview')}">${escapeHtml(sh.presenterState || 'preview')}</span></div>
+                  <div class="muted" style="font-size:11px;">Scope: ${scopeCount} item(s) · ${escapeHtml(sh.remainingText || '')} · Last seen: ${escapeHtml(lastSeen)}</div>
+                  <div class="muted" style="font-size:10.5px;">Activity: ${lastAct}</div>
+                </div>
+                <div class="share-link-actions">
+                  ${!expired ? `
+                    <button type="button" data-sh-handover="${escapeHtml(sh.id)}" data-active="${sh.handoverActive ? '0' : '1'}">${sh.handoverActive ? 'Take back (ESC)' : 'Hand over'}</button>
+                    <button type="button" data-sh-extend="${escapeHtml(sh.id)}"${(sh.extendedCount || 0) >= 1 ? ' disabled title="Already extended or at 96h cap"' : ''}>Extend once</button>
+                    <button type="button" class="danger" data-sh-revoke="${escapeHtml(sh.id)}">Revoke now</button>
+                  ` : ''}
+                </div>
+              </div>
+            `;
+          }).join('');
+
+          box.querySelectorAll('[data-sh-handover]').forEach((b) => {
+            b.addEventListener('click', async () => {
+              await window.jly.shareHandover({ id: b.dataset.shHandover, active: b.dataset.active === '1' });
+              const list = await window.jly.shareList();
+              renderLinks(list);
+            });
+          });
+          box.querySelectorAll('[data-sh-extend]').forEach((b) => {
+            b.addEventListener('click', async () => {
+              const res = await window.jly.shareExtend(b.dataset.shExtend);
+              if (res && !res.ok) toast(res.error || 'Cannot extend link.');
+              const list = await window.jly.shareList();
+              renderLinks(list);
+            });
+          });
+          box.querySelectorAll('[data-sh-revoke]').forEach((b) => {
+            b.addEventListener('click', async () => {
+              await window.jly.shareRevoke(b.dataset.shRevoke);
+              const list = await window.jly.shareList();
+              renderLinks(list);
+            });
+          });
+        };
+
+        const renderFunnel = (info) => {
+          const box = content.querySelector('#sh-funnel-box');
+          if (!box || !info) return;
+          const f = info.funnel || {};
+          box.innerHTML = `
+            <div style="font-size:11.5px;margin-bottom:6px;">
+              Presenter port: <code>${escapeHtml(String(info.host || '127.0.0.1'))}:${escapeHtml(String(info.port || 8785))}</code>
+              (${info.running ? 'running' : 'starts on first share'})
+            </div>
+            <div style="font-size:11.5px;margin-bottom:6px;">
+              Tailscale CLI: <strong>${f.installed ? 'detected' : 'not detected'}</strong>
+              ${f.active ? ` · Active public URL: <code>${escapeHtml(f.publicUrl)}</code>` : ''}
+            </div>
+            ${f.warning ? `<div class="share-warn">${escapeHtml(f.warning)}</div>` : ''}
+            <div class="share-cmd">
+              <div>Enable (presenter port only): <code>${escapeHtml(f.enableCmd || `tailscale funnel --bg ${info.port || 8785}`)}</code></div>
+              <div>Disable: <code>${escapeHtml(f.disableCmd || 'tailscale funnel --bg off')}</code></div>
+            </div>
+            <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" id="sh-funnel-check">Check Funnel Status</button>
+              <button type="button" id="sh-funnel-on"${!f.installed ? ' disabled' : ''}>Run Funnel Enable</button>
+              <button type="button" id="sh-funnel-off"${!f.installed ? ' disabled' : ''}>Turn Funnel Off</button>
+            </div>
+          `;
+          box.querySelector('#sh-funnel-check').addEventListener('click', async () => {
+            const next = await window.jly.shareCheckFunnel();
+            renderFunnel(next);
+          });
+          box.querySelector('#sh-funnel-on').addEventListener('click', async () => {
+            const res = await window.jly.shareRunFunnel('on');
+            if (res && !res.ok) toast(res.error || 'Funnel enable failed');
+            if (res && res.info) renderFunnel(res.info);
+          });
+          box.querySelector('#sh-funnel-off').addEventListener('click', async () => {
+            const res = await window.jly.shareRunFunnel('off');
+            if (res && !res.ok) toast(res.error || 'Funnel disable failed');
+            if (res && res.info) renderFunnel(res.info);
+          });
+        };
+
+        content.querySelector('#sh-create-btn').addEventListener('click', async () => {
+          const label = content.querySelector('#sh-label').value.trim();
+          const collectionIds = Array.from(content.querySelectorAll('#sh-cols input:checked')).map((el) => el.dataset.colId).filter(Boolean);
+          const itemIds = Array.from(content.querySelectorAll('#sh-items input:checked')).map((el) => el.dataset.itemId).filter(Boolean);
+          const requireRequest = Boolean(content.querySelector('#sh-require-req').checked);
+          try {
+            const res = await window.jly.shareCreate({ label, collectionIds, itemIds, requireRequest });
+            if (res && res.ok) {
+              const createdBox = content.querySelector('#sh-created-box');
+              const qrSvg = window.QrCode && typeof window.QrCode.renderQrSvg === 'function'
+                ? window.QrCode.renderQrSvg(res.url, 140)
+                : '';
+              createdBox.style.display = 'flex';
+              createdBox.innerHTML = `
+                <div class="share-qr">${qrSvg}</div>
+                <div style="flex:1;min-width:0;">
+                  <div style="font-size:11px;font-weight:700;margin-bottom:4px;">Share link created (shown once — copy now):</div>
+                  <input type="text" readonly class="ew-set-input" id="sh-url-out" value="${escapeHtml(res.url)}" style="width:100%;" />
+                  <div style="margin-top:6px;display:flex;gap:8px;align-items:center;">
+                    <button type="button" id="sh-copy-btn">Copy link</button>
+                    <span class="muted" style="font-size:10.5px;">${escapeHtml(res.share && res.share.remainingText || '')}</span>
+                  </div>
+                </div>
+              `;
+              createdBox.querySelector('#sh-copy-btn').addEventListener('click', () => {
+                navigator.clipboard.writeText(res.url).then(() => toast('Share link copied')).catch(() => toast('Copy failed'));
+              });
+              const list = await window.jly.shareList();
+              renderLinks(list);
+              const info = await window.jly.shareStatus();
+              renderFunnel(info);
+            }
+          } catch (err) {
+            toast((err && err.message) || 'Could not create share link.');
+          }
+        });
+
+        window.jly.shareList().then(renderLinks).catch(() => {});
+        window.jly.shareStatus().then(renderFunnel).catch(() => {});
       }
     };
 
@@ -4028,6 +4226,73 @@
       }
     }, 1000);
   }
+
+  function showShareBanner(id, html, onAction) {
+    let wrap = document.getElementById('share-banners');
+    if (!wrap) {
+      wrap = document.createElement('div');
+      wrap.id = 'share-banners';
+      wrap.className = 'share-banners';
+      document.body.appendChild(wrap);
+    }
+    const old = wrap.querySelector(`[data-banner-id="${id}"]`);
+    if (old) old.remove();
+    const el = document.createElement('div');
+    el.className = 'share-banner';
+    el.dataset.bannerId = id;
+    el.innerHTML = html;
+    el.querySelectorAll('button[data-act]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        await onAction(btn.dataset.act);
+        el.remove();
+      });
+    });
+    wrap.appendChild(el);
+  }
+
+  if (window.jly.onSharePrompt) {
+    window.jly.onSharePrompt((p) => {
+      if (!p || !p.id) return;
+      showShareBanner(
+        `prompt-${p.id}`,
+        `<div class="share-banner-msg">${escapeHtml(p.message || `Presentation done. Expire the link for ${p.label} now?`)}</div>
+         <div class="share-banner-btns">
+           <button type="button" data-act="expire" class="danger">Expire now</button>
+           <button type="button" data-act="keep">Keep active</button>
+           <button type="button" data-act="later">Ask me later</button>
+         </div>`,
+        (act) => window.jly.shareRespondPostPrompt({ id: p.id, choice: act })
+      );
+    });
+  }
+
+  if (window.jly.onShareRequest) {
+    window.jly.onShareRequest((r) => {
+      if (!r || !r.id) return;
+      showShareBanner(
+        `req-${r.id}`,
+        `<div class="share-banner-msg"><strong>${escapeHtml(r.label)}</strong> is asking for slide control.</div>
+         <div class="share-banner-btns">
+           <button type="button" data-act="approve" class="primary">Approve</button>
+           <button type="button" data-act="deny">Deny</button>
+         </div>`,
+        (act) => window.jly.shareRespondRequest({ id: r.id, approved: act === 'approve' })
+      );
+    });
+  }
+
+  // ESC takes back control from any handed-over presenter share link.
+  window.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape') return;
+    if (!window.jly.shareList || !window.jly.shareHandover) return;
+    window.jly.shareList().then((shares) => {
+      const active = (shares || []).filter((sh) => sh.handoverActive && !sh.revokedAt);
+      active.forEach((sh) => {
+        window.jly.shareHandover({ id: sh.id, active: false });
+      });
+      if (active.length > 0) toast('Took back presenter control');
+    }).catch(() => {});
+  });
 
   init();
 })();

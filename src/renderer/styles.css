@@ -2075,3 +2075,29 @@ body[data-layout="combined"] .panel-live { flex: 1 1 auto; }
   font-size: 11px;
   margin-top: 6px;
 }
+
+/* Presenter Share UI */
+.sched-share-btn { font-size: 10px; padding: 1px 6px; border: 1px solid #475569; background: #1e293b; color: #cbd5e1; border-radius: 3px; cursor: pointer; }
+.sched-share-btn:hover { background: #334155; color: #fff; }
+.tree-share { font-size: 11px; color: #93c5fd; cursor: pointer; padding: 0 2px; }
+.share-scope-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
+.share-check-list { max-height: 110px; overflow-y: auto; border: 1px solid #3f3f46; border-radius: 4px; padding: 6px; background: #18181b; display: flex; flex-direction: column; gap: 4px; }
+.share-check { font-size: 11.5px; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.share-created-box { margin-top: 10px; gap: 12px; align-items: center; border: 1px solid #2563eb; background: #172554; border-radius: 6px; padding: 10px; }
+.share-qr { background: #fff; padding: 4px; border-radius: 4px; line-height: 0; }
+.share-links-list { display: flex; flex-direction: column; gap: 6px; }
+.share-link-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 1px solid #3f3f46; background: #1f2937; border-radius: 5px; padding: 8px 10px; }
+.share-link-row.is-expired { opacity: 0.6; }
+.share-link-actions { display: flex; gap: 5px; flex-wrap: wrap; }
+.share-badge { font-size: 10px; padding: 1px 6px; border-radius: 999px; text-transform: uppercase; font-weight: 700; }
+.share-badge-preview { background: #334155; color: #e2e8f0; }
+.share-badge-unlocked { background: #14532d; color: #86efac; }
+.share-badge-locked { background: #78350f; color: #fde68a; }
+.share-badge-expired { background: #7f1d1d; color: #fecaca; }
+.share-funnel-box { border: 1px solid #3f3f46; background: #18181b; border-radius: 5px; padding: 8px 10px; }
+.share-warn { color: #fde68a; background: #451a03; border: 1px solid #92400e; border-radius: 4px; padding: 5px 8px; font-size: 11px; margin: 6px 0; }
+.share-cmd { font-size: 11px; color: #cbd5e1; display: flex; flex-direction: column; gap: 3px; }
+.share-banners { position: fixed; bottom: 16px; left: 16px; z-index: 9999; display: flex; flex-direction: column; gap: 8px; max-width: 420px; }
+.share-banner { background: #1e293b; border: 1px solid #475569; border-radius: 8px; padding: 10px 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.45); color: #f8fafc; }
+.share-banner-msg { font-size: 12.5px; margin-bottom: 8px; }
+.share-banner-btns { display: flex; gap: 6px; justify-content: flex-end; }
