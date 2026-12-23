@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 
 const {
   MAX_MARKS,
@@ -310,7 +310,14 @@ test('api, mcp, ws: validation rejects bad inputs and exposes jumpToMark', async
   }
 });
 
-test('sample video: ffprobe duration check and 3 marks (0:18, 0:60, 1:45) round trip', () => {
+const hasFfprobe = spawnSync('ffprobe', ['-version'], { stdio: 'ignore' }).status === 0;
+const sampleVideoSkipReason = !fs.existsSync(SAMPLE_VIDEO)
+  ? `Sample video missing: ${SAMPLE_VIDEO}`
+  : !hasFfprobe
+    ? 'ffprobe not installed'
+    : false;
+
+test('sample video: ffprobe duration check and 3 marks (0:18, 0:60, 1:45) round trip', { skip: sampleVideoSkipReason }, () => {
   assert.ok(fs.existsSync(SAMPLE_VIDEO), `Sample video missing: ${SAMPLE_VIDEO}`);
   const out = execFileSync('ffprobe', [
     '-v', 'error',

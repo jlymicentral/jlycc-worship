@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 
 const DOC_PATH = path.resolve(__dirname, '../docs/AI-SETUP.md');
 
@@ -111,7 +111,9 @@ test('Codex CLI TOML snippet parses cleanly', () => {
   assert.ok(server.args.includes('--token-env'));
 });
 
-test('Hermes YAML snippet parses cleanly', () => {
+const hasRuby = spawnSync('ruby', ['--version'], { stdio: 'ignore' }).status === 0;
+
+test('Hermes YAML snippet parses cleanly', { skip: hasRuby ? false : 'ruby not installed' }, () => {
   const md = fs.readFileSync(DOC_PATH, 'utf8');
   const raw = extractBlock(md, '### Hermes', 'yaml');
   const json = execFileSync(
