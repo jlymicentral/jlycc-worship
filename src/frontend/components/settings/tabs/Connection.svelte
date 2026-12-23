@@ -1,5 +1,6 @@
 <script lang="ts">
     import { onMount } from "svelte"
+    import qrcode from "qrcode-generator"
     import type { ContentProviderId } from "../../../../electron/contentProviders/base/types"
     import { Main } from "../../../../types/IPC/Main"
     import { requestMain, sendMain } from "../../../IPC/main"
@@ -354,6 +355,28 @@
     let obsIP = $obsData.ip || "localhost"
     let obsPort = $obsData.port || 4455
     $: if (obsIP || obsPort) obsData.update((d) => ({ ...d, ip: obsIP, port: obsPort }))
+
+    // QR Phone Pairing (Remote / Stage)
+    let qrCopyStatus = ""
+    function makeQrDataUrl(text: string): string {
+        if (!text) return ""
+        const qr = qrcode(0, "M")
+        qr.addData(text)
+        qr.make()
+        return qr.createDataURL(4, 4)
+    }
+    $: remoteUrl = `http://${ip || "127.0.0.1"}:${Number($ports.remote) || 5510}`
+    $: stageUrl = `http://${ip || "127.0.0.1"}:${Number($ports.stage) || 5511}`
+    $: remoteQr = makeQrDataUrl(remoteUrl)
+    $: stageQr = makeQrDataUrl(stageUrl)
+    async function copyPairingUrl(url: string, label: string) {
+        try {
+            await navigator.clipboard.writeText(url)
+            qrCopyStatus = `Copied ${label} URL.`
+        } catch {
+            qrCopyStatus = "Clipboard unavailable."
+        }
+    }
 </script>
 
 {#each servers as server}
@@ -628,4 +651,26 @@
 
 {#if $obsData.enabled && obsWasDisabled}
     <Tip value="edit.position: guide_title.drawer > tabs.functions > OBS Studio" top={15} />
+{/if}
+
+<!-- Phone Pairing (QR) -->
+<Title label="Phone Pairing (QR)" icon="connection" />
+<div style="display: flex;gap: 14px;flex-wrap: wrap;margin: 8px 0;">
+    {#each [
+        { label: "Remote", url: remoteUrl, qr: remoteQr },
+        { label: "Stage", url: stageUrl, qr: stageQr }
+    ] as item}
+        <div style="display: flex;flex-direction: column;align-items: center;gap: 6px;padding: 10px;background: var(--primary-darker);border: 1px solid var(--primary-lighter);border-radius: 4px;min-width: 170px;">
+            <strong style="font-size: 0.85em;">{item.label}</strong>
+            {#if item.qr}
+                <img src={item.qr} alt="{item.label} QR code" width="128" height="128" style="background: #fff;padding: 4px;border-radius: 3px;" />
+            {/if}
+            <code style="font-size: 0.72em;opacity: 0.85;word-break: break-all;">{item.url}</code>
+            <MaterialButton variant="outlined" on:click={() => copyPairingUrl(item.url, item.label)}>Copy {item.label} URL</MaterialButton>
+        </div>
+    {/each}
+</div>
+<Tip type="info" value="Same Wi-Fi, phone hotspot, or Tailscale IP works offline." />
+{#if qrCopyStatus}
+    <div style="font-size: 0.78em;opacity: 0.8;margin-top: 4px;">{qrCopyStatus}</div>
 {/if}

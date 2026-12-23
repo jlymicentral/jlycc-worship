@@ -2,11 +2,16 @@
     import MaterialToggleSwitch from "../../../components/inputs/MaterialToggleSwitch.svelte"
     import Tip from "../../../components/main/Tip.svelte"
     import { activePopup, ai, popupData, sttTempDisabled } from "../../../stores"
+    import { parseAiSongImportJson, type ImportedSong } from "../../../utils/aiJsonImport"
     import { translateText } from "../../../utils/language"
     import AutoScriptureOptions from "./AutoScriptureOptions.svelte"
     import STTOptions from "./STTOptions.svelte"
 
     $: isEnabled = $ai.enabled
+
+    let importStatus = ""
+    let importedSongs: ImportedSong[] = []
+    let dragging = false
 
     function updateValue(key: string, value: any) {
         ai.update((a) => {
@@ -20,6 +25,25 @@
             activePopup.set("ai_model_manager")
         }
     }
+
+    async function handleJsonFile(file: File | undefined) {
+        if (!file) return
+        const text = await file.text()
+        const result = parseAiSongImportJson(text)
+        if (!result.ok || !result.songs) {
+            importedSongs = []
+            importStatus = result.error || "Invalid JSON."
+            return
+        }
+        importedSongs = result.songs
+        importStatus = `Validated ${result.songs.length} song(s) locally (no cloud call).`
+    }
+
+    function onDrop(e: DragEvent) {
+        e.preventDefault()
+        dragging = false
+        handleJsonFile(e.dataTransfer?.files?.[0])
+    }
 </script>
 
 <div class="experimental">EXPERIMENTAL!</div>
@@ -30,12 +54,38 @@
     <STTOptions />
 
     <AutoScriptureOptions />
-
-    <!-- TODO: auto lyrics & more -->
 {:else}
     <Tip type="info" value="ai.hint" top={20} />
     <Tip type="warning" value="ai.privacy_details" top={10} />
 {/if}
+
+<!-- Offline JSON Song Import Dropzone (no cloud calls unless user configures a key) -->
+<div
+    class="mw-dropzone"
+    class:dragging
+    role="region"
+    aria-label="Song JSON Import"
+    on:dragover={(e) => {
+        e.preventDefault()
+        dragging = true
+    }}
+    on:dragleave={() => (dragging = false)}
+    on:drop={onDrop}
+>
+    <strong>Song Import JSON (Offline)</strong>
+    <p>Drop a song JSON file here (<code>&#123; title, slides: [...] &#125;</code>) or select a file. No cloud call is made unless you add a key.</p>
+    <input type="file" accept=".json,application/json" on:change={(e) => handleJsonFile(e.currentTarget.files?.[0])} />
+    {#if importStatus}
+        <div class="status">{importStatus}</div>
+    {/if}
+    {#if importedSongs.length}
+        <ul class="song-list">
+            {#each importedSongs.slice(0, 5) as song}
+                <li>{song.title} ({song.slides.length} slides)</li>
+            {/each}
+        </ul>
+    {/if}
+</div>
 
 <style>
     .experimental {
@@ -43,5 +93,34 @@
         text-align: center;
         font-weight: bold;
         margin-bottom: 20px;
+    }
+
+    .mw-dropzone {
+        margin-top: 18px;
+        padding: 14px;
+        border: 2px dashed var(--primary-lighter);
+        border-radius: 6px;
+        background: var(--primary-darker);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        font-size: 12.5px;
+    }
+    .mw-dropzone.dragging {
+        border-color: var(--secondary);
+    }
+    .mw-dropzone p {
+        margin: 0;
+        opacity: 0.8;
+    }
+    .status {
+        margin-top: 4px;
+        font-weight: 500;
+    }
+    .song-list {
+        margin: 4px 0 0 18px;
+        padding: 0;
+        font-size: 12px;
+        opacity: 0.9;
     }
 </style>

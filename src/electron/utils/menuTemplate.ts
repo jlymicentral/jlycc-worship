@@ -52,16 +52,15 @@ export function template(_strings: Dictionary = {}): any[] {
             {
                 label: "Reports and Printing",
                 submenu: [
-                    // TODO(lane-7): Reports modal & print/save HTML/TXT
-                    { label: "Print Schedule Report (Summary)...", enabled: false },
-                    { label: "Print Schedule Report (Details)...", enabled: false },
-                    { label: "Print Song Activity Report...", enabled: false },
-                    { label: "Print Song List Report...", enabled: false },
+                    { label: "Print Schedule Report (Summary)...", click: () => mc("report_summary") },
+                    { label: "Print Schedule Report (Details)...", click: () => mc("report_summary") },
+                    { label: "Print Song Activity Report...", click: () => mc("report_activity") },
+                    { label: "Print Song List Report...", click: () => mc("report_songs") },
                     { type: "separator" },
-                    { label: "Save Schedule Report (Summary)...", enabled: false },
-                    { label: "Save Schedule Report (Details)...", enabled: false },
-                    { label: "Save Song Activity Report...", enabled: false },
-                    { label: "Save Song List Report...", enabled: false }
+                    { label: "Save Schedule Report (Summary)...", click: () => mc("report_summary") },
+                    { label: "Save Schedule Report (Details)...", click: () => mc("report_summary") },
+                    { label: "Save Song Activity Report...", click: () => mc("report_activity") },
+                    { label: "Save Song List Report...", click: () => mc("report_songs") }
                 ]
             },
             ...(isMac

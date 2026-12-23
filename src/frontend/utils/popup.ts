@@ -9,6 +9,7 @@ import ActionHistory from "../components/main/popups/ActionHistory.svelte"
 import ActiveLayers from "../components/main/popups/ActiveLayers.svelte"
 import AddAudioEffect from "../components/main/popups/AddAudioEffect.svelte"
 import Alert from "../components/main/popups/Alert.svelte"
+import Reports from "../components/main/popups/Reports.svelte"
 import AspectRatio from "../components/main/popups/AspectRatio.svelte"
 import AudioEffect from "../components/main/popups/AudioEffect.svelte"
 import AudioStream from "../components/main/popups/AudioStream.svelte"
@@ -167,6 +168,7 @@ export const popups: { [key in Popups]: ComponentType } = {
     restore: Restore,
     reset_all: ResetAll,
     alert: Alert,
+    reports: Reports,
     new_update: NewUpdate,
     history: History,
     action_history: ActionHistory,
