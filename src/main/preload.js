@@ -1,0 +1,76 @@
+'use strict';
+
+const { contextBridge, ipcRenderer } = require('electron');
+
+function subscribe(channel, cb) {
+  if (typeof cb !== 'function') return () => {};
+  const handler = (_event, payload) => cb(payload);
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+}
+
+contextBridge.exposeInMainWorld('jly', {
+  getBootstrap: () => ipcRenderer.invoke('app:bootstrap'),
+
+  // Songs
+  listSongs: (query) => ipcRenderer.invoke('songs:list', query),
+  saveSong: (song) => ipcRenderer.invoke('songs:save', song),
+  deleteSong: (id) => ipcRenderer.invoke('songs:delete', id),
+
+  // Scriptures
+  listBibles: () => ipcRenderer.invoke('bibles:list'),
+  lookupScripture: (payload) => ipcRenderer.invoke('bibles:lookup', payload),
+  importBible: () => ipcRenderer.invoke('bibles:import'),
+
+  // Themes
+  listThemes: () => ipcRenderer.invoke('themes:list'),
+  saveTheme: (theme) => ipcRenderer.invoke('themes:save', theme),
+  deleteTheme: (id) => ipcRenderer.invoke('themes:delete', id),
+  pickBackgroundImage: () => ipcRenderer.invoke('themes:pickBg'),
+
+  // Media
+  listMedia: () => ipcRenderer.invoke('media:list'),
+  importMedia: () => ipcRenderer.invoke('media:import'),
+  deleteMedia: (id) => ipcRenderer.invoke('media:delete', id),
+
+  // Presentations
+  listPresentations: () => ipcRenderer.invoke('presentations:list'),
+  savePresentation: (pres) => ipcRenderer.invoke('presentations:save', pres),
+  deletePresentation: (id) => ipcRenderer.invoke('presentations:delete', id),
+
+  // Schedule
+  addScheduleItem: (item) => ipcRenderer.invoke('schedule:add', item),
+  removeScheduleItem: (index) => ipcRenderer.invoke('schedule:remove', index),
+  moveScheduleItem: (fromIndex, toIndex) => ipcRenderer.invoke('schedule:move', { fromIndex, toIndex }),
+  newSchedule: () => ipcRenderer.invoke('schedule:new'),
+  openSchedule: (filePath) => ipcRenderer.invoke('schedule:open', filePath),
+  saveSchedule: (saveAs) => ipcRenderer.invoke('schedule:save', Boolean(saveAs)),
+  setScheduleTitle: (title) => ipcRenderer.invoke('schedule:title', title),
+
+  // Live control
+  selectPreviewItem: (itemIndex, slideIndex = 0) =>
+    ipcRenderer.invoke('control:previewItem', { itemIndex, slideIndex }),
+  selectPreviewSlide: (slideIndex) => ipcRenderer.invoke('control:previewSlide', slideIndex),
+  goLive: (itemIndex, slideIndex) => ipcRenderer.invoke('control:goLive', { itemIndex, slideIndex }),
+  setLiveSlide: (slideIndex) => ipcRenderer.invoke('control:liveSlide', slideIndex),
+  command: (cmd) => ipcRenderer.invoke('control:command', cmd),
+  setAlert: (text) => ipcRenderer.invoke('control:setAlert', { text }),
+  clearAlert: () => ipcRenderer.invoke('control:clearAlert'),
+  startCountdown: (payload) => ipcRenderer.invoke('control:startCountdown', payload),
+  clearCountdown: () => ipcRenderer.invoke('control:clearCountdown'),
+
+  // Settings & output
+  updateSettings: (patch) => ipcRenderer.invoke('settings:update', patch),
+  setOutputDisplay: (displayId) => ipcRenderer.invoke('output:setDisplay', displayId),
+  toggleOutputWindow: () => ipcRenderer.invoke('output:toggle'),
+  pickLogo: () => ipcRenderer.invoke('settings:pickLogo'),
+  getDisplays: () => ipcRenderer.invoke('output:displays'),
+  restartWs: () => ipcRenderer.invoke('ws:restart'),
+
+  // Events
+  onState: (cb) => subscribe('event:state', cb),
+  onSettings: (cb) => subscribe('event:settings', cb),
+  onThemes: (cb) => subscribe('event:themes', cb),
+  onOpenModal: (cb) => subscribe('event:openModal', cb),
+  onToast: (cb) => subscribe('event:toast', cb),
+});

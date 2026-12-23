@@ -1,0 +1,237 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { DatabaseSync } = require('node:sqlite');
+const { DEFAULT_THEMES, STARTER_SONGS, DEFAULT_SETTINGS } = require('../core/defaults');
+const { validateSong, validateTheme, validatePresentation } = require('../core/validate');
+
+function makeId(prefix) {
+  return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+}
+
+/**
+ * Single SQLite persistence seam for JLY Worship using built-in node:sqlite.
+ * shortcut: uses node:sqlite DatabaseSync (synchronous local DB); upgrade to worker/async only if song library exceeds 50k rows.
+ */
+function createStore(dbPath) {
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  const db = new DatabaseSync(dbPath);
+
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS songs (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      author TEXT NOT NULL DEFAULT '',
+      lyrics TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS themes (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      data_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS media (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      file_path TEXT NOT NULL,
+      media_type TEXT NOT NULL,
+      added_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS presentations (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      slides_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value_json TEXT NOT NULL
+    );
+  `);
+
+  function seedIfEmpty() {
+    const themeCount = db.prepare('SELECT COUNT(*) AS c FROM themes').get().c;
+    if (themeCount === 0) {
+      const stmt = db.prepare('INSERT INTO themes (id, name, data_json, updated_at) VALUES (?, ?, ?, ?)');
+      const now = new Date().toISOString();
+      for (const theme of DEFAULT_THEMES) {
+        stmt.run(theme.id, theme.name, JSON.stringify(theme), now);
+      }
+    }
+
+    const songCount = db.prepare('SELECT COUNT(*) AS c FROM songs').get().c;
+    if (songCount === 0) {
+      const stmt = db.prepare('INSERT INTO songs (id, title, author, lyrics, updated_at) VALUES (?, ?, ?, ?, ?)');
+      const now = new Date().toISOString();
+      for (const song of STARTER_SONGS) {
+        stmt.run(song.id, song.title, song.author, song.lyrics, now);
+      }
+    }
+
+    const existingSettings = getSettingsRaw();
+    const stmt = db.prepare('INSERT OR IGNORE INTO settings (key, value_json) VALUES (?, ?)');
+    for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
+      if (!(key in existingSettings)) {
+        const finalVal =
+          key === 'pairingCode'
+            ? String(Math.floor(100000 + Math.random() * 900000))
+            : value;
+        stmt.run(key, JSON.stringify(finalVal));
+      }
+    }
+  }
+
+  function getSettingsRaw() {
+    const rows = db.prepare('SELECT key, value_json FROM settings').all();
+    const out = {};
+    for (const row of rows) {
+      try {
+        out[row.key] = JSON.parse(row.value_json);
+      } catch {
+        out[row.key] = null;
+      }
+    }
+    return out;
+  }
+
+  seedIfEmpty();
+
+  return {
+    // Songs
+    listSongs(query = '') {
+      const q = String(query || '').trim().toLowerCase();
+      if (!q) {
+        return db
+          .prepare('SELECT id, title, author, lyrics, updated_at AS updatedAt FROM songs ORDER BY LOWER(title) ASC')
+          .all();
+      }
+      const like = `%${q}%`;
+      return db
+        .prepare(
+          'SELECT id, title, author, lyrics, updated_at AS updatedAt FROM songs WHERE LOWER(title) LIKE ? OR LOWER(author) LIKE ? OR LOWER(lyrics) LIKE ? ORDER BY LOWER(title) ASC'
+        )
+        .all(like, like, like);
+    },
+    getSong(id) {
+      return db
+        .prepare('SELECT id, title, author, lyrics, updated_at AS updatedAt FROM songs WHERE id = ?')
+        .get(String(id || '')) || null;
+    },
+    saveSong(input) {
+      const res = validateSong(input);
+      if (!res.ok) throw new Error(res.error);
+      const id = res.value.id || makeId('song');
+      const now = new Date().toISOString();
+      db.prepare(
+        `INSERT INTO songs (id, title, author, lyrics, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET title = excluded.title, author = excluded.author, lyrics = excluded.lyrics, updated_at = excluded.updated_at`
+      ).run(id, res.value.title, res.value.author, res.value.lyrics, now);
+      return this.getSong(id);
+    },
+    deleteSong(id) {
+      db.prepare('DELETE FROM songs WHERE id = ?').run(String(id || ''));
+      return { ok: true };
+    },
+
+    // Themes
+    listThemes() {
+      return db
+        .prepare('SELECT data_json FROM themes ORDER BY LOWER(name) ASC')
+        .all()
+        .map((r) => JSON.parse(r.data_json));
+    },
+    saveTheme(input) {
+      const res = validateTheme(input);
+      if (!res.ok) throw new Error(res.error);
+      const id = res.value.id || makeId('theme');
+      const theme = { ...res.value, id };
+      const now = new Date().toISOString();
+      db.prepare(
+        `INSERT INTO themes (id, name, data_json, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, data_json = excluded.data_json, updated_at = excluded.updated_at`
+      ).run(id, theme.name, JSON.stringify(theme), now);
+      return theme;
+    },
+    deleteTheme(id) {
+      const rows = this.listThemes();
+      if (rows.length <= 1) throw new Error('Cannot delete the last remaining theme.');
+      db.prepare('DELETE FROM themes WHERE id = ?').run(String(id || ''));
+      return { ok: true };
+    },
+
+    // Media
+    listMedia() {
+      return db
+        .prepare('SELECT id, name, file_path AS filePath, media_type AS mediaType, added_at AS addedAt FROM media ORDER BY added_at DESC')
+        .all();
+    },
+    addMedia({ name, filePath, mediaType }) {
+      const id = makeId('media');
+      const now = new Date().toISOString();
+      const type = mediaType === 'video' ? 'video' : 'image';
+      db.prepare(
+        'INSERT INTO media (id, name, file_path, media_type, added_at) VALUES (?, ?, ?, ?, ?)'
+      ).run(id, String(name || path.basename(filePath)).slice(0, 200), String(filePath), type, now);
+      return { id, name: String(name || path.basename(filePath)), filePath: String(filePath), mediaType: type, addedAt: now };
+    },
+    deleteMedia(id) {
+      const row = db.prepare('SELECT file_path AS filePath FROM media WHERE id = ?').get(String(id || ''));
+      db.prepare('DELETE FROM media WHERE id = ?').run(String(id || ''));
+      return { ok: true, filePath: row ? row.filePath : '' };
+    },
+
+    // Presentations
+    listPresentations() {
+      return db
+        .prepare('SELECT id, title, slides_json AS slidesJson, updated_at AS updatedAt FROM presentations ORDER BY LOWER(title) ASC')
+        .all()
+        .map((r) => ({ id: r.id, title: r.title, slides: JSON.parse(r.slidesJson), updatedAt: r.updatedAt }));
+    },
+    savePresentation(input) {
+      const res = validatePresentation(input);
+      if (!res.ok) throw new Error(res.error);
+      const id = res.value.id || makeId('pres');
+      const now = new Date().toISOString();
+      db.prepare(
+        `INSERT INTO presentations (id, title, slides_json, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET title = excluded.title, slides_json = excluded.slides_json, updated_at = excluded.updated_at`
+      ).run(id, res.value.title, JSON.stringify(res.value.slides), now);
+      return { id, title: res.value.title, slides: res.value.slides, updatedAt: now };
+    },
+    deletePresentation(id) {
+      db.prepare('DELETE FROM presentations WHERE id = ?').run(String(id || ''));
+      return { ok: true };
+    },
+
+    // Settings
+    getSettings() {
+      return { ...DEFAULT_SETTINGS, ...getSettingsRaw() };
+    },
+    updateSettings(patch) {
+      if (!patch || typeof patch !== 'object') return this.getSettings();
+      const stmt = db.prepare(
+        `INSERT INTO settings (key, value_json) VALUES (?, ?)
+         ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json`
+      );
+      for (const [key, value] of Object.entries(patch)) {
+        if (key in DEFAULT_SETTINGS) {
+          stmt.run(key, JSON.stringify(value));
+        }
+      }
+      return this.getSettings();
+    },
+
+    close() {
+      db.close();
+    },
+  };
+}
+
+module.exports = { createStore };
