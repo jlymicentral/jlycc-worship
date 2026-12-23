@@ -525,11 +525,81 @@ test('api-server blocks path traversal, symlinks, oversize files, unapproved son
     const fakeSecretToken = 'jlyw_secret_never_log_me';
     const unauth = await req(base, 'GET', '/state', { token: fakeSecretToken });
     assert.equal(unauth.status, 401);
+    // Repeated 401 from same IP within 60s is coalesced into a single row
+    const unauth2 = await req(base, 'GET', '/state', { token: fakeSecretToken });
+    assert.equal(unauth2.status, 401);
     const audit = store.listAuditLog(50);
-    const entry401 = audit.find((a) => a.status === 401 && a.path === '/state');
-    assert.ok(entry401, 'expected 401 entry in audit log');
+    const entries401 = audit.filter((a) => a.status === 401 && a.path === '/state');
+    assert.equal(entries401.length, 1, 'expected repeated 401s from same IP within 60s to coalesce');
+    const entry401 = entries401[0];
     assert.ok(entry401.summary.includes('127.0.0.1'), 'expected IP in 401 audit summary');
     assert.ok(!entry401.summary.includes(fakeSecretToken), 'raw token must never be logged');
+
+    // N1: PUT /schedule MUST ignore filePath from untrusted callers
+    const evilTarget = path.join(outsideDir, 'n1-escape.jlyw');
+    const putSched = await req(base, 'PUT', '/schedule', {
+      token: writeTok,
+      body: { title: 'Injected', filePath: evilTarget, items: [] },
+    });
+    assert.equal(putSched.status, 200);
+    assert.equal(putSched.json.schedule.filePath, '');
+    assert.equal(presState.getSnapshot().schedule.filePath, '');
+    // Trusted Save with no dialog path must NOT write to evilTarget
+    assert.throws(() => commands.saveScheduleToPath('', { trusted: true }), /filePath is required/i);
+    assert.equal(fs.existsSync(evilTarget), false);
+
+    // REST save with absolute path inside schedulesDir succeeds and returns relative path
+    const insideAbs = path.join(schedulesDir, 'inside-abs.jlyw');
+    const absSave = await req(base, 'POST', '/schedule/save', {
+      token: writeTok,
+      body: { filePath: insideAbs },
+    });
+    assert.equal(absSave.status, 200);
+    assert.equal(absSave.json.filePath, 'inside-abs.jlyw');
+    assert.equal(path.isAbsolute(absSave.json.filePath), false);
+    assert.equal(fs.existsSync(insideAbs), true);
+
+    // Windows reserved device names rejected
+    for (const reserved of ['NUL.jlyw', 'COM1.jlyw', 'CON.jlyw', 'aux.jlyw', 'lpt1.jlyw', 'prn/nested.jlyw']) {
+      const r = await req(base, 'POST', '/schedule/save', {
+        token: writeTok,
+        body: { filePath: reserved },
+      });
+      assert.equal(r.status, 400, `expected 400 for reserved name ${reserved}`);
+      assert.match(r.json.error, /reserved/i);
+    }
+
+    // Symlinked folder in the middle of a path rejected on save and open
+    const midLinkDir = path.join(schedulesDir, 'linked-dir');
+    fs.symlinkSync(outsideDir, midLinkDir);
+    const midSave = await req(base, 'POST', '/schedule/save', {
+      token: writeTok,
+      body: { filePath: 'linked-dir/escape.jlyw' },
+    });
+    assert.equal(midSave.status, 400);
+    assert.match(midSave.json.error, /symlink/i);
+    const midOpen = await req(base, 'POST', '/schedule/open', {
+      token: writeTok,
+      body: { filePath: 'linked-dir/escape.jlyw' },
+    });
+    assert.equal(midOpen.status, 400);
+    assert.match(midOpen.json.error, /symlink/i);
+
+    // songsFolder error message accurately cites userData/songs (not Options)
+    assert.match(badFolder.json.error, /userData\/songs/);
+    assert.ok(!/Options/i.test(badFolder.json.error));
+
+    // Pairing code validation requires >= 6 digits
+    assert.throws(
+      () => commands.updateSettings({ pairingCode: '1234' }, { allowSensitive: true }),
+      /6 digits/i
+    );
+    assert.throws(
+      () => commands.updateSettings({ pairingCode: 'abcdef' }, { allowSensitive: true }),
+      /6 digits/i
+    );
+    const updatedCode = commands.updateSettings({ pairingCode: '654321' }, { allowSensitive: true });
+    assert.equal(updatedCode.pairingCode, '654321');
   } finally {
     await server.stop();
     store.close();

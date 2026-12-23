@@ -203,3 +203,86 @@ test('ws-server throttles failed pairing attempts per IP and closes socket', asy
     await server.stop();
   }
 });
+
+test('ws-server default empty allowlist rejects Origin null and file://', async () => {
+  const presState = createPresentationState();
+  const server = createWsControlServer({
+    host: '127.0.0.1',
+    port: 0,
+    getPairingCode: () => '123456',
+    presentationState: presState,
+  });
+  const { port } = await server.start();
+
+  try {
+    for (const origin of ['null', 'file://', 'https://evil.example']) {
+      await assert.rejects(
+        () =>
+          new Promise((resolve, reject) => {
+            const ws = new WebSocket(`ws://127.0.0.1:${port}`, {
+              headers: { Origin: origin },
+            });
+            ws.once('open', () => {
+              ws.close();
+              resolve();
+            });
+            ws.once('error', reject);
+          }),
+        /403/,
+        `expected 403 for Origin: ${origin}`
+      );
+    }
+
+    // Native client with no Origin header succeeds
+    const ws = await connectClient(port);
+    ws.close();
+  } finally {
+    await server.stop();
+  }
+});
+
+test('ws-server global failed-attempt cap locks pairing and invokes onLockout', async () => {
+  const presState = createPresentationState();
+  let lockoutCount = 0;
+  const server = createWsControlServer({
+    host: '127.0.0.1',
+    port: 0,
+    getPairingCode: () => '777888',
+    presentationState: presState,
+    maxFailedAttempts: 10, // higher than global cap so global triggers first
+    maxGlobalFailedAttempts: 3,
+    throttleWindowMs: 60_000,
+    onLockout: () => {
+      lockoutCount += 1;
+    },
+  });
+  const { port } = await server.start();
+
+  try {
+    const ws = await connectClient(port);
+    const closed = new Promise((resolve) => ws.once('close', (code) => resolve(code)));
+
+    assert.equal((await sendAndWait(ws, { cmd: 'auth', code: '000001' })).ok, false);
+    assert.equal((await sendAndWait(ws, { cmd: 'auth', code: '000002' })).ok, false);
+    const third = await sendAndWait(ws, { cmd: 'auth', code: '000003' });
+    assert.equal(third.ok, false);
+    assert.match(third.error, /locked/i);
+
+    assert.equal(await closed, 1008);
+    assert.equal(server.isLockedOut(), true);
+    assert.equal(lockoutCount, 1);
+
+    // Subsequent connections rejected while locked
+    await assert.rejects(() => connectClient(port), /429/);
+
+    // Unlock restores access
+    server.unlock();
+    assert.equal(server.isLockedOut(), false);
+    const ws2 = await connectClient(port);
+    const okAuth = await sendAndWait(ws2, { cmd: 'auth', code: '777888' });
+    assert.equal(okAuth.ok, true);
+    ws2.close();
+  } finally {
+    await server.stop();
+  }
+});

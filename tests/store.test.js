@@ -40,6 +40,21 @@ test('store defaults wsPort to 8780 and persists songs, themes, and presentation
     });
     assert.equal(pres.title, 'Announcements');
     assert.equal(store.listPresentations().length, 1);
+
+    // Audit log retention caps at 5000 rows
+    const { DatabaseSync } = require('node:sqlite');
+    for (let i = 0; i < 5005; i += 1) {
+      store.logAudit({ method: 'GET', path: '/state', status: 401, summary: `row-${i}` });
+    }
+    const rawDb = new DatabaseSync(dbPath);
+    try {
+      const count = rawDb.prepare('SELECT COUNT(*) AS c FROM audit_log').get().c;
+      assert.equal(count, 5000);
+    } finally {
+      rawDb.close();
+    }
+    const latest = store.listAuditLog(1);
+    assert.equal(latest[0].summary, 'row-5004');
   } finally {
     store.close();
     for (const suffix of ['', '-wal', '-shm']) {
