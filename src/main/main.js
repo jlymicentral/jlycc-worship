@@ -42,6 +42,7 @@ const {
   isPlainObject,
   cleanString,
   resolveSafePath,
+  validateMediaPath,
 } = require('../core/validate');
 
 const IS_SMOKE = process.argv.includes('--smoke');
@@ -1227,8 +1228,20 @@ function registerIpc() {
     const mediaList = store.listMedia();
     const id = cleanString(videoId, 512);
     const media = mediaList.find((m) => m.id === id);
-    const srcPath = media ? media.filePath : id;
-    if (!srcPath || !fs.existsSync(srcPath)) {
+    if (!media) {
+      return { ok: false, error: 'Media item not found.' };
+    }
+    const mediaDir = path.join(app.getPath('userData'), 'media');
+    const pathCheck = validateMediaPath(media.filePath, {
+      mediaDir,
+      mediaIds: new Set(),
+      allowMissing: false,
+    });
+    if (!pathCheck.ok || !pathCheck.resolvedPath) {
+      return { ok: false, error: pathCheck.error || 'Invalid media file path.' };
+    }
+    const srcPath = pathCheck.resolvedPath;
+    if (!fs.existsSync(srcPath)) {
       return { ok: false, error: 'Source video file not found.' };
     }
     const outDir = path.join(app.getPath('userData'), 'media', 'optimized');
@@ -1316,8 +1329,11 @@ function registerIpc() {
   });
   handle('reports:save', async (payload) => {
     if (!isPlainObject(payload)) return { ok: false, error: 'Invalid report payload.' };
-    const filename = cleanString(payload.filename, 120) || 'my-worship-report.html';
+    const filename = path.basename(cleanString(payload.filename, 120) || 'my-worship-report.html') || 'my-worship-report.html';
     const content = typeof payload.content === 'string' ? payload.content : '';
+    if (Buffer.byteLength(content, 'utf8') > 10 * 1024 * 1024) {
+      return { ok: false, error: 'Report content exceeds maximum size (10 MB).' };
+    }
     const res = await dialog.showSaveDialog(mainWindow, {
       title: 'Save Report',
       defaultPath: filename,
@@ -1742,6 +1758,9 @@ function registerIpc() {
     return getPresenterInfo();
   });
   handle('share:runFunnel', async (action) => {
+    if (action !== 'on' && action !== 'off') {
+      return { ok: false, error: 'Invalid funnel action.' };
+    }
     const port = presenterServer ? presenterServer.getPort() : (Number(store.getSettings().presenterPort) || 8785);
     const args = action === 'off' ? ['funnel', '--bg', 'off'] : ['funnel', '--bg', String(port)];
     const res = await new Promise((resolve) => {
