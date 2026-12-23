@@ -20,6 +20,8 @@
     import QuickSearch from "./components/quicksearch/QuickSearch.svelte"
     import Center from "./components/system/Center.svelte"
     import { activeProfile, activeTimers, closeAd, currentWindow, disabledServers, events, language, loaded, localeDirection, os, outputDisplay, outputs, profiles, theme, themes, timers } from "./stores"
+    import { EW_DARK_THEME } from "./components/settings/tabs/defaultThemes"
+    import { updateThemeValues } from "./utils/updateSettings"
     import { focusArea, logerror, mainClick, toggleRemoteStream } from "./utils/common"
     import { keydown } from "./utils/shortcuts"
     import { startup } from "./utils/startup"
@@ -51,7 +53,13 @@
     $: document.documentElement.setAttribute("dir", $localeDirection)
     $: document.documentElement.setAttribute("lang", $language)
 
-    $: contrastColor = getContrast($themes[$theme]?.colors?.secondary || "")
+    // enforce dark-only EW8 palette
+    $: if ($loaded) {
+        if ($theme !== "default") theme.set("default")
+        updateThemeValues(EW_DARK_THEME)
+    }
+
+    $: contrastColor = getContrast($themes[$theme]?.colors?.secondary || EW_DARK_THEME.colors.secondary)
     $: secondaryContrast = `--secondary-text: ${contrastColor === "#000000" ? "#131313" : "#f0f0ff"};`
     $: globalStyle = `${isWindows ? "height: calc(100% - 25px);" : ""}${secondaryContrast}${blending}`
 

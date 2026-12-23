@@ -6,72 +6,168 @@ import { sendToMain } from "../IPC/main"
 
 const mc = (id: string) => sendToMain(ToMain.MENU, id)
 
-export function template(strings: Dictionary): any {
-    const appMenu = {
-        label: app.name,
-        submenu: [{ label: strings.main?.about || "About", role: "about" }, { type: "separator" }, { role: "services" }, { type: "separator" }, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { label: strings.main?.quit || "Quit", role: "quit" }]
-    }
+// Builds the EW8-structured native menu matching worship-reference/live-ew-menus.txt
+// ("My Worship" branding; dark-only; unimplemented items stay disabled with TODO(lane-N)).
+export function template(_strings: Dictionary = {}): any[] {
+    const appName = app?.name || "My Worship"
 
-    const fileMenu = {
-        label: strings.titlebar?.file || "File",
+    const appMenu = {
+        label: appName,
         submenu: [
-            { label: strings.actions?.save || "Save", click: () => mc("save") }, // , accelerator: "CmdOrCtrl+S"
-            { label: strings.actions?.import || "Import", click: () => mc("import_more") },
-            { label: strings.actions?.export || "Export", click: () => mc("export_more") },
+            { label: "About My Worship...", click: () => mc("about") },
+            { label: "Settings...", click: () => mc("settings") },
             { type: "separator" },
-            { label: strings.main?.quit || "Quit", click: () => mc("quit") } // , accelerator: isMac ? "CmdOrCtrl+Q" : ""
+            { role: "services" },
+            { type: "separator" },
+            { label: "Hide My Worship", role: "hide" },
+            { label: "Hide Others", role: "hideOthers" },
+            { label: "Show All", role: "unhide" },
+            { type: "separator" },
+            { label: "Quit My Worship", click: () => mc("quit") }
         ]
     }
 
-    const editMenu = {
-        label: strings.titlebar?.edit || "Edit",
+    const fileMenu = {
+        label: "File",
         submenu: [
-            { label: strings.actions?.undo || "Undo", click: () => mc("undo") }, // , accelerator: "CmdOrCtrl+Z"
-            { label: strings.actions?.redo || "Redo", click: () => mc("redo") }, // CommandOrControl+Shift+Z // , accelerator: "CmdOrCtrl+Y"
-            { label: strings.popup?.history || "History", click: () => mc("history") },
+            {
+                label: "New",
+                submenu: [
+                    { label: "New Schedule", click: () => mc("new_schedule") },
+                    { label: "New Song...", click: () => mc("new_song") },
+                    { label: "New Presentation...", click: () => mc("new_presentation") },
+                    // TODO(lane-4): SongSelect import flow
+                    { label: "New Song from SongSelect...", enabled: false }
+                ]
+            },
+            { label: "Open Schedule", click: () => mc("import_more") },
+            // TODO(lane-3): recent schedules submenu
+            { label: "Open Recent", enabled: false },
             { type: "separator" },
-            { label: strings.actions?.cut || "Cut", click: () => mc("cut") },
-            { label: strings.actions?.copy || "Copy", click: () => mc("copy") }, // , accelerator: "CmdOrCtrl+C"
-            { label: strings.actions?.paste || "Paste", click: () => mc("paste") }, // , accelerator: "CmdOrCtrl+V"
+            { label: "Save Schedule", click: () => mc("save") },
+            { label: "Save Schedule As...", click: () => mc("export_more") },
+            { label: "Export Standalone Schedule...", click: () => mc("export_more") },
+            { label: "Close Schedule", click: () => mc("close_schedule") },
+            { type: "separator" },
+            {
+                label: "Reports and Printing",
+                submenu: [
+                    // TODO(lane-7): Reports modal & print/save HTML/TXT
+                    { label: "Print Schedule Report (Summary)...", enabled: false },
+                    { label: "Print Schedule Report (Details)...", enabled: false },
+                    { label: "Print Song Activity Report...", enabled: false },
+                    { label: "Print Song List Report...", enabled: false },
+                    { type: "separator" },
+                    { label: "Save Schedule Report (Summary)...", enabled: false },
+                    { label: "Save Schedule Report (Details)...", enabled: false },
+                    { label: "Save Song Activity Report...", enabled: false },
+                    { label: "Save Song List Report...", enabled: false }
+                ]
+            },
             ...(isMac
-                ? [
-                      // { label: lang.actions?.pasteAndMatchStyle || "Paste And Match Style", role: "pasteAndMatchStyle", click: () => mc("paste") },
-                      { label: strings.actions?.delete || "Delete", click: () => mc("delete") },
-                      // WIP: these shortcuts (CMD+A) not working in the MAC file selector modal
-                      { label: strings.actions?.selectAll || "Select All", click: () => mc("selectAll") } //   , accelerator: "CmdOrCtrl+A"
-                  ]
+                ? []
                 : [
-                      { label: strings.actions?.delete || "Delete", click: () => mc("delete") },
                       { type: "separator" },
-                      { label: strings.actions?.selectAll || "Select All", click: () => mc("selectAll") } //   , accelerator: "CmdOrCtrl+A"
+                      { label: "Settings...", click: () => mc("settings") },
+                      { label: "Quit", click: () => mc("quit") }
                   ])
         ]
     }
 
+    const editMenu = {
+        label: "Edit",
+        submenu: [
+            { label: "Undo", click: () => mc("undo") },
+            { label: "Redo", click: () => mc("redo") },
+            { type: "separator" },
+            { label: "Cut", click: () => mc("cut") },
+            { label: "Copy", click: () => mc("copy") },
+            { label: "Paste", click: () => mc("paste") },
+            { label: "Delete", click: () => mc("delete") },
+            { type: "separator" },
+            { label: "Select All", click: () => mc("selectAll") }
+        ]
+    }
+
+    const liveMenu = {
+        label: "Live",
+        submenu: [
+            // TODO(lane-2): decoupled Preview -> Go Live
+            { label: "Go Live", enabled: false },
+            // TODO(lane-2): return to previous live item
+            { label: "Go Back", enabled: false },
+            { type: "separator" },
+            // TODO(lane-2): dedicated Logo layer toggle
+            { label: "Show Logo on Live Output", enabled: false },
+            { label: "Black on Live Output", click: () => mc("live_black") },
+            { label: "Clear Text on Live Output", click: () => mc("live_clear_text") },
+            { type: "separator" },
+            { label: "Show Live Output", click: () => mc("live_toggle_output") }
+        ]
+    }
+
+    const profilesMenu = {
+        label: "Profiles",
+        submenu: [
+            // TODO(lane-6): dynamic profile quick-switch list
+            { label: "Default", type: "checkbox", checked: true, enabled: false },
+            { label: "Profiles Manager...", click: () => mc("open_profiles") },
+            // TODO(lane-6): add/remove demo data utility
+            { label: "Add/Remove Demo Data...", enabled: false },
+            {
+                label: "Utilities",
+                submenu: [
+                    // TODO(lane-6): profile maintenance utilities
+                    { label: "Reset Songs to Default Theme", enabled: false },
+                    { label: "Rebuild Search Keys", enabled: false },
+                    { label: "Clear Thumbnail Cache", enabled: false }
+                ]
+            }
+        ]
+    }
+
     const viewMenu = {
-        label: strings.titlebar?.view || "View",
+        label: "View",
         submenu: [
             ...(isProd ? [] : [{ role: "reload" }, { role: "toggleDevTools" }, { type: "separator" }]),
-            { label: strings.menu?.show || "Show", click: () => mc("page_show") },
-            { label: strings.menu?.edit || "Edit", click: () => mc("page_edit") },
-            { label: strings.menu?.stage || "Stage", click: () => mc("page_stage") },
-            { label: strings.menu?.settings || "Settings", click: () => mc("settings") },
+            // TODO(lane-2): EW8 workspace view layouts
+            { label: "Preview and Live", type: "checkbox", checked: true, enabled: false },
+            { label: "Preview and Live Combined", enabled: false },
+            { label: "Live with Resource Preview", enabled: false },
             { type: "separator" },
-            { label: strings.actions?.focus_mode || "Toggle Focus mode", click: () => mc("focus_mode") }, // , accelerator: "CmdOrCtrl+Shift+F"
-            ...(isMac ? [] : [{ label: strings.actions?.fullscreen || "Toggle Fullscreen", role: "togglefullscreen" }])
+            { label: "Show", click: () => mc("page_show") },
+            { label: "Edit", click: () => mc("page_edit") },
+            { label: "Stage", click: () => mc("page_stage") },
+            { label: "Settings...", click: () => mc("settings") },
+            { type: "separator" },
+            { label: "Toggle Focus mode", click: () => mc("focus_mode") },
+            ...(isMac ? [] : [{ label: "Toggle Fullscreen", role: "togglefullscreen" }])
         ]
     }
 
     const helpMenu = {
-        label: strings.titlebar?.help || "Help",
+        label: "Help",
         submenu: [
-            { label: strings.main?.quick_search || "Quick search", click: () => mc("quick_search") },
-            { label: strings.popup?.shortcuts || "Shortcuts", click: () => mc("shortcuts") },
-            { label: strings.guide?.start || "Quick start guide", click: () => mc("quick_start_guide") },
-            { label: strings.main?.about || "About", click: () => mc("about") }
+            { label: "My Worship Help", click: () => mc("shortcuts") },
+            { label: "Show Getting Started...", click: () => mc("quick_start_guide") },
+            {
+                label: "Troubleshooting Logs",
+                submenu: [
+                    // TODO(lane-6): offline troubleshooting log viewers
+                    { label: "Video Codec Troubleshooting", enabled: false },
+                    { label: "PowerPoint Troubleshooting", enabled: false },
+                    { label: "Auto-reporting Troubleshooting", enabled: false },
+                    { label: "General Troubleshooting Log", enabled: false }
+                ]
+            },
+            { type: "separator" },
+            // TODO(lane-6): offline update / helper dialogs (no network calls)
+            { label: "Check for Updates...", enabled: false },
+            { label: "Background Helper", enabled: false },
+            { type: "separator" },
+            { label: "About My Worship...", click: () => mc("about") }
         ]
     }
 
-    // as Array<(Electron.MenuItemConstructorOptions) | (Electron.MenuItem)>
-    return [...(isMac ? [appMenu] : []), fileMenu, editMenu, viewMenu, helpMenu]
+    return [...(isMac ? [appMenu] : []), fileMenu, editMenu, liveMenu, profilesMenu, viewMenu, helpMenu]
 }
