@@ -6,6 +6,7 @@
     import Link from "../inputs/Link.svelte"
     import MaterialButton from "../inputs/MaterialButton.svelte"
     import Center from "../system/Center.svelte"
+    import Votd from "./votd/Votd.svelte"
 
     function createProject() {
         // if opened project is empty go to project list (to reduce confusion)
@@ -74,6 +75,10 @@
             <T id="new.show" />
         </MaterialButton>
     </span>
+
+    {#if $special.votd !== false}
+        <Votd />
+    {/if}
 </Center>
 
 <style>
@@ -98,6 +103,7 @@
 
     :global(.splash-center) {
         justify-content: safe center !important;
+        container: splash / size;
     }
 
     .buttons {
