@@ -148,7 +148,7 @@ async function perform(e: LiveEvent) {
     if (e.kind === "step" || e.kind === "version") {
         // both work on the verse that is on the screen now, however it got there
         if (currentOutSlide()?.id !== "temp" || !bibleFastSync(get(activeScripture))) return addLog({ kind: e.kind, label: labelOf(e), status: "skipped", reason: "no verse on screen" })
-        const problem = e.kind === "version" ? await bibleFastVersion(e.want) : (await bibleFastStep(e.dir), "")
+        const problem = e.kind === "version" ? await bibleFastVersion(e.want) : (await bibleFastStep(e.dir, true), "")
         if (problem) {
             newToast(problem)
             return addLog({ kind: e.kind, label: labelOf(e), status: "skipped", reason: problem })
@@ -156,7 +156,7 @@ async function perform(e: LiveEvent) {
         return finish({ kind: e.kind, label: labelOf(e), status: "done", undo: () => restoreOrClear(prev) })
     }
     if (e.kind === "verse") {
-        await bibleFastEnter(e.reference, true)
+        await bibleFastEnter(e.reference, true, true)
         return finish({ kind: "verse", label: labelOf(e), status: "done", undo: () => restoreOrClear(prev) })
     }
     if (e.kind === "song") {

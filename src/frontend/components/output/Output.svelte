@@ -221,7 +221,7 @@
     // slide styling
     // currentSlide?.settings?.resolution
     $: resolution = getResolution(null, { currentOutput, currentStyle }, false, outputId, styleId)
-    $: transitions = getOutputTransitions(slideData, currentStyle.transition, $transitionData, mirror && !preview)
+    $: transitions = getOutputTransitions(slideData, currentStyle.transition, $transitionData, (mirror && !preview) || !!(slide as any)?.instant)
     $: slideFilter = getSlideFilter(slideData)
 
     // custom template

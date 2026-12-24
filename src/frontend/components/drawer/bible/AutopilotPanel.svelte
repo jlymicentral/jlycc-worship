@@ -2,7 +2,7 @@
     import { onDestroy, onMount } from "svelte"
     import { fade } from "svelte/transition"
     import { Main } from "../../../../types/IPC/Main"
-    import { audioLevelStore, SpeechToText, resolveSttEngine } from "../../../ai/stt/stt"
+    import { audioClippedAt, audioLevelStore, inputMissing, SpeechToText, resolveSttEngine } from "../../../ai/stt/stt"
     import { requestMain } from "../../../IPC/main"
     import { ai, mediaDownloads } from "../../../stores"
     import { acceptSuggestion, autopilotLog, autopilotMode, autopilotPanelOpen, autopilotPausedUntil, autopilotReplay, autopilotSuggestion, dismissSuggestion, setAutopilotMode, undoLogEntry, watchManualInput, type AutopilotMode } from "./autopilot"
@@ -24,6 +24,10 @@
 
     const engine = resolveSttEngine()
     $: micId = $ai?.stt?.micDeviceId || ""
+    $: clipping = listening && now - $audioClippedAt < 3000
+    let heardAt = Date.now()
+    $: if ($audioLevelStore > 0 || !listening) heardAt = Date.now()
+    $: silent = listening && now - heardAt > 8000
     $: pausedLeft = Math.max(0, Math.ceil(($autopilotPausedUntil - now) / 1000))
     $: download = $mediaDownloads.get("nemotron")
     $: percent = download?.total ? Math.min(100, Math.floor((download.progress / download.total) * 100)) : 0
@@ -125,13 +129,16 @@
         {#if $autopilotMode !== "off" && pausedLeft > 0}<p class="warn">Paused for {pausedLeft} s (you used the app).</p>{/if}
 
         <div class="row">
-            <label for="ap-mic">Microphone</label>
+            <label for="ap-mic">Audio input</label>
             <select id="ap-mic" value={micId} on:change={chooseMic}>
                 <option value="">System default</option>
                 {#each mics as m}<option value={m.deviceId}>{m.label}</option>{/each}
             </select>
         </div>
-        <div class="meter" title="Mic level"><div style="width: {Math.min(100, Math.round($audioLevelStore * 100))}%"></div></div>
+        <div class="meter" class:clipping title="Input level"><div style="width: {Math.min(100, Math.round($audioLevelStore * 100))}%"></div></div>
+        {#if clipping}<p class="warn">Input is clipping. Turn down the mixer send or the PC line-in level.</p>{/if}
+        {#if silent}<p class="warn">No sound on this input. Check the cable and the mixer send.</p>{/if}
+        {#if listening && $inputMissing}<p class="warn">The saved audio input is not connected. Listening on another input.</p>{/if}
 
         {#if modelReady === false}
             <div class="row">
@@ -249,6 +256,9 @@
         height: 100%;
         background: #1e8e3e;
         transition: width 0.1s linear;
+    }
+    .meter.clipping div {
+        background: #d93025;
     }
     .hint {
         white-space: normal;

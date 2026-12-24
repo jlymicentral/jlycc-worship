@@ -280,7 +280,7 @@ export function sortScriptureSelection(selection: (string | number)[]) {
 // OUTPUT
 
 // true only when the scripture really is on the output
-export async function playScripture(): Promise<boolean> {
+export async function playScripture(instant = false): Promise<boolean> {
     if (get(outLocked)) return false
 
     const biblesContent = await getActiveScripturesContent()
@@ -343,7 +343,7 @@ export async function playScripture(): Promise<boolean> {
 
     const [previousSlides, nextSlides] = await Promise.all([getPreviousSlides(), getNextSlides()])
 
-    setOutput("slide", { id: "temp", categoryId, tempItems, previousSlides, nextSlides, attributionString, translations: biblesContent.length, settings, customDynamicValues: slideDynamicValues[0] })
+    setOutput("slide", { id: "temp", categoryId, tempItems, previousSlides, nextSlides, attributionString, translations: biblesContent.length, settings, customDynamicValues: slideDynamicValues[0], ...(instant && { instant }) })
 
     // track
     const reference = `${biblesContent[0].book} ${fullReferenceRange || biblesContent[0].chapters[0]}`.trim()

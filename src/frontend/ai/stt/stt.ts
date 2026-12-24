@@ -2,12 +2,16 @@ import { get, writable } from "svelte/store"
 import { Main } from "../../../types/IPC/Main"
 import { requestMain, sendMain } from "../../IPC/main"
 import { ai } from "../../stores"
+import { pickInput } from "./input"
 
 export const audioLevelStore = writable<number>(0.0)
 
 export function resolveSttEngine(): string {
     return get(ai)?.stt?.engine || "nemotron"
 }
+
+export const audioClippedAt = writable<number>(0)
+export const inputMissing = writable<boolean>(false)
 
 type AudioLevelCallback = (level: number) => void
 
@@ -67,7 +71,10 @@ export class SpeechToText {
         if (token !== this.sessionToken) return { ok: false, aborted: true }
 
         // Mute store update during initialization to avoid re-triggering component reactivity loop
-        if (deviceId && deviceId !== savedDeviceId) {
+        const devices = await navigator.mediaDevices.enumerateDevices().catch(() => [])
+        const choice = pickInput(savedDeviceId, devices.filter((d) => d.kind === "audioinput"), deviceId)
+        inputMissing.set(choice.missing)
+        if (choice.save) {
             const currentAi = get(ai)
             if (currentAi?.stt) {
                 currentAi.stt.micDeviceId = deviceId
@@ -175,7 +182,8 @@ export class SpeechToText {
             this.captureNode = captureNode
 
             captureNode.port.onmessage = (e) => {
-                const { buffer, level } = e.data || {}
+                const { buffer, level, clip } = e.data || {}
+                if (clip) audioClippedAt.set(Date.now())
                 if (buffer) {
                     sendMain(Main.AI_AUDIO_DATA, { buffer })
                 }

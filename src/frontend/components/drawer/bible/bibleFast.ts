@@ -30,7 +30,8 @@ function activeTranslation() {
 }
 
 // shows the reference; live = straight to the output, otherwise it only opens in the Bible tab as preview
-async function show(query: BibleQuery, live: boolean) {
+// instant = no crossfade: a spoken verse has to be readable within a second
+async function show(query: BibleQuery, live: boolean, instant = false) {
     await ensureBundledBibles()
     const id = activeTranslation()
     if (!id) return setStatus("No Bible installed. Open Scripture > catalog.", null, true)
@@ -46,7 +47,7 @@ async function show(query: BibleQuery, live: boolean) {
 
     if (live) {
         activeScripture.set({ id, reference: { book: query.book, chapters: [query.chapter], verses: [verses] } })
-        if (!(await playScripture())) return setStatus("Could not show on screen. Check the output is on and not locked.", null, true)
+        if (!(await playScripture(instant))) return setStatus("Could not show on screen. Check the output is on and not locked.", null, true)
     } else {
         activeDrawerTab.set("scripture")
         openScripture.set({ book: query.book, chapter: query.chapter, verses: [verses], play: false })
@@ -57,13 +58,13 @@ async function show(query: BibleQuery, live: boolean) {
 }
 
 // true when the reference was put on the screen (or opened as preview)
-export async function bibleFastEnter(text: string, live = bibleFastGoesLive()): Promise<boolean> {
+export async function bibleFastEnter(text: string, live = bibleFastGoesLive(), instant = false): Promise<boolean> {
     const query = parseBibleQuery(text)
     if (!query) {
         setStatus("Not a Bible reference. Try: john 3:16, 1 cor 13:4-7, Juan 3:16", null, true)
         return false
     }
-    await show(query, live)
+    await show(query, live, instant)
     return !get(bibleFastStatus).error
 }
 
@@ -92,10 +93,10 @@ async function lastVerseOf(query: BibleQuery) {
     }
 }
 
-export async function bibleFastStep(direction: 1 | -1) {
+export async function bibleFastStep(direction: 1 | -1, instant = false) {
     if (!current) return
     const next = stepVerse(current, direction, await lastVerseOf(current))
-    await show(next, bibleFastGoesLive())
+    await show(next, bibleFastGoesLive(), instant)
 }
 
 // every verse of the installed Bibles, for matching quoted text; null when the set of Bibles has not changed
@@ -128,7 +129,7 @@ export async function bibleFastVersion(want: string): Promise<string> {
     const id = localIds().find((a) => pattern.test(`${get(scriptures)[a].customName || ""} ${get(scriptures)[a].name}`))
     if (!id) return `${want.toUpperCase()} is not installed`
     setDrawerTabData("scripture", id)
-    if (current) await show(current, bibleFastGoesLive())
+    if (current) await show(current, bibleFastGoesLive(), true)
     return ""
 }
 

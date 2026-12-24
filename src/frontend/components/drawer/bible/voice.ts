@@ -58,8 +58,9 @@ const NUMBERISH = /^(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven
 // "verse twenty" may still become "twenty eight": such an ending has to wait
 const OPEN_END = /^(20|30|40|50|60|70|80|90|100|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|and|to|through|dalawampu|tatlumpu|apatnapu|limampu|hanggang|at)$/
 
-const STEP = /(next|susunod|sunod|previous|naunang|nakaraang|nakaraan)( na)? (verse|talata|bersikulo)$/
-const VERSIONS = "kjv|king james|tagalog|filipino|english|ingles|adb|ang dating biblia|niv|nlt|esv|nkjv|nasb|amp|msg|message|web|asv"
+// "ver": the engine commits the first half of "verse" about 0.3 s before the rest
+const STEP = /(next|susunod|sunod|previous|naunang|nakaraang|nakaraan)( na)? (ver|verse|talata|bersikulo)$/
+const VERSIONS = "kjv|king james|tagalog|filipino|english|ingles|adb|ang dating biblia|niv|nlt|esv|nkjv|nasb|amp|msg|message|web|asv|(?:ta|to|da) ?g[ao]l[ao][gk]?"
 const VERSION = new RegExp(`(?:^| )(?:(?:can|could) (?:i|we) (?:get|have|see)|give me|read (?:it|that) in|basahin (?:natin|po natin) sa|sa|in)(?: the| ang)? (${VERSIONS})(?: version| translation| please| po)*$`)
 const FILLER = /^(ok|okay|and|so|alright|now|please|po|ang|yung|then|amen|next|sige)$/
 const NAMED: Record<string, string> = { "king james": "kjv", filipino: "tagalog", adb: "tagalog", "ang dating biblia": "tagalog", ingles: "english" }
@@ -70,9 +71,10 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
     let lastAt = -Infinity
     let saidSinceAct = 0
     let sincePause = 0 // words since the last real pause
-    let peeked = "" // command already acted on from a partial result
+    let peekedAt = 0 // when a command was acted on from a partial result; its committed words follow shortly
     let spokenRefAt = -Infinity
     const shown = new Map<string, number>()
+    const offered = new Set<string>() // quotes already put on the chip
 
     function command(all: string[], alone: number): VoiceHit | null {
         const text = all.join(" ")
@@ -85,7 +87,7 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
         const phrase = version[0].trim()
         // "sa Tagalog ang ibig sabihin" style talk: a bare "in X" / "sa X" must stand alone
         const asked = /^(can|could|give|read|basahin)/.test(phrase)
-        return { kind: "version", want: NAMED[version[1]] || version[1], suggest: !asked && !onOwn(phrase) }
+        return { kind: "version", want: NAMED[version[1]] || (/g[ao]l[ao]/.test(version[1]) ? "tagalog" : version[1]), suggest: !asked && !onOwn(phrase) }
     }
 
     function fire(key: string, at: number) {
@@ -120,7 +122,10 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
         const sure = found.run >= SHOW_RUN && found.lead >= LEAD && at - spokenRefAt > 10_000
         if (sure) {
             if (!fire(key, at)) return null
-        } else if (shown.has(key)) return null
+        } else {
+            if (shown.has(key) || offered.has(key)) return null
+            offered.add(key)
+        }
         const reference = formatReference({ book: BOOKS[bookIndex].name, chapter: verse.chapter, startVerse: verse.verse, endVerse: verse.verse })
         return { kind: "verse", reference, key, confidence: sure ? 0.9 : 0.6, suggest: !sure, hold: false }
     }
@@ -145,16 +150,19 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
         reset() {
             line = []
             shown.clear()
-            peeked = ""
+            offered.clear()
+            peekedAt = 0
         },
         // a partial (not yet committed) result: only commands are safe to act on this early
         peek(partial: string, at: number): VoiceHit[] {
             const extra = words(partial)
             const all = [...line, ...extra]
             const quiet = at - lastAt > PAUSE_MS
-            const found = command(all, (quiet ? 0 : sincePause) + extra.length)
+            let found = command(all, (quiet ? 0 : sincePause) + extra.length)
+            // the engine can split a word across two results: "ver" + "se"
+            if (!found && line.length && extra.length) found = command([...line.slice(0, -1), line[line.length - 1] + extra[0], ...extra.slice(1)], (quiet ? 0 : sincePause) + extra.length - 1)
             if (!found || found.suggest || found.kind !== "step") return []
-            peeked = `${found.dir}`
+            peekedAt = at
             line = []
             saidSinceAct = 0
             return [found]
@@ -169,13 +177,14 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
             sincePause += added.length
             if (!line.length) return []
 
-            if (peeked) {
+            if (peekedAt && meta.at - peekedAt < 1500) {
                 // the words of a command already acted on arrive again as committed text
                 if (STEP.test(line.join(" "))) line = []
                 else if (++saidSinceAct < 6) return []
-                peeked = ""
+                peekedAt = 0
                 return []
             }
+            peekedAt = 0
 
             const spoken = reference(!!meta.settled, meta.at)
             if (spoken) return [spoken]

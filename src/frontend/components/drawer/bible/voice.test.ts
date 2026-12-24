@@ -63,6 +63,32 @@ describe("commands", () => {
         expect(v.peek("next verse", 1000)).toEqual([{ kind: "step", dir: 1, suggest: false }])
         expect(say(v, "next verse", 1100)).toEqual([])
     })
+    it("steps as soon as the first half of the word is followed by silence", () => {
+        expect(say(make(), "next ver")).toEqual([{ kind: "step", dir: 1, suggest: false }])
+    })
+    it("switches on the fragments the engine really sent for Tagalog", () => {
+        const v = make()
+        say(v, "previous ver", 1000)
+        const parts: [string, boolean][] = [["Can I", false], ["get", true], ["to", true], ["Gala", true]]
+        const hits = parts.flatMap(([text, settled], i) => v.hear(text, { at: 9000 + i * 300, settled }))
+        expect(hits).toEqual([{ kind: "version", want: "tagalog", suggest: false }])
+    })
+    it("does not swallow the next sentence after acting on a partial result", () => {
+        const v = make()
+        v.peek("previous verse", 1000)
+        say(v, "ver se", 1100)
+        expect(say(v, "can I get to Galag", 5000)).toEqual([{ kind: "version", want: "tagalog", suggest: false }])
+    })
+    it("copes with a split word and a misheard Tagalog", () => {
+        const v = make()
+        say(v, "previous ve", 1000, false)
+        expect(v.peek("rse", 1400)).toEqual([{ kind: "step", dir: -1, suggest: false }])
+        expect(say(make(), "can I get to Galag")).toEqual([{ kind: "version", want: "tagalog", suggest: false }])
+    })
+    it("offers a doubtful quote once, not on every new word", () => {
+        const hits = say(make(), "and it came to pass as we were saying that God is good all the time")
+        expect(new Set(hits.map((h: any) => h.key)).size).toBe(hits.length)
+    })
     it("only suggests when the words are part of a sentence", () => {
         expect(say(make(), "and we will see in the next verse")).toEqual([{ kind: "step", dir: 1, suggest: true }])
     })
