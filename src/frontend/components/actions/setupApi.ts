@@ -50,7 +50,7 @@ export function importEasyWorship(data: API_import_easyworship = {}) {
 export function importSongsFromText(data: API_import_songs_from_text) {
     for (const song of Array.isArray(data?.songs) ? data.songs : []) {
         if (!song?.title || !song?.lyrics) continue
-        createShow({ name: String(song.title), text: String(song.lyrics), overwrite: true })
+        createShow({ name: String(song.title), text: String(song.lyrics), overwrite: true, addToProject: !!data.addToService })
     }
 }
 

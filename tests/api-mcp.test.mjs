@@ -290,3 +290,13 @@ test("autopilot MCP tools: status and set map to API actions, replay reads a jso
         await new Promise((resolve) => mockServer.close(resolve))
     }
 })
+
+test("import_songs_from_text keeps songs out of the open service unless addToService is set", () => {
+    const spec = JSON.parse(fs.readFileSync(OPENAPI_PATH, "utf8"))
+    const tool = spec["x-myworship-actions"].find((a) => a.name === "import_songs_from_text")
+    assert.deepEqual(tool.inputSchema.properties.addToService, { type: "boolean" })
+    assert.match(tool.description, /library only/i)
+    const setup = fs.readFileSync(path.join(ROOT, "src/frontend/components/actions/setupApi.ts"), "utf8")
+    assert.match(setup, /addToProject: !!data\.addToService/)
+    assert.match(fs.readFileSync(path.join(ROOT, "src/frontend/converters/txt.ts"), "utf8"), /remember: addToProject \?/)
+})

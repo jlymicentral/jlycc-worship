@@ -48,7 +48,7 @@ export function convertTexts(files: { content: string; name?: string; extension?
 
 // convert a plain text input into a show
 // , onlySlides: boolean = false, { existingSlides } = { existingSlides: {} }
-export function convertText({ id = "", name = "", origin = "", category = null, text, noFormatting = false, returnData = false, open = true }: any) {
+export function convertText({ id = "", name = "", origin = "", category = null, text, noFormatting = false, returnData = false, open = true, addToProject = true }: any) {
     // remove empty spaces (as groups [] should be used for empty slides)
     // in "Text edit" spaces can be used to create empty "child" slides
     text = text.replaceAll("\r", "").replaceAll("\n \n", "\n\n")
@@ -183,7 +183,7 @@ export function convertText({ id = "", name = "", origin = "", category = null, 
     }
 
     const selectedIndex = get(activeShow)?.index === undefined ? undefined : get(activeShow)!.index! + 1
-    history({ id: "UPDATE", newData: { data: show, remember: { project: get(activeProject), index: selectedIndex } }, oldData: { id: showId }, location: { page: "show", id: "show" } })
+    history({ id: "UPDATE", newData: { data: show, remember: addToProject ? { project: get(activeProject), index: selectedIndex } : undefined }, oldData: { id: showId }, location: { page: "show", id: "show" } })
 
     return { id: showId, show }
 }

@@ -21,7 +21,7 @@ const DESCRIPTIONS: Record<string, string> = {
     get_status: "First-time setup: app version, church info, outputs, Bibles, song and service counts, fail-safe state.",
     set_church_info: "Set the church name, CCLI license number and logo (file path on this computer). The logo is also the fail-safe cover picture.",
     import_easyworship: "Import songs from EasyWorship 6/7. No folder = search the usual Windows locations; or give the Databases\\Data folder that holds SongWords.db.",
-    import_songs_from_text: "Create songs from plain text. songs = [{title, lyrics}], blank line between slides, same title replaces the old song.",
+    import_songs_from_text: "Create songs from plain text. songs = [{title, lyrics}], blank line between slides, same title replaces the old song. Songs go to the library only; addToService=true also adds them to the active service.",
     get_outputs: "List outputs with id, name, enabled and type (audience or stage).",
     set_output: "Enable or disable an output and/or rename it.",
     get_bibles: "List installed Bible translations and which one is active.",
