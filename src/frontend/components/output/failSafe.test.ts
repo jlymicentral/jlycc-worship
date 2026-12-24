@@ -1,6 +1,6 @@
 import { get } from "svelte/store"
-import { describe, expect, it } from "vitest"
-import { clampFadeMs, failSafeActive, failSafeCovers, toggleFailSafe } from "./failSafe"
+import { describe, expect, it, vi } from "vitest"
+import { clampFadeMs, failSafeActive, failSafeCovers, publishFailSafe, toggleFailSafe } from "./failSafe"
 
 describe("fail-safe logo", () => {
     it("toggles on and back off", () => {
@@ -23,5 +23,15 @@ describe("fail-safe logo", () => {
         expect(failSafeCovers(true, {})).toBe(true)
         expect(failSafeCovers(true, { stageOutput: "stage1" })).toBe(false)
         expect(failSafeCovers(false, {})).toBe(false)
+    })
+
+    it("publishes the current state, so a window opened while it is on gets covered", () => {
+        const sendTo = vi.fn()
+        failSafeActive.set(true)
+        publishFailSafe(sendTo)
+        expect(sendTo).toHaveBeenCalledWith(["FAIL_SAFE"], true)
+        failSafeActive.set(false)
+        publishFailSafe(sendTo)
+        expect(sendTo).toHaveBeenLastCalledWith(["FAIL_SAFE"], false)
     })
 })

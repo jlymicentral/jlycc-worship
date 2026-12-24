@@ -66,7 +66,7 @@ import {
     variables,
     variableTags
 } from "../stores"
-import { failSafeActive } from "../components/output/failSafe"
+import { failSafeActive, publishFailSafe } from "../components/output/failSafe"
 import { hasNewerUpdate } from "./common"
 import { driveConnect } from "./drive"
 import { convertBackgrounds, getFilteredAudioChannels } from "./remoteTalk"
@@ -408,9 +408,7 @@ export function storeSubscriber() {
     livePrepare.subscribe((a) => {
         send(OUTPUT, ["LIVE_PREPARE"], a)
     })
-    failSafeActive.subscribe((a) => {
-        send(OUTPUT, ["FAIL_SAFE"], a)
-    })
+    failSafeActive.subscribe(() => publishFailSafe((keys, data) => send(OUTPUT, keys, data)))
 
     //
 
@@ -528,6 +526,8 @@ export function sendInitialOutputData() {
 
         send(OUTPUT, [KEY], storeData)
     })
+
+    publishFailSafe((keys, data) => send(OUTPUT, keys, data))
 
     setTimeout(() => {
         send(OUTPUT, ["OUTPUTS"], get(outputs))

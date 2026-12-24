@@ -1,4 +1,4 @@
-import { writable } from "svelte/store"
+import { get, writable } from "svelte/store"
 
 export const FAIL_SAFE_FADE_DEFAULT = 600
 export const FAIL_SAFE_FADE_MAX = 3000
@@ -19,4 +19,9 @@ export function failSafeCovers(active: boolean, output?: { stageOutput?: string 
 
 export function toggleFailSafe() {
     failSafeActive.update((a) => !a)
+}
+
+// used for live changes and for the first data a new or reopened output window asks for
+export function publishFailSafe(sendTo: (keys: string[], data: boolean) => void) {
+    sendTo(["FAIL_SAFE"], get(failSafeActive))
 }
