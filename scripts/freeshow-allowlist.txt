@@ -1,7 +1,6 @@
 # Lines that may still contain the original project's name.
 # Format: path | text the line must contain | reason. Every entry must match, so remove it when the line goes.
 src/electron/utils/keys.ts | not allowed to used these keys outside | upstream legal notice about its API keys
-src/frontend/values/keys.ts | not allowed to used these keys outside | upstream legal notice about its API keys
 src/electron/data/protected.ts | getPath("temp"), "freeshow-protected" | legacy: deletes the temp folder of older versions
 src/electron/data/protected.ts | export const PROTOCOL_SCHEMES | legacy read: media links saved by older versions
 src/electron/data/import.ts | (myworship|freeshow)-protected | legacy read: media links in older project files

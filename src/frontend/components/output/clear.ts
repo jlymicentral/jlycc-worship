@@ -90,7 +90,7 @@ export function clearBackground(specificOutputId = "") {
         setOutput("background", null, false, outputId)
     })
 
-    customMessageCredits.set("") // unsplash
+    customMessageCredits.set("") // media credits
     customActionActivation("background_cleared")
 }
 
