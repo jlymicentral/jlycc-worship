@@ -70,6 +70,16 @@ describe("Ctrl+B box", () => {
         expect(get(bibleFastOpen)).toBe(false)
     })
 
+    it.each([["kjv", "api", "adb"], ["api", "kjv", "adb"], ["kjv", "adb", "api"]])("Tab cycles only the local Bibles: %s, %s, %s", async (...order) => {
+        scriptures.set(Object.fromEntries(order.map((id) => [id, { name: id, api: id === "api" }])) as any)
+        const seen: string[] = []
+        for (let i = 0; i < 5; i++) {
+            await bibleFastCycleTranslation()
+            seen.push((get(drawerTabsData) as any).scripture.activeSubTab)
+        }
+        expect(seen).toEqual(["adb", "kjv", "adb", "kjv", "adb"])
+    })
+
     it("Ctrl+B right after Enter, while the verse is still loading, never mixes old and new text", async () => {
         slowShow = 40
         bibleFastShortcut()

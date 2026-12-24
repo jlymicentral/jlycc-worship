@@ -20,8 +20,10 @@ function setStatus(text: string, ms: number | null = null, error = false) {
     bibleFastStatus.set({ text, ms, error })
 }
 
+const localIds = () => Object.keys(get(scriptures)).filter((id) => !get(scriptures)[id].api)
+
 function activeTranslation() {
-    const ids = Object.keys(get(scriptures)).filter((id) => !get(scriptures)[id].api)
+    const ids = localIds()
     const tab = get(drawerTabsData).scripture?.activeSubTab || ""
     return ids.includes(tab) ? tab : ids[0] || ""
 }
@@ -96,7 +98,7 @@ export async function bibleFastStep(direction: 1 | -1) {
 }
 
 export async function bibleFastCycleTranslation() {
-    const ids = Object.keys(get(scriptures))
+    const ids = localIds()
     if (ids.length < 2) return
     const next = ids[(ids.indexOf(activeTranslation()) + 1) % ids.length]
     setDrawerTabData("scripture", next)
