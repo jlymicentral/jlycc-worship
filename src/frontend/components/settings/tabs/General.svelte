@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { updateReadyText } from "../../../../electron/updateLogic"
     import { Main } from "../../../../types/IPC/Main"
     import { sendMain } from "../../../IPC/main"
     import { autoUpdate, autoUpdateConsent, dictionary, fullColors, groups, labelsDisabled, language, special, timeFormat } from "../../../stores"
@@ -35,9 +36,9 @@
         autoUpdateConsent.set(value)
         sendMain(Main.AUTO_UPDATE_CONSENT, value)
     }
-    const updateLabels = { idle: "", checking: "Checking for updates...", available: "Downloading", downloaded: "Update ready: installs when you close My Worship", error: "" }
+    const updateLabels = { idle: "", checking: "Checking for updates...", available: "Downloading", downloaded: "", error: "" }
     $: updateLabel = $updateStatus.state === "available" && $updateStatus.url ? "New version available" : updateLabels[$updateStatus.state]
-    $: updateText = $updateStatus.state === "error" ? $updateStatus.message || "" : `${updateLabel}${$updateStatus.version ? ` v${$updateStatus.version}` : ""}`
+    $: updateText = $updateStatus.state === "error" ? $updateStatus.message || "" : $updateStatus.state === "downloaded" ? updateReadyText($updateStatus.version, $autoUpdateConsent) : `${updateLabel}${$updateStatus.version ? ` v${$updateStatus.version}` : ""}`
 
     $: groupsString = updateGroups($groups, $dictionary)
     function updateGroups(groups: any, _updater: any) {

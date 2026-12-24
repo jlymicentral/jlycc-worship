@@ -75,3 +75,12 @@ export function confirmUpdateAction({ mode, outputLive, state }: { mode: UpdateM
     if (state === "available") return "download-and-install"
     return "none"
 }
+
+export function updateReadyText(version: string | undefined, consent: boolean): string {
+    const v = version ? `v${version} - ` : ""
+    return consent ? `Update ready: ${v}installs when you close My Worship` : `Update ready: ${v}open Alerts to install`
+}
+
+export function updateLiveHintText(consent: boolean): string {
+    return consent ? "Output is live - will install when you close" : "Output is live - stop Live to update"
+}

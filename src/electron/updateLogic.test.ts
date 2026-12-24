@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { confirmUpdateAction, hasAlertsUpdate, isNewerVersion, parseReleaseNotes, shouldAutoInstallOnQuit, updateActionKind, updateMode, updatePromptDecision } from "./updateLogic"
+import { confirmUpdateAction, hasAlertsUpdate, isNewerVersion, parseReleaseNotes, shouldAutoInstallOnQuit, updateActionKind, updateLiveHintText, updateMode, updatePromptDecision, updateReadyText } from "./updateLogic"
 
 describe("isNewerVersion", () => {
     it("is true only for a strictly newer x.y.z tag", () => {
@@ -112,5 +112,14 @@ describe("Alerts update helpers", () => {
             for (const updateState of ["idle", "checking", "error", undefined]) expect(updatePromptDecision({ ...base, updateState })).toBe("nothing")
             expect(updatePromptDecision({ ...base, version: "" })).toBe("nothing")
         })
+    })
+
+    it("formats ready and live-hint copy according to autoUpdateConsent", () => {
+        expect(updateReadyText("0.5.3", false)).toBe("Update ready: v0.5.3 - open Alerts to install")
+        expect(updateReadyText("0.5.3", true)).toBe("Update ready: v0.5.3 - installs when you close My Worship")
+        expect(updateReadyText(undefined, false)).toBe("Update ready: open Alerts to install")
+        expect(updateReadyText(undefined, true)).toBe("Update ready: installs when you close My Worship")
+        expect(updateLiveHintText(false)).toBe("Output is live - stop Live to update")
+        expect(updateLiveHintText(true)).toBe("Output is live - will install when you close")
     })
 })

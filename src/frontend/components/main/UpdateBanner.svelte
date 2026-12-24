@@ -1,7 +1,9 @@
 <script lang="ts">
     import { onMount } from "svelte"
+    import { updateReadyText } from "../../../electron/updateLogic"
     import { Main } from "../../../types/IPC/Main"
     import { sendMain } from "../../IPC/main"
+    import { autoUpdateConsent } from "../../stores"
     import { listenUpdateStatus, updateStatus } from "../../utils/updateStatus"
     import Icon from "../helpers/Icon.svelte"
     import MaterialButton from "../inputs/MaterialButton.svelte"
@@ -11,7 +13,7 @@
     let dismissed = ""
     $: s = $updateStatus
     $: key = `${s.state}-${s.version}`
-    $: text = s.state === "downloaded" ? `Update ready: v${s.version} - installs when you close My Worship` : s.state === "available" && s.url ? `New version v${s.version} available` : ""
+    $: text = s.state === "downloaded" ? updateReadyText(s.version, $autoUpdateConsent) : s.state === "available" && s.url ? `New version v${s.version} available` : ""
 </script>
 
 {#if text && dismissed !== key}

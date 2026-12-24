@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { confirmUpdateAction, hasAlertsUpdate } from "../../../../electron/updateLogic"
+    import { confirmUpdateAction, hasAlertsUpdate, updateLiveHintText, updateReadyText } from "../../../../electron/updateLogic"
     import { Main } from "../../../../types/IPC/Main"
     import { sendMain } from "../../../IPC/main"
     import { activePopup, alertMessage, autoUpdateConsent } from "../../../stores"
@@ -36,17 +36,6 @@
     let msg = ""
     $: msg = $alertMessage.toString()
 
-    // UPDATER
-    $: if (msg.includes("link#")) {
-        msg = msg.replace("link#bible-converter", '<a id="bible-converter">Bible Converter</a>')
-    }
-
-    function click(e: any) {
-        if (e.target.closest("a#bible-converter")) {
-            sendMain(Main.URL, "https://github.com/vassbo/bible-converter")
-        }
-    }
-
     function close() {
         activePopup.set(null)
     }
@@ -71,7 +60,7 @@
                     {/each}
                 </ul>
                 {#if confirmAction === "defer-live"}
-                    <p class="update-hint">Output is live - will install when you close</p>
+                    <p class="update-hint">{updateLiveHintText($autoUpdateConsent)}</p>
                 {/if}
                 <div class="update-action">
                     <MaterialButton variant="contained" icon="download" disabled={confirmAction === "defer-live" || confirmAction === "none" || ($updateStatus.progress !== undefined && $updateStatus.state !== "downloaded")} on:click={handleUpdateNow}>
@@ -94,14 +83,14 @@
                 <div class="update-action">
                     <MaterialButton variant="contained" icon="download" on:click={() => updateConfirmOpen.set(true)}>Update</MaterialButton>
                     {#if $updateStatus.state === "downloaded"}
-                        <span class="update-ready">Ready - installs when you close My Worship</span>
+                        <span class="update-ready">{updateReadyText($updateStatus.version, $autoUpdateConsent)}</span>
                     {/if}
                 </div>
             {/if}
         </section>
     {/if}
 
-    <p on:click={click}>
+    <p>
         {#key msg}
             {#if msg.includes("captions#")}
                 {translateText("captions.info")}
