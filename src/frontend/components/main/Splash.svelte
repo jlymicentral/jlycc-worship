@@ -1,5 +1,4 @@
 <script lang="ts">
-    import { onMount } from "svelte"
     import { activePopup, activeProject, projects, projectView, quickSearchActive, showRecentlyUsedProjects, special, version } from "../../stores"
     import { history } from "../helpers/history"
     import Icon from "../helpers/Icon.svelte"
@@ -7,7 +6,6 @@
     import Link from "../inputs/Link.svelte"
     import MaterialButton from "../inputs/MaterialButton.svelte"
     import Center from "../system/Center.svelte"
-    import { getVOTD } from "./votd"
 
     function createProject() {
         // if opened project is empty go to project list (to reduce confusion)
@@ -38,12 +36,6 @@
 
         return finalText.replaceAll("\n", "<br>").replace(/\s+/g, " ").trim()
     }
-
-    let votd: string = ""
-    onMount(async () => {
-        if ($special.splashText) return
-        votd = await getVOTD()
-    })
 </script>
 
 <Center class="context #splash splash-center">
@@ -60,12 +52,6 @@
                     </Link>
                 {/each}
             </span>
-        </p>
-    {:else if votd}
-        <p class="votd" style="padding-top: 30px" data-title="Verse of the Day [votd.org]">
-            <Link url="https://votd.org/">
-                {votd}
-            </Link>
         </p>
     {/if}
 
@@ -152,18 +138,6 @@
         outline-offset: 2px;
     }
 
-    .votd {
-        padding: 0 10px;
-        max-width: 580px;
-        white-space: normal;
-        text-align: left;
-        font-style: italic;
-        font-size: 0.9em;
-    }
-    .votd :global(a) {
-        text-decoration: none;
-    }
-
     @media screen and (max-height: 500px) {
         h1 {
             font-size: 3em;
@@ -177,10 +151,6 @@
     @media screen and (max-width: 800px) {
         h1 {
             font-size: 2em;
-        }
-        .votd {
-            padding-top: 8px !important;
-            font-size: 0.78em;
         }
         .buttons {
             padding-top: 10px;
