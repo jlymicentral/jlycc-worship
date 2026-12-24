@@ -3,7 +3,7 @@ import { defaultBibleBookNames } from "../../../converters/bibleReference"
 import { parseBibleQuery, stepVerse, type BibleQuery } from "../../../converters/bibleQuery"
 import { activeDrawerTab, activeScripture, drawerTabsData, openScripture, scriptures, special } from "../../../stores"
 import { setDrawerTabData } from "../../helpers/historyHelpers"
-import { loadJsonBible, playScripture } from "./scripture"
+import { ensureBundledBibles, loadJsonBible, playScripture } from "./scripture"
 
 // Ctrl+B: type a reference, Enter, and it is on the output. Arrow keys step verses, Tab cycles the translation.
 
@@ -21,15 +21,16 @@ function setStatus(text: string, ms: number | null = null, error = false) {
 }
 
 function activeTranslation() {
-    const ids = Object.keys(get(scriptures))
+    const ids = Object.keys(get(scriptures)).filter((id) => !get(scriptures)[id].api)
     const tab = get(drawerTabsData).scripture?.activeSubTab || ""
     return ids.includes(tab) ? tab : ids[0] || ""
 }
 
 // shows the reference; live = straight to the output, otherwise it only opens in the Bible tab as preview
 async function show(query: BibleQuery, live: boolean) {
+    await ensureBundledBibles()
     const id = activeTranslation()
-    if (!id) return setStatus("No Bible installed yet. Add one in the Scripture tab.", null, true)
+    if (!id) return setStatus("No Bible installed. Open Scripture > catalog.", null, true)
 
     // load the Bible now: the first Enter on a cold start must not depend on the Bible tab having been opened
     const first = get(scriptures)[id]?.collection?.versions?.[0] || id

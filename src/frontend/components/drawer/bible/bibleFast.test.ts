@@ -2,7 +2,7 @@ import { get } from "svelte/store"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const played: any[] = []
-vi.mock("./scripture", () => ({ playScripture: vi.fn(async () => { if (slowShow) await new Promise((r) => setTimeout(r, slowShow)); played.push(1); return playOk }), loadJsonBible: vi.fn(async () => ({})) }))
+vi.mock("./scripture", () => ({ playScripture: vi.fn(async () => { if (slowShow) await new Promise((r) => setTimeout(r, slowShow)); played.push(1); return playOk }), ensureBundledBibles: vi.fn(async () => {}), loadJsonBible: vi.fn(async () => ({})) }))
 let slowShow = 0
 let playOk = true
 vi.mock("../../helpers/historyHelpers", async () => {

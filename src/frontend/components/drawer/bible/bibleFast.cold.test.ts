@@ -9,7 +9,10 @@ vi.mock("./scripture", async () => {
     const { get } = await import("svelte/store")
     const stores = await import("../../../stores")
     return {
-        loadJsonBible: vi.fn(async (id: string) => (loaded.add(id), {})),
+        ensureBundledBibles: vi.fn(async () => {
+            if (Object.values(get(stores.scriptures)).some((a: any) => !a.api)) return
+            stores.scriptures.set({ kjv: { name: "King James Version" } } as any) // what the app does with the Bibles that ship inside it
+        }), loadJsonBible: vi.fn(async (id: string) => (loaded.add(id), {})),
         playScripture: vi.fn(async () => {
             const tab = get(stores.drawerTabsData).scripture?.activeSubTab || ""
             const verse = get(stores.activeScripture).reference?.verses?.[0]?.[0]
@@ -41,6 +44,19 @@ describe("Ctrl+B on a cold start", () => {
         expect(await bibleFastEnter("jn 3:16")).toBe(true)
         expect(out.slide).toBe("kjv:16")
         expect(get(bibleFastStatus).error).toBe(false)
+    })
+
+    it("no Bible at all (fresh install): the bundled one is registered and the first Enter shows the verse", async () => {
+        scriptures.set({})
+        expect(await bibleFastEnter("jn 3:16")).toBe(true)
+        expect(Object.keys(get(scriptures))).toEqual(["kjv"])
+        expect(out.slide).toBe("kjv:16")
+    })
+
+    it("only an online (api) entry counts as no Bible", async () => {
+        scriptures.set({ old: { name: "Online", api: true } } as any)
+        expect(await bibleFastEnter("jn 3:16")).toBe(true)
+        expect(out.slide).toBe("kjv:16")
     })
 
     it("a collection loads its first version", async () => {

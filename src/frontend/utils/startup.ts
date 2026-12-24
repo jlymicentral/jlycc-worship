@@ -17,6 +17,7 @@ import { storeSubscriber } from "./listeners"
 import { autoOpenLastUsedProfile, openProfileByName } from "./profile"
 import { receiveOUTPUTasOUTPUT, remoteListen, setupMainReceivers } from "./receivers"
 import { renderSignatureHook } from "./renderSignature"
+import { ensureBundledBibles } from "../components/drawer/bible/scripture"
 import { destroy, receive, send, setBeforeOutputSend } from "./request"
 import { save, unsavedUpdater } from "./save"
 import { initImeGuards } from "./shortcuts"
@@ -91,6 +92,7 @@ async function startupMain() {
 
     await wait(2000)
 
+    ensureBundledBibles()
     autoBackup()
     await wait(3000)
 

@@ -78,6 +78,13 @@ export function addDownloadedBible(bible: CatalogBible, name: string) {
     })
 }
 
+// a fresh install has no Bible file: copy the ones that ship with the app (offline) and list them
+export async function ensureBundledBibles() {
+    if (Object.values(get(scriptures)).some((a) => !a.api)) return
+    const { bibles = [] } = (await requestMain(Main.BIBLE_BUNDLED)) || {}
+    bibles.forEach((a) => addDownloadedBible(a as any, a.name))
+}
+
 async function getLocalBible(id: string) {
     if (get(scripturesCache)[id]) return clone(get(scripturesCache)[id])
 

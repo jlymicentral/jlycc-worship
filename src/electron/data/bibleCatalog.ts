@@ -80,6 +80,25 @@ export async function getBibleCatalog(url?: string): Promise<{ bibles?: CatalogB
     }
 }
 
+// stored like an imported Bible; never overwrites another Bible that happens to have the same name
+async function saveBible(bible: CatalogBible, content: any) {
+    const folder = getDataFolderPath("scriptures")
+    const getPath = (name: string) => path.join(folder, `${name}.fsb`)
+    const isTaken = (name: string) => fs.existsSync(getPath(name)) && loadFile(getPath(name)).content?.[0] !== bible.id
+    let name = bible.name
+    for (let i = 2; isTaken(name); i++) name = `${bible.name} (${i})`
+
+    // a crash or full disk must not leave half a Bible behind
+    const tempPath = `${getPath(name)}.tmp`
+    try {
+        await fs.promises.writeFile(tempPath, JSON.stringify([bible.id, { ...content, name }]))
+        await fs.promises.rename(tempPath, getPath(name))
+    } finally {
+        await fs.promises.rm(tempPath, { force: true })
+    }
+    return name
+}
+
 export async function downloadBible(bible: CatalogBible, url?: string, onProgress?: (bytes: number) => void): Promise<{ name?: string; error?: string }> {
     try {
         if (!isCatalogBible(bible)) throw new CatalogError(DAMAGED)
@@ -90,23 +109,30 @@ export async function downloadBible(bible: CatalogBible, url?: string, onProgres
         const content = JSON.parse((bible.file.endsWith(".gz") ? gunzipSync(data, { maxOutputLength: MAX_BIBLE_BYTES }) : data).toString("utf8"))
         if (!content?.books?.[0]?.chapters?.[0]?.verses?.[0]?.text) throw new CatalogError(DAMAGED)
 
-        // never overwrite another Bible that happens to have the same name
-        const folder = getDataFolderPath("scriptures")
-        const getPath = (name: string) => path.join(folder, `${name}.fsb`)
-        const isTaken = (name: string) => fs.existsSync(getPath(name)) && loadFile(getPath(name)).content?.[0] !== bible.id
-        let name = bible.name
-        for (let i = 2; isTaken(name); i++) name = `${bible.name} (${i})`
-
-        // a crash or full disk must not leave half a Bible behind
-        const tempPath = `${getPath(name)}.tmp`
-        try {
-            await fs.promises.writeFile(tempPath, JSON.stringify([bible.id, { ...content, name }]))
-            await fs.promises.rename(tempPath, getPath(name))
-        } finally {
-            await fs.promises.rm(tempPath, { force: true })
-        }
-        return { name }
+        return { name: await saveBible(bible, content) }
     } catch (err) {
         return { error: getMessage(err) }
+    }
+}
+
+// Offline Bibles shipped inside the app (KJV, Ang Dating Biblia 1905). Installed only when the user has no local Bible yet,
+// and a Bible file that is already there is left alone. Needs no network.
+export async function installBundledBibles(dir: string): Promise<{ bibles: { id: string; name: string; copyright: string }[]; error?: string }> {
+    const result: { id: string; name: string; copyright: string }[] = []
+    try {
+        const folder = getDataFolderPath("scriptures")
+        const have = fs.readdirSync(folder).some((a) => a.toLowerCase().endsWith(".fsb"))
+        for (const bible of parseCatalog(fs.readFileSync(path.join(dir, "index.json"), "utf8"))) {
+            const data = fs.readFileSync(path.join(dir, bible.file))
+            if (createHash("sha256").update(data).digest("hex") !== bible.sha256) continue
+            const known = fs.existsSync(path.join(folder, `${bible.name}.fsb`))
+            if (!known && have) continue // the user already has Bibles of their own: only the first start gets the defaults
+            if (!known) await saveBible(bible, JSON.parse(gunzipSync(data, { maxOutputLength: MAX_BIBLE_BYTES }).toString("utf8")))
+            result.push({ id: bible.id, name: bible.name, copyright: bible.copyright })
+        }
+        return { bibles: result }
+    } catch (err) {
+        console.error("Bundled Bibles:", err)
+        return { bibles: result, error: "Could not install the Bibles that come with the app." }
     }
 }

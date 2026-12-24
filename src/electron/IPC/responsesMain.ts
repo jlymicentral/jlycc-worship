@@ -20,7 +20,7 @@ import { getS3PublicConfig, setS3Config } from "../cloud/S3SyncManager"
 import { canSync, getSyncTeams, hasTeamData, markAsNewSync, restoreCloudBackup, syncData } from "../cloud/syncManager"
 import { ContentProviderRegistry } from "../contentProviders/ContentProviderRegistry"
 import { deleteBackup, getBackups, restoreFiles } from "../data/backup"
-import { downloadBible, getBibleCatalog } from "../data/bibleCatalog"
+import { downloadBible, getBibleCatalog, installBundledBibles } from "../data/bibleCatalog"
 import { getLocalIPs } from "../data/bonjour"
 import { checkIfMediaDownloaded, downloadLessonsMedia, downloadMedia } from "../data/downloadMedia"
 import { save } from "../data/save"
@@ -215,6 +215,7 @@ export const mainResponses: MainResponses = {
         sendToMain(ToMain.MEDIA_DOWNLOAD_PROGRESS, { ...progress, progress: 0, status: result.error ? "error" : "complete" })
         return result
     },
+    [Main.BIBLE_BUNDLED]: () => installBundledBibles(path.join(app.getAppPath(), "public", "bibles")),
     [Main.FILE_INFO]: (data) => getFileInfo(data),
     [Main.READ_FOLDER]: (data) => readFolderContent(data),
     [Main.READ_FILE]: (data) => ({ content: readFile(data.path) }),

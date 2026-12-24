@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "bibles": [
+    {
+      "id": "kjv",
+      "abbreviation": "KJV",
+      "name": "King James Version",
+      "language": "English",
+      "year": 1769,
+      "license": "Public domain",
+      "copyright": "Public domain except in the United Kingdom, where printing needs permission under Crown letters patent.",
+      "size": 1307016,
+      "sha256": "c4a4559b4cc3c98acb834b6467e9624f47d009e6196b16d4c2715d35ce080b40",
+      "file": "kjv.json.gz"
+    },
+    {
+      "id": "adb1905",
+      "abbreviation": "ADB",
+      "name": "Ang Dating Biblia 1905",
+      "language": "Tagalog",
+      "year": 1905,
+      "license": "Public domain",
+      "copyright": "Public domain",
+      "size": 1361058,
+      "sha256": "8cc07bc2b60896606f66b3e0e2d2123eb9559056e2743b5fb1879f5f2c42b8c4",
+      "file": "adb1905.json.gz"
+    }
+  ]
+}
