@@ -15,6 +15,9 @@ const OUT_PATH = path.join(ROOT, "public/openapi.json")
 const PKG_PATH = path.join(ROOT, "package.json")
 
 const DESCRIPTIONS: Record<string, string> = {
+    get_autopilot_status: "Autopilot state: mode (off, suggest, auto), manual-pause seconds left, fail-safe, pending suggestion, last actions.",
+    autopilot_set: "Set autopilot mode: off, suggest (shows a chip, F7 accepts) or auto (shows verses and song slides by itself). Always off after a restart.",
+    get_autopilot_replay: "Replay recorded transcript lines [{s: seconds, t: text}] through autopilot without audio and without showing anything. start=true begins a new replay. Returns what it would do.",
     get_status: "First-time setup: app version, church info, outputs, Bibles, song and service counts, fail-safe state.",
     set_church_info: "Set the church name, CCLI license number and logo (file path on this computer). The logo is also the fail-safe cover picture.",
     import_easyworship: "Import songs from EasyWorship 6/7. No folder = search the usual Windows locations; or give the Databases\\Data folder that holds SongWords.db.",

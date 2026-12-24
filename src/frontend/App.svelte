@@ -19,6 +19,7 @@
     import TooltipManager from "./components/main/TooltipManager.svelte"
     import QuickSearch from "./components/quicksearch/QuickSearch.svelte"
     import BibleFast from "./components/drawer/bible/BibleFast.svelte"
+    import AutopilotPanel from "./components/drawer/bible/AutopilotPanel.svelte"
     import Center from "./components/system/Center.svelte"
     import { activeProfile, activeTimers, closeAd, currentWindow, disabledServers, events, language, loaded, localeDirection, os, outputDisplay, outputs, profiles, theme, themes, timers } from "./stores"
     import { EW_DARK_THEME } from "./components/settings/tabs/defaultThemes"
@@ -96,6 +97,7 @@
             <Popup />
             <QuickSearch />
             <BibleFast />
+            <AutopilotPanel />
             <Toast />
             <StatusIndicator />
             <Recorder />

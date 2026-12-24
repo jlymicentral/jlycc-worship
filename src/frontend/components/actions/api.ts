@@ -1,3 +1,4 @@
+import { autopilotReplay, autopilotStatus, setAutopilotMode } from "../drawer/bible/autopilot"
 import { addSongToService, getBibles, getOutputsList, getSongs, getStatus, importEasyWorship, importSongsFromText, makeService, setBible, setChurchInfo, setOutput, setStageMessage, showBible, triggerFailsafe } from "./setupApi"
 import type { ChatPayload } from "../../../types/Chat"
 import { Main } from "../../../types/IPC/Main"
@@ -223,6 +224,11 @@ export type API_show_bible = { reference: string; live?: boolean }
 export type API_get_songs = { query?: string; limit?: number }
 export type API_add_song_to_service = { song: string; service?: string }
 export type API_make_service = { name: string; items: string[] }
+
+// AUTOPILOT
+
+export type API_autopilot_set = { mode: "off" | "suggest" | "auto" }
+export type API_autopilot_replay = { lines: Record<string, string | number>[]; start?: boolean }
 
 // EDIT
 
@@ -482,6 +488,11 @@ export const API_ACTIONS = {
     get_songs: (data: API_get_songs) => getSongs(data),
     add_song_to_service: (data: API_add_song_to_service) => addSongToService(data),
     make_service: (data: API_make_service) => makeService(data),
+
+    // AUTOPILOT
+    get_autopilot_status: () => autopilotStatus(),
+    autopilot_set: (data: API_autopilot_set) => setAutopilotMode(data.mode),
+    get_autopilot_replay: (data: API_autopilot_replay) => autopilotReplay(data.lines, { start: data.start }),
 
     // CHAT
     send_chat_message: (data: ChatPayload) => receiveChatMessage(data),

@@ -250,3 +250,43 @@ test("first-time setup tools exist with schemas, forward their arguments with th
         await new Promise((resolve) => mockServer.close(resolve))
     }
 })
+
+test("autopilot MCP tools: status and set map to API actions, replay reads a jsonl file and sends it in pieces", async () => {
+    const received = []
+    const secret = "ap-secret"
+    const mockServer = http.createServer((req, res) => {
+        let body = ""
+        req.on("data", (c) => (body += c.toString()))
+        req.on("end", () => {
+            if (req.headers.authorization !== `Bearer ${secret}`) {
+                res.writeHead(401)
+                return res.end("{}")
+            }
+            const msg = JSON.parse(body || "{}")
+            received.push(msg)
+            res.writeHead(200, { "Content-Type": "application/json" })
+            res.end(JSON.stringify(msg.action === "get_autopilot_replay" ? msg.lines.map((l) => ({ at: l.s, kind: "verse", label: l.t })) : { mode: "suggest" }))
+        })
+    })
+    await new Promise((resolve) => mockServer.listen(0, "127.0.0.1", resolve))
+    const file = path.join(ROOT, "tests/fixtures/service-transcript.jsonl")
+    try {
+        const call = (id, name, args) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } })
+        const { messages } = await runMcpSession(
+            [{ jsonrpc: "2.0", id: 1, method: "tools/list" }, call(2, "autopilot_status", {}), call(3, "autopilot_set", { mode: "suggest" }), call(4, "autopilot_replay", { jsonl_path: file }), call(5, "autopilot_replay", { jsonl_path: "/does/not/exist.jsonl" })],
+            { MYWORSHIP_URL: `http://127.0.0.1:${mockServer.address().port}`, MYWORSHIP_KEY: secret }
+        )
+        const byId = new Map(messages.map((m) => [m.id, m]))
+        const names = new Set(byId.get(1).result.tools.map((t) => t.name))
+        for (const n of ["autopilot_status", "autopilot_set", "autopilot_replay"]) assert.ok(names.has(n), `missing tool ${n}`)
+        assert.equal(JSON.parse(byId.get(2).result.content[0].text).mode, "suggest")
+        assert.deepEqual(received.filter((r) => r.action !== "get_autopilot_replay").map((r) => [r.action, r.mode]), [["get_autopilot_status", undefined], ["autopilot_set", "suggest"]])
+        const replays = received.filter((r) => r.action === "get_autopilot_replay")
+        assert.equal(replays.length, 3) // 1200 lines in pieces of 500
+        assert.deepEqual(replays.map((r) => r.start), [true, false, false])
+        assert.equal(JSON.parse(byId.get(4).result.content[0].text).lines, 1200)
+        assert.equal(byId.get(5).result.isError, true)
+    } finally {
+        await new Promise((resolve) => mockServer.close(resolve))
+    }
+})

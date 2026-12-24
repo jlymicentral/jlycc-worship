@@ -3242,6 +3242,64 @@
           "items"
         ]
       },
+      "Action_get_autopilot_status": {
+        "type": "object",
+        "description": "Autopilot state: mode (off, suggest, auto), manual-pause seconds left, fail-safe, pending suggestion, last actions.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_autopilot_status"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_autopilot_set": {
+        "type": "object",
+        "description": "Set autopilot mode: off, suggest (shows a chip, F7 accepts) or auto (shows verses and song slides by itself). Always off after a restart.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "autopilot_set"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "off",
+              "suggest",
+              "auto"
+            ]
+          }
+        },
+        "required": [
+          "action",
+          "mode"
+        ]
+      },
+      "Action_get_autopilot_replay": {
+        "type": "object",
+        "description": "Replay recorded transcript lines [{s: seconds, t: text}] through autopilot without audio and without showing anything. start=true begins a new replay. Returns what it would do.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_autopilot_replay"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "start": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action",
+          "lines"
+        ]
+      },
       "Action_send_chat_message": {
         "type": "object",
         "description": "Send chat message.",
@@ -3845,6 +3903,15 @@
                   },
                   {
                     "$ref": "#/components/schemas/Action_make_service"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_autopilot_status"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_autopilot_set"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_autopilot_replay"
                   },
                   {
                     "$ref": "#/components/schemas/Action_send_chat_message"
@@ -6654,6 +6721,56 @@
         "required": [
           "name",
           "items"
+        ]
+      }
+    },
+    {
+      "name": "get_autopilot_status",
+      "description": "Autopilot state: mode (off, suggest, auto), manual-pause seconds left, fail-safe, pending suggestion, last actions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "autopilot_set",
+      "description": "Set autopilot mode: off, suggest (shows a chip, F7 accepts) or auto (shows verses and song slides by itself). Always off after a restart.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "off",
+              "suggest",
+              "auto"
+            ]
+          }
+        },
+        "required": [
+          "mode"
+        ]
+      }
+    },
+    {
+      "name": "get_autopilot_replay",
+      "description": "Replay recorded transcript lines [{s: seconds, t: text}] through autopilot without audio and without showing anything. start=true begins a new replay. Returns what it would do.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "start": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "lines"
         ]
       }
     },

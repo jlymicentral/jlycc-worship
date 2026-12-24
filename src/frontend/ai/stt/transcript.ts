@@ -1,6 +1,7 @@
 import { get } from "svelte/store"
 import { ai, sttTranscript } from "../../stores"
 import { newToast } from "../../utils/common"
+import { autopilotIngest } from "../../components/drawer/bible/autopilot"
 import { AiManager } from "../manager/AiManager"
 
 type TranscriptPart = {
@@ -27,6 +28,9 @@ export class Transcript {
     private static readonly INTERIM_DEBOUNCE_MS = 350
 
     static push(part: TranscriptPart) {
+        // autopilot reads finished lines even when the AI assistant itself is off
+        if (!part.interim && part.text?.trim()) autopilotIngest(part.text)
+
         if (!get(ai).enabled) return
 
         const textPart = part.text.trim()

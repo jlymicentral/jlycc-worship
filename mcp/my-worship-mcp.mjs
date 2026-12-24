@@ -48,8 +48,34 @@ const TOOLS = [
         name: a.name,
         description: a.description,
         inputSchema: a.inputSchema || { type: "object", properties: {} }
-    }))
+    })),
+    // autopilot: friendly names (the API returns data only for actions that start with "get_")
+    {
+        name: "autopilot_status",
+        description: actionMap.get("get_autopilot_status")?.description || "Autopilot state.",
+        inputSchema: { type: "object", properties: {} }
+    },
+    {
+        name: "autopilot_replay",
+        description: "Replay a recorded transcript file (jsonl, one {s, t} per line: seconds and text) through autopilot with no audio. Nothing is shown on the screens. Returns what autopilot would do.",
+        inputSchema: { type: "object", properties: { jsonl_path: { type: "string", description: "Path of the .jsonl transcript on this computer." } }, required: ["jsonl_path"] }
+    }
 ]
+
+// sent in pieces, the API accepts at most 1 MB per request
+async function replayFile(file) {
+    const lines = fs
+        .readFileSync(file, "utf8")
+        .split("\n")
+        .filter((l) => l.trim())
+        .map((l) => JSON.parse(l))
+    const found = []
+    for (let i = 0; i < lines.length; i += 500) {
+        const part = await callRestAction("get_autopilot_replay", { lines: lines.slice(i, i + 500), start: i === 0 })
+        found.push(...(Array.isArray(part) ? part : []))
+    }
+    return { lines: lines.length, actions: found.length, timeline: found }
+}
 
 async function callRestAction(action, args = {}) {
     const headers = { "Content-Type": "application/json" }
@@ -138,6 +164,16 @@ async function handleRequest(msg) {
                         content: [{ type: "text", text: JSON.stringify({ count: filtered.length, actions: filtered }, null, 2) }]
                     }
                 })
+                return
+            }
+
+            if (toolName === "autopilot_status" || toolName === "autopilot_replay") {
+                try {
+                    const result = toolName === "autopilot_status" ? await callRestAction("get_autopilot_status", {}) : await replayFile(String(args.jsonl_path || ""))
+                    send({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] } })
+                } catch (err) {
+                    send({ jsonrpc: "2.0", id, result: { isError: true, content: [{ type: "text", text: `Error calling ${toolName}: ${err?.message || err}` }] } })
+                }
                 return
             }
 

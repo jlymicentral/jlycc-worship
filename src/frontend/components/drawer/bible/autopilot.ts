@@ -1,0 +1,197 @@
+import { get, writable } from "svelte/store"
+import { failSafeActive } from "../../output/failSafe"
+import { clearAll } from "../../output/clear"
+import { selectSlideByIndex } from "../../actions/apiHelper"
+import { loadShows } from "../../helpers/setShow"
+import { _show } from "../../helpers/shows"
+import { shows, showsCache } from "../../../stores"
+import { newToast } from "../../../utils/common"
+import { createAutopilot, toDetectFn, type AutopilotEvent, type SongInput } from "./autopilotCore"
+import { bibleFastEnter } from "./bibleFast"
+import { detectReferences } from "./listenDetector"
+
+// Autopilot runtime: listens to transcript lines, decides with the pure brain, and either suggests or acts.
+// Human override always wins: any real click or key pauses it, F9 turns it off, fail-safe blocks it.
+
+export type AutopilotMode = "off" | "suggest" | "auto"
+export const MANUAL_PAUSE_MS = 30_000
+
+export interface AutopilotLogEntry {
+    id: number
+    at: number // Date.now()
+    kind: AutopilotEvent["kind"]
+    label: string
+    status: "done" | "suggested" | "skipped" | "undone" | "test"
+    reason?: string
+    undo?: () => void
+}
+export interface AutopilotSuggestion {
+    id: number
+    event: AutopilotEvent
+    label: string
+}
+
+export const autopilotMode = writable<AutopilotMode>("off") // never remembered: a restart is always Off
+export const autopilotPausedUntil = writable(0)
+export const autopilotLog = writable<AutopilotLogEntry[]>([])
+export const autopilotSuggestion = writable<AutopilotSuggestion | null>(null)
+export const autopilotPanelOpen = writable(false)
+
+const brain = createAutopilot({ detect: toDetectFn(detectReferences) })
+let nextId = 1
+let songsLoadedFor = -1
+
+function addLog(entry: Omit<AutopilotLogEntry, "id" | "at">) {
+    const full = { id: nextId++, at: Date.now(), ...entry }
+    autopilotLog.update((a) => [full, ...a].slice(0, 40))
+    return full
+}
+
+export function labelOf(e: AutopilotEvent): string {
+    if (e.kind === "verse") return e.reference
+    if (e.kind === "song") return `${e.name}, slide ${e.slide + 1}`
+    return "Clear the screen"
+}
+
+export function setAutopilotMode(mode: AutopilotMode) {
+    autopilotMode.set(mode)
+    autopilotSuggestion.set(null)
+    if (mode === "off") return
+    autopilotPausedUntil.set(0)
+    brain.reset()
+    void refreshAutopilotSongs()
+}
+
+export function killAutopilot() {
+    if (get(autopilotMode) === "off") return
+    setAutopilotMode("off")
+    newToast("Autopilot is off")
+}
+
+export function isAutopilotPaused(now = Date.now()) {
+    return now < get(autopilotPausedUntil)
+}
+
+// a real person touched the app: autopilot waits 30 s
+export function pauseForManualAction(now = Date.now()) {
+    if (get(autopilotMode) === "off") return
+    autopilotPausedUntil.set(now + MANUAL_PAUSE_MS)
+    autopilotSuggestion.set(null)
+}
+
+// slide text in layout order, so slide numbers match what selectSlideByIndex expects
+export function songSlides(id: string): string[] {
+    const show = get(showsCache)[id]
+    const refs = _show(id).layouts("active").ref()[0] || []
+    if (!show) return []
+    return refs.map((ref: any) => {
+        const slide = show.slides?.[ref.id]
+        const lines: string[] = []
+        for (const item of slide?.items || []) for (const line of item?.lines || []) lines.push((line?.text || []).map((p: any) => p?.value || "").join(""))
+        return lines.join("\n")
+    })
+}
+
+export async function refreshAutopilotSongs() {
+    const entries = Object.entries(get(shows)).filter(([, s]: [string, any]) => !s.reference?.type && !s.private)
+    if (entries.length === songsLoadedFor) return
+    songsLoadedFor = entries.length
+    await loadShows(entries.map(([id]) => id))
+    const songs: SongInput[] = entries.map(([id, s]: [string, any]) => ({ id, name: s.name, slides: songSlides(id) })).filter((s) => s.slides.length)
+    brain.setSongs(songs)
+}
+
+async function perform(e: AutopilotEvent) {
+    if (e.kind === "verse") {
+        await bibleFastEnter(e.reference, true)
+        return addLog({ kind: "verse", label: labelOf(e), status: "done", undo: () => clearAll(true) })
+    }
+    if (e.kind === "song") {
+        await selectSlideByIndex({ showId: e.songId, index: e.slide })
+        return addLog({ kind: "song", label: labelOf(e), status: "done", undo: () => clearAll(true) })
+    }
+    clearAll(true)
+    return addLog({ kind: "clear", label: labelOf(e), status: "done" })
+}
+
+async function handle(e: AutopilotEvent, dryRun = false) {
+    const label = labelOf(e)
+    if (dryRun) return addLog({ kind: e.kind, label, status: "test", reason: "test, nothing shown" })
+    const mode = get(autopilotMode)
+    if (mode === "off") return
+    if (get(failSafeActive)) return addLog({ kind: e.kind, label, status: "skipped", reason: "fail-safe is on" })
+    if (isAutopilotPaused()) return addLog({ kind: e.kind, label, status: "skipped", reason: "paused after a manual action" })
+    if (mode === "suggest") {
+        const id = nextId++
+        autopilotSuggestion.set({ id, event: e, label })
+        addLog({ kind: e.kind, label, status: "suggested" })
+        return
+    }
+    try {
+        await perform(e)
+    } catch (err: any) {
+        addLog({ kind: e.kind, label, status: "skipped", reason: err?.message || "could not show it" })
+    }
+}
+
+// the one entry point for live speech (Transcript.push) and for the test sample
+export function autopilotIngest(text: string, tSec = Date.now() / 1000, nowSec = tSec) {
+    if (get(autopilotMode) === "off") return
+    for (const e of brain.ingest(text, tSec, nowSec)) void handle(e)
+}
+
+export async function acceptSuggestion() {
+    const s = get(autopilotSuggestion)
+    if (!s) return
+    autopilotSuggestion.set(null)
+    if (get(failSafeActive)) return void addLog({ kind: s.event.kind, label: s.label, status: "skipped", reason: "fail-safe is on" })
+    await perform(s.event)
+}
+
+export function dismissSuggestion() {
+    autopilotSuggestion.set(null)
+}
+
+export function undoLogEntry(id: number) {
+    autopilotLog.update((a) =>
+        a.map((e) => {
+            if (e.id !== id || !e.undo || e.status !== "done") return e
+            e.undo()
+            return { ...e, status: "undone" as const, undo: undefined }
+        })
+    )
+}
+
+// replay recorded lines through a separate brain, nothing is shown: lines are {s, t}
+let replayBrain: ReturnType<typeof createAutopilot> | null = null
+export function autopilotReplay(lines: { s: number; t: string }[], options: { start?: boolean } = {}) {
+    if (!replayBrain || options.start) replayBrain = createAutopilot({ detect: toDetectFn(detectReferences) })
+    const out: { at: number; kind: string; label: string }[] = []
+    for (const l of lines) {
+        for (const e of replayBrain.ingest(String(l.t ?? ""), Number(l.s) || 0)) {
+            out.push({ at: e.at, kind: e.kind, label: labelOf(e) })
+            void handle(e, true)
+        }
+    }
+    return out
+}
+
+export function autopilotStatus() {
+    return { mode: get(autopilotMode), pausedForSec: Math.max(0, Math.ceil((get(autopilotPausedUntil) - Date.now()) / 1000)), failSafe: get(failSafeActive), pendingSuggestion: get(autopilotSuggestion)?.label || null, recent: get(autopilotLog).slice(0, 5).map((e) => ({ label: e.label, status: e.status, reason: e.reason || "" })) }
+}
+
+// manual override: only real (trusted) input counts, never the keys that drive autopilot itself
+export function watchManualInput(target: Window = window) {
+    const ignore = (e: Event) => !e.isTrusted || !!(e.target as HTMLElement | null)?.closest?.("[data-autopilot]")
+    const key = (e: KeyboardEvent) => {
+        if (ignore(e) || ["Shift", "Control", "Alt", "Meta", "F7", "F9"].includes(e.key)) return
+        pauseForManualAction()
+    }
+    const click = (e: Event) => ignore(e) || pauseForManualAction()
+    target.addEventListener("keydown", key, true)
+    target.addEventListener("pointerdown", click, true)
+    return () => {
+        target.removeEventListener("keydown", key, true)
+        target.removeEventListener("pointerdown", click, true)
+    }
+}

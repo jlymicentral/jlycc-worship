@@ -1,3 +1,4 @@
+import { acceptSuggestion, killAutopilot } from "../components/drawer/bible/autopilot"
 import { get } from "svelte/store"
 import { OUTPUT } from "../../types/Channels"
 import { Main } from "../../types/IPC/Main"
@@ -396,6 +397,8 @@ export const previewShortcuts = {
         else setOutput("transition", null)
     },
     F8: () => toggleFailSafe(),
+    F7: () => void acceptSuggestion(),
+    F9: () => killAutopilot(),
 
     " ": (e: KeyboardEvent) => {
         if (get(contextActive)) return

@@ -56,6 +56,14 @@ All tools use the same API password as the rest of the API. They are also plain 
 | `add_song_to_service` | Add a song to an existing service by name (`song`, `service`) |
 | `make_service` | Create a service and add songs by name: `name`, `items: ["Amazing Grace", ...]` |
 
+### Autopilot tools
+
+| Tool | What it does |
+| --- | --- |
+| `autopilot_status` | Mode, manual-pause seconds left, fail-safe state, pending suggestion, last actions |
+| `autopilot_set` | `mode`: `off`, `suggest` or `auto`. Always starts Off after a restart |
+| `autopilot_replay` | `jsonl_path`: a recorded transcript file (one `{"s": seconds, "t": "text"}` per line). Runs it through autopilot with no audio. Nothing is shown. Returns what it would do |
+
 The server also exposes every other My Worship API action (next slide, start show, timers, ...). Use `list_actions` to browse.
 
 ## Try it

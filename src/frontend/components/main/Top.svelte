@@ -16,6 +16,7 @@
     import T from "../helpers/T.svelte"
     import { chatOpen, liveQuickMessage, toggleChat, unreadChatCount } from "../chat/chat"
     import { failSafeActive, toggleFailSafe } from "../output/failSafe"
+    import { autopilotMode, autopilotPanelOpen } from "../drawer/bible/autopilot"
     import { clearAll, clearBackground, clearOverlays, clearSlide, restoreOutput } from "../output/clear"
     import ListenPanel from "../drawer/bible/ListenPanel.svelte"
     import { listenStore, toggleListenPanel } from "../drawer/bible/listenStore"
@@ -326,6 +327,15 @@
             <span class="tb-label">Fail-safe</span>
         </button>
 
+        <button class="tb-btn ap {$autopilotMode}" data-autopilot title="Autopilot: {$autopilotMode} [F9 = off]" on:click={() => autopilotPanelOpen.update((a) => !a)}>
+            <span class="tb-icon" aria-hidden="true">
+                <svg viewBox="0 0 28 28" width="24" height="24">
+                    <path d="M14 3l3 7 7 .8-5.3 4.8 1.6 7.2L14 19l-6.3 3.8 1.6-7.2L4 10.8 11 10z" fill="currentColor" stroke="#e8eaed" stroke-width="1.2" />
+                </svg>
+            </span>
+            <span class="tb-label">Autopilot {$autopilotMode === "auto" ? "ON" : $autopilotMode === "suggest" ? "SUGGEST" : "off"}</span>
+        </button>
+
         <button class="tb-btn" class:active={$chatOpen} title="Chat and stage messages" on:click={toggleChat}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
@@ -438,6 +448,22 @@
     .tb-btn.active {
         background-color: rgb(255 255 255 / 0.16);
         border-color: #7b93c9;
+    }
+
+    .tb-btn.ap {
+        color: #9aa0a6;
+    }
+    .tb-btn.ap.auto {
+        color: #34a853;
+        border-color: #34a853;
+        background-color: rgb(52 168 83 / 0.2);
+        font-weight: 700;
+    }
+    .tb-btn.ap.suggest {
+        color: #fbbc04;
+        border-color: #fbbc04;
+        background-color: rgb(251 188 4 / 0.18);
+        font-weight: 700;
     }
 
     .tb-btn.live-on {
