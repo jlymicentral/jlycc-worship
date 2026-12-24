@@ -18,6 +18,7 @@
     import Toast from "./components/main/Toast.svelte"
     import TooltipManager from "./components/main/TooltipManager.svelte"
     import QuickSearch from "./components/quicksearch/QuickSearch.svelte"
+    import BibleFast from "./components/drawer/bible/BibleFast.svelte"
     import Center from "./components/system/Center.svelte"
     import { activeProfile, activeTimers, closeAd, currentWindow, disabledServers, events, language, loaded, localeDirection, os, outputDisplay, outputs, profiles, theme, themes, timers } from "./stores"
     import { EW_DARK_THEME } from "./components/settings/tabs/defaultThemes"
@@ -94,6 +95,7 @@
         {:else if $loaded}
             <Popup />
             <QuickSearch />
+            <BibleFast />
             <Toast />
             <StatusIndicator />
             <Recorder />
