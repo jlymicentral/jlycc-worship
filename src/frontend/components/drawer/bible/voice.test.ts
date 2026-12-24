@@ -89,6 +89,15 @@ describe("quoted verse text", () => {
         for (const t of ["and it came to pass after these things that", "verily verily I say unto you", "praise the Lord everybody are you happy this morning"]) expect(refs(say(make(), t))).toEqual([])
     })
 })
+describe("quotes and stumbles heard in real sermons", () => {
+    it("only offers a quote that a parallel passage shares", () => {
+        const hits = say(make(), "it took the cup after supper saying this cup is the new covenant")
+        expect(refs(hits)).toEqual([])
+    })
+    it("only offers a reference said with the word verse twice", () => {
+        expect(refs(say(make(), "John chapter one verse one verse twelve"))).toEqual([])
+    })
+})
 
 describe("commands", () => {
     it("steps on next / previous verse said on its own", () => {

@@ -18,6 +18,7 @@ const PAUSE_MS = 700 // a command must start after at least this much quiet to c
 const GRAM = 4
 const SHOW_RUN = 7 // words in a row, in one verse only, before quoted text goes on screen by itself
 const SUGGEST_RUN = 5
+const PARALLEL_RUN = 8 // shared with a verse elsewhere: a synoptic or repeated passage
 const LEAD = 3 // the next best verse must be this many words behind
 
 const words = (text: string) => String(text || "").toLowerCase().replace(/[’']/g, "").match(/[\p{L}\p{N}]+/gu) || []
@@ -35,8 +36,24 @@ export function createQuoteIndex(verses: QuoteVerse[]) {
         }
     })
 
-    return (said: string[]): { verse: QuoteVerse; run: number; lead: number } | null => {
-        const best = new Map<string, { verse: QuoteVerse; run: number }>()
+    // early words can point at one passage while the speaker is reading its twin, so judge the whole verse
+    const hasParallel = (v: number) => {
+        const own = tokens[v]
+        for (let i = 0; i + PARALLEL_RUN <= own.length; i++) {
+            const list = grams.get(own.slice(i, i + GRAM).join(" ")) || []
+            for (let k = 0; k < list.length; k += 2) {
+                const other = verses[list[k]]
+                if (other.book === verses[v].book && other.chapter === verses[v].chapter) continue
+                let run = GRAM
+                while (run < PARALLEL_RUN && own[i + run] === tokens[list[k]][list[k + 1] + run]) run++
+                if (run === PARALLEL_RUN) return true
+            }
+        }
+        return false
+    }
+
+    return (said: string[]): { verse: QuoteVerse; run: number; lead: number; parallel: boolean } | null => {
+        const best = new Map<string, { verse: QuoteVerse; run: number; index: number }>()
         for (let q = 0; q + GRAM <= said.length; q++) {
             const list = grams.get(said.slice(q, q + GRAM).join(" "))
             if (!list) continue
@@ -46,11 +63,11 @@ export function createQuoteIndex(verses: QuoteVerse[]) {
                 while (q + run < said.length && said[q + run] === t[list[k + 1] + run]) run++
                 const verse = verses[list[k]]
                 const key = `${verse.book}.${verse.chapter}.${verse.verse}`
-                if (run > (best.get(key)?.run || 0)) best.set(key, { verse, run })
+                if (run > (best.get(key)?.run || 0)) best.set(key, { verse, run, index: list[k] })
             }
         }
         const [first, second] = [...best.values()].sort((a, b) => b.run - a.run)
-        return first ? { ...first, lead: first.run - (second?.run || 0) } : null
+        return first ? { verse: first.verse, run: first.run, lead: first.run - (second?.run || 0), parallel: first.run >= SHOW_RUN && hasParallel(first.index) } : null
     }
 }
 
@@ -73,6 +90,8 @@ const BELOW_TWENTY = `${UNIT}|ten|eleven|twelve|thirteen|fourteen|fifteen|sixtee
 const TENS = "twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety"
 // "verse twelve twenty six": one of the numbers is wrong. Not for "verses six seven", which announces a list.
 const TWO_NUMBERS = new RegExp(`\\b(?:verse|ver se|ver|talata)\\s+(?:(?:${TENS})\\s+)?(?:${BELOW_TWENTY})\\s+(?:${BELOW_TWENTY}|${TENS})\\b`)
+// "verse one verse twelve": the speaker corrected themselves, or a word was misheard
+const TWO_VERSES = /\b(verse|ver se)\b.*\b(verse|ver se)\b/
 const DIGIT: Record<string, string> = { one: "1 ", two: "2 ", three: "3 " }
 const numbered = (text: string, pattern: RegExp) => text.replace(pattern, (_, n: string) => DIGIT[n])
 
@@ -134,7 +153,7 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
             spokenRefAt = at
             if (!fire(hit.key, at)) return null
         }
-        return { kind: "verse", reference: hit.reference, key: hit.key, confidence: hit.confidence, suggest: maybeNumbered || TWO_NUMBERS.test(text) || text !== plain || (/:1$/.test(hit.reference) && /\bone\b/.test(text) && !VERSE_WORD.test(text)), hold }
+        return { kind: "verse", reference: hit.reference, key: hit.key, confidence: hit.confidence, suggest: maybeNumbered || TWO_VERSES.test(text) || TWO_NUMBERS.test(text) || text !== plain || (/:1$/.test(hit.reference) && /\bone\b/.test(text) && !VERSE_WORD.test(text)), hold }
     }
 
     function quote(at: number): VoiceHit | null {
@@ -144,7 +163,7 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
         const bookIndex = verse.book - 1
         const key = `${bookIndex}:${verse.chapter}:${verse.verse}:${verse.verse}`
         // right after a spoken reference the pastor is reading around it: do not jump away on text alone
-        const sure = found.run >= SHOW_RUN && found.lead >= LEAD && at - spokenRefAt > 10_000
+        const sure = found.run >= SHOW_RUN && found.lead >= LEAD && !found.parallel && at - spokenRefAt > 10_000
         if (sure) {
             if (!fire(key, at)) return null
         } else {
