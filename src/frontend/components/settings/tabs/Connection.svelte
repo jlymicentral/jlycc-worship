@@ -1,6 +1,7 @@
 <script lang="ts">
     import { onMount } from "svelte"
     import qrcode from "qrcode-generator"
+    import { buildSkillMarkdown } from "../../../../../mcp/skill.mjs"
     import type { ContentProviderId } from "../../../../electron/contentProviders/base/types"
     import { Main } from "../../../../types/IPC/Main"
     import { requestMain, sendMain } from "../../../IPC/main"
@@ -154,12 +155,16 @@
         apiStatus = allowLan ? "Bound to 0.0.0.0 (LAN enabled)." : "Bound to 127.0.0.1 (local only)."
     }
 
-    async function downloadOpenApiJson() {
+    async function loadOpenApiSpec() {
         const cfg = getApiConfig()
+        let res = await fetch(`${cfg.baseUrl}/openapi.json`).catch(() => null)
+        if (!res || !res.ok) res = await fetch("./openapi.json")
+        return res.json()
+    }
+
+    async function downloadOpenApiJson() {
         try {
-            let res = await fetch(`${cfg.baseUrl}/openapi.json`).catch(() => null)
-            if (!res || !res.ok) res = await fetch("./openapi.json")
-            const spec = await res.json()
+            const spec = await loadOpenApiSpec()
             triggerJsonDownload("my-worship-openapi.json", spec)
             apiStatus = "Downloaded my-worship-openapi.json"
         } catch {
@@ -167,10 +172,10 @@
         }
     }
 
-    async function downloadMcpConfigJson() {
+    async function buildMcpConfig() {
         const cfg = getApiConfig()
         const scriptPath = await ensureMcpPath()
-        const config = {
+        return {
             mcpServers: {
                 "my-worship": {
                     command: "node",
@@ -182,8 +187,25 @@
                 }
             }
         }
-        triggerJsonDownload("my-worship-mcp.json", config)
+    }
+
+    async function downloadMcpConfigJson() {
+        triggerJsonDownload("my-worship-mcp.json", await buildMcpConfig())
         apiStatus = "Downloaded my-worship-mcp.json"
+    }
+
+    async function downloadAiPack() {
+        try {
+            const pack = {
+                ...(await buildMcpConfig()),
+                skill: buildSkillMarkdown(await loadOpenApiSpec()),
+                notes: ["Needs Node.js 18 or newer on this computer.", "Turn on the API in My Worship (Settings > Connection) before you use it.", "MYWORSHIP_KEY is a secret. Do not share this file or put it in a repository."]
+            }
+            triggerJsonDownload("my-worship-ai-pack.json", pack)
+            apiStatus = "Downloaded my-worship-ai-pack.json"
+        } catch {
+            apiStatus = "Could not build the AI setup pack."
+        }
     }
 
     async function copyCurlExample() {
@@ -445,13 +467,7 @@
             </div>
 
             <div style="display: flex;gap: 6px;align-items: center;">
-                <input
-                    type={showApiKey ? "text" : "password"}
-                    value={$serverData?.companion?.password || ""}
-                    placeholder="API password (auto-generated on enable)"
-                    on:change={(e) => applyCompanionUpdate({ password: e.currentTarget.value.trim() })}
-                    style="flex: 1;padding: 6px 8px;background: var(--primary-darker);color: var(--text);border: 1px solid var(--primary-lighter);border-radius: 4px;font-size: 0.85em;"
-                />
+                <input type={showApiKey ? "text" : "password"} value={$serverData?.companion?.password || ""} placeholder="API password (auto-generated on enable)" on:change={(e) => applyCompanionUpdate({ password: e.currentTarget.value.trim() })} style="flex: 1;padding: 6px 8px;background: var(--primary-darker);color: var(--text);border: 1px solid var(--primary-lighter);border-radius: 4px;font-size: 0.85em;" />
                 <MaterialButton variant="outlined" on:click={() => (showApiKey = !showApiKey)}>
                     {showApiKey ? "Hide" : "Show"}
                 </MaterialButton>
@@ -472,12 +488,7 @@
                 </MaterialButton>
             </div>
 
-            <MaterialToggleSwitch
-                label="Allow LAN (bind 0.0.0.0)"
-                checked={$serverData?.companion?.allowLan === true}
-                defaultValue={false}
-                on:change={toggleAllowLan}
-            />
+            <MaterialToggleSwitch label="Allow LAN (bind 0.0.0.0)" checked={$serverData?.companion?.allowLan === true} defaultValue={false} on:change={toggleAllowLan} />
             {#if $serverData?.companion?.allowLan}
                 <Tip type="warning" value="Warning: LAN access exposes the API on your local network. Password required." />
             {/if}
@@ -485,6 +496,7 @@
             <div style="display: flex;gap: 6px;flex-wrap: wrap;">
                 <MaterialButton variant="outlined" on:click={downloadOpenApiJson}>Download OpenAPI JSON</MaterialButton>
                 <MaterialButton variant="outlined" on:click={downloadMcpConfigJson}>Download MCP config JSON</MaterialButton>
+                <MaterialButton variant="outlined" on:click={downloadAiPack}>Download AI setup pack</MaterialButton>
                 <MaterialButton variant="outlined" on:click={copyCurlExample}>Copy curl example</MaterialButton>
                 <MaterialButton variant="outlined" on:click={testApiConnection}>Test connection</MaterialButton>
             </div>
@@ -666,10 +678,7 @@
     <Tip type="warning" value="No network found. Connect this computer to Wi-Fi or a network, then reopen this page." />
 {/if}
 <div style="display: flex;gap: 14px;flex-wrap: wrap;margin: 8px 0;">
-    {#each [
-        { label: "Remote", url: remoteUrl, qr: remoteQr },
-        { label: "Stage", url: stageUrl, qr: stageQr }
-    ] as item}
+    {#each [{ label: "Remote", url: remoteUrl, qr: remoteQr }, { label: "Stage", url: stageUrl, qr: stageQr }] as item}
         <div style="display: flex;flex-direction: column;align-items: center;gap: 6px;padding: 10px;background: var(--primary-darker);border: 1px solid var(--primary-lighter);border-radius: 4px;min-width: 170px;">
             <strong style="font-size: 0.85em;">{item.label}</strong>
             {#if item.qr}
