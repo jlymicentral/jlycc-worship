@@ -159,13 +159,13 @@ describe("hardening (v0.6.3)", () => {
         expect(shown).toEqual(["song1#0", "CLEAR"])
     })
 
-    it("L2: a verse and a clear from the same line run in order", async () => {
+    it("M1: a verse and a clear from the same line run in order, clear first", async () => {
         await withSong()
         sing(3000)
         await flush()
         autopilotIngest("now turn to Hebrews 4 verse 12", 3070)
         await flush()
-        expect(shown).toEqual(["song1#0", "Hebrews 4:12", "CLEAR"])
+        expect(shown).toEqual(["song1#0", "CLEAR", "Hebrews 4:12"]) // the clear first, so the new verse stays up
     })
 
     it("L3: Undo puts the previous slide back when there was one, else clears", async () => {

@@ -2,14 +2,20 @@ import { get } from "svelte/store"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const played: any[] = []
-vi.mock("./scripture", () => ({ playScripture: vi.fn(async () => void played.push(1)), loadJsonBible: vi.fn(async () => null) }))
-vi.mock("../../helpers/historyHelpers", () => ({ setDrawerTabData: vi.fn() }))
+vi.mock("./scripture", () => ({ playScripture: vi.fn(async () => { if (slowShow) await new Promise((r) => setTimeout(r, slowShow)); played.push(1) }), loadJsonBible: vi.fn(async () => null) }))
+let slowShow = 0
+vi.mock("../../helpers/historyHelpers", async () => {
+    const { drawerTabsData } = await import("../../../stores")
+    return { setDrawerTabData: vi.fn((tab: string, id: string) => drawerTabsData.update((a: any) => ({ ...a, [tab]: { ...(a[tab] || {}), activeSubTab: id } }))) }
+})
 
-import { activeScripture, openScripture, scriptures, special } from "../../../stores"
-import { bibleFastEnter, bibleFastOpen, bibleFastQuery, bibleFastSelectTick, bibleFastShortcut, bibleFastStatus, bibleFastSubmit } from "./bibleFast"
+import { activeScripture, drawerTabsData, openScripture, scriptures, special } from "../../../stores"
+import { bibleFastCycleTranslation, bibleFastEnter, bibleFastOpen, bibleFastQuery, bibleFastSelectTick, bibleFastShortcut, bibleFastStatus, bibleFastStep, bibleFastSubmit } from "./bibleFast"
 
 beforeEach(() => {
     played.length = 0
+    slowShow = 0
+    drawerTabsData.set({} as any)
     scriptures.set({ kjv: { name: "KJV" } } as any)
     special.set({} as any)
     openScripture.set(null as any)
@@ -30,14 +36,49 @@ describe("Ctrl+B box", () => {
         expect(get(openScripture)).toMatchObject({ book: 43, chapter: 3, verses: [[17]], play: false })
     })
 
-    it("Enter on a good reference shows it and closes the box with an empty query", async () => {
+    it("Enter on a good reference shows it, keeps the box open and asks to select the text", async () => {
         bibleFastShortcut()
         bibleFastQuery.set("jn 3:16")
+        const tick = get(bibleFastSelectTick)
         expect(await bibleFastSubmit()).toBe(true)
         expect(played).toHaveLength(1)
-        expect(get(bibleFastOpen)).toBe(false)
-        expect(get(bibleFastQuery)).toBe("")
+        expect(get(bibleFastOpen)).toBe(true)
+        expect(get(bibleFastQuery)).toBe("jn 3:16")
+        expect(get(bibleFastSelectTick)).toBe(tick + 1)
         expect(get(bibleFastStatus).error).toBe(false)
+    })
+
+    it("full flow: Ctrl+B, jn 3:16, Enter, ArrowRight = John 3:17, Tab = next translation, Esc", async () => {
+        scriptures.set({ kjv: { name: "KJV" }, web: { name: "WEB" } } as any)
+        const verseNow = () => get(activeScripture).reference?.verses?.[0]?.[0]
+        const bibleNow = () => get(activeScripture).id
+        bibleFastShortcut()
+        expect(get(bibleFastOpen)).toBe(true)
+        bibleFastQuery.set("jn 3:16")
+        await bibleFastSubmit()
+        expect([bibleNow(), verseNow()]).toEqual(["kjv", 16])
+        await bibleFastStep(1) // ArrowRight
+        expect([bibleNow(), verseNow()]).toEqual(["kjv", 17])
+        await bibleFastCycleTranslation() // Tab: same verse, next translation
+        expect([bibleNow(), verseNow()]).toEqual(["web", 17])
+        await bibleFastStep(-1) // ArrowLeft
+        expect([bibleNow(), verseNow()]).toEqual(["web", 16])
+        expect(get(bibleFastOpen)).toBe(true) // still open for more stepping
+        bibleFastOpen.set(false) // Esc
+        expect(get(bibleFastOpen)).toBe(false)
+    })
+
+    it("Ctrl+B right after Enter, while the verse is still loading, never mixes old and new text", async () => {
+        slowShow = 40
+        bibleFastShortcut()
+        bibleFastQuery.set("jn 3:15")
+        const pending = bibleFastSubmit()
+        bibleFastShortcut() // closes (box was open)
+        bibleFastShortcut() // reopens: empty
+        expect(get(bibleFastQuery)).toBe("")
+        bibleFastQuery.set("jn 3:18") // typed while the first is still going
+        await pending
+        expect(get(bibleFastQuery)).toBe("jn 3:18")
     })
 
     it("Enter on a bad reference keeps the box open with the text and an error", async () => {
@@ -68,13 +109,10 @@ describe("Ctrl+B box", () => {
         expect(get(bibleFastQuery)).toBe("")
     })
 
-    it("a second Ctrl+B does not close the box, it asks to select the text", () => {
+    it("a second Ctrl+B closes the box", () => {
         bibleFastShortcut()
         bibleFastQuery.set("jn 3")
-        const tick = get(bibleFastSelectTick)
         bibleFastShortcut()
-        expect(get(bibleFastOpen)).toBe(true)
-        expect(get(bibleFastQuery)).toBe("jn 3")
-        expect(get(bibleFastSelectTick)).toBe(tick + 1)
+        expect(get(bibleFastOpen)).toBe(false)
     })
 })

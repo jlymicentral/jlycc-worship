@@ -6,7 +6,7 @@
 
     let input: HTMLInputElement | null = null
     $: if ($bibleFastOpen) setTimeout(() => input?.focus(), 30)
-    // Ctrl+B again while open: select what is there, so typing replaces it
+    // after a good Enter: select the text, so typing replaces it and the arrow keys keep stepping
     $: if ($bibleFastSelectTick) input?.select()
 
     function keydown(e: KeyboardEvent) {

@@ -59,19 +59,17 @@ export async function bibleFastEnter(text: string, live = bibleFastGoesLive()): 
     return !get(bibleFastStatus).error
 }
 
-// Enter in the box: a good reference closes the box so the result is what you see; a bad one stays with the message
+// Enter in the box: a good reference goes out and the box STAYS open with the text selected, so the arrow keys and Tab
+// keep stepping and typing replaces it. The query is never touched here, so a quick reopen cannot mix old and new text.
 export async function bibleFastSubmit(): Promise<boolean> {
     const ok = await bibleFastEnter(get(bibleFastQuery))
-    if (ok) {
-        bibleFastQuery.set("")
-        bibleFastOpen.set(false)
-    }
+    if (ok) bibleFastSelectTick.update((a) => a + 1)
     return ok
 }
 
-// Ctrl+B: closed -> open with an empty box; already open -> keep it open and select the text (Esc closes)
+// Ctrl+B: closed -> open with an empty box; open -> close
 export function bibleFastShortcut() {
-    if (get(bibleFastOpen)) return bibleFastSelectTick.update((a) => a + 1)
+    if (get(bibleFastOpen)) return bibleFastOpen.set(false)
     bibleFastQuery.set("")
     bibleFastOpen.set(true)
 }
