@@ -49,6 +49,7 @@ export type SaveListSettings =
     | "activeProject"
     | "alertUpdates"
     | "autoUpdate"
+    | "autoUpdateConsent"
     | "audioFolders"
     | "autoOutput"
     | "autosave"

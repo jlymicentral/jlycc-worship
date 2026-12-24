@@ -368,6 +368,7 @@ export const autosave: Writable<string> = writable("15min") // "15min"
 export const timeFormat: Writable<string> = writable("24") // "24"
 export const alertUpdates: Writable<boolean> = writable(true) // true
 export const autoUpdate: Writable<boolean> = writable(true) // true
+export const autoUpdateConsent: Writable<boolean> = writable(false) // false
 export const autoOutput: Writable<boolean> = writable(false) // false
 export const labelsDisabled: Writable<boolean> = writable(false) // false
 export const groupNumbers: Writable<boolean> = writable(true) // true
@@ -503,6 +504,7 @@ export const $ = {
     timeFormat,
     alertUpdates,
     autoUpdate,
+    autoUpdateConsent,
     autoOutput,
     labelsDisabled,
     groupNumbers,

@@ -20,6 +20,7 @@ import {
     ai,
     alertUpdates,
     autoUpdate,
+    autoUpdateConsent,
     audioChannelsData,
     audioEffectPresets,
     audioEffects,
@@ -316,6 +317,10 @@ const updateList: { [key in SaveListSettings | SaveListSyncedSettings]: any } = 
     autoUpdate: (v: any) => {
         autoUpdate.set(v !== false)
         sendMain(Main.AUTO_UPDATE_ENABLED, v !== false)
+    },
+    autoUpdateConsent: (v: any) => {
+        autoUpdateConsent.set(v === true)
+        sendMain(Main.AUTO_UPDATE_CONSENT, v === true)
     },
     autoOutput: (v: any) => autoOutput.set(v),
     maxConnections: (v: any) => maxConnections.set(v),

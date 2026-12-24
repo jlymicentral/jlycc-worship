@@ -46,3 +46,24 @@ export function parseReleaseNotes(raw: unknown, maxLines = 5): string[] {
         .filter((l) => l.length > 0 && !/^full changelog:/i.test(l))
         .slice(0, maxLines)
 }
+
+export function shouldNotifyUpdate({ status, notifiedVersion, outputLive }: { status: { state?: string; version?: string } | null | undefined; notifiedVersion: string; outputLive: boolean }): boolean {
+    if (!hasAlertsUpdate(status) || !status?.version) return false
+    if (status.version === notifiedVersion) return false
+    return !outputLive
+}
+
+export function shouldAutoInstallOnQuit({ enabled, consent, mode }: { enabled: boolean; consent: boolean; mode: UpdateMode }): boolean {
+    return enabled && consent && mode === "auto"
+}
+
+export type ConfirmUpdateAction = "open-url" | "quit-and-install" | "download-and-install" | "defer-live" | "none"
+
+export function confirmUpdateAction({ mode, outputLive, state }: { mode: UpdateMode; outputLive: boolean; state?: string }): ConfirmUpdateAction {
+    if (mode === "notify") return state === "available" || state === "downloaded" ? "open-url" : "none"
+    if (mode !== "auto") return "none"
+    if (outputLive) return state === "available" || state === "downloaded" ? "defer-live" : "none"
+    if (state === "downloaded") return "quit-and-install"
+    if (state === "available") return "download-and-install"
+    return "none"
+}

@@ -11,7 +11,7 @@ const mockAutoUpdater = Object.assign(new EventEmitter(), {
     checkForUpdates: vi.fn()
 })
 
-vi.mock("electron", () => ({ app: mockApp }))
+vi.mock("electron", () => ({ app: mockApp, BrowserWindow: { getAllWindows: () => [] }, Notification: { isSupported: () => false } }))
 vi.mock("./IPC/main", () => ({ sendToMain: mockSendToMain }))
 vi.mock("electron-updater", () => ({ autoUpdater: mockAutoUpdater }))
 

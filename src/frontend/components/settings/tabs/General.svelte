@@ -1,7 +1,7 @@
 <script lang="ts">
     import { Main } from "../../../../types/IPC/Main"
     import { sendMain } from "../../../IPC/main"
-    import { autoUpdate, dictionary, fullColors, groups, labelsDisabled, language, special, timeFormat } from "../../../stores"
+    import { autoUpdate, autoUpdateConsent, dictionary, fullColors, groups, labelsDisabled, language, special, timeFormat } from "../../../stores"
     import { listenUpdateStatus, updateStatus } from "../../../utils/updateStatus"
     import MaterialButton from "../../inputs/MaterialButton.svelte"
     import { getLanguageList, setLanguage, translateText } from "../../../utils/language"
@@ -30,6 +30,10 @@
     function toggleAutoUpdate(value: boolean) {
         autoUpdate.set(value)
         sendMain(Main.AUTO_UPDATE_ENABLED, value)
+    }
+    function toggleAutoUpdateConsent(value: boolean) {
+        autoUpdateConsent.set(value)
+        sendMain(Main.AUTO_UPDATE_CONSENT, value)
     }
     const updateLabels = { idle: "", checking: "Checking for updates...", available: "Downloading", downloaded: "Update ready: installs when you close My Worship", error: "" }
     $: updateLabel = $updateStatus.state === "available" && $updateStatus.url ? "New version available" : updateLabels[$updateStatus.state]
@@ -60,6 +64,7 @@
 <!-- UPDATES -->
 <Title label="Updates" icon="download" />
 <MaterialToggleSwitch label="Automatic updates" checked={$autoUpdate} defaultValue={true} on:change={(e) => toggleAutoUpdate(e.detail)} />
+<MaterialToggleSwitch label="Install updates automatically" checked={$autoUpdateConsent} defaultValue={false} on:change={(e) => toggleAutoUpdateConsent(e.detail)} />
 <MaterialButton variant="outlined" icon="refresh" disabled={!$autoUpdate || $updateStatus.state === "checking" || ($updateStatus.state === "available" && !$updateStatus.url)} on:click={() => sendMain(Main.AUTO_UPDATE)}>Check for updates</MaterialButton>
 {#if updateText}
     <div style="font-size: 0.8em;opacity: 0.8;margin-top: 4px;">{updateText}</div>

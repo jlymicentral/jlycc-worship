@@ -74,6 +74,9 @@ export enum Main {
     SHOWS = "SHOWS",
     AUTO_UPDATE = "AUTO_UPDATE",
     AUTO_UPDATE_ENABLED = "AUTO_UPDATE_ENABLED",
+    AUTO_UPDATE_CONSENT = "AUTO_UPDATE_CONSENT",
+    AUTO_UPDATE_LIVE = "AUTO_UPDATE_LIVE",
+    AUTO_UPDATE_INSTALL_NOW = "AUTO_UPDATE_INSTALL_NOW",
     URL = "URL",
     LANGUAGE = "LANGUAGE",
     GET_PATHS = "GET_PATHS",
@@ -234,6 +237,9 @@ export interface MainSendPayloads {
     [Main.SPELLCHECK]: { addToDictionary?: string; fixSpelling?: string }
     [Main.URL]: string
     [Main.AUTO_UPDATE_ENABLED]: boolean
+    [Main.AUTO_UPDATE_CONSENT]: boolean
+    [Main.AUTO_UPDATE_LIVE]: boolean
+    [Main.AUTO_UPDATE_INSTALL_NOW]: undefined
     [Main.LANGUAGE]: { lang: string; strings: Dictionary }
     [Main.UPDATE_DATA_PATH]: { newPath: string; oldPath: string }
     [Main.LOG_ERROR]: ErrorLog

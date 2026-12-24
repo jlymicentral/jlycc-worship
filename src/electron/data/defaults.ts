@@ -33,6 +33,7 @@ export const defaultSettings: { [key in SaveListSettings]: any } = {
     activeProject: null,
     alertUpdates: true,
     autoUpdate: true,
+    autoUpdateConsent: false,
     autoOutput: false,
     autosave: "15min",
     timeFormat: "24",

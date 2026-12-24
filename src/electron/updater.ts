@@ -4,10 +4,12 @@
 // Every failure is swallowed (offline = silent). A failed download or sha512 check
 // is never installed: electron-updater only installs a verified "update-downloaded" file.
 
-import { app } from "electron"
+// shortcut: updater only updates the install it runs from; second legacy installs on the same PC are left untouched.
+
+import { app, BrowserWindow, Notification } from "electron"
 import { ToMain, type UpdateStatus } from "../types/IPC/ToMain"
 import { sendToMain } from "./IPC/main"
-import { isNewerVersion, parseReleaseNotes, updateMode } from "./updateLogic"
+import { isNewerVersion, parseReleaseNotes, shouldAutoInstallOnQuit, shouldNotifyUpdate, updateMode } from "./updateLogic"
 
 const OWNER_REPO = "jlymicentral/jlycc-worship"
 const FIRST_CHECK_MS = 20 * 1000
@@ -17,7 +19,40 @@ let timers: NodeJS.Timeout[] = []
 let status: UpdateStatus = { state: "idle" }
 let updaterWired = false
 let enabled = false // off until the renderer sends the saved setting
+let consent = false
+let outputLive = false
+let notifiedVersion = ""
+let installAfterDownload = false
 let activeCancel: { cancel(): void } | null = null
+
+function syncAutoInstall() {
+    const mode = getMode(enabled)
+    const allowQuitInstall = shouldAutoInstallOnQuit({ enabled, consent, mode })
+    if (updaterWired) import("electron-updater").then(({ autoUpdater }) => (autoUpdater.autoInstallOnAppQuit = allowQuitInstall)).catch(() => {})
+}
+
+function maybeNotify() {
+    if (!shouldNotifyUpdate({ status, notifiedVersion, outputLive })) return
+    if (typeof Notification?.isSupported === "function" && !Notification.isSupported()) return
+    notifiedVersion = status.version || ""
+    try {
+        const n = new Notification({
+            title: "My Worship Update",
+            body: `My Worship v${notifiedVersion} is available - click to review`
+        })
+        n.on("click", () => {
+            const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
+            if (win) {
+                if (win.isMinimized()) win.restore()
+                win.focus()
+            }
+            sendToMain(ToMain.UPDATE_OPEN_DIALOG, undefined)
+        })
+        n.show()
+    } catch (err) {
+        console.warn("[Updater] Notification failed:", err instanceof Error ? err.message : String(err))
+    }
+}
 
 function clearTimers() {
     for (const t of timers) {
@@ -30,6 +65,7 @@ function clearTimers() {
 function setStatus(s: UpdateStatus) {
     status = s
     sendToMain(ToMain.UPDATE_STATUS, s)
+    maybeNotify()
 }
 
 function getMode(enabled: boolean) {
@@ -46,9 +82,10 @@ export function setAutoUpdate(value: boolean) {
     enabled = value
     clearTimers()
     // turning it off also cancels an already downloaded update (no install on quit)
-    if (updaterWired) import("electron-updater").then(({ autoUpdater }) => (autoUpdater.autoInstallOnAppQuit = enabled)).catch(() => {})
+    syncAutoInstall()
 
     if (!enabled) {
+        installAfterDownload = false
         activeCancel?.cancel()
         activeCancel = null
         setStatus({ state: "idle" })
@@ -63,6 +100,29 @@ export function setAutoUpdate(value: boolean) {
         if (status.state !== "downloaded") checkForUpdates()
     }
     timers.push(setTimeout(scheduled, FIRST_CHECK_MS), setInterval(scheduled, INTERVAL_MS))
+}
+
+export function setAutoUpdateConsent(value: boolean) {
+    consent = value === true
+    syncAutoInstall()
+}
+
+export function setOutputLive(live: boolean) {
+    outputLive = live === true
+    if (!outputLive) maybeNotify()
+}
+
+export async function installUpdateNow() {
+    if (outputLive) return // non-negotiable: never restart while output/show is live
+    if (getMode(enabled) !== "auto") return
+    consent = true
+    syncAutoInstall()
+    if (isDownloaded()) {
+        ;(await getAutoUpdater()).quitAndInstall(false, true)
+        return
+    }
+    installAfterDownload = true
+    await checkForUpdates()
 }
 
 function isDownloaded() {
@@ -130,7 +190,7 @@ async function getAutoUpdater() {
     updaterWired = true
 
     autoUpdater.autoDownload = true
-    autoUpdater.autoInstallOnAppQuit = enabled
+    autoUpdater.autoInstallOnAppQuit = shouldAutoInstallOnQuit({ enabled, consent, mode: getMode(enabled) })
     autoUpdater.allowPrerelease = false
     autoUpdater.logger = null
 
@@ -149,6 +209,10 @@ async function getAutoUpdater() {
     autoUpdater.on("update-downloaded", (info) => {
         if (!enabled) return
         setStatus({ state: "downloaded", version: info.version, notes: parseReleaseNotes(info.releaseNotes), progress: 100 })
+        if (installAfterDownload && !outputLive) {
+            installAfterDownload = false
+            autoUpdater.quitAndInstall(false, true)
+        }
     })
     autoUpdater.on("error", (err) => {
         console.warn("[Updater] Error:", err?.message || String(err))

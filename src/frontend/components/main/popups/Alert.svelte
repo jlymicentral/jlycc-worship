@@ -1,12 +1,13 @@
 <script lang="ts">
-    import { hasAlertsUpdate, updateActionKind } from "../../../../electron/updateLogic"
+    import { confirmUpdateAction, hasAlertsUpdate } from "../../../../electron/updateLogic"
     import { Main } from "../../../../types/IPC/Main"
     import { sendMain } from "../../../IPC/main"
-    import { activePopup, alertMessage } from "../../../stores"
+    import { activePopup, alertMessage, autoUpdateConsent, outputs } from "../../../stores"
     import { translateText } from "../../../utils/language"
     import { registerPopupSubmit } from "../../../utils/popup"
-    import { listenUpdateStatus, updateStatus } from "../../../utils/updateStatus"
+    import { listenUpdateStatus, updateConfirmOpen, updateStatus } from "../../../utils/updateStatus"
     import Icon from "../../helpers/Icon.svelte"
+    import { isOutCleared } from "../../helpers/output"
     import Link from "../../inputs/Link.svelte"
     import MaterialButton from "../../inputs/MaterialButton.svelte"
     import Loader from "../Loader.svelte"
@@ -15,8 +16,25 @@
 
     listenUpdateStatus()
     $: showUpdateSection = hasAlertsUpdate($updateStatus)
-    $: actionKind = updateActionKind($updateStatus)
+    $: outputLive = !isOutCleared(null, $outputs)
+    $: confirmAction = confirmUpdateAction({ mode: $updateStatus.url ? "notify" : "auto", outputLive, state: $updateStatus.state })
     $: updateNotes = $updateStatus.notes?.length ? $updateStatus.notes : DEFAULT_UPDATE_NOTES
+
+    function handleUpdateNow() {
+        if (confirmAction === "open-url") {
+            sendMain(Main.URL, $updateStatus.url || "")
+            updateConfirmOpen.set(false)
+            return
+        }
+        if (confirmAction === "defer-live" || confirmAction === "none") return
+        autoUpdateConsent.set(true)
+        sendMain(Main.AUTO_UPDATE_CONSENT, true)
+        sendMain(Main.AUTO_UPDATE_INSTALL_NOW)
+    }
+
+    function handleLater() {
+        updateConfirmOpen.set(false)
+    }
 
     registerPopupSubmit(() => (msg !== "actions.closing" ? close() : null))
 
@@ -35,6 +53,7 @@
     }
 
     function close() {
+        updateConfirmOpen.set(false)
         activePopup.set(null)
     }
 </script>
@@ -47,28 +66,44 @@
 {:else}
     {#if showUpdateSection}
         <section class="update-section">
-            <div class="update-header">
-                <strong>What's new / Update</strong>
-                {#if $updateStatus.version}
+            {#if $updateConfirmOpen}
+                <div class="update-header">
+                    <strong>Update to v{$updateStatus.version}?</strong>
                     <span class="version-pill">v{$updateStatus.version}</span>
+                </div>
+                <ul class="update-notes">
+                    {#each updateNotes as note}
+                        <li>{note}</li>
+                    {/each}
+                </ul>
+                {#if confirmAction === "defer-live"}
+                    <p class="update-hint">Output is live - will install when you close</p>
                 {/if}
-            </div>
-            <ul class="update-notes">
-                {#each updateNotes as note}
-                    <li>{note}</li>
-                {/each}
-            </ul>
-            <div class="update-action">
-                {#if actionKind === "ready"}
-                    <span class="update-ready">Ready - installs when you close My Worship</span>
-                {:else if actionKind === "open-url"}
-                    <MaterialButton variant="contained" icon="download" on:click={() => sendMain(Main.URL, $updateStatus.url || "")}>Download update</MaterialButton>
-                {:else if actionKind === "download"}
-                    <MaterialButton variant="contained" icon="download" disabled={$updateStatus.progress !== undefined} on:click={() => sendMain(Main.AUTO_UPDATE)}>
-                        {$updateStatus.progress !== undefined ? `Downloading... ${$updateStatus.progress}%` : "Download update"}
+                <div class="update-action">
+                    <MaterialButton variant="contained" icon="download" disabled={confirmAction === "defer-live" || confirmAction === "none" || ($updateStatus.progress !== undefined && $updateStatus.state !== "downloaded")} on:click={handleUpdateNow}>
+                        {$updateStatus.progress !== undefined && $updateStatus.state !== "downloaded" ? `Downloading... ${$updateStatus.progress}%` : "Update now"}
                     </MaterialButton>
-                {/if}
-            </div>
+                    <MaterialButton variant="outlined" on:click={handleLater}>Later</MaterialButton>
+                </div>
+            {:else}
+                <div class="update-header">
+                    <strong>What's new / Update</strong>
+                    {#if $updateStatus.version}
+                        <span class="version-pill">v{$updateStatus.version}</span>
+                    {/if}
+                </div>
+                <ul class="update-notes">
+                    {#each updateNotes as note}
+                        <li>{note}</li>
+                    {/each}
+                </ul>
+                <div class="update-action">
+                    <MaterialButton variant="contained" icon="download" on:click={() => updateConfirmOpen.set(true)}>Update</MaterialButton>
+                    {#if $updateStatus.state === "downloaded"}
+                        <span class="update-ready">Ready - installs when you close My Worship</span>
+                    {/if}
+                </div>
+            {/if}
         </section>
     {/if}
 
@@ -169,5 +204,11 @@
         font-size: 0.9em;
         color: var(--secondary);
         font-weight: 600;
+    }
+
+    .update-hint {
+        margin: 0 0 10px;
+        font-size: 0.85em;
+        color: var(--secondary);
     }
 </style>

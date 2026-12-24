@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { hasAlertsUpdate, isNewerVersion, parseReleaseNotes, updateActionKind, updateMode } from "./updateLogic"
+import { confirmUpdateAction, hasAlertsUpdate, isNewerVersion, parseReleaseNotes, shouldAutoInstallOnQuit, shouldNotifyUpdate, updateActionKind, updateMode } from "./updateLogic"
 
 describe("isNewerVersion", () => {
     it("is true only for a strictly newer x.y.z tag", () => {
@@ -69,5 +69,24 @@ describe("Alerts update helpers", () => {
     it("extracts short bullet lines from release notes", () => {
         expect(parseReleaseNotes("## What's New\n- Auto-update support\n* Neon wordmark\nFull Changelog: https://example.com")).toEqual(["What's New", "Auto-update support", "Neon wordmark"])
         expect(parseReleaseNotes(undefined)).toEqual([])
+    })
+
+    it("notifies once per version and defers when output is live", () => {
+        expect(shouldNotifyUpdate({ status: { state: "available", version: "0.5.3" }, notifiedVersion: "", outputLive: false })).toBe(true)
+        expect(shouldNotifyUpdate({ status: { state: "available", version: "0.5.3" }, notifiedVersion: "0.5.3", outputLive: false })).toBe(false)
+        expect(shouldNotifyUpdate({ status: { state: "available", version: "0.5.3" }, notifiedVersion: "", outputLive: true })).toBe(false)
+        expect(shouldNotifyUpdate({ status: { state: "idle" }, notifiedVersion: "", outputLive: false })).toBe(false)
+    })
+
+    it("requires consent + auto mode for install-on-quit and blocks live quitAndInstall", () => {
+        expect(shouldAutoInstallOnQuit({ enabled: true, consent: true, mode: "auto" })).toBe(true)
+        expect(shouldAutoInstallOnQuit({ enabled: true, consent: false, mode: "auto" })).toBe(false)
+        expect(shouldAutoInstallOnQuit({ enabled: true, consent: true, mode: "notify" })).toBe(false)
+
+        expect(confirmUpdateAction({ mode: "auto", outputLive: true, state: "downloaded" })).toBe("defer-live")
+        expect(confirmUpdateAction({ mode: "auto", outputLive: false, state: "downloaded" })).toBe("quit-and-install")
+        expect(confirmUpdateAction({ mode: "auto", outputLive: false, state: "available" })).toBe("download-and-install")
+        expect(confirmUpdateAction({ mode: "notify", outputLive: true, state: "available" })).toBe("open-url")
+        expect(confirmUpdateAction({ mode: "skip", outputLive: false, state: "available" })).toBe("none")
     })
 })

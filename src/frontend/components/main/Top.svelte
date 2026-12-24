@@ -1,5 +1,7 @@
 <script lang="ts">
     import { slide } from "svelte/transition"
+    import { Main } from "../../../types/IPC/Main"
+    import { sendMain } from "../../IPC/main"
     import { hasAlertsUpdate } from "../../../electron/updateLogic"
     import { activeEdit, activePage, activePopup, activeProfile, activeProject, activeShow, cloudUsers, dictionary, disabledServers, outLocked, outputCache, outputDisplay, outputs, profiles, projects, projectView, quickSearchActive, saved, settingsTab, showRecentlyUsedProjects, shows } from "../../stores"
     import { listenUpdateStatus, updateStatus } from "../../utils/updateStatus"
@@ -37,6 +39,7 @@
 
     listenUpdateStatus()
     $: hasUpdateBadge = hasAlertsUpdate($updateStatus)
+    $: sendMain(Main.AUTO_UPDATE_LIVE, !allCleared)
 
     function toggleOutput(e: any) {
         if (cancelConfirmTimeout) clearTimeout(cancelConfirmTimeout)

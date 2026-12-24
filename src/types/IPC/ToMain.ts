@@ -42,7 +42,8 @@ export enum ToMain {
     OPEN_FILE2 = "OPEN_FILE2",
     RECEIVE_MIDI2 = "RECEIVE_MIDI2",
     HID_DATA = "HID_DATA",
-    UPDATE_STATUS = "UPDATE_STATUS"
+    UPDATE_STATUS = "UPDATE_STATUS",
+    UPDATE_OPEN_DIALOG = "UPDATE_OPEN_DIALOG"
 }
 export type UpdateStatus = { state: "idle" | "checking" | "available" | "downloaded" | "error"; version?: string; url?: string; message?: string; notes?: string[]; progress?: number }
 
@@ -65,6 +66,7 @@ export interface ToMainSendPayloads {
     [ToMain.STREAM_STATS]: { outputId: string; stats: StreamStats | null }
     [ToMain.ICECAST_STATUS]: { connected: boolean; connecting?: boolean; error?: string }
     [ToMain.UPDATE_STATUS]: UpdateStatus
+    [ToMain.UPDATE_OPEN_DIALOG]: undefined
     [ToMain.GPU_HEALTH]: { issue: "compositing" | "video-decode"; platform: string; vendorName: string; vaDriverMissing: boolean; packages: string[]; permissionDenied?: boolean }
     // Unified provider callbacks
     [ToMain.PROVIDER_CONNECT]: { providerId: ContentProviderId; success: boolean; isFirstConnection?: boolean }
