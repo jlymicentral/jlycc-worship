@@ -42,7 +42,12 @@ export function parseReleaseNotes(raw: unknown, maxLines = 5): string[] {
     const text = typeof raw === "string" ? raw : Array.isArray(raw) ? raw.map((x: any) => (typeof x === "string" ? x : x?.note || "")).join("\n") : ""
     return text
         .split(/\r?\n/)
-        .map((l) => l.replace(/^\s*(?:[-*•]+|\d+\.)\s*/, "").replace(/^#+\s*/, "").trim())
+        .map((l) =>
+            l
+                .replace(/^\s*(?:[-*•]+|\d+\.)\s*/, "")
+                .replace(/^#+\s*/, "")
+                .trim()
+        )
         .filter((l) => l.length > 0 && !/^full changelog:/i.test(l))
         .slice(0, maxLines)
 }
@@ -50,19 +55,7 @@ export function parseReleaseNotes(raw: unknown, maxLines = 5): string[] {
 // idle: dialog. Live: one notification, then silence (also after the output is cleared).
 export type UpdatePromptDecision = "dialog" | "notification" | "nothing"
 
-export function updatePromptDecision({
-    updateState,
-    version,
-    outputLive,
-    answeredThisSession,
-    notifiedThisSession
-}: {
-    updateState?: string
-    version?: string
-    outputLive: boolean
-    answeredThisSession: boolean
-    notifiedThisSession: boolean
-}): UpdatePromptDecision {
+export function updatePromptDecision({ updateState, version, outputLive, answeredThisSession, notifiedThisSession }: { updateState?: string; version?: string; outputLive: boolean; answeredThisSession: boolean; notifiedThisSession: boolean }): UpdatePromptDecision {
     if (!hasAlertsUpdate({ state: updateState }) || !version) return "nothing"
     if (answeredThisSession || notifiedThisSession) return "nothing"
     return outputLive ? "notification" : "dialog"
