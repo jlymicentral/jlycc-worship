@@ -118,7 +118,7 @@
 
 {#if importType === "api"}
     {#if error}
-        <T id="error.bible_api" />
+        <p style="white-space: normal;opacity: 0.85;">This online Bible is not available right now. Open Settings &gt; Scripture to download it from the My Worship catalog, or import a Bible file.</p>
     {:else}
         <div class="info">
             {translateText("captions.powered_by")} API.Bible & YouVersion

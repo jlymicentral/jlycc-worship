@@ -59,7 +59,10 @@
         if (!id || data[id]) return
         try {
             const jsonBible = await loadJsonBible(id)
-            if (!jsonBible) return
+            if (!jsonBible) {
+                if (isApi) apiError = true
+                return
+            }
 
             data[id] = { bibleData: jsonBible }
             data = data // trigger reactivity
@@ -253,7 +256,10 @@
 
         try {
             const jsonBible = await loadJsonBible(id)
-            if (!jsonBible) return
+            if (!jsonBible) {
+                if (isApi) apiError = true
+                return
+            }
 
             data[id] = { bibleData: jsonBible }
         } catch (err) {
@@ -1049,7 +1055,11 @@
     <div class="main scripture">
         {#if !previewBibleId || $notFound.bible?.includes(previewBibleId) || !$scriptures[previewBibleId] || apiError}
             <Center faded>
-                <T id="error.bible{apiError ? '_api' : ''}" />
+                {#if apiError}
+                    <span class="api-error">This online Bible is not available right now. Open Settings &gt; Scripture to download it from the My Worship catalog, or import a Bible file.</span>
+                {:else}
+                    <T id="error.bible" />
+                {/if}
             </Center>
         {:else if contentSearchResults !== null}
             {#if contentSearchResults.length}
