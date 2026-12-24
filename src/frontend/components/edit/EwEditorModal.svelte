@@ -9,7 +9,6 @@
     export let sections: { index: number; label: string; preview: string }[] = []
     export let activeSection = 0
     export let activeLeftTab: "words" | "slides" = "slides"
-    export let applyToSchedule = true
     export let zoom = 100
 
     function portal(node: HTMLElement) {
@@ -133,11 +132,6 @@
         </div>
 
         <div class="ew-footer">
-            <label class="ew-apply-check">
-                <input type="checkbox" bind:checked={applyToSchedule} />
-                <span>Apply changes to items in schedule</span>
-            </label>
-
             <div class="ew-zoom">
                 <span>{zoom}%</span>
                 <input type="range" min="20" max="200" step="5" bind:value={zoom} aria-label="Zoom" />
@@ -364,13 +358,6 @@
         align-items: center;
         gap: 14px;
         font-size: 12px;
-    }
-    .ew-apply-check {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        color: #d4d4d4;
-        cursor: pointer;
     }
     .ew-zoom {
         margin-left: auto;

@@ -11,6 +11,18 @@ import { autoClearMs, createAutoClear } from "./quickMessageTimer"
 export const chatMessages = writable<ChatMessage[]>([])
 export const chatOpen = writable<boolean>(false)
 export const chatToast = writable<ChatMessage | null>(null)
+// the operator message on the stage screen; chat history is kept when it is cleared
+// no `id` key: the main process reads data.id as "send to this output only"
+export interface StageMessage {
+    messageId: string
+    text: string
+    flash: boolean
+}
+export const stageMessage = writable<StageMessage | null>(null)
+
+export function publishStageMessage(sendTo: (keys: string[], data: StageMessage | null) => void) {
+    sendTo(["STAGE_MESSAGE"], get(stageMessage))
+}
 export const unreadChatCount = derived(chatMessages, (list) => list.filter((m) => !m.read && m.direction === "incoming").length)
 
 function syncChatToStage() {
@@ -120,6 +132,7 @@ export function sendOutgoingChatMessage(text: string, sender = "My Worship", met
     }
 
     chatMessages.update((list) => [...list, msg])
+    stageMessage.set({ messageId: msg.id, text: msg.text, flash: !!msg.metadata?.flash })
     syncChatToStage()
 
     sendMain(Main.CHAT_MESSAGE, {
@@ -163,8 +176,14 @@ export function clearQuickMessage() {
     const id = get(liveQuickMessage)
     if (!id) return
     liveQuickMessage.set(null)
+    if (get(stageMessage)?.messageId === id) stageMessage.set(null)
     chatMessages.update((list) => list.filter((m) => m.id !== id))
     syncChatToStage()
+}
+
+export function clearStageMessage() {
+    clearQuickMessage()
+    stageMessage.set(null)
 }
 
 export function toggleChat() {

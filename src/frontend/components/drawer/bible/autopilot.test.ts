@@ -11,7 +11,7 @@ vi.mock("../../helpers/shows", () => ({ _show: () => ({ layouts: () => ({ ref: (
 vi.mock("../../../utils/common", () => ({ newToast: vi.fn() }))
 
 import { activeScripture, ai, outputs, shows, showsCache } from "../../../stores"
-import { failSafeActive } from "../../output/failSafe"
+import { blackoutActive, failSafeActive } from "../../output/failSafe"
 import { acceptSuggestion, autopilotIngest, autopilotLog, autopilotMode, autopilotPausedUntil, autopilotReplay, autopilotSuggestion, isAutopilotPaused, killAutopilot, pauseForManualAction, restoreAutopilotMode, setAutopilotMode, undoLogEntry } from "./autopilot"
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
@@ -22,6 +22,7 @@ beforeEach(() => {
     shown.length = 0
     clock += 1000 // a new reference is never inside the repeat window of the last test
     failSafeActive.set(false)
+    blackoutActive.set(false)
     setAutopilotMode("off")
     autopilotLog.set([])
     autopilotPausedUntil.set(0)
@@ -67,6 +68,15 @@ describe("autopilot runtime", () => {
         await flush()
         expect(shown).toEqual([])
         expect(get(autopilotLog)[0]).toMatchObject({ status: "skipped", reason: "fail-safe is on" })
+    })
+
+    it("never changes the screen behind a Black screen", async () => {
+        setAutopilotMode("auto")
+        blackoutActive.set(true)
+        say("turn to Acts 2:38")
+        await flush()
+        expect(shown).toEqual([])
+        expect(get(autopilotLog)[0]).toMatchObject({ status: "skipped", reason: "Black is on" })
     })
 
     it("a manual action pauses it for 30 s, then it works again", async () => {

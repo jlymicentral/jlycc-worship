@@ -3,7 +3,7 @@ import { uid } from "uid"
 import { Main } from "../../../types/IPC/Main"
 import { sendMain } from "../../IPC/main"
 import { allOutputs, drawerTabsData, outputs, projects, scriptures, shows, special, version } from "../../stores"
-import { clearQuickMessage, sendQuickMessage } from "../chat/chat"
+import { clearStageMessage, sendQuickMessage } from "../chat/chat"
 import { bibleFastEnter } from "../drawer/bible/bibleFast"
 import { setDrawerTabData } from "../helpers/historyHelpers"
 import { toggleOutputs } from "../helpers/output"
@@ -76,7 +76,7 @@ export function setBible(data: API_set_bible) {
 }
 
 export function setStageMessage(data: API_set_stage_message) {
-    if (!String(data?.text ?? "").trim()) clearQuickMessage()
+    if (!String(data?.text ?? "").trim()) clearStageMessage()
     else sendQuickMessage(String(data.text))
 }
 

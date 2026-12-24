@@ -68,7 +68,6 @@
     })
 
     let hideCloudConflict = false
-    let ewApplyToSchedule = true
     let ewZoom = 100
     let songSnapshot: any = null
     let themeSnapshot: any = null
@@ -151,7 +150,6 @@
                 kind="theme"
                 title={$templates[$activeEdit.id || ""]?.name || "Untitled"}
                 sections={ewSections}
-                bind:applyToSchedule={ewApplyToSchedule}
                 bind:zoom={ewZoom}
                 on:metaChange={handleEwMeta}
                 on:tool={handleEwTool}
@@ -201,7 +199,6 @@
                 sections={ewSections}
                 activeSection={$activeEdit.slide ?? 0}
                 activeLeftTab={$editMode === "text_edit" ? "words" : "slides"}
-                bind:applyToSchedule={ewApplyToSchedule}
                 bind:zoom={ewZoom}
                 on:metaChange={handleEwMeta}
                 on:tool={handleEwTool}

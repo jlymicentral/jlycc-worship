@@ -2,7 +2,7 @@
     import { fade, fly } from "svelte/transition"
     import { special } from "../../stores"
     import { translateText } from "../../utils/language"
-    import { chatMessages, chatOpen, chatToast, clearQuickMessage, liveQuickMessage, respondToChatMessage, sendOutgoingChatMessage, sendQuickMessage, toggleChat } from "./chat"
+    import { chatMessages, chatOpen, chatToast, clearStageMessage, respondToChatMessage, sendOutgoingChatMessage, sendQuickMessage, stageMessage, toggleChat } from "./chat"
     import { DEFAULT_QUICK_MESSAGES, parseQuickMessages } from "./quickMessageTimer"
     import Icon from "../helpers/Icon.svelte"
     import MaterialButton from "../inputs/MaterialButton.svelte"
@@ -64,8 +64,8 @@
                         <MaterialButton variant="outlined" style="padding: 3px 10px;border-radius: 999px;" on:click={() => sendQuickMessage(text)}>{text}</MaterialButton>
                     {/each}
                 </div>
-                {#if $liveQuickMessage}
-                    <button class="quick-live" on:click={clearQuickMessage} data-title="Clear the message on the stage screens">
+                {#if $stageMessage}
+                    <button class="quick-live" on:click={clearStageMessage} data-title="Clear the message on the stage screens">
                         <span class="dot" /> Live on stage - clear
                     </button>
                 {/if}

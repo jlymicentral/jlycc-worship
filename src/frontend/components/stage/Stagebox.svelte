@@ -29,6 +29,7 @@
     import Movebox from "../system/Movebox.svelte"
     import SlideNotes from "./items/SlideNotes.svelte"
     import SlideText from "./items/SlideText.svelte"
+    import { stageMessage } from "../chat/chat"
     import { getCustomStageLabel, getSlideTextItems, stageItemToItem, updateStageShow } from "./stage"
     import StageLayout from "./StageLayout.svelte"
 
@@ -514,10 +515,14 @@
                         <Textbox item={stageItemToItem(item)} stageItem={item} ref={{ type: "stage", id }} fontSize={hasLineFontSize ? 0 : fontSize} stageAutoSize={isAutoSized} isStage />
                     {/if}
                 {:else if item.type === "chat"}
-                    <div style="display: flex;align-items: center;justify-content: center;gap: 8px;width: 100%;height: 100%;opacity: 0.7;font-size: 40px;text-shadow: none;">
-                        <Icon id="message" size={2.2} white />
-                        <span>StageShow {translateText("chat.chat")}</span>
-                    </div>
+                    {#if edit}
+                        <div style="display: flex;align-items: center;justify-content: center;gap: 8px;width: 100%;height: 100%;opacity: 0.7;font-size: 40px;text-shadow: none;">
+                            <Icon id="message" size={2.2} white />
+                            <span>StageShow {translateText("chat.chat")}</span>
+                        </div>
+                    {:else if $stageMessage}
+                        <div class="stageMessage" class:flash={$stageMessage.flash} style="font-size: {fontSize}px;">{$stageMessage.text}</div>
+                    {/if}
                 {:else if item.type}
                     {#if newItem}
                         <SlideItems item={stageItemToItem(newItem)} ref={{ type: "stage", id }} fontSize={autoSize} {preview} outputId={stageOutputId} isStage />
@@ -550,6 +555,25 @@
 </div>
 
 <style>
+    .stageMessage {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        height: 100%;
+        text-align: center;
+        white-space: pre-wrap;
+        overflow: hidden;
+    }
+    .stageMessage.flash {
+        animation: stageFlash 1s ease-in-out infinite;
+    }
+    @keyframes stageFlash {
+        50% {
+            box-shadow: inset 0 0 0 12px #ff3b3b;
+        }
+    }
+
     .stage_item {
         /* inital values */
         font-family: Arial, Helvetica, sans-serif;

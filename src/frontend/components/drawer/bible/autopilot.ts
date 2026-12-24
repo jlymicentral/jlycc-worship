@@ -1,5 +1,5 @@
 import { get, writable } from "svelte/store"
-import { failSafeActive } from "../../output/failSafe"
+import { blackoutActive, failSafeActive } from "../../output/failSafe"
 import { clearAll } from "../../output/clear"
 import { selectSlideByIndex } from "../../actions/apiHelper"
 import { loadShows } from "../../helpers/setShow"
@@ -178,6 +178,9 @@ async function perform(e: LiveEvent) {
     return addLog({ kind: "clear", label: labelOf(e), status: "done" })
 }
 
+// nothing may change behind a fail-safe logo or a Black screen
+const screensBlocked = () => (get(failSafeActive) ? "fail-safe is on" : get(blackoutActive) ? "Black is on" : "")
+
 // verse and clear from one transcript line run one after the other, never in parallel
 let queue: Promise<unknown> = Promise.resolve()
 const enqueue = (fn: () => Promise<unknown>) => (queue = queue.then(fn).catch(() => {}))
@@ -194,9 +197,10 @@ async function handle(e: LiveEvent, dryRun = false) {
     const mode = get(autopilotMode)
     if (mode === "off") return
     // a verse that was blocked can be said again
-    if (e.kind === "verse" && (get(failSafeActive) || isAutopilotPaused())) voice.forget(e.key)
+    if (e.kind === "verse" && (screensBlocked() || isAutopilotPaused())) voice.forget(e.key)
     // a blocked verse is not committed, so the pastor saying it again after the block is lifted still works
-    if (get(failSafeActive)) return addLog({ kind: e.kind, label, status: "skipped", reason: "fail-safe is on" })
+    const blocked = screensBlocked()
+    if (blocked) return addLog({ kind: e.kind, label, status: "skipped", reason: blocked })
     if (isAutopilotPaused()) return addLog({ kind: e.kind, label, status: "skipped", reason: "paused after a manual action" })
     if (mode === "suggest" || e.suggest || (e.quoted && songUp(e.at))) {
         const id = nextId++
@@ -254,7 +258,8 @@ export async function acceptSuggestion() {
     const s = get(autopilotSuggestion)
     if (!s) return
     autopilotSuggestion.set(null)
-    if (get(failSafeActive)) return void addLog({ kind: s.event.kind, label: s.label, status: "skipped", reason: "fail-safe is on" })
+    const blocked = screensBlocked()
+    if (blocked) return void addLog({ kind: s.event.kind, label: s.label, status: "skipped", reason: blocked })
     await enqueue(() => perform(s.event))
 }
 

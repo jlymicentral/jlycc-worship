@@ -16,6 +16,7 @@
     import MaterialRadialPicker from "../inputs/MaterialRadialPicker.svelte"
     import MaterialToggleSwitch from "../inputs/MaterialToggleSwitch.svelte"
     import Tip from "../main/Tip.svelte"
+    import { reopenOutputs } from "../output/reopen"
     import { pickExternalDisplay } from "./externalDisplay"
 
     export let activateOutput = false
@@ -47,7 +48,9 @@
     let totalScreensWidth = 0
     let totalScreensHeight = 0
 
-    onMount(async () => {
+    onMount(loadDisplays)
+
+    async function loadDisplays() {
         const displays = (await requestMain(Main.GET_DISPLAYS)) || []
         let sortedScreens = displays.sort(sortScreensByPosition)
         screens = sortedScreens.sort(internalFirst)
@@ -78,7 +81,7 @@
                 y: a.bounds.y - (minPosY || 0)
             }
         })
-    })
+    }
 
     // const fakeScreen0 = {
     //     bounds: { x: -864 - 1536, y: -452, width: 1536, height: 1536 },
@@ -333,13 +336,15 @@
         {/if}
     </div>
 
-    {#if !currentScreen.boundsLocked}
-        <div class="bottom">
+    <div class="bottom">
+        {#if !currentScreen.boundsLocked}
             <MaterialButton variant="outlined" on:click={identifyScreens} title="settings.identify_screens" style="padding: 12px;">
                 <Icon id="search" size={1.4} white />
             </MaterialButton>
-        </div>
-    {/if}
+        {/if}
+        <MaterialButton variant="outlined" on:click={loadDisplays}>Detect displays again</MaterialButton>
+        <MaterialButton variant="outlined" on:click={reopenOutputs}>Reopen output windows</MaterialButton>
+    </div>
 {/if}
 
 <style>
@@ -382,6 +387,8 @@
         position: absolute;
         bottom: 20px;
         inset-inline-start: 20px;
+        display: flex;
+        gap: 8px;
     }
 
     .screen {

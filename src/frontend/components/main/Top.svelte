@@ -15,9 +15,9 @@
     import { startShow } from "../helpers/showActions"
     import T from "../helpers/T.svelte"
     import { chatOpen, liveQuickMessage, toggleChat, unreadChatCount } from "../chat/chat"
-    import { failSafeActive, toggleFailSafe } from "../output/failSafe"
+    import { blackoutActive, failSafeActive, toggleBlackout, toggleFailSafe } from "../output/failSafe"
     import { autopilotMode, autopilotPanelOpen } from "../drawer/bible/autopilot"
-    import { clearAll, clearBackground, clearOverlays, clearSlide, restoreOutput } from "../output/clear"
+    import { clearBackground, clearOverlays, clearSlide, restoreOutput } from "../output/clear"
     import ListenPanel from "../drawer/bible/ListenPanel.svelte"
     import { listenStore, toggleListenPanel } from "../drawer/bible/listenStore"
     import EwExtrasModal from "./popups/EwExtrasModal.svelte"
@@ -129,16 +129,6 @@
         } else {
             logoActive = !logoActive
         }
-    }
-
-    function handleBlack() {
-        if ($outLocked) return
-        logoActive = false
-        if (allCleared && $outputCache) {
-            restoreOutput()
-            return
-        }
-        clearAll(true)
     }
 
     function handleClear() {
@@ -297,7 +287,7 @@
             <span class="tb-label">Logo</span>
         </button>
 
-        <button class="tb-btn" class:active={allCleared} title="Black [Esc]" disabled={$outLocked} on:click={handleBlack}>
+        <button class="tb-btn" class:active={$blackoutActive} title="Black screens, press again to restore [F6]" aria-pressed={$blackoutActive} on:click={toggleBlackout}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <rect x="3" y="5" width="22" height="17" rx="2" fill="#18191b" stroke="#e8eaed" stroke-width="1.3" />

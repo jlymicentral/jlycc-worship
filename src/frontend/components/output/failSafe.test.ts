@@ -1,6 +1,6 @@
 import { get } from "svelte/store"
 import { describe, expect, it, vi } from "vitest"
-import { clampFadeMs, failSafeActive, failSafeCovers, publishFailSafe, toggleFailSafe } from "./failSafe"
+import { blackoutActive, clampFadeMs, failSafeActive, failSafeCovers, publishBlackout, publishFailSafe, toggleBlackout, toggleFailSafe } from "./failSafe"
 
 describe("fail-safe logo", () => {
     it("toggles on and back off", () => {
@@ -33,5 +33,18 @@ describe("fail-safe logo", () => {
         failSafeActive.set(false)
         publishFailSafe(sendTo)
         expect(sendTo).toHaveBeenLastCalledWith(["FAIL_SAFE"], false)
+    })
+})
+
+describe("Black button", () => {
+    it("goes black and back without touching the fail-safe, and publishes it", () => {
+        failSafeActive.set(false)
+        toggleBlackout()
+        const sendTo = vi.fn()
+        publishBlackout(sendTo)
+        expect(sendTo).toHaveBeenCalledWith(["BLACKOUT"], true)
+        toggleBlackout()
+        expect(get(blackoutActive)).toBe(false)
+        expect(get(failSafeActive)).toBe(false)
     })
 })

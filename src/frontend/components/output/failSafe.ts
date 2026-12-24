@@ -25,3 +25,14 @@ export function toggleFailSafe() {
 export function publishFailSafe(sendTo: (keys: string[], data: boolean) => void) {
     sendTo(["FAIL_SAFE"], get(failSafeActive))
 }
+
+// Black button: a plain black layer over the audience outputs; pressing again shows the live content as it is
+export const blackoutActive = writable(false)
+
+export function toggleBlackout() {
+    blackoutActive.update((a) => !a)
+}
+
+export function publishBlackout(sendTo: (keys: string[], data: boolean) => void) {
+    sendTo(["BLACKOUT"], get(blackoutActive))
+}

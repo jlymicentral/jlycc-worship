@@ -26,7 +26,7 @@
     import SceneMedia from "./layers/SceneMedia.svelte"
     import SlideContent from "./layers/SlideContent.svelte"
     import FailSafe from "./FailSafe.svelte"
-    import { failSafeActive, failSafeCovers } from "./failSafe"
+    import { blackoutActive, failSafeActive, failSafeCovers } from "./failSafe"
     import RepaintTick from "./RepaintTick.svelte"
     import Window from "./Window.svelte"
 
@@ -486,6 +486,9 @@
 
     {#if failSafeCovers($failSafeActive, currentOutput)}
         <FailSafe />
+    {/if}
+    {#if failSafeCovers($blackoutActive, currentOutput)}
+        <FailSafe plain />
     {/if}
 
     {#if !mirror && !preview}

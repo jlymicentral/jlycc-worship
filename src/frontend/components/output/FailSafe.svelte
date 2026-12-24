@@ -4,8 +4,10 @@
     import Image from "../media/Image.svelte"
     import { clampFadeMs } from "./failSafe"
 
-    $: logo = $special.failSafe?.logo || ""
-    $: duration = clampFadeMs($special.failSafe?.fadeMs)
+    export let plain = false // the Black button: no logo, instant
+
+    $: logo = plain ? "" : $special.failSafe?.logo || ""
+    $: duration = plain ? 0 : clampFadeMs($special.failSafe?.fadeMs)
 </script>
 
 <!-- covers every layer; the live content underneath is left untouched -->
