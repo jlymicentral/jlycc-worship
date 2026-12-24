@@ -17,6 +17,7 @@ let timers: NodeJS.Timeout[] = []
 let status: UpdateStatus = { state: "idle" }
 let updaterWired = false
 let enabled = false // off until the renderer sends the saved setting
+let activeCancel: { cancel(): void } | null = null
 
 function clearTimers() {
     for (const t of timers) {
@@ -47,7 +48,11 @@ export function setAutoUpdate(value: boolean) {
     // turning it off also cancels an already downloaded update (no install on quit)
     if (updaterWired) import("electron-updater").then(({ autoUpdater }) => (autoUpdater.autoInstallOnAppQuit = enabled)).catch(() => {})
 
-    if (!enabled) setStatus({ state: "idle" })
+    if (!enabled) {
+        activeCancel?.cancel()
+        activeCancel = null
+        setStatus({ state: "idle" })
+    }
     if (getMode(enabled) === "skip") {
         console.info(`[Updater] Skipped (packaged: ${app.isPackaged}, platform: ${process.platform}, enabled: ${enabled})`)
         return
@@ -83,7 +88,16 @@ export async function checkForUpdates() {
     setStatus({ state: "checking" })
     try {
         if (mode === "notify") await checkGithubRelease()
-        else await (await getAutoUpdater()).checkForUpdates()
+        else {
+            const res = await (await getAutoUpdater()).checkForUpdates()
+            const token = res?.cancellationToken ?? null
+            activeCancel = token
+            res?.downloadPromise
+                ?.catch(() => {})
+                .finally(() => {
+                    if (activeCancel === token) activeCancel = null
+                })
+        }
     } catch (err) {
         console.warn("[Updater] Check failed:", err instanceof Error ? err.message : String(err))
         if (enabled && !isDownloaded()) setStatus({ state: "error", message: "Could not check for updates." })
