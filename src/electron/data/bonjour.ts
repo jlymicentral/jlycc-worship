@@ -23,14 +23,14 @@ const instanceID = crypto.randomBytes(3).toString("hex")
 const publishedServices: Partial<Record<string, Service>> = {}
 const dnsSdProcesses: Partial<Record<string, ChildProcess>> = {}
 
-// check for existing freeshow services before publishing
+// check for existing myworship services before publishing
 function checkAndPublish(name: string, port: number, uniqueName: string, customData: any) {
     if (!bonjour) return
 
     let found = false
-    const browser = bonjour.find({ type: "freeshow", protocol: "udp" }, (service: any) => {
+    const browser = bonjour.find({ type: "myworship", protocol: "udp" }, (service: any) => {
         if (found) return
-        if (service.name.startsWith(`freeshow-${name}-`)) {
+        if (service.name.startsWith(`myworship-${name}-`)) {
             found = true
             console.warn(`Bonjour: A service named '${service.name}' is already published on the network.`)
             browser.stop()
@@ -43,7 +43,7 @@ function checkAndPublish(name: string, port: number, uniqueName: string, customD
         try {
             publishedServices[name] = bonjour.publish({
                 name: uniqueName,
-                type: "freeshow",
+                type: "myworship",
                 protocol: "udp",
                 port,
                 txt: customData
@@ -65,7 +65,7 @@ export function publishPort(name: string, port: number) {
         return
     }
 
-    const uniqueName = `freeshow-${name}-${instanceID}`
+    const uniqueName = `myworship-${name}-${instanceID}`
 
     if (isMac) {
         if (dnsSdProcesses[name]) return // already published
@@ -113,7 +113,7 @@ export function unpublishPorts() {
 // On macOS, publish via dns-sd to use the native Bonjour stack, avoiding hostname conflicts with mDNSResponder
 function publishViaDnsSd(name: string, port: number, uniqueName: string) {
     const ip = ips[0] ?? "localhost"
-    const args = ["-R", uniqueName, "_freeshow._udp", "local", String(port), `ip=${ip}`, `ips=${ips.join(",")}`]
+    const args = ["-R", uniqueName, "_myworship._udp", "local", String(port), `ip=${ip}`, `ips=${ips.join(",")}`]
 
     try {
         const proc = spawn("dns-sd", args, { stdio: "ignore" })

@@ -724,7 +724,7 @@ export class PowerPointPackage {
             if (highlight) style += `background-color: ${highlight};`
             style += getShadowStyle(effects)
             if (blEm) style += `vertical-align: calc(${blEm}em + 10px);`
-            // PowerPoint draws the outline centered on top of the fill (FreeShow default is behind)
+            // PowerPoint draws the outline centered on top of the fill (My Worship default is behind)
             if (lnWPx) style += `-webkit-text-stroke-width: ${lnWPx}px;paint-order: normal;-webkit-text-stroke-color: ${lnColor};`
             if (cap === "all") style += "text-transform: uppercase;"
             if (cap === "small") style += "font-variant: small-caps;"
@@ -884,7 +884,7 @@ export class PowerPointPackage {
                     if (rs.length) hasText = true
 
                     function getAlignment(algn: string) {
-                        if (algn === "ctr") return "" // FreeShow default is center
+                        if (algn === "ctr") return "" // My Worship default is center
                         if (algn === "r") return "text-align: right;"
                         if (algn === "just" || algn === "dist") return "text-align: justify;"
                         if (algn === "l") return "text-align: left;"
@@ -1005,7 +1005,7 @@ export class PowerPointPackage {
         const itemAlign = getAttribute(shape.shape, "anchor", "p:txBody") || getAttribute(getValue(shape.shape, "p:txBody"), "anchor", "a:bodyPr") || getAttribute(getValue(shape.layoutShape, "p:txBody"), "anchor", "a:bodyPr") || getAttribute(getValue(shape.masterShape, "p:txBody"), "anchor", "a:bodyPr") || ""
         item.align = getItemAlign(itemAlign) + "overflow: visible;" // PPT shows overflow text
         function getItemAlign(anchor: string) {
-            if (anchor === "ctr") return "" // FreeShow default is center alignment
+            if (anchor === "ctr") return "" // My Worship default is center alignment
             if (anchor === "b") return "align-items: flex-end;"
             if (anchor === "t") return "align-items: flex-start;"
             if (svgText) return ""

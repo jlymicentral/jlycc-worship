@@ -61,7 +61,7 @@ export class EditboxPaste {
         if (selectedElements.length > 0) {
             e.preventDefault()
             const text = selectedElements.map((el) => el.value).join("")
-            const htmlString = selectedElements.map((el) => (el.value === "\n" ? "<br>" : `<span data-freeshow-text="true" style="${el.style || ""}" data-customtype="${el.customType || ""}" data-sourcedynamickey="${el.sourceDynamicKey || ""}">${el.value}</span>`)).join("")
+            const htmlString = selectedElements.map((el) => (el.value === "\n" ? "<br>" : `<span data-myworship-text="true" style="${el.style || ""}" data-customtype="${el.customType || ""}" data-sourcedynamickey="${el.sourceDynamicKey || ""}">${el.value}</span>`)).join("")
 
             e.clipboardData?.setData("text/plain", text)
             e.clipboardData?.setData("text/html", htmlString)
@@ -110,7 +110,7 @@ export class EditboxPaste {
         const parser = new DOMParser()
         const doc = parser.parseFromString(html, "text/html")
         const body = doc.body
-        const isInternal = doc.querySelector("[data-freeshow-text]") !== null
+        const isInternal = doc.querySelector("[data-myworship-text]") !== null
         const result: { value: string; style: string; customType?: string; sourceDynamicKey?: string }[] = []
 
         function traverse(node: Node, parentStyle: string, parentCustomType?: string, parentSourceDynamicKey?: string) {

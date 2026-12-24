@@ -8,7 +8,7 @@ const h = vi.hoisted(() => {
     const fs = require("fs")
     const os = require("os")
     const path = require("path")
-    return { tempRoot: fs.mkdtempSync(path.join(os.tmpdir(), "freeshow-zip-")) }
+    return { tempRoot: fs.mkdtempSync(path.join(os.tmpdir(), "my-worship-zip-")) }
 })
 
 vi.mock("../IPC/main", () => ({ sendMain: vi.fn(), sendToMain: vi.fn(), requestMain: vi.fn() }))

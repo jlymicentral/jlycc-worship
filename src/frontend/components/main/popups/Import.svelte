@@ -14,18 +14,18 @@
     let mode = $popupData.mode
     popupData.set({})
 
-    const freeshow_formats = [
-        { name: "formats.show", title: "My Worship Song/Presentation File", icon: "slide", extensions: ["show", "json"], id: "freeshow" },
-        { name: "formats.project", title: "My Worship Project File", icon: "project", extensions: ["project", "shows", "json", "zip"], id: "freeshow_project" }, // , "fsproject", "fsp"
-        { name: "formats.template", title: "My Worship Template File", icon: "templates", extensions: ["fstemplate", "fst", "template", "json", "zip"], id: "freeshow_template" },
-        { name: "formats.overlay", title: "My Worship Overlay File", icon: "overlays", extensions: ["fsoverlay", "fso", "overlay", "json", "zip"], id: "freeshow_overlay" },
-        { name: "formats.action", title: "My Worship Action File", icon: "actions", extensions: ["fsaction", "action", "json"], id: "freeshow_action" },
-        { name: "stage.stage_layout", title: "My Worship Stage Layout File", icon: "stage", extensions: ["fsstage", "stage", "json"], id: "freeshow_stage" },
-        { name: "formats.theme", title: "My Worship Theme File", icon: "theme", extensions: ["fstheme", "theme", "json"], id: "freeshow_theme" }
+    const app_formats = [
+        { name: "formats.show", title: "My Worship song/presentation (.show)", icon: "slide", extensions: ["show", "json"], id: "myworship" },
+        { name: "formats.project", title: "My Worship project (.project)", icon: "project", extensions: ["project", "shows", "json", "zip"], id: "myworship_project" }, // , "fsproject", "fsp"
+        { name: "formats.template", title: "My Worship Template File", icon: "templates", extensions: ["fstemplate", "fst", "template", "json", "zip"], id: "myworship_template" },
+        { name: "formats.overlay", title: "My Worship Overlay File", icon: "overlays", extensions: ["fsoverlay", "fso", "overlay", "json", "zip"], id: "myworship_overlay" },
+        { name: "formats.action", title: "My Worship Action File", icon: "actions", extensions: ["fsaction", "action", "json"], id: "myworship_action" },
+        { name: "stage.stage_layout", title: "My Worship Stage Layout File", icon: "stage", extensions: ["fsstage", "stage", "json"], id: "myworship_stage" },
+        { name: "formats.theme", title: "My Worship Theme File", icon: "theme", extensions: ["fstheme", "theme", "json"], id: "myworship_theme" }
     ]
 
-    const freeshow_primary_formats = freeshow_formats.filter((format) => ["freeshow", "freeshow_project"].includes(format.id))
-    const freeshow_more_formats = freeshow_formats.filter((format) => ["freeshow_template", "freeshow_overlay", "freeshow_action", "freeshow_stage", "freeshow_theme"].includes(format.id))
+    const app_primary_formats = app_formats.filter((format) => ["myworship", "myworship_project"].includes(format.id))
+    const app_more_formats = app_formats.filter((format) => ["myworship_template", "myworship_overlay", "myworship_action", "myworship_stage", "myworship_theme"].includes(format.id))
 
     const text_formats: { name: string; extensions: string[]; id: string; shortcut?: string; tutorial?: string }[] = [
         { name: "formats.text", extensions: ["txt"], id: "txt" },
@@ -94,7 +94,7 @@
         activePopup.set("alert")
     }
 
-    function importFreeshowFormat(format: any) {
+    function importAppFormat(format: any) {
         const name = translateText(format.name)
         sendMain(Main.IMPORT, { channel: format.id, format: { ...format, name } })
         displayTutorial(format)
@@ -130,23 +130,23 @@
     </div>
 
     <Tip value="The best option would generally be to get a hold of the presentation as PDF format in the first place." top={20} />
-{:else if openedPage === "freeshow_more"}
+{:else if openedPage === "app_more"}
     <MaterialButton class="popup-back" icon="back" iconSize={1.3} title="actions.back" on:click={() => (openedPage = "")} />
 
     <div style="display: flex;gap: 5px;">
-        {#each freeshow_more_formats as format}
+        {#each app_more_formats as format}
             <MaterialButton
                 variant="outlined"
                 title={format.title}
                 style="flex: 1;min-height: 50px;min-width: 280px;padding: 10px;gap: 15px;"
                 on:click={() => {
-                    importFreeshowFormat(format)
+                    importAppFormat(format)
                 }}
             >
                 <Icon style="height: 60px;" id={format.icon} size={2.5} white />
                 <p>{translateText(format.name)}</p>
 
-                <div class="freeshow">
+                <div class="app-logo">
                     <img style="height: 18px;padding: 0;" src="./import-logos/myworship.webp" alt="My Worship logo" draggable={false} />
                 </div>
             </MaterialButton>
@@ -222,25 +222,25 @@
     </MaterialButton>
 {:else}
     <div style="display: flex;gap: 5px;">
-        {#each freeshow_primary_formats as format}
+        {#each app_primary_formats as format}
             <MaterialButton
                 variant="outlined"
                 title={format.title}
                 style="flex: 1;min-height: 50px;padding: 10px;gap: 15px;"
                 on:click={() => {
-                    importFreeshowFormat(format)
+                    importAppFormat(format)
                 }}
             >
                 <Icon style="height: 60px;" id={format.icon} size={2.5} white />
                 <p>{translateText(format.name)}</p>
 
-                <div class="freeshow">
+                <div class="app-logo">
                     <img style="height: 18px;padding: 0;" src="./import-logos/myworship.webp" alt="My Worship logo" draggable={false} />
                 </div>
             </MaterialButton>
         {/each}
 
-        <MaterialButton variant="outlined" style="flex: 1;min-height: 50px;padding: 10px;gap: 5px;" on:click={() => (openedPage = "freeshow_more")}>
+        <MaterialButton variant="outlined" style="flex: 1;min-height: 50px;padding: 10px;gap: 5px;" on:click={() => (openedPage = "app_more")}>
             <p style="opacity: 0.9;">{translateText("create_show.more_options")}</p>
             <Icon style="opacity: 0.8;height: 60px;margin-right: -15px;" id="next" size={2} white />
         </MaterialButton>
@@ -335,7 +335,7 @@
         padding-left: 0;
     }
 
-    .freeshow {
+    .app-logo {
         position: absolute;
         bottom: 7px;
         right: 10px;

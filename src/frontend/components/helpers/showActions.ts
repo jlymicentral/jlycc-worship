@@ -1127,7 +1127,7 @@ export function replaceDynamicValues(text: string, { showId, layoutId, slideInde
         const audioPath = playingAudioIds[playingAudioIds.length - 1] // get newest
 
         // custom - only from external source (Companion)
-        // or used to set variable value: https://github.com/ChurchApps/FreeShow/issues/1720
+        // or used to set variable value: upstream issue #1720
         if (dynamicId === "active_project_name") {
             const activeProjectId = get(activeProject) || ""
             return get(projects)[activeProjectId]?.name || ""

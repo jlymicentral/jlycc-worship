@@ -193,7 +193,7 @@ export const dropActions = {
             // auto convert PPT to slides
             if (pptFiles.length) sendMain(Main.IMPORT_FILES, { id: "powerpoint", paths: pptFiles })
             // iport projects
-            if (projectFiles.length) sendMain(Main.IMPORT_FILES, { id: "freeshow_project", paths: projectFiles })
+            if (projectFiles.length) sendMain(Main.IMPORT_FILES, { id: "myworship_project", paths: projectFiles })
         } else if (drag.id === "urls") {
             data = await Promise.all(
                 data.map(async (url) => {

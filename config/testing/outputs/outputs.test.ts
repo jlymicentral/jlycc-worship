@@ -1,5 +1,5 @@
 // Output functionality and performance test, run manually: npm run build && npm run test:outputs
-// Drives FreeShow over the REST API and checks what actually leaves its OMT outputs.
+// Drives My Worship over the REST API and checks what actually leaves its OMT outputs.
 
 import { expect, test } from "@playwright/test"
 import { execFileSync, spawn, type ChildProcess } from "child_process"
@@ -89,7 +89,7 @@ class App {
                     screen: null,
                     invisible: true,
                     omt: true,
-                    omtData: { name: `FreeShow Test ${o.name}`, framerate: String(o.fps) },
+                    omtData: { name: `My Worship Test ${o.name}`, framerate: String(o.fps) },
                     style: o.style || "",
                     show: {}
                 }
@@ -152,7 +152,7 @@ async function waitFor(what: string, limitMs: number, check: () => Promise<boole
 async function connectOutputs(app: App, probe: Probe, seeds: OutputSeed[]) {
     for (const seed of seeds) {
         await waitFor(`OMT output "${seed.name}"`, 30_000, async () => {
-            const address = (await probe.request<string[]>("find")).find((a) => a.endsWith(`(FreeShow Test ${seed.name})`))
+            const address = (await probe.request<string[]>("find")).find((a) => a.endsWith(`(My Worship Test ${seed.name})`))
             if (address) app.outputs[seed.id] = address
             return !!address
         })
@@ -273,7 +273,7 @@ test("outputs show the right content", async () => {
     })
 
     await test.step("a live input reaches only its own output", async () => {
-        const source = await probe!.request<string>("send", { name: "FreeShow Test Input", color: GREEN, width: 1280, height: 720, fps: 30 })
+        const source = await probe!.request<string>("send", { name: "My Worship Test Input", color: GREEN, width: 1280, height: 720, fps: 30 })
         await app!.rest("show_live_source", { id: source, type: "omt", outputId: "a" })
         await waitFor("the input on output A", 15_000, async () => {
             expect(near((await snap(b)).mean, GREEN)).toBe(false)

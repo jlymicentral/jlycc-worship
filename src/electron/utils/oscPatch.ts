@@ -1,6 +1,6 @@
 import OSC from "osc-js"
 
-// https://github.com/ChurchApps/FreeShow/issues/3633
+// upstream issue #3633
 
 function pad(length: number): number {
     return (length + 3) & ~3

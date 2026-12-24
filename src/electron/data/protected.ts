@@ -177,10 +177,12 @@ const decryptedCache = new Map<
 >()
 
 const CACHE_TTL = 1000 * 60 * 30 // 30 minutes
-const PROTOCOL_SCHEME = "freeshow-protected"
+const PROTOCOL_SCHEME = "myworship-protected"
+// the second scheme only serves links saved by older versions
+export const PROTOCOL_SCHEMES = [PROTOCOL_SCHEME, "freeshow-protected"]
 
 export function registerProtectedProtocol() {
-    protocol.handle(PROTOCOL_SCHEME, async (request) => {
+    const handler = async (request: Request) => {
         try {
             const parsed = new URL(request.url)
             const entryId = parsed.hostname || parsed.pathname.replace(/^\//, "")
@@ -225,7 +227,8 @@ export function registerProtectedProtocol() {
             console.error("[ProtectedMedia] Failed to serve protected media:", err)
             return new Response(null, { status: 500 })
         }
-    })
+    }
+    PROTOCOL_SCHEMES.forEach((scheme) => protocol.handle(scheme, handler))
 }
 
 export function registerProtectedMediaFile({ filePath, providerId, mimeType }: { filePath: string; providerId: ContentProviderId; mimeType?: string }): string | null {

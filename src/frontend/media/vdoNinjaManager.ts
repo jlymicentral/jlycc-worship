@@ -24,7 +24,7 @@ export function sanitizeVdoRoom(room: string): string {
 }
 
 export function generateVdoRoom(): string {
-    return "freeshow_" + uid(12).toLowerCase()
+    return "myworship_" + uid(12).toLowerCase()
 }
 
 export function parseVdoId(id: string): { room: string; streamID: string } {

@@ -117,7 +117,7 @@ const loadActions = {
             .filter(([id]) => !isGroupHidden(id))
             .map(([id, a]) => {
                 // strange bug, where name is { "isTrusted": true }, maybe an old issue
-                // https://www.reddit.com/r/freeshowapp/comments/1j0w6mt/freeshow_keeps_on_freezing
+                // upstream user report: app keeps on freezing
                 if (typeof a.name !== "string") a.name = ""
                 return { id, color: a.color, label: a.default ? "groups." + a.name : a.name, translate: !!a.default, enabled: id === currentGroup }
             })

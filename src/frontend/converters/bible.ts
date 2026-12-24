@@ -8,7 +8,7 @@ import { convertOSISBible } from "./osisBible"
 import { convertZefaniaBible } from "./zefaniaBible"
 
 const bibleTypes = {
-    freeshow: { name: "My Worship (.fsb)", func: importFSB },
+    myworship: { name: "My Worship (.fsb)", func: importFSB },
     zefania: { name: "Zefania", func: convertZefaniaBible },
     osis: { name: "OSIS", func: convertOSISBible },
     beblia: { name: "Beblia", func: convertBebliaBible },
@@ -26,7 +26,7 @@ export function importBibles(data: any[]) {
 
         data.forEach((file) => {
             let type = file.type
-            if (type === "fsb" || !type) type = "freeshow"
+            if (type === "fsb" || !type) type = "myworship"
 
             if (bibleTypes[type]) {
                 const name = bibleTypes[type].name

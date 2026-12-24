@@ -105,15 +105,15 @@ export async function importShow(id: string, files: string[] | null) {
     if (mdbFile) files = files.filter((a) => a.endsWith(".mdb"))
     if (mdbFile) importId = "mdb"
 
-    if (id === "freeshow_project") {
+    if (id === "myworship_project") {
         await importProject(files)
         return
     }
-    if (id === "freeshow_template") {
+    if (id === "myworship_template") {
         await importTemplate(files)
         return
     }
-    if (id === "freeshow_overlay") {
+    if (id === "myworship_overlay") {
         await importOverlay(files)
         return
     }
@@ -134,7 +134,7 @@ export async function importShow(id: string, files: string[] | null) {
 
     if (importId in specialImports) data = await specialImports[importId as keyof typeof specialImports](files)
     else {
-        // TXT | FreeShow | ProPresenter | VidoePsalm | OpenLP | OpenSong | XML Bible | Lessons.church
+        // TXT | My Worship | ProPresenter | VidoePsalm | OpenLP | OpenSong | XML Bible | Lessons.church
         await asyncPool(20, files, async (file) => {
             const batchData = await readFile(file, "utf8", id)
             data.push(batchData)
@@ -201,7 +201,7 @@ async function importProject(files: string[]) {
     // might have alerted an error, so just return if there is no data
     if (!data.length) return
 
-    sendToMain(ToMain.IMPORT2, { channel: "freeshow_project", data })
+    sendToMain(ToMain.IMPORT2, { channel: "myworship_project", data })
 }
 
 // TEMPLATE
@@ -230,7 +230,7 @@ async function importTemplate(files: string[]) {
         if (dataFile) data.push(dataFile)
     }
 
-    sendToMain(ToMain.IMPORT2, { channel: "freeshow_template", data })
+    sendToMain(ToMain.IMPORT2, { channel: "myworship_template", data })
 }
 
 // OVERLAY
@@ -259,7 +259,7 @@ async function importOverlay(files: string[]) {
         if (dataFile) data.push(dataFile)
     }
 
-    sendToMain(ToMain.IMPORT2, { channel: "freeshow_overlay", data })
+    sendToMain(ToMain.IMPORT2, { channel: "myworship_overlay", data })
 }
 
 /// ZIP ///
@@ -277,7 +277,7 @@ async function extractZipDataAndMedia(filePath: string, importFolder: string) {
 
     dataContent.files?.forEach((rawPath: string) => {
         if (!rawPath || typeof rawPath !== "string") return
-        if (rawPath.startsWith("data:") || rawPath.startsWith("http://") || rawPath.startsWith("https://") || rawPath.startsWith("blob:") || rawPath.startsWith("freeshow-protected://")) return
+        if (rawPath.startsWith("data:") || rawPath.startsWith("http://") || rawPath.startsWith("https://") || rawPath.startsWith("blob:") || /^(myworship|freeshow)-protected:/.test(rawPath)) return
 
         // check if path already exists on the system
         if (doesPathExist(rawPath)) return

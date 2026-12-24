@@ -1,4 +1,4 @@
-// ----- FreeShow -----
+// ----- My Worship -----
 // This is for media/file functions
 
 import { get } from "svelte/store"
@@ -16,11 +16,15 @@ import type { API_media, API_slide_thumbnail } from "../actions/api"
 import { clone } from "./array"
 import { getFirstActiveOutput, getOutputResolution } from "./output"
 
+// saved paths can still have the names used by older versions
+const isProtectedUrl = (path: string) => /^(myworship|freeshow)-protected:\/\//.test(path)
+export const isMediaCachePath = (path: string) => /(my-worship|freeshow|media)-cache/.test(path)
+
 export function getExtension(path: string): string {
     if (typeof path !== "string") return ""
     // macOS allows local file names to have "?"
     if (path.startsWith("http://") || path.startsWith("https://")) if (path.includes("?")) path = path.slice(0, path.indexOf("?"))
-    if (path.indexOf(".") < 0) return path.startsWith("freeshow-protected://") ? "mp4" : path
+    if (path.indexOf(".") < 0) return isProtectedUrl(path) ? "mp4" : path
     return path.substring(path.lastIndexOf(".") + 1).toLowerCase()
 }
 
@@ -41,7 +45,7 @@ export function getMediaType(extension: string): ShowType {
     if (presentationExtensions.includes(extension.toLowerCase())) return "ppt"
     if (audioExtensions.includes(extension.toLowerCase())) return "audio"
     if (videoExtensions.includes(extension.toLowerCase())) return "video"
-    if (extension.startsWith("freeshow-protected://")) return "video"
+    if (isProtectedUrl(extension)) return "video"
     return "image"
 }
 
@@ -68,7 +72,7 @@ export function joinPath(path: string[]): string {
 
 export function isLocalFile(path: string): boolean {
     if (typeof path !== "string") return false
-    if (path.startsWith("http://") || path.startsWith("https://") || path.startsWith("data:") || path.startsWith("blob:") || path.startsWith("freeshow-protected://")) return false
+    if (path.startsWith("http://") || path.startsWith("https://") || path.startsWith("data:") || path.startsWith("blob:") || isProtectedUrl(path)) return false
     return true
 }
 
@@ -205,7 +209,7 @@ export async function getMedia(path: string, size: number = mediaSize.drawerSize
             return finish(localPath, thumbnail, path)
         }
 
-        if (!isLocalFile(path) || path.includes("freeshow-cache") || path.includes("media-cache")) {
+        if (!isLocalFile(path) || isMediaCachePath(path)) {
             return finish(path, path)
         }
 
@@ -464,7 +468,7 @@ export async function loadThumbnail(input: string, size: number = mediaSize.draw
     if (!isLocalFile(input)) return input
 
     // already encoded (this could cause an infinite loop)
-    if (input.includes("freeshow-cache") || input.includes("media-cache")) return input
+    if (isMediaCachePath(input)) return input
 
     const loadedPath = get(loadedMediaThumbnails)[getThumbnailId({ input, size })]
     if (loadedPath !== undefined) return loadedPath
@@ -481,7 +485,7 @@ export function getThumbnailPath(input: string, size: number) {
     if (!isLocalFile(input)) return input
 
     // already encoded
-    if (input.includes("freeshow-cache") || input.includes("media-cache")) return input
+    if (isMediaCachePath(input)) return input
 
     const loadedPath = get(loadedMediaThumbnails)[getThumbnailId({ input, size })]
     if (loadedPath !== undefined) return loadedPath

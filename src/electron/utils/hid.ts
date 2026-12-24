@@ -22,7 +22,7 @@ function getNodeHid(): typeof NodeHid | null {
 }
 
 export type HidDevice = Device & {
-    // the OS has to give FreeShow access before the device can be read
+    // the OS has to give My Worship access before the device can be read
     permission?: "input_monitoring" | "udev"
     // Windows keyboard devices are read through Raw Input instead of node-hid
     rawInput?: boolean

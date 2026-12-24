@@ -1,8 +1,8 @@
-type FileTypes = "freeshow" | "zefania" | "osis" | "opensong" | "beblia" | "softprojector" | "wordproject" | "biblequote" | "ibible" | "sqlite" | "mdb"
+type FileTypes = "myworship" | "zefania" | "osis" | "opensong" | "beblia" | "softprojector" | "wordproject" | "biblequote" | "ibible" | "sqlite" | "mdb"
 
 export function detectFileType(content: string): FileTypes | null {
     // JSON
-    if (content.includes('"books":') && content.includes('"number":') && content.includes('"text":')) return "freeshow"
+    if (content.includes('"books":') && content.includes('"number":') && content.includes('"text":')) return "myworship"
 
     // XML
     if (content.includes("XMLBIBLE") && content.includes("BIBLEBOOK")) return "zefania"

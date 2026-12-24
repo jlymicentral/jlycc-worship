@@ -659,14 +659,14 @@ export const mainResponses: MainResponses = {
         const data = mainData as { content: string; name?: string; extension?: string }[]
 
         const receiveIMPORT = {
-            // FreeShow
-            freeshow: () => importShow(data),
-            freeshow_project: () => importProject(data),
-            freeshow_template: () => importTemplate(data),
-            freeshow_overlay: () => importOverlay(data),
-            freeshow_theme: () => importSpecific(data, themes),
-            freeshow_action: () => importAction(data),
-            freeshow_stage: () => importStage(data),
+            // My Worship
+            myworship: () => importShow(data),
+            myworship_project: () => importProject(data),
+            myworship_template: () => importTemplate(data),
+            myworship_overlay: () => importOverlay(data),
+            myworship_theme: () => importSpecific(data, themes),
+            myworship_action: () => importAction(data),
+            myworship_stage: () => importStage(data),
             // Text
             txt: () => convertTexts(data),
             chordpro: () => convertChordPro(data),
