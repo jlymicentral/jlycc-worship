@@ -1,9 +1,12 @@
 import { get } from "svelte/store"
+import type { Item, Slide } from "../../types/Show"
 import { ensureDrawSettings } from "../components/draw/drawSettings"
+import { getItemText } from "../components/edit/scripts/textStyle"
 import { getFirstActiveOutput, getFirstOutput, getOutputResolution } from "../components/helpers/output"
 import { OutputHelper } from "../components/helpers/OutputHelper"
+import { _show } from "../components/helpers/shows"
 import { clearAll, clearSlide } from "../components/output/clear"
-import { outputs, paintCache, serverData } from "../stores"
+import { outputs, overlays, paintCache, serverData, showsCache, version } from "../stores"
 import { draw, drawSettings, drawTool } from "./../stores"
 
 let justCleared: NodeJS.Timeout | null = null
@@ -59,7 +62,92 @@ export const receiveCONTROLLER = {
         if (tool === "paint") paintCache.set([{ x: 0, y: 0, size: 0, color: "#ffffff" }])
     },
     GET_OUTPUT_ID: () => {
-        return { channel: "GET_OUTPUT_ID", data: get(serverData)?.output_stream?.outputId || getFirstOutput()?.id }
+        return { channel: "GET_OUTPUT_ID", data: getControllerState() }
+    }
+}
+
+function formatItemsPreview(items: Item[] | undefined): string {
+    if (!Array.isArray(items) || !items.length) return ""
+    return items
+        .map((item) => getItemText(item))
+        .filter(Boolean)
+        .join(" ")
+        .replace(/\s+/g, " ")
+        .trim()
+}
+
+function formatSlidePreview(slide: Slide | null | undefined): string {
+    return formatItemsPreview(slide?.items)
+}
+
+export function getControllerState() {
+    const outputsStore = get(outputs) || {}
+    const outputId = get(serverData)?.output_stream?.outputId || getFirstActiveOutput()?.id || getFirstOutput()?.id || ""
+    const output = (outputId && outputsStore[outputId]) || getFirstActiveOutput() || getFirstOutput()
+    const out = output?.out
+
+    const outSlide = out?.slide || null
+    const hasSlide = !!outSlide
+    const hasBackground = !!out?.background
+    const activeOverlayIds = Array.isArray(out?.overlays) ? out.overlays : []
+    const overlaysStore = get(overlays) || {}
+    const logo = activeOverlayIds.some((id) => overlaysStore[id]?.name?.toLowerCase().includes("logo"))
+    const hasOverlays = activeOverlayIds.length > 0
+    const hasEffects = !!out?.effects?.length
+    const cleared = !hasSlide && !hasBackground && !hasOverlays && !hasEffects
+    const black = !!output?.active && cleared
+
+    let showTitle = ""
+    let slideIndex = -1
+    let slideTotal = 0
+    let slideText = ""
+    let nextSlideText = ""
+
+    if (outSlide) {
+        if (outSlide.id === "temp") {
+            showTitle = outSlide.name || outSlide.attributionString || "Scripture"
+            slideText = formatItemsPreview(outSlide.tempItems)
+            nextSlideText = formatItemsPreview(outSlide.nextSlides?.[0])
+            slideIndex = 0
+            slideTotal = 1 + (outSlide.nextSlides?.length || 0)
+        } else if (outSlide.id) {
+            const show = get(showsCache)[outSlide.id] || _show(outSlide.id).get()
+            showTitle = show?.name || outSlide.name || ""
+
+            const layoutId = outSlide.layout || show?.settings?.activeLayout
+            const layoutRef = layoutId ? _show(outSlide.id).layouts([layoutId]).ref()[0] || [] : []
+
+            if (layoutRef.length) {
+                slideTotal = layoutRef.length
+                slideIndex = typeof outSlide.index === "number" ? outSlide.index : 0
+
+                const currentRef = layoutRef[slideIndex]
+                slideText = formatSlidePreview(currentRef ? show?.slides?.[currentRef.id] : null)
+
+                let nextIdx = slideIndex + 1
+                while (nextIdx < layoutRef.length && layoutRef[nextIdx]?.data?.disabled) nextIdx++
+                const nextRef = layoutRef[nextIdx]
+                nextSlideText = formatSlidePreview(nextRef ? show?.slides?.[nextRef.id] : null)
+            } else if (typeof outSlide.pages === "number") {
+                slideTotal = outSlide.pages
+                slideIndex = typeof outSlide.page === "number" ? outSlide.page : 0
+            }
+        }
+    }
+
+    return {
+        outputId,
+        appName: "My Worship",
+        appVersion: get(version) || "",
+        live: hasSlide,
+        black,
+        logo,
+        cleared,
+        showTitle,
+        slideIndex,
+        slideTotal,
+        slideText,
+        nextSlideText
     }
 }
 
