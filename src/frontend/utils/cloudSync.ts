@@ -82,7 +82,7 @@ export async function changeTeam() {
     activePopup.set("cloud_sync")
 }
 
-export async function chooseTeam(team: { id: string; churchId: string; name: string; count?: number }, id: SyncProviderId = "churchApps") {
+export async function chooseTeam(team: { id: string; churchId: string; name: string; count?: number }, id: SyncProviderId = "s3") {
     const deviceName = get(cloudSyncData).deviceName || (await requestMain(Main.GET_DEVICE_NAME))
 
     socketDisconnect()
@@ -108,7 +108,7 @@ export let isSyncing = false
 // let lastSync = 0
 export async function syncWithCloud(initialize: boolean = false, isClosing: boolean = false) {
     // S3 connection is checked by the main process when syncing
-    if (getSyncProvider() === "churchApps" && !get(providerConnections).churchApps) {
+    if (!(await requestMain(Main.CAN_SYNC, { id: getSyncProvider() }))) {
         syncFinished()
         return false
     }

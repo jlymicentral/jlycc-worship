@@ -1,4 +1,4 @@
-// Cloud presence/chat socket disabled (no third-party ChurchApps messaging).
+// Cloud presence/chat socket disabled (no third-party cloud messaging).
 export const DEFAULT_DISPLAY_NAME = "User"
 
 export class SocketHelper {

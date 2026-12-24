@@ -17,8 +17,6 @@ export function downloadLessonsMedia(lessons: LessonsData[]) {
 }
 
 function checkLesson(lesson: LessonsData) {
-    const type = lesson.type || "lessons"
-
     downloadCount = 0
     failedDownloads = 0
     sendToMain(ToMain.LESSONS_DONE, { showId: lesson.showId, status: { finished: 0, failed: 0 } })
@@ -40,11 +38,6 @@ function checkLesson(lesson: LessonsData) {
         const resolvedLessonFolder = path.resolve(lessonFolder)
         const safeBaseName = path.basename(file.name || "")
         if (!safeBaseName) return
-
-        if (type === "planningcenter") {
-            const target = path.resolve(resolvedLessonFolder, safeBaseName)
-            return target.startsWith(resolvedLessonFolder + path.sep) ? target : undefined
-        }
 
         if (file.streamUrl) file.fileType = "video/mp4"
         const extension = getFileExtension(file.url, file.fileType)

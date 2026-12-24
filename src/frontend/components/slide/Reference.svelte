@@ -113,11 +113,6 @@
         </p>
 
         <div class="divider" />
-
-        <MaterialButton title="Open Lessons.church Website" on:click={() => openURL("https://lessons.church")} style="white-space: nowrap;min-width: 150px;">
-            <Icon id="book" />
-            Lessons.church
-        </MaterialButton>
     {:else if show?.reference?.type === "canva"}
         <p>
             Canva: {data.presentationName || show.name || ""}
