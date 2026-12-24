@@ -49,7 +49,7 @@
 </script>
 
 <div class="profiles" style="top: {isWindows ? '25px' : '0'};height: {isWindows ? 'calc(100% - 25px)' : '100%'};">
-    <h1>My Worship</h1>
+    <h1><img class="wordmark" src="./assets/my-worship-wordmark.png" alt="My Worship" draggable="false" /></h1>
     <p style="opacity: 0.8;margin-bottom: 20px;"><T id="profile.choose_profile" /></p>
 
     <div class="flex">
@@ -73,6 +73,16 @@
     h1 {
         font-size: 5em;
         overflow: initial;
+    }
+
+    h1 .wordmark {
+        display: block;
+        width: 5.5em;
+        max-width: 80vw;
+        height: auto;
+        margin: 0 auto;
+        user-select: none;
+        -webkit-user-drag: none;
     }
 
     p {
