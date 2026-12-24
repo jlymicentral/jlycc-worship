@@ -9,10 +9,10 @@
 import { app, BrowserWindow, Notification } from "electron"
 import { ToMain, type UpdateStatus } from "../types/IPC/ToMain"
 import { sendToMain } from "./IPC/main"
-import { isNewerVersion, parseReleaseNotes, shouldAutoInstallOnQuit, shouldNotifyUpdate, updateMode } from "./updateLogic"
+import { isNewerVersion, parseReleaseNotes, shouldAutoInstallOnQuit, updateMode, updatePromptDecision } from "./updateLogic"
 
 const OWNER_REPO = "jlymicentral/jlycc-worship"
-const FIRST_CHECK_MS = 20 * 1000
+const FIRST_CHECK_MS = 3 * 1000 // soon after the main window is ready, so the dialog shows on app open
 const INTERVAL_MS = 6 * 60 * 60 * 1000
 
 let timers: NodeJS.Timeout[] = []
@@ -22,6 +22,7 @@ let enabled = false // off until the renderer sends the saved setting
 let consent = false
 let outputLive = false
 let notifiedVersion = ""
+let answeredVersion = ""
 let installAfterDownload = false
 let activeCancel: { cancel(): void } | null = null
 
@@ -31,14 +32,26 @@ function syncAutoInstall() {
     if (updaterWired) import("electron-updater").then(({ autoUpdater }) => (autoUpdater.autoInstallOnAppQuit = allowQuitInstall)).catch(() => {})
 }
 
-function maybeNotify() {
-    if (!shouldNotifyUpdate({ status, notifiedVersion, outputLive })) return
+function promptUpdate() {
+    const version = status.version || ""
+    const decision = updatePromptDecision({
+        updateState: status.state,
+        version,
+        outputLive,
+        answeredThisSession: answeredVersion === version,
+        notifiedThisSession: notifiedVersion === version
+    })
+    if (decision === "dialog") {
+        sendToMain(ToMain.UPDATE_OPEN_DIALOG, undefined)
+        return
+    }
+    if (decision !== "notification") return
+    notifiedVersion = version
     if (typeof Notification?.isSupported === "function" && !Notification.isSupported()) return
-    notifiedVersion = status.version || ""
     try {
         const n = new Notification({
             title: "My Worship Update",
-            body: `My Worship v${notifiedVersion} is available - click to review`
+            body: `My Worship v${notifiedVersion} is available - open Alerts to update`
         })
         n.on("click", () => {
             const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
@@ -65,7 +78,7 @@ function clearTimers() {
 function setStatus(s: UpdateStatus) {
     status = s
     sendToMain(ToMain.UPDATE_STATUS, s)
-    maybeNotify()
+    promptUpdate()
 }
 
 function getMode(enabled: boolean) {
@@ -109,7 +122,12 @@ export function setAutoUpdateConsent(value: boolean) {
 
 export function setOutputLive(live: boolean) {
     outputLive = live === true
-    if (!outputLive) maybeNotify()
+    if (outputLive) promptUpdate() // going idle again stays silent until the next launch
+}
+
+// "Update now", "Later" or closing the dialog: no more prompts for this version until the next launch
+export function setUpdateAnswered() {
+    answeredVersion = status.version || ""
 }
 
 export async function installUpdateNow() {

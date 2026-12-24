@@ -40,7 +40,7 @@ import { getMachineId } from "../utils/helpers"
 import { LyricSearch } from "../utils/LyricSearch"
 import { deleteShows, deleteShowsNotIndexed, getAllShows, getEmptyShows, refreshAllShows } from "../utils/shows"
 import { correctSpelling } from "../utils/spellcheck"
-import { checkForUpdates, installUpdateNow, setAutoUpdate, setAutoUpdateConsent, setOutputLive } from "../updater"
+import { checkForUpdates, installUpdateNow, setAutoUpdate, setAutoUpdateConsent, setOutputLive, setUpdateAnswered } from "../updater"
 import { sendToMain } from "./main"
 
 const lazy = {
@@ -103,6 +103,7 @@ export const mainResponses: MainResponses = {
     [Main.AUTO_UPDATE_ENABLED]: (data) => setAutoUpdate(data !== false),
     [Main.AUTO_UPDATE_CONSENT]: (data) => setAutoUpdateConsent(data === true),
     [Main.AUTO_UPDATE_LIVE]: (data) => setOutputLive(data === true),
+    [Main.AUTO_UPDATE_ANSWERED]: () => setUpdateAnswered(),
     [Main.AUTO_UPDATE_INSTALL_NOW]: () => installUpdateNow(),
     [Main.URL]: (data) => openURL(data),
     [Main.LANGUAGE]: (data) => setGlobalMenu(data.strings),

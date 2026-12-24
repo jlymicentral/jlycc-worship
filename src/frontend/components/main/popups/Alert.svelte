@@ -2,12 +2,11 @@
     import { confirmUpdateAction, hasAlertsUpdate } from "../../../../electron/updateLogic"
     import { Main } from "../../../../types/IPC/Main"
     import { sendMain } from "../../../IPC/main"
-    import { activePopup, alertMessage, autoUpdateConsent, outputs } from "../../../stores"
+    import { activePopup, alertMessage, autoUpdateConsent } from "../../../stores"
     import { translateText } from "../../../utils/language"
     import { registerPopupSubmit } from "../../../utils/popup"
-    import { listenUpdateStatus, updateConfirmOpen, updateStatus } from "../../../utils/updateStatus"
+    import { listenUpdateStatus, outputLive, updateConfirmOpen, updateStatus } from "../../../utils/updateStatus"
     import Icon from "../../helpers/Icon.svelte"
-    import { isOutCleared } from "../../helpers/output"
     import Link from "../../inputs/Link.svelte"
     import MaterialButton from "../../inputs/MaterialButton.svelte"
     import Loader from "../Loader.svelte"
@@ -16,24 +15,20 @@
 
     listenUpdateStatus()
     $: showUpdateSection = hasAlertsUpdate($updateStatus)
-    $: outputLive = !isOutCleared(null, $outputs)
-    $: confirmAction = confirmUpdateAction({ mode: $updateStatus.url ? "notify" : "auto", outputLive, state: $updateStatus.state })
+    $: confirmAction = confirmUpdateAction({ mode: $updateStatus.url ? "notify" : "auto", outputLive: $outputLive, state: $updateStatus.state })
     $: updateNotes = $updateStatus.notes?.length ? $updateStatus.notes : DEFAULT_UPDATE_NOTES
 
     function handleUpdateNow() {
         if (confirmAction === "open-url") {
             sendMain(Main.URL, $updateStatus.url || "")
-            updateConfirmOpen.set(false)
+            close()
             return
         }
         if (confirmAction === "defer-live" || confirmAction === "none") return
+        sendMain(Main.AUTO_UPDATE_ANSWERED)
         autoUpdateConsent.set(true)
         sendMain(Main.AUTO_UPDATE_CONSENT, true)
         sendMain(Main.AUTO_UPDATE_INSTALL_NOW)
-    }
-
-    function handleLater() {
-        updateConfirmOpen.set(false)
     }
 
     registerPopupSubmit(() => (msg !== "actions.closing" ? close() : null))
@@ -53,7 +48,6 @@
     }
 
     function close() {
-        updateConfirmOpen.set(false)
         activePopup.set(null)
     }
 </script>
@@ -83,7 +77,7 @@
                     <MaterialButton variant="contained" icon="download" disabled={confirmAction === "defer-live" || confirmAction === "none" || ($updateStatus.progress !== undefined && $updateStatus.state !== "downloaded")} on:click={handleUpdateNow}>
                         {$updateStatus.progress !== undefined && $updateStatus.state !== "downloaded" ? `Downloading... ${$updateStatus.progress}%` : "Update now"}
                     </MaterialButton>
-                    <MaterialButton variant="outlined" on:click={handleLater}>Later</MaterialButton>
+                    <MaterialButton variant="outlined" on:click={close}>Later</MaterialButton>
                 </div>
             {:else}
                 <div class="update-header">

@@ -47,10 +47,25 @@ export function parseReleaseNotes(raw: unknown, maxLines = 5): string[] {
         .slice(0, maxLines)
 }
 
-export function shouldNotifyUpdate({ status, notifiedVersion, outputLive }: { status: { state?: string; version?: string } | null | undefined; notifiedVersion: string; outputLive: boolean }): boolean {
-    if (!hasAlertsUpdate(status) || !status?.version) return false
-    if (status.version === notifiedVersion) return false
-    return !outputLive
+// idle: dialog. Live: one notification, then silence (also after the output is cleared).
+export type UpdatePromptDecision = "dialog" | "notification" | "nothing"
+
+export function updatePromptDecision({
+    updateState,
+    version,
+    outputLive,
+    answeredThisSession,
+    notifiedThisSession
+}: {
+    updateState?: string
+    version?: string
+    outputLive: boolean
+    answeredThisSession: boolean
+    notifiedThisSession: boolean
+}): UpdatePromptDecision {
+    if (!hasAlertsUpdate({ state: updateState }) || !version) return "nothing"
+    if (answeredThisSession || notifiedThisSession) return "nothing"
+    return outputLive ? "notification" : "dialog"
 }
 
 export function shouldAutoInstallOnQuit({ enabled, consent, mode }: { enabled: boolean; consent: boolean; mode: UpdateMode }): boolean {

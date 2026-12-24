@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const mockApp = { isPackaged: true, getVersion: () => "0.5.2" }
 const mockSendToMain = vi.fn()
@@ -11,7 +11,14 @@ const mockAutoUpdater = Object.assign(new EventEmitter(), {
     checkForUpdates: vi.fn()
 })
 
-vi.mock("electron", () => ({ app: mockApp, BrowserWindow: { getAllWindows: () => [] }, Notification: { isSupported: () => false } }))
+const mockNotificationShow = vi.fn()
+class MockNotification {
+    static isSupported = () => true
+    on = vi.fn()
+    show = mockNotificationShow
+}
+
+vi.mock("electron", () => ({ app: mockApp, BrowserWindow: { getAllWindows: () => [] }, Notification: MockNotification }))
 vi.mock("./IPC/main", () => ({ sendToMain: mockSendToMain }))
 vi.mock("electron-updater", () => ({ autoUpdater: mockAutoUpdater }))
 
@@ -58,5 +65,63 @@ describe("updater downloadPromise & cancellation", () => {
             process.off("unhandledRejection", onUnhandled)
             Object.defineProperty(process, "platform", { value: origPlatform, configurable: true })
         }
+    })
+})
+
+describe("update prompt wiring", () => {
+    const origPlatform = process.platform
+    const info = { version: "0.5.3" }
+    const dialogs = () => mockSendToMain.mock.calls.filter(([id]) => id === "UPDATE_OPEN_DIALOG").length
+
+    async function load() {
+        const updater = await import("./updater")
+        updater.setAutoUpdate(true)
+        mockAutoUpdater.checkForUpdates.mockResolvedValue(null)
+        await updater.checkForUpdates()
+        return updater
+    }
+
+    beforeEach(() => {
+        vi.resetModules()
+        vi.useFakeTimers()
+        mockSendToMain.mockClear()
+        mockNotificationShow.mockClear()
+        mockAutoUpdater.removeAllListeners()
+        Object.defineProperty(process, "platform", { value: "win32", configurable: true })
+    })
+    afterEach(() => {
+        vi.useRealTimers()
+        Object.defineProperty(process, "platform", { value: origPlatform, configurable: true })
+    })
+
+    it("idle: opens the dialog, and stays silent after an answer, even when going live", async () => {
+        const updater = await load()
+        mockAutoUpdater.emit("update-available", info)
+        expect(dialogs()).toBe(1)
+
+        updater.setUpdateAnswered()
+        mockAutoUpdater.emit("update-downloaded", info)
+        updater.setOutputLive(true)
+        expect(dialogs()).toBe(1)
+        expect(mockNotificationShow).not.toHaveBeenCalled()
+    })
+
+    it("live: one notification and never a dialog, also after the output is cleared", async () => {
+        const updater = await load()
+        updater.setOutputLive(true)
+        mockAutoUpdater.emit("update-available", info)
+        mockAutoUpdater.emit("download-progress", { percent: 50 })
+        updater.setOutputLive(false)
+        mockAutoUpdater.emit("update-downloaded", info)
+        updater.setOutputLive(true)
+        expect(mockNotificationShow).toHaveBeenCalledTimes(1)
+        expect(dialogs()).toBe(0)
+    })
+
+    it("going live before an answer sends the notification", async () => {
+        const updater = await load()
+        mockAutoUpdater.emit("update-available", info)
+        updater.setOutputLive(true)
+        expect(mockNotificationShow).toHaveBeenCalledTimes(1)
     })
 })
