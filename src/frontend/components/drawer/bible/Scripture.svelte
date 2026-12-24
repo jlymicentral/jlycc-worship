@@ -244,7 +244,11 @@
     // Keep just the first part, for a single Bible and for a collection.
     $: if (splitEnabled) focusFirstSplitPart(splittedVerses, activeReference.verses)
 
+    let apiError = false
+
     async function loadScripture(id: string) {
+        apiError = false
+
         if (!id) return
         if (data[id]) {
             openBook()
@@ -261,6 +265,7 @@
             data[id] = { bibleData: jsonBible }
         } catch (err) {
             console.error(err)
+            if (isApi) apiError = true
             return
         }
 

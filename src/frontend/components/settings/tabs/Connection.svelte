@@ -2,14 +2,10 @@
     import { onMount } from "svelte"
     import qrcode from "qrcode-generator"
     import { buildSkillMarkdown } from "../../../../../mcp/skill.mjs"
-<<<<<<< HEAD
-=======
-    import type { ContentProviderId } from "../../../../electron/contentProviders/base/types"
     import { DEFAULT_BIBLES_URL } from "../../../../types/BibleCatalog"
->>>>>>> feat/own-bibles
     import { Main } from "../../../../types/IPC/Main"
     import { requestMain, sendMain } from "../../../IPC/main"
-    import { activePopup, activeTriggerFunction, connections, disabledServers, maxConnections, obsData, outputs, popupData, ports, serverData } from "../../../stores"
+    import { activePopup, activeTriggerFunction, connections, disabledServers, maxConnections, obsData, outputs, popupData, ports, serverData, special } from "../../../stores"
     import Icon from "../../helpers/Icon.svelte"
     import { checkWindowCapture } from "../../helpers/output"
     import InputRow from "../../input/InputRow.svelte"
