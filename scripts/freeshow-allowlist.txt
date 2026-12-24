@@ -1,7 +1,5 @@
 # Lines that may still contain the original project's name.
 # Format: path | text the line must contain | reason. Every entry must match, so remove it when the line goes.
-src/electron/utils/keys.ts | not allowed to used these keys outside | upstream legal notice about its API keys
-src/frontend/values/keys.ts | not allowed to used these keys outside | upstream legal notice about its API keys
 src/electron/data/protected.ts | getPath("temp"), "freeshow-protected" | legacy: deletes the temp folder of older versions
 src/electron/data/protected.ts | export const PROTOCOL_SCHEMES | legacy read: media links saved by older versions
 src/electron/data/import.ts | (myworship|freeshow)-protected | legacy read: media links in older project files
@@ -9,13 +7,5 @@ src/frontend/components/helpers/media.ts | const isProtectedUrl | legacy read: m
 src/frontend/components/helpers/media.ts | const isMediaCachePath | legacy read: cache paths saved by older versions
 src/electron/utils/api.ts | msg.address.replace | legacy read: OSC address in existing controller setups
 src/electron/utils/api.ts | osc.on("/freeshow/*" | legacy read: OSC address in existing controller setups
-src/electron/contentProviders/onStage/OnStageProvider.ts | CLIENT_ID | OAuth client id registered with OnStage; login fails without it
-src/electron/contentProviders/base/types.ts | freeShowId | ChurchApps API field name
-src/electron/contentProviders/churchApps/types.ts | freeShowId | ChurchApps API field name
-src/electron/contentProviders/churchApps/ChurchAppsShowBuilder.ts | arrangement.freeShowId | ChurchApps API field name
-src/electron/contentProviders/churchApps/ChurchAppsExport.ts | /arrangements/freeShow/missing | ChurchApps API path
-src/electron/contentProviders/churchApps/ChurchAppsExport.ts | freeShowId | ChurchApps API field name
-src/electron/contentProviders/churchApps/ChurchAppsChat.ts | /messages/freeshow/ | ChurchApps API path
-src/electron/contentProviders/churchApps/ChurchAppsChat.ts | contentType: "freeshow" | ChurchApps API value
 src/electron/utils/menuTemplate.test.ts | FreeShow or EasyWorship branding | test that checks the name is absent
 src/electron/utils/menuTemplate.test.ts | freeshow|easyworship | test that checks the name is absent

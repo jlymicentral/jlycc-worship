@@ -1,11 +1,11 @@
-export type ContentProviderId = "planningcenter" | "churchApps" | "amazinglife" | "onstage" | "canva"
+export type ContentProviderId = "canva"
 
 /**
  * Common types and interfaces for content providers
  */
 
 export interface ContentProviderSongData {
-    freeShowId: string
+    id: string
     title: string
     artist: string
     lyrics: string

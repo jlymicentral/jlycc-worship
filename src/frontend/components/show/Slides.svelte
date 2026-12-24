@@ -426,7 +426,7 @@
             lessonsFailed = count.failed
 
             if (downloaded < layoutSlides.length) {
-                alertMessage.set(`Please wait! Downloading Lessons.church media ${downloaded + 1}/${layoutSlides.length} ...`)
+                alertMessage.set(`Please wait! Downloading media ${downloaded + 1}/${layoutSlides.length} ...`)
                 activePopup.set("alert")
             } else {
                 if (lessonsFailed) alertMessage.set(`Something went wrong!<br>Could not get ${count.failed} files of total ${layoutSlides.length}!<br><br>The files might have expired, but you can try importing again`)

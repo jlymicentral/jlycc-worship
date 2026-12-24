@@ -18,7 +18,6 @@ import { openNowPlaying, setPlayingState, unsetPlayingAudio } from "../audio/now
 import { CaptureHelper } from "../capture/CaptureHelper"
 import { getS3PublicConfig, setS3Config } from "../cloud/S3SyncManager"
 import { canSync, getSyncTeams, hasTeamData, markAsNewSync, restoreCloudBackup, syncData } from "../cloud/syncManager"
-import { ChurchAppsChat } from "../contentProviders/churchApps/ChurchAppsChat"
 import { ContentProviderRegistry } from "../contentProviders/ContentProviderRegistry"
 import { deleteBackup, getBackups, restoreFiles } from "../data/backup"
 import { getLocalIPs } from "../data/bonjour"
@@ -216,8 +215,6 @@ export const mainResponses: MainResponses = {
     [Main.CLOUD_DATA]: (data) => hasTeamData(data),
     [Main.CLOUD_SYNC]: (data) => syncData(data),
     [Main.RESTORE_CLOUD_BACKUP]: (data) => restoreCloudBackup(data),
-    [Main.GET_CONVERSATION_ID]: (data) => getConversationId(data.teamId),
-    [Main.SEND_SOCKET_MESSAGE]: (data) => sendSocketMessage(data),
     [Main.S3_SYNC_GET_CONFIG]: () => getS3PublicConfig(),
     [Main.S3_SYNC_SET_CONFIG]: (data) => setS3Config(data),
     // Provider-based routing
@@ -231,15 +228,6 @@ export const mainResponses: MainResponses = {
         return { success: true }
     },
     [Main.PROVIDER_STARTUP_LOAD]: (data) => ContentProviderRegistry.startupLoad(data.providerId, data.scope || "", data.data, data.cloudOnly),
-    [Main.PROVIDER_FETCH_FOLDERS]: (data) => ContentProviderRegistry.fetchFolderTree(data.providerId),
-    [Main.PCO_FETCH_SERVICE_TREE]: () => ContentProviderRegistry.fetchServiceTree("planningcenter"),
-    [Main.PCO_LOAD_PLAN]: (data) => ContentProviderRegistry.loadSinglePlan(data.serviceTypeId, data.planId),
-    [Main.PCO_CHECK_PLANS]: (data) => ContentProviderRegistry.checkPcoPlans(data.plans).catch(() => []),
-    [Main.PCO_LIVE_GET]: (data) => ContentProviderRegistry.getPcoLiveData(data.serviceTypeId, data.planId).catch(() => null),
-    [Main.PCO_PUSHER_AUTH]: (data) => ContentProviderRegistry.getPcoPusherAuth(data.socketId, data.channelName, data.serviceTypeId),
-    [Main.ONSTAGE_GET_TEAMS]: () => ContentProviderRegistry.getOnStageTeams().catch(() => []),
-    [Main.ONSTAGE_SWITCH_TEAM]: (data) => ContentProviderRegistry.switchOnStageTeam(data.teamId).catch(() => ({ success: false })),
-    [Main.ONSTAGE_LOAD_SERVICE]: (data) => ContentProviderRegistry.loadOnStageService(data.serviceId, data.data),
     // Content Library
     [Main.GET_CONTENT_PROVIDERS]: () => {
         const providers = ContentProviderRegistry.getAvailableProviders()
@@ -412,16 +400,6 @@ function getVersion() {
         console.error("Could not get version:", err)
         return "0.0.0"
     }
-}
-
-async function getConversationId(teamId: string): Promise<string | null> {
-    return ChurchAppsChat.getOrCreateConversation(teamId)
-}
-
-async function sendSocketMessage(data: { churchId: string; teamId: string; displayName: string; content: string }): Promise<boolean> {
-    const conversationId = await ChurchAppsChat.getOrCreateConversation(data.teamId)
-    if (!conversationId) return false
-    return ChurchAppsChat.sendMessage({ churchId: data.churchId, conversationId, displayName: data.displayName, content: data.content })
 }
 
 function getOS() {

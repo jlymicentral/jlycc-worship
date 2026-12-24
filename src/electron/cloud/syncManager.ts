@@ -11,35 +11,33 @@ import { compressToZip, decompressZipStream, getZipModifiedDates, verifyZip } fr
 import { sendMain } from "../IPC/main"
 import { asyncPool, createFolder, deleteFile, deleteFolderAsync, doesPathExistAsync, getDataFolderPath, getFileStatsAsync, getTimePointString, loadShows, moveFileAsync, readFileAsync, readFolderAsync, writeFileAsync } from "../utils/files"
 import { clone, getMachineId } from "../utils/helpers"
-import { getChurchAppsSyncManager } from "./ChurchAppsSyncManager"
 import { getS3SyncManager } from "./S3SyncManager"
 import { SyncLedger, type Changes } from "./syncLedger"
 
-export type SyncProviderId = "churchApps" | "s3"
+export type SyncProviderId = "s3"
 const getManager = {
-    churchApps: getChurchAppsSyncManager,
     s3: getS3SyncManager
 }
 
-export async function canSync({ id }: { id: SyncProviderId } = { id: "churchApps" }): Promise<boolean> {
-    const provider = getManager[id]()
+export async function canSync({ id }: { id: SyncProviderId } = { id: "s3" }): Promise<boolean> {
+    const provider = getManager[id]?.()
     if (!provider) return false
 
     return await provider.hasValidConnection()
 }
 
-export async function getSyncTeams({ id }: { id: SyncProviderId } = { id: "churchApps" }): Promise<{ id: string; churchId: string; name: string }[]> {
-    const provider = getManager[id]()
+export async function getSyncTeams({ id }: { id: SyncProviderId } = { id: "s3" }): Promise<{ id: string; churchId: string; name: string }[]> {
+    const provider = getManager[id]?.()
     if (!provider) return []
 
     return provider.getTeams()
 }
 
-export async function hasTeamData({ id, churchId, teamId }: { id: SyncProviderId; churchId: string; teamId: string }) {
-    const provider = getManager[id]()
+export async function hasTeamData({ id }: { id: SyncProviderId; churchId?: string; teamId?: string }) {
+    const provider = getManager[id]?.()
     if (!provider) return false
 
-    return await provider.existingData(churchId, teamId)
+    return await provider.existingData()
 }
 
 async function deleteLocalFiles() {
@@ -77,7 +75,7 @@ export async function syncData(data: { id: SyncProviderId; churchId: string; tea
     const downloadedShowIds: string[] = []
     let guardCloudModifiedAt = 0
 
-    const provider = getManager[data.id]()
+    const provider = getManager[data.id]?.()
     if (!provider) return { success: false, error: "Sync provider not available. Try connecting again." }
 
     if (data.method === "replace") await deleteLocalFiles()
@@ -502,7 +500,7 @@ export async function syncData(data: { id: SyncProviderId; churchId: string; tea
                 reason = "Failed to compress data"
             } else {
                 success = await provider!.uploadData(data.teamId, zipPath)
-                if (!success && "lastUploadError" in provider! && provider.lastUploadError) reason = provider.lastUploadError
+                if (!success && "lastUploadError" in provider! && provider.lastUploadError) reason = String(provider.lastUploadError)
             }
         } catch (err: any) {
             console.error("Could not upload data to cloud:", err)
@@ -521,7 +519,7 @@ export async function syncData(data: { id: SyncProviderId; churchId: string; tea
         try {
             console.log("Syncing backup data")
             // only check the date (0 if no cloud backup exists), no need to download it
-            const backupModified = await provider!.getBackupModified(data.churchId, data.teamId)
+            const backupModified = await provider!.getBackupModified()
 
             const oneWeek = ONE_HOUR * 24 * 7
             const now = Date.now()

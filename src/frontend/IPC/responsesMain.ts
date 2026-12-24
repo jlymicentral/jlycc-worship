@@ -31,7 +31,6 @@ import { convertEasyslides } from "../converters/easyslides"
 import { convertEasyWorship } from "../converters/easyworship"
 import { createImageShow } from "../converters/imageShow"
 import { createCategory, importAction, importOverlay, importShow, importSpecific, importStage, importTemplate, setTempShows } from "../converters/importHelpers"
-import { convertLessonsPresentation } from "../converters/lessonsChurch"
 import { convertMediaShout } from "../converters/mediashout"
 import { convertOpenLP } from "../converters/openlp"
 import { convertOpenSong } from "../converters/opensong"
@@ -95,7 +94,6 @@ import {
 import { setupCloudSync } from "../utils/cloudSync"
 import { newToast } from "../utils/common"
 import { translateText } from "../utils/language"
-import { startPcoPlanChangeWatcher } from "../utils/pcoPlanSync"
 import { confirmCustom } from "../utils/popup"
 import { getProviderItemLink, hashProviderProjectItem, hashProviderShow, mergeProviderProjectItems, setProviderItemLink, syncProviderItemLinks } from "../utils/providerItemLinks"
 import { initializeClosing, saveComplete } from "../utils/save"
@@ -368,10 +366,6 @@ export const mainResponses: MainResponses = {
 
         if (data.isFirstConnection) {
             newToast("main.finished")
-
-            if (data.providerId === "churchApps" && (!get(cloudSyncData).enabled || get(cloudSyncData).id === "churchApps")) {
-                setTimeout(() => setupCloudSync(false, "churchApps"), 1000)
-            }
         }
     },
     [ToMain.PROVIDER_PROJECTS]: async (data) => {
@@ -380,7 +374,7 @@ export const mainResponses: MainResponses = {
         const replaceIds: { [key: string]: string } = {}
         const allShows = keysToID(get(shows))
         const songOrigin = get(contentProviderData)[data.providerId]?.songOrigin
-        const origin = data.providerId === "planningcenter" ? "pco" : data.providerId
+        const origin = data.providerId
 
         // migrate legacy links & remove links to deleted shows
         await syncProviderItemLinks(data.providerId)
@@ -388,11 +382,6 @@ export const mainResponses: MainResponses = {
         // placeholder mode does not download any shows, uses only local shows or creates placeholders
         const placeholderMode = songOrigin === "placeholder"
         if (!placeholderMode) {
-            // Planning Center items are seperated into multiple categories based on the type: Songs (default) & Regular items (generic)
-            if (data.providerId === "planningcenter" && data.shows.some((a) => a.category === "planning_center_generic")) {
-                createCategory("Planning Center (Generic)", "presentation")
-            }
-
             // CREATE CATEGORY
             createCategory(data.categoryName)
         }
@@ -447,7 +436,7 @@ export const mainResponses: MainResponses = {
             }
 
             const onlineHash = hashProviderShow(show)
-            const providerName = data.providerId === "planningcenter" ? "Planning Center" : data.providerId === "churchApps" ? "ChurchApps" : data.providerId === "onstage" ? "OnStage" : "the cloud"
+            const providerName = "the cloud"
 
             // first find any shows linked to the id
             const link = getProviderItemLink(data.providerId, id)
@@ -527,19 +516,19 @@ export const mainResponses: MainResponses = {
             if (!templateId) return projectBase
 
             let templateItems = clone(get(projectTemplates)[templateId]?.shows || [])
-            let pcoItems = clone(projectBase.shows || [])
+            let providerItems = clone(projectBase.shows || [])
 
             // project template first, then append the synced items (first to any placeholders, then to the end)
             templateItems = templateItems.map((item) => {
                 if (item.type === "show_placeholder") {
-                    const show = pcoItems.shift()
+                    const show = providerItems.shift()
                     if (show) return show
                 }
 
                 return item
             })
 
-            projectBase.shows = [...templateItems, ...pcoItems]
+            projectBase.shows = [...templateItems, ...providerItems]
             return projectBase
         }
 
@@ -609,17 +598,6 @@ export const mainResponses: MainResponses = {
             activeProject.set(nextProject.id)
             projectView.set(false)
         }
-
-        if (data.providerId === "planningcenter" && data.pcoPlans?.length) {
-            // store available PCO plans for Live timer setup
-            contentProviderData.update((a) => {
-                if (!a.planningcenter) a.planningcenter = {}
-                const existing = a.planningcenter.availablePlans || []
-                a.planningcenter.availablePlans = [...existing.filter((e) => !data.pcoPlans!.some((i) => i.planId === e.planId)), ...data.pcoPlans!]
-                return a
-            })
-            startPcoPlanChangeWatcher()
-        }
     },
     [ToMain.OPEN_FOLDER2]: (a) => {
         const receiveFOLDER = {
@@ -686,7 +664,6 @@ export const mainResponses: MainResponses = {
             easyslides: () => convertEasyslides(data),
             verseview: () => convertVerseVIEW(data),
             // Media
-            lessons: () => convertLessonsPresentation(data),
             // Other
             calendar: () => convertCalendar(data),
             // Bibles

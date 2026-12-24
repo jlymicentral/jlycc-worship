@@ -1,5 +1,5 @@
 // Cloud sync to any S3 compatible bucket (AWS S3, Cloudflare R2, Backblaze B2, MinIO, Wasabi, ...).
-// Stores the same current.zip / previous.zip pair as ChurchApps sync inside the configured bucket & prefix.
+// Stores current.zip / previous.zip inside the configured S3 bucket & prefix.
 
 import crypto from "crypto"
 import { app } from "electron"

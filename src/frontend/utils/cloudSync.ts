@@ -28,7 +28,7 @@ function syncFinished() {
 }
 
 export function getSyncProvider(): SyncProviderId {
-    return (get(cloudSyncData).id as SyncProviderId) || "churchApps"
+    return "s3"
 }
 
 export async function setupCloudSync(auto: boolean = false, providerId: SyncProviderId = getSyncProvider()) {
@@ -38,15 +38,8 @@ export async function setupCloudSync(auto: boolean = false, providerId: SyncProv
         syncFinished()
         return
     }
-    if (auto && get(cloudSyncData).id && get(cloudSyncData).team) {
-        if (providerId === "churchApps" && !get(providerConnections).churchApps) {
-            if (await requestMain(Main.CAN_SYNC, { id: providerId })) {
-                providerConnections.update((c) => ({ ...c, churchApps: true }))
-            } else {
-                syncFinished()
-                return
-            }
-        } else if (providerId !== "churchApps" && !(await requestMain(Main.CAN_SYNC, { id: providerId }))) {
+    if (auto && get(cloudSyncData).id === "s3" && get(cloudSyncData).team) {
+        if (!(await requestMain(Main.CAN_SYNC, { id: providerId }))) {
             syncFinished()
             return
         }
@@ -54,7 +47,7 @@ export async function setupCloudSync(auto: boolean = false, providerId: SyncProv
         return
     }
     if (!(await requestMain(Main.CAN_SYNC, { id: providerId }))) {
-        if (!auto && providerId !== "churchApps") {
+        if (!auto) {
             cloudSyncData.update((a) => ({ ...a, enabled: false }))
             alertMessage.set("Could not connect to cloud storage. Check the connection settings and try again.")
             activePopup.set("alert")
@@ -65,17 +58,6 @@ export async function setupCloudSync(auto: boolean = false, providerId: SyncProv
 
     const teams = (await requestMain(Main.GET_TEAMS, { id: providerId })) || []
     if (!teams.length) {
-        if (providerId === "churchApps") {
-            const addTeam = "Get added to a team, or create one in B1.church>Serving>Plans>Ministry>Teams!"
-            const msg = auto ? "You can setup cloud sync with ChurchApps, but no teams were found in your account. " + addTeam : "No teams were found in your account. " + addTeam
-            alertMessage.set(msg + "<br><br>If you already did, try disconnecting and connecting again!")
-            activePopup.set("alert")
-        }
-        syncFinished()
-        return
-    }
-
-    if (auto && providerId === "churchApps" && !(await confirmCustom("You can sync your data with Cloud Sync! Do you want to enable cloud sync now?"))) {
         syncFinished()
         return
     }
@@ -100,7 +82,7 @@ export async function changeTeam() {
     activePopup.set("cloud_sync")
 }
 
-export async function chooseTeam(team: { id: string; churchId: string; name: string; count?: number }, id: SyncProviderId = "churchApps") {
+export async function chooseTeam(team: { id: string; churchId: string; name: string; count?: number }, id: SyncProviderId = "s3") {
     const deviceName = get(cloudSyncData).deviceName || (await requestMain(Main.GET_DEVICE_NAME))
 
     socketDisconnect()
@@ -126,7 +108,7 @@ export let isSyncing = false
 // let lastSync = 0
 export async function syncWithCloud(initialize: boolean = false, isClosing: boolean = false) {
     // S3 connection is checked by the main process when syncing
-    if (getSyncProvider() === "churchApps" && !get(providerConnections).churchApps) {
+    if (!(await requestMain(Main.CAN_SYNC, { id: getSyncProvider() }))) {
         syncFinished()
         return false
     }
@@ -244,23 +226,7 @@ function getCloudSocket() {
 }
 
 async function createCloudSocket(): Promise<SocketHelper | null> {
-    if (cloudSocketHelper) return cloudSocketHelper
-    // live presence & settings updates go through ChurchApps
-    if (getSyncProvider() !== "churchApps") return null
-
-    const team = get(cloudSyncData).team
-    if (!team) return null
-
-    const name = get(cloudSyncData).deviceName || ""
-    if (!cachedConversationId) cachedConversationId = (await requestMain(Main.GET_CONVERSATION_ID, { teamId: team.id })) || null
-
-    try {
-        cloudSocketHelper = new SocketHelper({ churchId: team.churchId, teamId: team.id, displayName: name, conversationId: cachedConversationId || undefined })
-        return cloudSocketHelper
-    } catch (err) {
-        console.error("Failed to create cloud socket:", err)
-        return null
-    }
+    return null
 }
 
 export async function socketDisconnect() {

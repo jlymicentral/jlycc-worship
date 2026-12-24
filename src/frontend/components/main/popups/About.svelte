@@ -7,8 +7,6 @@
         { name: "CMG Sans (Custom font)", url: "https://www.churchmotiongraphics.com/cmg-sans/" },
         { name: "Google Fonts (Icons)", url: "https://fonts.google.com/icons/" },
         { name: "Icons8 (Icons)", url: "https://icons8.com/" },
-        { name: "Pixabay (Web Images)", url: "https://pixabay.com/" },
-        { name: "Unsplash (Web Images)", url: "https://unsplash.com/" },
         { name: "Electron (Cross-platform desktop apps)", url: "https://www.electronjs.org/" },
         { name: "Svelte (DOM framework)", url: "https://svelte.dev/" },
         { name: "Rollup (Module bundler)", url: "https://rollupjs.org/" },
@@ -37,6 +35,11 @@
 <div class="main">
     <div class="text" style="text-align: center;font-size: 0.9em;opacity: 0.9;">
         My Worship is based on open-source software released under GPL-3.0. Original project credits are in the LICENSE and NOTICE files.
+    </div>
+
+    <div class="gpl-links" style="display: flex;justify-content: center;gap: 18px;margin-top: 8px;font-size: 0.9em;">
+        <Link url="https://github.com/jlymicentral/jlycc-worship">Source code</Link>
+        <Link url="https://github.com/jlymicentral/jlycc-worship/blob/main/LICENSE">License: GPL-3.0</Link>
     </div>
 
     <hr />

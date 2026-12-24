@@ -99,7 +99,6 @@
         "playwright": "^1.56.1",
         "prettier": "^3.6.2",
         "prettier-plugin-svelte": "^3.4.0",
-        "pusher-js": "^8.5.0",
         "qrcode-generator": "^1.5.2",
         "rollup": "^4.46.2",
         "rollup-plugin-copy": "^3.5.0",

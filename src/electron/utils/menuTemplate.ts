@@ -1,4 +1,4 @@
-import { app } from "electron"
+import { app, shell } from "electron"
 import { isMac, isProd } from ".."
 import { ToMain } from "../../types/IPC/ToMain"
 import type { Dictionary } from "../../types/Settings"
@@ -157,6 +157,9 @@ export function template(_strings: Dictionary = {}): any[] {
             // TODO(lane-6): offline update / helper dialogs (no network calls)
             { label: "Check for Updates...", enabled: false },
             { label: "Background Helper", enabled: false },
+            { type: "separator" },
+            { label: "Source code", click: () => shell.openExternal("https://github.com/jlymicentral/jlycc-worship") },
+            { label: "License: GPL-3.0", click: () => shell.openExternal("https://github.com/jlymicentral/jlycc-worship/blob/main/LICENSE") },
             { type: "separator" },
             { label: "About My Worship...", click: () => mc("about") }
         ]

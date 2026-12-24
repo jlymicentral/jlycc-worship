@@ -155,17 +155,7 @@ async function textToProjectItems(text: string) {
     return items
 }
 
-export function isProjectLinked(project?: Project | null, projectId?: string | null, contentProviderDataVal?: any): boolean {
+export function isProjectLinked(project?: Project | null, projectId?: string | null, _contentProviderDataVal?: any): boolean {
     if (!project && !projectId) return false
-    if (project?.origin) return true
-
-    // pre 1.6.6 backwards compatibility for projects without "origin"
-    const id = projectId || project?.id
-    if (id) {
-        if (id.startsWith("onstage_")) return true
-        const pcoPlans = contentProviderDataVal?.planningcenter?.availablePlans as { planId: string }[] | undefined
-        if (pcoPlans?.some((p) => p.planId === id)) return true
-    }
-
-    return false
+    return project?.origin === "canva"
 }
