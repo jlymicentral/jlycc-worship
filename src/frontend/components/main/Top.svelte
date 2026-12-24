@@ -14,6 +14,7 @@
     import { OutputHelper } from "../helpers/OutputHelper"
     import { startShow } from "../helpers/showActions"
     import T from "../helpers/T.svelte"
+    import { chatOpen, liveQuickMessage, toggleChat, unreadChatCount } from "../chat/chat"
     import { failSafeActive, toggleFailSafe } from "../output/failSafe"
     import { clearAll, clearBackground, clearOverlays, clearSlide, restoreOutput } from "../output/clear"
     import ListenPanel from "../drawer/bible/ListenPanel.svelte"
@@ -323,6 +324,17 @@
                 </svg>
             </span>
             <span class="tb-label">Fail-safe</span>
+        </button>
+
+        <button class="tb-btn" class:active={$chatOpen} title="Chat and stage messages" on:click={toggleChat}>
+            <span class="tb-icon" aria-hidden="true">
+                <svg viewBox="0 0 28 28" width="24" height="24">
+                    <path d="M5 6h18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H12l-5 4v-4H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" fill="#3a6ea5" stroke="#e8eaed" stroke-width="1.3" />
+                    <path d="M8 11h12M8 15h8" stroke="#fff" stroke-width="1.6" stroke-linecap="round" />
+                </svg>
+                {#if $liveQuickMessage}<span class="badge-dot red" />{:else if $unreadChatCount}<span class="badge-dot accent" />{/if}
+            </span>
+            <span class="tb-label">Chat</span>
         </button>
 
         <div class="tb-divider" />

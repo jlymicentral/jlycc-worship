@@ -1,4 +1,4 @@
-import { get, writable } from "svelte/store"
+import { derived, get, writable } from "svelte/store"
 import { uid } from "uid"
 import { STAGE } from "../../../types/Channels"
 import type { ChatMessage, ChatPayload } from "../../../types/Chat"
@@ -11,6 +11,7 @@ import { autoClearMs, createAutoClear } from "./quickMessageTimer"
 export const chatMessages = writable<ChatMessage[]>([])
 export const chatOpen = writable<boolean>(false)
 export const chatToast = writable<ChatMessage | null>(null)
+export const unreadChatCount = derived(chatMessages, (list) => list.filter((m) => !m.read && m.direction === "incoming").length)
 
 function syncChatToStage() {
     if (Object.keys(get(connections).STAGE || {}).length > 0) {
@@ -164,4 +165,13 @@ export function clearQuickMessage() {
     liveQuickMessage.set(null)
     chatMessages.update((list) => list.filter((m) => m.id !== id))
     syncChatToStage()
+}
+
+export function toggleChat() {
+    const next = !get(chatOpen)
+    if (next) {
+        markAllChatRead()
+        dismissChatToast()
+    }
+    chatOpen.set(next)
 }
