@@ -18,6 +18,7 @@ import {
     ai,
     alertMessage,
     alertUpdates,
+    autoUpdate,
     audioChannelsData,
     audioEffectPresets,
     audioEffects,
@@ -123,7 +124,10 @@ import { autoDisableRemoteController, stopRemoteController } from "./remoteContr
 
 let savePromise: Promise<void> | null = null
 let resolveSave: (() => void) | null = null
-let pendingSave: { closeWhenFinished: boolean; customTriggers: SaveActions } | null = null
+let pendingSave: {
+    closeWhenFinished: boolean
+    customTriggers: SaveActions
+} | null = null
 
 export function save(closeWhenFinished = false, customTriggers: SaveActions = {}) {
     updateSyncedOutputs()
@@ -169,6 +173,7 @@ export function save(closeWhenFinished = false, customTriggers: SaveActions = {}
         initialized: true,
         activeProject: get(activeProject),
         alertUpdates: get(alertUpdates),
+        autoUpdate: get(autoUpdate),
         audioFolders: get(audioFolders),
         autoOutput: get(autoOutput),
         maxConnections: get(maxConnections),
@@ -231,7 +236,11 @@ export function save(closeWhenFinished = false, customTriggers: SaveActions = {}
         SHOWS: get(shows),
         STAGE: get(stageShows),
         // STORES
-        PROJECTS: { projects: get(projects), folders: get(folders), projectTemplates: get(projectTemplates) },
+        PROJECTS: {
+            projects: get(projects),
+            folders: get(folders),
+            projectTemplates: get(projectTemplates)
+        },
         OVERLAYS: get(overlays),
         TEMPLATES: get(templates),
         EVENTS: get(events),
@@ -394,7 +403,15 @@ export async function closeApp() {
 
 export function unsavedUpdater() {
     const cachedValues: { [key: string]: string } = {}
-    const s = { ...saveList, folders, projects, showsCache, stageShows, deletedShows, renamedShows }
+    const s = {
+        ...saveList,
+        folders,
+        projects,
+        showsCache,
+        stageShows,
+        deletedShows,
+        renamedShows
+    }
 
     let initialized = false
     Object.keys(s).forEach((id) => {
@@ -470,6 +487,7 @@ const saveList: { [key in SaveList]: any } = {
     initialized: null,
     activeProject: null,
     alertUpdates,
+    autoUpdate,
     audioFolders,
     autoOutput,
     categories,

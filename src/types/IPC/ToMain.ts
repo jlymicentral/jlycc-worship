@@ -41,8 +41,16 @@ export enum ToMain {
     OPEN_FOLDER2 = "OPEN_FOLDER2",
     OPEN_FILE2 = "OPEN_FILE2",
     RECEIVE_MIDI2 = "RECEIVE_MIDI2",
-    HID_DATA = "HID_DATA"
+    HID_DATA = "HID_DATA",
+    UPDATE_STATUS = "UPDATE_STATUS"
 }
+export type UpdateStatus = {
+    state: "idle" | "checking" | "available" | "downloaded" | "error"
+    version?: string
+    url?: string
+    message?: string
+}
+
 export interface ToMainSendPayloads {
     [ToMain.ALERT]: string
     [ToMain.TOAST]: string
@@ -52,35 +60,112 @@ export interface ToMainSendPayloads {
     [ToMain.BACKUP]: { finished: boolean; path: string }
     [ToMain.RECENTLY_ADDED_FILES]: { paths: string[] }
     [ToMain.PRESENTATION_STATE]: { id: string; stat: any; info: any }
-    [ToMain.CAPTURE_CANVAS]: { input: string; output: string; size: any; extension: string; config: any; id: string }
+    [ToMain.CAPTURE_CANVAS]: {
+        input: string
+        output: string
+        size: any
+        extension: string
+        config: any
+        id: string
+    }
     [ToMain.REPLACE_MEDIA_PATHS]: any[]
-    [ToMain.LESSONS_DONE]: { showId: string; status: { finished: number; failed: number } }
+    [ToMain.LESSONS_DONE]: {
+        showId: string
+        status: { finished: number; failed: number }
+    }
     [ToMain.IMAGES_TO_SHOW]: { images: string[]; name: string }
-    [ToMain.MEDIA_DOWNLOAD_PROGRESS]: { url: string; progress: number; total: number; status: "downloading" | "complete" | "error"; name?: string }
-    [ToMain.PDF_IMPORT_PROGRESS]: { filePath: string; name: string; progress: number; total: number; status: "importing" | "complete" | "error"; message?: string }
+    [ToMain.MEDIA_DOWNLOAD_PROGRESS]: {
+        url: string
+        progress: number
+        total: number
+        status: "downloading" | "complete" | "error"
+        name?: string
+    }
+    [ToMain.PDF_IMPORT_PROGRESS]: {
+        filePath: string
+        name: string
+        progress: number
+        total: number
+        status: "importing" | "complete" | "error"
+        message?: string
+    }
     [ToMain.RTMP_STATUS]: { outputId: string; destinations: RtmpStatus }
     [ToMain.STREAM_STATS]: { outputId: string; stats: StreamStats | null }
-    [ToMain.ICECAST_STATUS]: { connected: boolean; connecting?: boolean; error?: string }
-    [ToMain.GPU_HEALTH]: { issue: "compositing" | "video-decode"; platform: string; vendorName: string; vaDriverMissing: boolean; packages: string[]; permissionDenied?: boolean }
+    [ToMain.ICECAST_STATUS]: {
+        connected: boolean
+        connecting?: boolean
+        error?: string
+    }
+    [ToMain.UPDATE_STATUS]: UpdateStatus
+    [ToMain.GPU_HEALTH]: {
+        issue: "compositing" | "video-decode"
+        platform: string
+        vendorName: string
+        vaDriverMissing: boolean
+        packages: string[]
+        permissionDenied?: boolean
+    }
     // Unified provider callbacks
-    [ToMain.PROVIDER_CONNECT]: { providerId: ContentProviderId; success: boolean; isFirstConnection?: boolean }
-    [ToMain.PROVIDER_PROJECTS]: { providerId: ContentProviderId; categoryName: string; shows: any; projects: any; pcoPlans?: { planId: string; serviceTypeId: string; name: string; date: string; updatedAt?: string; itemsCount?: number }[] }
+    [ToMain.PROVIDER_CONNECT]: {
+        providerId: ContentProviderId
+        success: boolean
+        isFirstConnection?: boolean
+    }
+    [ToMain.PROVIDER_PROJECTS]: {
+        providerId: ContentProviderId
+        categoryName: string
+        shows: any
+        projects: any
+        pcoPlans?: {
+            planId: string
+            serviceTypeId: string
+            name: string
+            date: string
+            updatedAt?: string
+            itemsCount?: number
+        }[]
+    }
     [ToMain.WEBSOCKET]: "connected"
     [ToMain.AUDIO_METADATA]: { filePath: string; metadata: ICommonTagsResult }
     [ToMain.GET_DYNAMIC_VALUES]: string[]
     ///
-    [ToMain.IMPORT2]: { channel: string; data: ({ content: Buffer | string | object; name?: string; extension?: string } | string)[] }
+    [ToMain.IMPORT2]: {
+        channel: string
+        data: ({ content: Buffer | string | object; name?: string; extension?: string } | string)[]
+    }
     [ToMain.SHOW2]: { error?: string; err?: NodeJS.ErrnoException; id: string }
     [ToMain.SAVE2]: { closeWhenFinished: boolean; customTriggers: any }
     [ToMain.REFRESH_SHOWS2]: TrimmedShows
     [ToMain.RESTORE2]: { starting?: boolean; finished?: boolean }
     [ToMain.API_TRIGGER2]: { action: string; returnId: string; data: any }
     [ToMain.OPEN_FOLDER2]: { channel: string; path: string }
-    [ToMain.OPEN_FILE2]: { channel: string; id: string; files: string[]; content: { [key: string]: string } }
-    [ToMain.RECEIVE_MIDI2]: { id: string; values: any; type: "noteon" | "noteoff" | "control" }
+    [ToMain.OPEN_FILE2]: {
+        channel: string
+        id: string
+        files: string[]
+        content: { [key: string]: string }
+    }
+    [ToMain.RECEIVE_MIDI2]: {
+        id: string
+        values: any
+        type: "noteon" | "noteoff" | "control"
+    }
     // AI
-    [ToMain.AI_STATUS]: { state: "listening" | "stopped" | "error"; message?: string }
-    [ToMain.AI_TRANSCRIPT]: { text: string; interim?: boolean; startMs?: number; endMs?: number; language?: string; music?: boolean; utteranceEnd?: boolean; confidence?: number; glue?: boolean }
+    [ToMain.AI_STATUS]: {
+        state: "listening" | "stopped" | "error"
+        message?: string
+    }
+    [ToMain.AI_TRANSCRIPT]: {
+        text: string
+        interim?: boolean
+        startMs?: number
+        endMs?: number
+        language?: string
+        music?: boolean
+        utteranceEnd?: boolean
+        confidence?: number
+        glue?: boolean
+    }
     [ToMain.HID_DATA]: { path?: string; data: number[] }
 }
 

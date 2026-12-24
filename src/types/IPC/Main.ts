@@ -73,6 +73,7 @@ export enum Main {
     ////
     SHOWS = "SHOWS",
     AUTO_UPDATE = "AUTO_UPDATE",
+    AUTO_UPDATE_ENABLED = "AUTO_UPDATE_ENABLED",
     URL = "URL",
     LANGUAGE = "LANGUAGE",
     GET_PATHS = "GET_PATHS",
@@ -223,7 +224,10 @@ export interface MainSendPayloads {
     [Main.LOG]: any
     /////
     [Main.GET_CONFIG_DATA]: { key: string }
-    [Main.IMPORT]: { channel: string; format: { name: string; extensions: string[] } }
+    [Main.IMPORT]: {
+        channel: string
+        format: { name: string; extensions: string[] }
+    }
     [Main.IMPORT_FILES]: { id: string; paths: string[] }
     [Main.BIBLE]: { id: string; name: string }
     [Main.SHOW]: { id: string; name: string }
@@ -232,36 +236,80 @@ export interface MainSendPayloads {
     [Main.DELETE_BACKUP]: { path: string }
     [Main.SPELLCHECK]: { addToDictionary?: string; fixSpelling?: string }
     [Main.URL]: string
+    [Main.AUTO_UPDATE_ENABLED]: boolean
     [Main.LANGUAGE]: { lang: string; strings: Dictionary }
     [Main.UPDATE_DATA_PATH]: { newPath: string; oldPath: string }
     [Main.LOG_ERROR]: ErrorLog
     [Main.OPEN_FOLDER_PATH]: string
     [Main.GET_STORE_VALUE]: { file: "config" | keyof typeof _store; key: string }
-    [Main.SET_STORE_VALUE]: { file: "config" | keyof typeof _store; key: string; value: any }
+    [Main.SET_STORE_VALUE]: {
+        file: "config" | keyof typeof _store
+        key: string
+        value: any
+    }
     [Main.DELETE_SHOWS]: { shows: { id: string; name: string }[] }
     [Main.DELETE_SHOWS_NI]: { shows: TrimmedShows }
     [Main.GET_EMPTY_SHOWS]: { cached: Shows }
     [Main.OUTPUT]: "true" | "false"
-    [Main.DOES_MEDIA_EXIST]: { path: string; creationTime?: number; noCache?: boolean }
+    [Main.DOES_MEDIA_EXIST]: {
+        path: string
+        creationTime?: number
+        noCache?: boolean
+    }
     [Main.GET_THUMBNAIL]: { input: string; size: number }
-    [Main.SAVE_IMAGE]: { id?: string; path?: string; base64?: string; buffer?: ArrayBuffer; filePath?: string[]; format?: "png" | "jpg"; openFolder?: boolean }
+    [Main.SAVE_IMAGE]: {
+        id?: string
+        path?: string
+        base64?: string
+        buffer?: ArrayBuffer
+        filePath?: string[]
+        format?: "png" | "jpg"
+        openFolder?: boolean
+    }
     [Main.PDF_TO_IMAGE]: { filePath: string }
     [Main.READ_EXIF]: { id: string }
     [Main.MEDIA_CODEC]: { path: string }
     [Main.MEDIA_TRACKS]: { path: string }
-    [Main.WEBSITE_CAPTURE]: { id: string; action: "start" | "stop" | "input" | "nav" | "zoom" | "thumbnail" | "sync"; url?: string; width?: number; height?: number; input?: any; nav?: "back" | "forward" | "reload" | "home"; zoom?: number }
+    [Main.WEBSITE_CAPTURE]: {
+        id: string
+        action: "start" | "stop" | "input" | "nav" | "zoom" | "thumbnail" | "sync"
+        url?: string
+        width?: number
+        height?: number
+        input?: any
+        nav?: "back" | "forward" | "reload" | "home"
+        zoom?: number
+    }
     [Main.DOWNLOAD_LESSONS_MEDIA]: LessonsData[]
     [Main.MEDIA_DOWNLOAD]: { url: string; contentFile?: any }
     [Main.MEDIA_IS_DOWNLOADED]: { url: string; contentFile?: any }
-    [Main.NOW_PLAYING]: { filePath: string; name: string; unknownLang: string[]; format: string; duration: number }
+    [Main.NOW_PLAYING]: {
+        filePath: string
+        name: string
+        unknownLang: string[]
+        format: string
+        duration: number
+    }
     // [Main.MEDIA_BASE64]: { id: string; path: string }[]
     [Main.READ_AUDIO_METADATA]: { filePath: string }
-    [Main.CAPTURE_SLIDE]: { output: { [key: string]: Output }; resolution: Resolution }
+    [Main.CAPTURE_SLIDE]: {
+        output: { [key: string]: Output }
+        resolution: Resolution
+    }
     [Main.START_SLIDESHOW]: { path: string; program: string }
     [Main.PRESENTATION_CONTROL]: { action: string }
-    [Main.START]: { ports: { [key: string]: number }; max: number; disabled: { [key: string]: boolean }; data: { [key: string]: ServerData } }
+    [Main.START]: {
+        ports: { [key: string]: number }
+        max: number
+        disabled: { [key: string]: boolean }
+        data: { [key: string]: ServerData }
+    }
     [Main.SERVER_DATA]: { [key: string]: any }
-    [Main.WEBSOCKET_START]: { port?: number; password?: string; allowLan?: boolean }
+    [Main.WEBSOCKET_START]: {
+        port?: number
+        password?: string
+        allowLan?: boolean
+    }
     [Main.MCP_PATH]: undefined
     [Main.API_TRIGGER]: { action: string; returnId: string; data: any }
     [Main.EMIT_OSC]: { signal: any; data: any }
@@ -287,45 +335,97 @@ export interface MainSendPayloads {
     [Main.BUNDLE_MEDIA_FILES]: { openFolder?: boolean; outputPath?: string }
     [Main.MEDIA_FOLDER_COPY]: { paths: string[] }
     [Main.FILE_INFO]: string
-    [Main.READ_FOLDER]: { path: string | string[]; depth?: number; generateThumbnails?: boolean; captureFolderContent?: boolean }
+    [Main.READ_FOLDER]: {
+        path: string | string[]
+        depth?: number
+        generateThumbnails?: boolean
+        captureFolderContent?: boolean
+    }
     [Main.READ_FILE]: { path: string }
     [Main.OPEN_FOLDER]: { channel: string; title?: string; path?: string }
-    [Main.OPEN_FILE]: { id: string; channel: string; title?: string; filter: any; multiple: boolean; read?: boolean }
+    [Main.OPEN_FILE]: {
+        id: string
+        channel: string
+        title?: string
+        filter: any
+        multiple: boolean
+        read?: boolean
+    }
     // SYNC
     [Main.CAN_SYNC]?: { id: SyncProviderId }
     [Main.GET_TEAMS]?: { id: SyncProviderId }
     [Main.CLOUD_DATA]: { id: SyncProviderId; churchId: string; teamId: string }
-    [Main.CLOUD_SYNC]: { id: SyncProviderId; churchId: string; teamId: string; method: "merge" | "read_only" | "upload" | "replace" }
-    [Main.RESTORE_CLOUD_BACKUP]: { id: SyncProviderId; churchId: string; teamId: string }
+    [Main.CLOUD_SYNC]: {
+        id: SyncProviderId
+        churchId: string
+        teamId: string
+        method: "merge" | "read_only" | "upload" | "replace"
+    }
+    [Main.RESTORE_CLOUD_BACKUP]: {
+        id: SyncProviderId
+        churchId: string
+        teamId: string
+    }
     [Main.GET_CONVERSATION_ID]: { teamId: string }
-    [Main.SEND_SOCKET_MESSAGE]: { churchId: string; teamId: string; displayName: string; content: string }
+    [Main.SEND_SOCKET_MESSAGE]: {
+        churchId: string
+        teamId: string
+        displayName: string
+        content: string
+    }
     [Main.S3_SYNC_GET_CONFIG]: undefined
     [Main.S3_SYNC_SET_CONFIG]: S3Config | null
     // Provider-based routing
-    [Main.PROVIDER_LOAD_SERVICES]: { providerId: ContentProviderId; cloudOnly?: boolean; data?: any }
+    [Main.PROVIDER_LOAD_SERVICES]: {
+        providerId: ContentProviderId
+        cloudOnly?: boolean
+        data?: any
+    }
     [Main.PROVIDER_DISCONNECT]: { providerId: ContentProviderId; scope?: string }
-    [Main.PROVIDER_STARTUP_LOAD]: { providerId: ContentProviderId; scope?: string; data?: any; cloudOnly?: boolean }
+    [Main.PROVIDER_STARTUP_LOAD]: {
+        providerId: ContentProviderId
+        scope?: string
+        data?: any
+        cloudOnly?: boolean
+    }
     [Main.PROVIDER_FETCH_FOLDERS]: { providerId: ContentProviderId }
     [Main.PCO_LIVE_GET]: { serviceTypeId: string; planId: string }
-    [Main.PCO_PUSHER_AUTH]: { socketId: string; channelName: string; serviceTypeId: string }
+    [Main.PCO_PUSHER_AUTH]: {
+        socketId: string
+        channelName: string
+        serviceTypeId: string
+    }
     [Main.PCO_FETCH_SERVICE_TREE]: undefined
     [Main.PCO_LOAD_PLAN]: { serviceTypeId: string; planId: string }
-    [Main.PCO_CHECK_PLANS]: { plans: { serviceTypeId: string; planId: string }[] }
+    [Main.PCO_CHECK_PLANS]: {
+        plans: { serviceTypeId: string; planId: string }[]
+    }
     [Main.ONSTAGE_LOAD_SERVICE]: { serviceId: string; data?: any }
     [Main.ONSTAGE_GET_TEAMS]: undefined
     [Main.ONSTAGE_SWITCH_TEAM]: { teamId: string }
     // Content Library
     [Main.GET_CONTENT_LIBRARY]: { providerId: ContentProviderId }
     [Main.GET_PROVIDER_CONTENT]: { providerId: ContentProviderId; key: string }
-    [Main.CHECK_MEDIA_LICENSE]: { providerId: ContentProviderId; mediaId: string }
+    [Main.CHECK_MEDIA_LICENSE]: {
+        providerId: ContentProviderId
+        mediaId: string
+    }
     // Timecode
-    [Main.TIMECODE_START]: { type: "send" | "receive"; mode: TimecodeMode; framerate?: number; data?: any }
+    [Main.TIMECODE_START]: {
+        type: "send" | "receive"
+        mode: TimecodeMode
+        framerate?: number
+        data?: any
+    }
     [Main.TIMECODE_VALUE]: number
     [Main.TIMECODE_STATUS]: "play" | "pause" | "stop"
     [Main.TIMECODE_AUDIO_DATA]: { mode: TimecodeMode; buffer: Uint8Array }
     // Spotify
     [Main.SPOTIFY_GET_STATE]: undefined
-    [Main.SPOTIFY_COMMAND]: { command: "playpause" | "next" | "prev" | "seek" | "setVolume" | "pause"; value?: number }
+    [Main.SPOTIFY_COMMAND]: {
+        command: "playpause" | "next" | "prev" | "seek" | "setVolume" | "pause"
+        value?: number
+    }
     // FFmpeg
     [Main.FFMPEG_CHECK]: undefined
     [Main.FFMPEG_DOWNLOAD]: undefined
@@ -339,14 +439,31 @@ export interface MainSendPayloads {
     [Main.AI_GET_STATUS]: { engineId?: string; modelId?: string; customPath?: string } | undefined
     [Main.AI_SETUP]: AiSetupOptions
     [Main.AI_SET_KEY]: { providerId: AIProviderId; key: string }
-    [Main.AI_LLM_COMPLETE]: { providerId: AIProviderId; model: string; options: { systemPrompt?: string; prompt: string; jsonSchema?: any; temperature?: number; maxTokens?: number } }
+    [Main.AI_LLM_COMPLETE]: {
+        providerId: AIProviderId
+        model: string
+        options: {
+            systemPrompt?: string
+            prompt: string
+            jsonSchema?: any
+            temperature?: number
+            maxTokens?: number
+        }
+    }
     // Presenter Share
     [Main.PRESENTER_STATUS]: undefined
     [Main.PRESENTER_START]: { port?: number } | undefined
     [Main.PRESENTER_STOP]: undefined
     [Main.PRESENTER_CREATE_LINK]: { label?: string; expiresInHours?: number } | undefined
     [Main.PRESENTER_REVOKE_LINK]: { id: string }
-    [Main.PRESENTER_UPDATE_LIVE]: { title?: string; currentSlide?: string; nextSlide?: string; itemText?: string; slideIndex?: number; totalSlides?: number }
+    [Main.PRESENTER_UPDATE_LIVE]: {
+        title?: string
+        currentSlide?: string
+        nextSlide?: string
+        itemText?: string
+        slideIndex?: number
+        totalSlides?: number
+    }
 }
 
 export interface MainReturnPayloads {
@@ -360,7 +477,11 @@ export interface MainReturnPayloads {
     [Main.GET_DEVICE_NAME]: string
     [Main.IP]: string[]
     [Main.MCP_PATH]: string
-    [Main.CHECK_RAM_USAGE]: { total: number; free: number; performanceMode: boolean }
+    [Main.CHECK_RAM_USAGE]: {
+        total: number
+        free: number
+        performanceMode: boolean
+    }
     ///
     // [Main.SAVE]: { closeWhenFinished: boolean; customTriggers: any } | Promise<void>
     [Main.BACKUPS]: { path: string; name: string; date: number; size: number }[]
@@ -368,7 +489,11 @@ export interface MainReturnPayloads {
     // STORES
     [Main.SYNCED_SETTINGS]: { [key in SaveListSyncedSettings]: any }
     [Main.STAGE]: StageLayouts
-    [Main.PROJECTS]: { projects: Projects; folders: Folders; projectTemplates: Projects }
+    [Main.PROJECTS]: {
+        projects: Projects
+        folders: Folders
+        projectTemplates: Projects
+    }
     [Main.OVERLAYS]: Overlays
     [Main.TEMPLATES]: Templates
     [Main.EVENTS]: { [key: string]: Event }
@@ -398,13 +523,26 @@ export interface MainReturnPayloads {
     [Main.GET_GRAPHICS_DEVICES]: Promise<{ value: string; label: string }[]>
     [Main.GET_PERFORMANCE_METRICS]: PerformanceMetrics
     [Main.GET_WINDOWS]: Promise<{ name: string; id: string }[]>
-    [Main.DOES_MEDIA_EXIST]: Promise<{ path: string; exists: boolean; creationTime?: number }>
-    [Main.GET_THUMBNAIL]: Promise<{ output: string; input: string; size: number }>
+    [Main.DOES_MEDIA_EXIST]: Promise<{
+        path: string
+        exists: boolean
+        creationTime?: number
+    }>
+    [Main.GET_THUMBNAIL]: Promise<{
+        output: string
+        input: string
+        size: number
+    }>
     // [Main.PDF_TO_IMAGE]: Promise<string[]>
     [Main.READ_EXIF]: Promise<{ id: string; exif: ExifData | undefined }>
     [Main.MEDIA_CODEC]: Promise<MediaCodecInfo>
     [Main.MEDIA_TRACKS]: Promise<{ path: string; tracks: Subtitle[] }>
-    [Main.MEDIA_IS_DOWNLOADED]: Promise<{ path: string; buffer: Buffer | null; protectedUrl?: string | null; isDownloading?: boolean } | null>
+    [Main.MEDIA_IS_DOWNLOADED]: Promise<{
+        path: string
+        buffer: Buffer | null
+        protectedUrl?: string | null
+        isDownloading?: boolean
+    } | null>
     // [Main.MEDIA_BASE64]: { id: string; content: string }[]
     [Main.READ_AUDIO_METADATA]: Promise<any>
     [Main.CAPTURE_SLIDE]: Promise<{ base64: string } | null>
@@ -412,22 +550,41 @@ export interface MainReturnPayloads {
     [Main.GET_MIDI_OUTPUTS]: { name: string }[]
     [Main.GET_MIDI_INPUTS]: { name: string }[]
     [Main.GET_HID_DEVICES]: Promise<any[]>
-    [Main.GET_LYRICS]: Promise<{ lyrics: string; source: string; title: string; artist: string }>
+    [Main.GET_LYRICS]: Promise<{
+        lyrics: string
+        source: string
+        title: string
+        artist: string
+    }>
     [Main.SEARCH_LYRICS]: Promise<LyricSearchResult[]>
     [Main.GET_SIMILAR]: { path: string; name: string }[]
     [Main.RESTORE_CLOUD_BACKUP]: Promise<{ success: boolean; error?: string }>
     [Main.MEDIA_FOLDER_COPY]: Promise<boolean>
-    [Main.LOCATE_MEDIA_FILE]: Promise<{ path: string; hasChanged: boolean } | null>
+    [Main.LOCATE_MEDIA_FILE]: Promise<{
+        path: string
+        hasChanged: boolean
+    } | null>
     [Main.GET_MEDIA_FOLDER_PATH]: string
     [Main.READ_BIBLES_FOLDER]: { path: string; name: string }[]
-    [Main.FILE_INFO]: { path: string; stat: Stats; extension: string; folder: boolean } | null
+    [Main.FILE_INFO]: {
+        path: string
+        stat: Stats
+        extension: string
+        folder: boolean
+    } | null
     [Main.READ_FOLDER]: Promise<{ [key: string]: FileFolder }>
     [Main.READ_FILE]: { content: string }
     // SYNC
     [Main.CAN_SYNC]: Promise<boolean>
     [Main.GET_TEAMS]: Promise<{ id: string; churchId: string; name: string }[]>
     [Main.CLOUD_DATA]: Promise<boolean>
-    [Main.CLOUD_SYNC]: Promise<{ success?: boolean; error?: string; changedFiles?: any[]; downloadedShowIds?: string[]; replacedShows?: string[] }>
+    [Main.CLOUD_SYNC]: Promise<{
+        success?: boolean
+        error?: string
+        changedFiles?: any[]
+        downloadedShowIds?: string[]
+        replacedShows?: string[]
+    }>
     [Main.GET_CONVERSATION_ID]: Promise<string | null>
     [Main.SEND_SOCKET_MESSAGE]: Promise<boolean>
     [Main.S3_SYNC_GET_CONFIG]: S3PublicConfig | null
@@ -437,13 +594,37 @@ export interface MainReturnPayloads {
     [Main.PROVIDER_DISCONNECT]: { success: boolean }
     [Main.PROVIDER_FETCH_FOLDERS]: Promise<PCOFolderTreeNode[]>
     [Main.PCO_FETCH_SERVICE_TREE]: Promise<PCOFolderTreeNode[]>
-    [Main.PCO_CHECK_PLANS]: Promise<{ planId: string; updatedAt: string; itemsCount: number; missing?: boolean }[]>
-    [Main.PCO_LIVE_GET]: Promise<{ liveId: string | null; liveChannel: string | null; orgId: string | null; liveStartAt: string | null; liveEndAt: string | null; length: number | null; isPreService: boolean; serviceStartAt: string | null; serviceEndAt: string | null } | null>
-    [Main.PCO_PUSHER_AUTH]: Promise<{ auth: string; channel_data?: string } | null>
+    [Main.PCO_CHECK_PLANS]: Promise<
+        {
+            planId: string
+            updatedAt: string
+            itemsCount: number
+            missing?: boolean
+        }[]
+    >
+    [Main.PCO_LIVE_GET]: Promise<{
+        liveId: string | null
+        liveChannel: string | null
+        orgId: string | null
+        liveStartAt: string | null
+        liveEndAt: string | null
+        length: number | null
+        isPreService: boolean
+        serviceStartAt: string | null
+        serviceEndAt: string | null
+    } | null>
+    [Main.PCO_PUSHER_AUTH]: Promise<{
+        auth: string
+        channel_data?: string
+    } | null>
     [Main.ONSTAGE_GET_TEAMS]: Promise<{ id: string; name: string; current: boolean }[]>
     [Main.ONSTAGE_SWITCH_TEAM]: Promise<{ success: boolean }>
     // Content Library
-    [Main.GET_CONTENT_PROVIDERS]: { providerId: ContentProviderId; displayName: string; hasContentLibrary: boolean }[]
+    [Main.GET_CONTENT_PROVIDERS]: {
+        providerId: ContentProviderId
+        displayName: string
+        hasContentLibrary: boolean
+    }[]
     [Main.GET_CONTENT_LIBRARY]: Promise<ContentLibraryCategory[]>
     [Main.GET_PROVIDER_CONTENT]: Promise<ContentFile[]>
     [Main.CHECK_MEDIA_LICENSE]: Promise<MediaLicense | null>
@@ -465,12 +646,49 @@ export interface MainReturnPayloads {
     [Main.AI_GET_STATUS]: Promise<{ [key: string]: EngineStatus }>
     [Main.AI_SETUP]: Promise<boolean>
     [Main.AI_SET_KEY]: Promise<boolean>
-    [Main.AI_LLM_COMPLETE]: Promise<{ text: string; error?: string; code?: string; retryAfter?: number }>
+    [Main.AI_LLM_COMPLETE]: Promise<{
+        text: string
+        error?: string
+        code?: string
+        retryAfter?: number
+    }>
     // Presenter Share
-    [Main.PRESENTER_STATUS]: { running: boolean; host: string; port: number; shares: Array<{ id: string; label: string; createdAt: number; expiresAt: number; revokedAt: number | null; remainingText: string }>; funnel: { port: number; active: boolean; publicUrl: string; enableCmd: string; disableCmd: string; statusCmd: string; warning: string } }
-    [Main.PRESENTER_START]: Promise<{ ok: boolean; host?: string; port?: number; error?: string }>
+    [Main.PRESENTER_STATUS]: {
+        running: boolean
+        host: string
+        port: number
+        shares: Array<{
+            id: string
+            label: string
+            createdAt: number
+            expiresAt: number
+            revokedAt: number | null
+            remainingText: string
+        }>
+        funnel: {
+            port: number
+            active: boolean
+            publicUrl: string
+            enableCmd: string
+            disableCmd: string
+            statusCmd: string
+            warning: string
+        }
+    }
+    [Main.PRESENTER_START]: Promise<{
+        ok: boolean
+        host?: string
+        port?: number
+        error?: string
+    }>
     [Main.PRESENTER_STOP]: Promise<{ ok: boolean }>
-    [Main.PRESENTER_CREATE_LINK]: { id: string; label: string; expiresAt: number; remainingText: string; url: string }
+    [Main.PRESENTER_CREATE_LINK]: {
+        id: string
+        label: string
+        expiresAt: number
+        remainingText: string
+        url: string
+    }
     [Main.PRESENTER_REVOKE_LINK]: { ok: boolean }
     [Main.PRESENTER_UPDATE_LIVE]: void
 }

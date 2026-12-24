@@ -1,5 +1,9 @@
 <script lang="ts">
-    import { dictionary, fullColors, groups, labelsDisabled, language, special, timeFormat } from "../../../stores"
+    import { Main } from "../../../../types/IPC/Main"
+    import { sendMain } from "../../../IPC/main"
+    import { autoUpdate, dictionary, fullColors, groups, labelsDisabled, language, special, timeFormat } from "../../../stores"
+    import { listenUpdateStatus, updateStatus } from "../../../utils/updateStatus"
+    import MaterialButton from "../../inputs/MaterialButton.svelte"
     import { getLanguageList, setLanguage, translateText } from "../../../utils/language"
     import { isGroupHidden } from "../../../utils/profile"
     import { sortByName } from "../../helpers/array"
@@ -22,6 +26,15 @@
     // WIP set calendar starting day
     // WIP change date format (DD.MM.YYYY, YYYY-MM-DD)
 
+    listenUpdateStatus()
+    function toggleAutoUpdate(value: boolean) {
+        autoUpdate.set(value)
+        sendMain(Main.AUTO_UPDATE_ENABLED, value)
+    }
+    const updateLabels = { idle: "", checking: "Checking for updates...", available: "Downloading", downloaded: "Update ready: installs when you close My Worship", error: "" }
+    $: updateLabel = $updateStatus.state === "available" && $updateStatus.url ? "New version available" : updateLabels[$updateStatus.state]
+    $: updateText = $updateStatus.state === "error" ? $updateStatus.message || "" : `${updateLabel}${$updateStatus.version ? ` v${$updateStatus.version}` : ""}`
+
     $: groupsString = updateGroups($groups, $dictionary)
     function updateGroups(groups: any, _updater: any) {
         const groupsList: { label: string; color: string }[] = []
@@ -43,6 +56,14 @@
 <MaterialToggleSwitch label="settings.use24hClock" checked={$timeFormat === "24"} on:change={(e) => timeFormat.set(e.detail ? "24" : "12")} />
 <MaterialToggleSwitch label="settings.disable_labels" checked={$labelsDisabled} defaultValue={false} on:change={(e) => labelsDisabled.set(e.detail)} />
 <MaterialToggleSwitch label="settings.full_colors" checked={$fullColors} defaultValue={false} on:change={(e) => fullColors.set(e.detail)} />
+
+<!-- UPDATES -->
+<Title label="Updates" icon="download" />
+<MaterialToggleSwitch label="Automatic updates" checked={$autoUpdate} defaultValue={true} on:change={(e) => toggleAutoUpdate(e.detail)} />
+<MaterialButton variant="outlined" icon="refresh" disabled={!$autoUpdate || $updateStatus.state === "checking"} on:click={() => sendMain(Main.AUTO_UPDATE)}>Check for updates</MaterialButton>
+{#if updateText}
+    <div style="font-size: 0.8em;opacity: 0.8;margin-top: 4px;">{updateText}</div>
+{/if}
 
 <!-- SLIDES -->
 

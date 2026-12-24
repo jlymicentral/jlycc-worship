@@ -19,6 +19,7 @@ import {
     activeProject,
     ai,
     alertUpdates,
+    autoUpdate,
     audioChannelsData,
     audioEffectPresets,
     audioEffects,
@@ -186,13 +187,23 @@ export function updateSettings(data: any) {
     const disabled = data.disabledServers || {}
     if (disabled.remote === undefined) disabled.remote = false
     if (disabled.stage === undefined) disabled.stage = false
-    const customPorts: { [key: string]: number } = data.ports || { remote: 5510, stage: 5511 }
-    sendMain(Main.START, { ports: customPorts, max: data.maxConnections === undefined ? 10 : data.maxConnections, disabled, data: get(serverData) })
+    const customPorts: { [key: string]: number } = data.ports || {
+        remote: 5510,
+        stage: 5511
+    }
+    sendMain(Main.START, {
+        ports: customPorts,
+        max: data.maxConnections === undefined ? 10 : data.maxConnections,
+        disabled,
+        data: get(serverData)
+    })
 }
 
 // pre v1.6.1
 function convertTriggersToActions(data: any) {
-    const triggers: { [key: string]: { name: string; type: "http"; value: string } } = data.triggers || {}
+    const triggers: {
+        [key: string]: { name: string; type: "http"; value: string }
+    } = data.triggers || {}
     if (!Object.keys(triggers).length) return data
 
     let tagId = "triggertag"
@@ -211,7 +222,16 @@ function convertTriggersToActions(data: any) {
     const actions = data.midiIn || {}
     Object.entries(triggers).forEach(([key, trigger]) => {
         let emitterId = uid()
-        data.emitters[emitterId] = { name: "Trigger: " + trigger.name, type: "http", signal: { url: trigger.value, method: "GET", contentType: "", payload: "" } }
+        data.emitters[emitterId] = {
+            name: "Trigger: " + trigger.name,
+            type: "http",
+            signal: {
+                url: trigger.value,
+                method: "GET",
+                contentType: "",
+                payload: ""
+            }
+        }
         let triggerId = "emit_action:" + uid(5)
 
         actions[key] = {
@@ -312,6 +332,10 @@ const updateList: { [key in SaveListSettings | SaveListSyncedSettings]: any } = 
         // make sure "special" is set before checking
         setTimeout(() => checkForUpdates(get(version)), 50)
     },
+    autoUpdate: (v: any) => {
+        autoUpdate.set(v !== false)
+        sendMain(Main.AUTO_UPDATE_ENABLED, v !== false)
+    },
     autoOutput: (v: any) => autoOutput.set(v),
     maxConnections: (v: any) => maxConnections.set(v),
     ports: (v: any) => ports.set(v),
@@ -321,7 +345,11 @@ const updateList: { [key in SaveListSettings | SaveListSyncedSettings]: any } = 
 
         if (v?.companion?.enabled) {
             setTimeout(() => {
-                sendMain(Main.WEBSOCKET_START, { port: get(ports).companion, password: v.companion.password, allowLan: v.companion.allowLan === true })
+                sendMain(Main.WEBSOCKET_START, {
+                    port: get(ports).companion,
+                    password: v.companion.password,
+                    allowLan: v.companion.allowLan === true
+                })
             }, 3000)
         }
     },
@@ -412,7 +440,6 @@ const updateList: { [key in SaveListSettings | SaveListSyncedSettings]: any } = 
     customMetadata: (v: any) => customMetadata.set(v),
     special: (v: any) => {
         if (v.capitalize_words === undefined) v.capitalize_words = "Jesus, Lord" // God
-        if (v.autoUpdates) sendMain(Main.AUTO_UPDATE)
         // don't backup when just initialized (or reset)
         if (!v.autoBackupPrevious) v.autoBackupPrevious = Date.now()
         if (v.startupProjectsList) {
@@ -427,7 +454,10 @@ const updateList: { [key in SaveListSettings | SaveListSyncedSettings]: any } = 
 
         // DEPRECATED (migrate)
         if (v.pcoLocalAlways) {
-            contentProviderData.update((a) => ({ ...a, planningcenter: { localAlways: true } }))
+            contentProviderData.update((a) => ({
+                ...a,
+                planningcenter: { localAlways: true }
+            }))
             delete v.pcoLocalAlways
         }
 
@@ -462,7 +492,11 @@ const updateList: { [key in SaveListSettings | SaveListSyncedSettings]: any } = 
     timecode: (v: any) => timecode.set(v),
     // @ts-ignore - DEPERACTED (migrate)
     chumsSyncCategories: (v: any) => {
-        if (v?.length > 1) contentProviderData.set({ ...get(contentProviderData), churchApps: { syncCategories: v } })
+        if (v?.length > 1)
+            contentProviderData.set({
+                ...get(contentProviderData),
+                churchApps: { syncCategories: v }
+            })
     },
     contentProviderData: (v: any) => contentProviderData.set(v),
     providerItemLinks: (v: any) => providerItemLinks.set(v || {}),

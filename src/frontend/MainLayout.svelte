@@ -8,6 +8,7 @@
     import ProfileChangerMenu from "./components/main/ProfileChangerMenu.svelte"
     import Tipbar from "./components/main/Tipbar.svelte"
     import Top from "./components/main/Top.svelte"
+    import UpdateBanner from "./components/main/UpdateBanner.svelte"
     import Preview from "./components/output/preview/Preview.svelte"
     import SettingsTabs from "./components/settings/SettingsTabs.svelte"
     import Projects from "./components/show/Projects.svelte"
@@ -33,6 +34,7 @@
 </script>
 
 <div class="column">
+    <UpdateBanner />
     {#if !$focusMode}
         <Top {isWindows} />
     {/if}
