@@ -31,6 +31,7 @@ export interface AiSuggestion {
 // models
 
 export interface EngineStatus {
+    updateAvailable?: boolean // works, but a newer model can be downloaded
     ready: boolean
     error?: string
     unsupported?: boolean

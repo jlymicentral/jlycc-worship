@@ -113,11 +113,13 @@ export async function bibleFastAllVerses(known: string): Promise<{ ids: string; 
 }
 
 // voice commands act on the verse that is on screen, which the operator may have changed by hand
-export function bibleFastSync(active: { reference?: { book: number | string; chapters: (number | string)[]; verses: (number | string)[][] } } | null): boolean {
+export function bibleFastSync(active: { id?: string; reference?: { book: number | string; chapters: (number | string)[]; verses: (number | string)[][] } } | null): boolean {
     const r = active?.reference
     const verses = (r?.verses?.[0] || []).map(Number).filter(Boolean)
     if (!r || !verses.length) return false
     current = { book: Number(r.book), chapter: Number(r.chapters[0]), verses }
+    // keep the translation that is on the screen, not the one being browsed
+    if (active?.id && localIds().includes(active.id)) setDrawerTabData("scripture", active.id)
     return true
 }
 

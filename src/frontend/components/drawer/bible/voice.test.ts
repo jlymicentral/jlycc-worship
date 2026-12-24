@@ -146,3 +146,24 @@ describe("commands", () => {
         expect(say(make(), "in English please")).toEqual([{ kind: "version", want: "english", suggest: false }])
     })
 })
+
+describe("two numbers in ordinary talk (QA job 297)", () => {
+    const talk = ["we have acts two three times a week", "in the first service john two three people got saved", "there were numbers two three of them", "mark one two three", "bilang isa dalawa tatlo", "the song one two"]
+    it.each(talk)("only suggests: %s", (line) => {
+        expect(refs(say(make(), line))).toEqual([])
+    })
+    it.each([
+        ["John three sixteen", "John 3:16"],
+        ["turn to John three sixteen", "John 3:16"],
+        ["please open your bibles to Acts two thirty eight", "Acts 2:38"],
+        ["in the book we read John chapter three verse sixteen", "John 3:16"],
+        ["Juan tatlo labing anim", "John 3:16"],
+    ])("still shows a spoken reference: %s", (line, ref) => {
+        expect(refs(say(make(), line))).toEqual([ref])
+    })
+    it("a suggestion does not block the same verse said properly", () => {
+        const v = make()
+        say(v, "in the first service john two three people got saved", 1000)
+        expect(refs(say(v, "John chapter two verse three", 20_000))).toEqual(["John 2:3"])
+    })
+})

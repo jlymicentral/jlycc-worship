@@ -2,7 +2,7 @@ import { get } from "svelte/store"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const shown: string[] = []
-vi.mock("./bibleFast", () => ({ bibleFastEnter: vi.fn(async (ref: string) => void shown.push(ref)), bibleFastAllVerses: vi.fn(async () => null) }))
+vi.mock("./bibleFast", () => ({ bibleFastEnter: vi.fn(async (ref: string) => void shown.push(ref)), bibleFastAllVerses: vi.fn(async () => null), bibleFastSync: vi.fn(() => true), bibleFastStep: vi.fn(async () => void shown.push("STEP")) }))
 vi.mock("../../actions/apiHelper", () => ({ selectSlideByIndex: vi.fn(async (d: any) => void shown.push(`${d.showId}#${d.index}`)) }))
 vi.mock("../../output/clear", () => ({ clearAll: vi.fn(() => void shown.push("CLEAR")) }))
 vi.mock("../../helpers/setShow", () => ({ loadShows: vi.fn(async () => {}) }))
@@ -10,7 +10,7 @@ let layoutRefs: any[] = []
 vi.mock("../../helpers/shows", () => ({ _show: () => ({ layouts: () => ({ ref: () => [layoutRefs] }) }) }))
 vi.mock("../../../utils/common", () => ({ newToast: vi.fn() }))
 
-import { ai, outputs, shows, showsCache } from "../../../stores"
+import { activeScripture, ai, outputs, shows, showsCache } from "../../../stores"
 import { failSafeActive } from "../../output/failSafe"
 import { acceptSuggestion, autopilotIngest, autopilotLog, autopilotMode, autopilotPausedUntil, autopilotReplay, autopilotSuggestion, isAutopilotPaused, killAutopilot, pauseForManualAction, restoreAutopilotMode, setAutopilotMode, undoLogEntry } from "./autopilot"
 
@@ -210,5 +210,57 @@ describe("auto-show setting", () => {
         expect(get(autopilotMode)).toBe("off")
         restoreAutopilotMode()
         expect(get(autopilotMode)).toBe("suggest")
+    })
+})
+
+describe("QA job 297", () => {
+    const onScreen = (slide: any) => outputs.set({ main: { enabled: true, out: { slide } } } as any)
+    const psalm = "bless the lord o my soul and all that is within me bless his holy name"
+    const withPsalm = async () => {
+        const { bibleFastAllVerses } = await import("./bibleFast")
+        ;(bibleFastAllVerses as any).mockResolvedValueOnce({ ids: "psalm", list: [{ book: 19, chapter: 103, verse: 1, text: psalm }] })
+        setAutopilotMode("auto")
+        await flush()
+    }
+
+    it("next verse steps from the verse on the output, not from the one only browsed", async () => {
+        const { bibleFastSync } = await import("./bibleFast")
+        const sent = { id: "kjv", reference: { book: 43, chapters: [3], verses: [[16]] } }
+        activeScripture.set({ id: "kjv", reference: { book: 45, chapters: [8], verses: [[1]] } }) // single click in the Bible tab
+        onScreen({ id: "temp", scripture: sent })
+        setAutopilotMode("auto")
+        say("next verse")
+        await flush()
+        expect(bibleFastSync).toHaveBeenLastCalledWith(sent)
+    })
+
+    it("quoted words do not replace a song that is on the screen", async () => {
+        await withPsalm()
+        shows.set({ s1: { name: "Bless the Lord" } } as any)
+        onScreen({ id: "s1", index: 0 })
+        say(psalm)
+        await flush()
+        expect(shown).toEqual([])
+        expect(get(autopilotSuggestion)?.label).toBe("Psalms 103:1")
+        shows.set({})
+    })
+
+    it("quoted words still auto-show when no song is up", async () => {
+        const { bibleFastAllVerses } = await import("./bibleFast")
+        ;(bibleFastAllVerses as any).mockResolvedValueOnce({ ids: "isa", list: [{ book: 23, chapter: 40, verse: 8, text: "the grass withereth the flower fadeth but the word of our god shall stand for ever" }] })
+        setAutopilotMode("auto")
+        await flush()
+        say("the grass withereth the flower fadeth but the word of our god shall stand for ever")
+        await flush()
+        expect(shown).toEqual(["Isaiah 40:8"])
+    })
+
+    it("Off then On does not bring back a held verse", async () => {
+        setAutopilotMode("auto")
+        say("Romans chapter eight verse twenty")
+        killAutopilot()
+        setAutopilotMode("auto")
+        await new Promise((r) => setTimeout(r, 1100))
+        expect(shown).toEqual([])
     })
 })

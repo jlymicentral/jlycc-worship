@@ -650,6 +650,7 @@ export interface OutSlide {
     pages?: number // PDF
     screen?: { id: string; name?: string } // PPT
 
+    scripture?: { id: string; reference: { book: number | string; chapters: (number | string)[]; verses: (number | string)[][] } } // the verse this scripture slide shows
     instant?: boolean // cut without a transition (spoken verses)
     translations?: number // scripture translations count (for style template)
     attributionString?: string // scripture custom attributionString

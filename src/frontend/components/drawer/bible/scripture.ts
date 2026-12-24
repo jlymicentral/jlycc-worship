@@ -343,7 +343,8 @@ export async function playScripture(instant = false): Promise<boolean> {
 
     const [previousSlides, nextSlides] = await Promise.all([getPreviousSlides(), getNextSlides()])
 
-    setOutput("slide", { id: "temp", categoryId, tempItems, previousSlides, nextSlides, attributionString, translations: biblesContent.length, settings, customDynamicValues: slideDynamicValues[0], ...(instant && { instant }) })
+    const scripture = { id: categoryId, reference: { book: biblesContent[0].bookId, chapters: selectedChapters, verses: selectedVerses } }
+    setOutput("slide", { id: "temp", scripture, categoryId, tempItems, previousSlides, nextSlides, attributionString, translations: biblesContent.length, settings, customDynamicValues: slideDynamicValues[0], ...(instant && { instant }) })
 
     // track
     const reference = `${biblesContent[0].book} ${fullReferenceRange || biblesContent[0].chapters[0]}`.trim()

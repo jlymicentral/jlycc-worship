@@ -4,7 +4,7 @@ import { clearAll } from "../../output/clear"
 import { selectSlideByIndex } from "../../actions/apiHelper"
 import { loadShows } from "../../helpers/setShow"
 import { _show } from "../../helpers/shows"
-import { activeScripture, ai, outputs, shows, showsCache } from "../../../stores"
+import { ai, outputs, shows, showsCache } from "../../../stores"
 import { newToast } from "../../../utils/common"
 import { createAutopilot, toDetectFn, type AutopilotEvent, type SongInput } from "./autopilotCore"
 import { bibleFastAllVerses, bibleFastEnter, bibleFastStep, bibleFastSync, bibleFastVersion } from "./bibleFast"
@@ -18,7 +18,7 @@ export type AutopilotMode = "off" | "suggest" | "auto"
 export const MANUAL_PAUSE_MS = 30_000
 
 // voice commands, and `suggest` = not sure enough to put on screen by itself
-export type LiveEvent = (AutopilotEvent | { kind: "step"; at: number; dir: 1 | -1 } | { kind: "version"; at: number; want: string }) & { suggest?: boolean }
+export type LiveEvent = (AutopilotEvent | { kind: "step"; at: number; dir: 1 | -1 } | { kind: "version"; at: number; want: string }) & { suggest?: boolean; quoted?: boolean }
 
 export interface AutopilotLogEntry {
     id: number
@@ -68,6 +68,7 @@ export function setAutopilotMode(mode: AutopilotMode) {
     autopilotMode.set(mode)
     autopilotSuggestion.set(null)
     lastActionSig = null
+    cancelHeld()
     if (mode === "off") return
     if (get(ai).autopilotMode !== mode) ai.update((a) => ({ ...a, autopilotMode: mode }))
     autopilotPausedUntil.set(0)
@@ -130,11 +131,11 @@ export async function refreshAutopilotSongs() {
 }
 
 // what the first audience output shows now (id, layout, slide index): used to restore on Undo and to notice manual changes
-type OutSlide = { id?: string; layout?: string; index?: number } | null
+type OutSlide = { id?: string; layout?: string; index?: number; scripture?: Parameters<typeof bibleFastSync>[0] } | null
 export function currentOutSlide(): OutSlide {
     const first: any = Object.values(get(outputs)).find((o: any) => o.enabled && !o.stageOutput)
     const slide = first?.out?.slide
-    return slide ? { id: slide.id, layout: slide.layout, index: slide.index } : null
+    return slide ? { id: slide.id, layout: slide.layout, index: slide.index, scripture: slide.scripture } : null
 }
 const sig = (s: OutSlide) => (s ? `${s.id}|${s.layout}|${s.index}` : "none")
 let lastActionSig: string | null = null // output right after autopilot's last action
@@ -153,7 +154,8 @@ async function perform(e: LiveEvent) {
     }
     if (e.kind === "step" || e.kind === "version") {
         // both work on the verse that is on the screen now, however it got there
-        if (currentOutSlide()?.id !== "temp" || !bibleFastSync(get(activeScripture))) return addLog({ kind: e.kind, label: labelOf(e), status: "skipped", reason: "no verse on screen" })
+        const onScreen = currentOutSlide()
+        if (onScreen?.id !== "temp" || !bibleFastSync(onScreen.scripture || null)) return addLog({ kind: e.kind, label: labelOf(e), status: "skipped", reason: "no verse on screen" })
         const problem = e.kind === "version" ? await bibleFastVersion(e.want) : (await bibleFastStep(e.dir, true), "")
         if (problem) {
             newToast(problem)
@@ -180,6 +182,12 @@ async function perform(e: LiveEvent) {
 let queue: Promise<unknown> = Promise.resolve()
 const enqueue = (fn: () => Promise<unknown>) => (queue = queue.then(fn).catch(() => {}))
 
+// singing a psalm must not replace the lyrics with the verse it quotes
+function songUp(at: number) {
+    const show: any = get(shows)[currentOutSlide()?.id || ""]
+    return (!!show && !show.reference?.type) || brain.following(at)
+}
+
 async function handle(e: LiveEvent, dryRun = false) {
     const label = labelOf(e)
     if (dryRun) return addLog({ kind: e.kind, label, status: "test", reason: "test, nothing shown" })
@@ -190,7 +198,7 @@ async function handle(e: LiveEvent, dryRun = false) {
     // a blocked verse is not committed, so the pastor saying it again after the block is lifted still works
     if (get(failSafeActive)) return addLog({ kind: e.kind, label, status: "skipped", reason: "fail-safe is on" })
     if (isAutopilotPaused()) return addLog({ kind: e.kind, label, status: "skipped", reason: "paused after a manual action" })
-    if (mode === "suggest" || e.suggest) {
+    if (mode === "suggest" || e.suggest || (e.quoted && songUp(e.at))) {
         const id = nextId++
         autopilotSuggestion.set({ id, event: e, label })
         addLog({ kind: e.kind, label, status: "suggested" })
@@ -206,7 +214,7 @@ async function handle(e: LiveEvent, dryRun = false) {
 function toEvent(h: VoiceHit, at: number): LiveEvent {
     if (h.kind === "step") return { kind: "step", at, dir: h.dir, suggest: h.suggest }
     if (h.kind === "version") return { kind: "version", at, want: h.want, suggest: h.suggest }
-    return { kind: "verse", at, reference: h.reference, key: h.key, confidence: h.confidence, suggest: h.suggest }
+    return { kind: "verse", at, reference: h.reference, key: h.key, confidence: h.confidence, suggest: h.suggest, quoted: h.quoted }
 }
 
 function dispatch(hits: VoiceHit[], at: number) {

@@ -10,7 +10,7 @@ export interface QuoteVerse {
     text: string
 }
 
-export type VoiceHit = { kind: "verse"; reference: string; key: string; confidence: number; suggest: boolean; hold: number /* ms to wait for the rest of the number, 0 = show now */ } | { kind: "step"; dir: 1 | -1; suggest: boolean } | { kind: "version"; want: string; suggest: boolean }
+export type VoiceHit = { kind: "verse"; reference: string; key: string; confidence: number; suggest: boolean; hold: number /* ms to wait for the rest of the number, 0 = show now */; quoted?: boolean } | { kind: "step"; dir: 1 | -1; suggest: boolean } | { kind: "version"; want: string; suggest: boolean }
 
 const DEDUPE_MS = 60_000
 const NEW_LINE_MS = 3000 // this long with no words: what came before is another sentence
@@ -92,6 +92,10 @@ const TENS = "twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety"
 const TWO_NUMBERS = new RegExp(`\\b(?:verse|ver se|ver|talata)\\s+(?:(?:${TENS})\\s+)?(?:${BELOW_TWENTY})\\s+(?:${BELOW_TWENTY}|${TENS})\\b`)
 // "verse one verse twelve": the speaker corrected themselves, or a word was misheard
 const TWO_VERSES = /\b(verse|ver se)\b.*\b(verse|ver se)\b/
+// books whose name is also an everyday word: without "chapter" or "verse" they must be said on their own
+const EVERYDAY = /^(Job|Mark|Acts|Numbers|Judges|Song of Solomon|John) /
+const REF_WORD = /\b(chapter|kabanata|verses?|ver|talata|bersikulo)\b/
+const LEAD_IN = /^((ok|okay|and|so|now|amen|please|po|next|lets|let|us|turn|go|open|read|with|me|your|bibles?|to|in|sa|ang|basahin|natin|buksan) ?)*$/
 const DIGIT: Record<string, string> = { one: "1 ", two: "2 ", three: "3 " }
 const numbered = (text: string, pattern: RegExp) => text.replace(pattern, (_, n: string) => DIGIT[n])
 
@@ -133,6 +137,17 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
         return before === undefined || at - before >= DEDUPE_MS
     }
 
+    function inSentence(text: string, reference: string, key: string, closed: boolean) {
+        if (!EVERYDAY.test(reference) || REF_WORD.test(text)) return false
+        const all = text.split(" ")
+        const last = all[all.length - 1]
+        // words after it: a count going on, or a sentence that is not the next reference
+        if (options.detect(all.slice(0, -1).join(" "))?.key === key && !(closed && BOOKS.some((b) => b.name.toLowerCase().endsWith(last)))) return true
+        let start = all.length - 1
+        while (start > 0 && options.detect(all.slice(start).join(" "))?.key !== key) start--
+        return !LEAD_IN.test(all.slice(Math.max(0, all.length - sincePause), start).join(" "))
+    }
+
     function reference(settled: boolean, at: number): VoiceHit | null {
         const plain = numbered(line.join(" ").toLowerCase(), NUMBERED)
         // "one John" may be First John or "that one, John ...": offer it, never show it by itself
@@ -148,12 +163,14 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
         // the engine can drop the "one" of "one John"
         if (/^[123] John /.test(hit.reference)) heardNumberedJohn = true
         const maybeNumbered = heardNumberedJohn && /^John [1-5]:/.test(hit.reference)
+        const suggest = maybeNumbered || inSentence(text, hit.reference, hit.key, !!closed) || TWO_VERSES.test(text) || TWO_NUMBERS.test(text) || text !== plain || (/:1$/.test(hit.reference) && /\bone\b/.test(text) && !VERSE_WORD.test(text))
         if (!hold) {
             line = closed ? [last] : [] // the word that closed it may be the next book
             spokenRefAt = at
-            if (!fire(hit.key, at)) return null
+            // an offer does not count as shown: said properly, the same verse still goes out
+            if (suggest ? at - (shown.get(hit.key) ?? -Infinity) < DEDUPE_MS : !fire(hit.key, at)) return null
         }
-        return { kind: "verse", reference: hit.reference, key: hit.key, confidence: hit.confidence, suggest: maybeNumbered || TWO_VERSES.test(text) || TWO_NUMBERS.test(text) || text !== plain || (/:1$/.test(hit.reference) && /\bone\b/.test(text) && !VERSE_WORD.test(text)), hold }
+        return { kind: "verse", reference: hit.reference, key: hit.key, confidence: hit.confidence, suggest, hold }
     }
 
     function quote(at: number): VoiceHit | null {
@@ -171,7 +188,7 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
             offered.add(key)
         }
         const reference = formatReference({ book: BOOKS[bookIndex].name, chapter: verse.chapter, startVerse: verse.verse, endVerse: verse.verse })
-        return { kind: "verse", reference, key, confidence: sure ? 0.9 : 0.6, suggest: !sure, hold: 0 }
+        return { kind: "verse", reference, key, confidence: sure ? 0.9 : 0.6, suggest: !sure, hold: 0, quoted: true }
     }
 
     function gap(at: number) {
@@ -197,6 +214,7 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
             offered.clear()
             heardNumberedJohn = false
             peekedAt = 0
+            spokenRefAt = -Infinity
         },
         // a partial (not yet committed) result: only commands are safe to act on this early
         peek(partial: string, at: number): VoiceHit[] {

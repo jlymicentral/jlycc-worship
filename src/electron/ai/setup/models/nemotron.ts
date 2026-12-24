@@ -23,10 +23,14 @@ export const NEMOTRON_VAD_FILE = "silero_vad.onnx"
 const NEMOTRON_VAD_SHA256 = "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
 const VAD_MODEL_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
 
+// the 1120 ms model that 0.6.6 installed: it still works, so it stays until the new one is fully downloaded
+const PREVIOUS_REVISION = "cba1c96ca5ef0e8393b50584ae153a79145dc492"
+const PREVIOUS_ENCODER_SHA256 = "2fff2166acaa535bd969fb223c1f0783d71029f143cb298bc54c2afe85abf772"
+
 const PINNED_FILES = [...Object.values(NEMOTRON_MODEL_FILES), { file: NEMOTRON_VAD_FILE, sha256: NEMOTRON_VAD_SHA256 }]
 const STAMP_FILE = "model.json"
 
-export type ModelIntegrity = "ok" | "missing" | "outdated"
+export type ModelIntegrity = "ok" | "previous" | "missing" | "outdated"
 
 export class NemotronSetupManager {
     static isPlatformSupported(): boolean {
@@ -48,6 +52,7 @@ export class NemotronSetupManager {
         const jobs = [...Object.values(NEMOTRON_MODEL_FILES).map((entry) => ({ url: `${MODEL_BASE_URL}/${entry.file}`, ...entry })), { url: VAD_MODEL_URL, file: NEMOTRON_VAD_FILE, sha256: NEMOTRON_VAD_SHA256 }]
         const digests: Record<string, string> = {}
         let completedBytes = 0
+        const staged: string[] = [] // downloaded next to the old file, swapped in only when all are good
 
         for (const job of jobs) {
             const target = path.join(outputFolder, job.file)
@@ -59,12 +64,12 @@ export class NemotronSetupManager {
                     completedBytes += fs.statSync(target).size
                     continue
                 }
-                dlm.safeUnlink(target)
             }
 
+            const fresh = `${target}.new`
             const base = completedBytes
             try {
-                await dlm.downloadFile(job.url, target, {
+                await dlm.downloadFile(job.url, fresh, {
                     onProgress: (bytes) => {
                         sendToMain(ToMain.MEDIA_DOWNLOAD_PROGRESS, {
                             url: dlm.key,
@@ -76,9 +81,9 @@ export class NemotronSetupManager {
                     }
                 })
 
-                const digest = await dlm.computeSha256(target)
+                const digest = await dlm.computeSha256(fresh)
                 if (digest !== job.sha256) {
-                    dlm.safeUnlink(target)
+                    dlm.safeUnlink(fresh)
                     throw new Error(`Downloaded ${job.file} failed checksum verification`)
                 }
                 digests[job.file] = digest
@@ -86,7 +91,8 @@ export class NemotronSetupManager {
                 if (dlm.isAbortError(err)) return { ok: false, error: "Download was cancelled." }
                 return dlm.reportError(`Failed to download Nemotron model: ${dlm.errorMessage(err)}`)
             }
-            completedBytes = base + fs.statSync(target).size
+            completedBytes = base + fs.statSync(fresh).size
+            staged.push(target)
         }
 
         try {
@@ -94,6 +100,12 @@ export class NemotronSetupManager {
         } catch (err) {
             if (dlm.isAbortError(err)) return { ok: false, error: "Download was cancelled." }
             return dlm.reportError(`Failed to download Nemotron runtime: ${dlm.errorMessage(err)}`)
+        }
+
+        try {
+            for (const target of staged) fs.renameSync(`${target}.new`, target)
+        } catch (err) {
+            return dlm.reportError(`Could not replace the speech model. Stop listening and download again: ${dlm.errorMessage(err)}`)
         }
 
         await this.checkIntegrity(outputFolder, digests)
@@ -111,9 +123,11 @@ export class NemotronSetupManager {
     static async checkIntegrity(modelDir: string, knownDigests?: Record<string, string>): Promise<ModelIntegrity> {
         if (!isSherpaRuntimeReady(path.resolve(modelDir, "..", "..", "sherpa-onnx"))) return "missing"
         if (!knownDigests && this.isStampValid(modelDir)) return "ok"
+        if (!knownDigests && this.isStampValid(modelDir, PREVIOUS_REVISION)) return "previous"
 
         const files: Record<string, { sha256: string; size: number; mtimeMs: number }> = {}
         let outdated = false
+        let previous = false
 
         for (const entry of PINNED_FILES) {
             const file = path.join(modelDir, entry.file)
@@ -121,7 +135,8 @@ export class NemotronSetupManager {
 
             const stats = fs.statSync(file)
             const digest = knownDigests?.[entry.file] ?? (await this.getDownloadManager().computeSha256(file))
-            if (digest !== entry.sha256) outdated = true
+            if (entry === NEMOTRON_MODEL_FILES.encoder && digest === PREVIOUS_ENCODER_SHA256) previous = true
+            else if (digest !== entry.sha256) outdated = true
 
             files[entry.file] = { sha256: digest, size: stats.size, mtimeMs: stats.mtimeMs }
         }
@@ -129,21 +144,22 @@ export class NemotronSetupManager {
         if (outdated) return "outdated"
 
         try {
-            fs.writeFileSync(path.join(modelDir, STAMP_FILE), JSON.stringify({ revision: MODEL_REVISION, files }, null, 4))
+            fs.writeFileSync(path.join(modelDir, STAMP_FILE), JSON.stringify({ revision: previous ? PREVIOUS_REVISION : MODEL_REVISION, files }, null, 4))
         } catch (err) {
             console.error("[nemotron] Could not write the model stamp:", err)
         }
-        return "ok"
+        return previous ? "previous" : "ok"
     }
 
-    private static isStampValid(modelDir: string): boolean {
+    private static isStampValid(modelDir: string, revision = MODEL_REVISION): boolean {
         try {
             const stamp = JSON.parse(fs.readFileSync(path.join(modelDir, STAMP_FILE), "utf8"))
-            if (stamp.revision !== MODEL_REVISION || !stamp.files) return false
+            if (stamp.revision !== revision || !stamp.files) return false
 
             return PINNED_FILES.every((entry) => {
                 const stamped = stamp.files[entry.file]
-                if (!stamped || stamped.sha256 !== entry.sha256) return false
+                const expected = revision === PREVIOUS_REVISION && entry === NEMOTRON_MODEL_FILES.encoder ? PREVIOUS_ENCODER_SHA256 : entry.sha256
+                if (!stamped || stamped.sha256 !== expected) return false
                 const stats = fs.statSync(path.join(modelDir, entry.file))
                 return stats.size === stamped.size && stats.mtimeMs === stamped.mtimeMs
             })

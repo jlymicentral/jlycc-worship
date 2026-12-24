@@ -62,6 +62,7 @@ export class LocalModelManager {
             const modelDir = this.getModelDir(engineId)
             const integrity = await manager.checkIntegrity(modelDir)
             if (integrity === "ok") return { ready: true, localPath: modelDir }
+            if (integrity === "previous") return { ready: true, localPath: modelDir, updateAvailable: true }
             return { ready: false, error: `The local model is ${integrity}` }
         }
 

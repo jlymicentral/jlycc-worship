@@ -21,6 +21,7 @@
     let mics: { deviceId: string; label: string }[] = []
     let modelReady: boolean | null = null
     let downloading = false
+    let updateAvailable = false
     let now = Date.now()
 
     const engine = resolveSttEngine()
@@ -56,6 +57,7 @@
     async function checkModel() {
         const status = await requestMain(Main.AI_GET_STATUS, { engineId: engine }).catch(() => null)
         modelReady = status ? !!status[engine]?.ready : null
+        updateAvailable = !!status?.[engine]?.updateAvailable
     }
 
     $: if ($autopilotPanelOpen) {
@@ -150,6 +152,13 @@
             <div class="row">
                 <span>Speech model is missing.</span>
                 <button on:click={downloadModel} disabled={downloading}>{downloading ? `Downloading ${percent}%` : "Download (offline use)"}</button>
+            </div>
+        {/if}
+
+        {#if updateAvailable}
+            <div class="row">
+                <span>A faster speech model is available. The old one works until it is downloaded.</span>
+                <button on:click={downloadModel} disabled={downloading}>{downloading ? `Downloading ${percent}%` : "Download"}</button>
             </div>
         {/if}
 

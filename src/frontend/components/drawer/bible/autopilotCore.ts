@@ -118,7 +118,7 @@ export function createAutopilot(options: AutopilotOptions) {
     const recent: string[] = [] // last transcript lines, for lyric matching
     let current: { song: number; slide: number } | null = null
     let pending: { song: number; slide: number; count: number } | null = null
-    let lastSongMatchAt = 0
+    let lastSongMatchAt = -Infinity
 
     function ingestSong(text: string, at: number): AutopilotEvent | null {
         if (!index) return null
@@ -197,10 +197,15 @@ export function createAutopilot(options: AutopilotOptions) {
         commit(key: string, at: number) {
             lastVerseAt.set(key, at)
         },
+        // lyrics were heard lately, so somebody is singing
+        following(at: number) {
+            return at - lastSongMatchAt <= idleClear
+        },
         reset() {
             lastVerseAt.clear()
             recent.length = 0
             current = pending = null
+            lastSongMatchAt = -Infinity
         },
         // tSec = when it was spoken, nowSec = when we got it (same in a replay)
         ingest(text: string, tSec: number, nowSec: number = tSec): AutopilotEvent[] {
