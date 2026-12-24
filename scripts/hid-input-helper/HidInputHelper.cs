@@ -5,8 +5,8 @@ using System.Threading;
 using System.Windows.Forms;
 
 // Windows does not allow reading keyboard devices (most presentation clickers) as HID devices,
-// so this reads them through Raw Input instead, which also works when FreeShow is not focused.
-// Only devices FreeShow listens to are reported, key presses still reach the focused app.
+// so this reads them through Raw Input instead, which also works when My Worship is not focused.
+// Only devices My Worship listens to are reported, key presses still reach the focused app.
 
 namespace HidInputHelper {
     class Program {

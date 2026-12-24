@@ -20,4 +20,4 @@ Windows NSIS installer output (configured in `config/building/electron-builder.y
 
 Licensed under GPL-3.0 (see [LICENSE](LICENSE)).
 
-Based on FreeShow (GPL-3.0), https://github.com/ChurchApps/FreeShow
+My Worship is based on open-source software released under GPL-3.0. Original project credits are in [NOTICE](NOTICE).

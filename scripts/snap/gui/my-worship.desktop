@@ -1,9 +1,9 @@
 [Desktop Entry]
-Name=FreeShow
-Exec=freeshow %U
+Name=My Worship
+Exec=my-worship %U
 Terminal=false
 Type=Application
 Icon=${SNAP}/meta/gui/icon.png
-StartupWMClass=FreeShow
+StartupWMClass=My Worship
 Comment=Show song lyrics and more for free!
 Categories=AudioVideo;

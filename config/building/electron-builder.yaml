@@ -41,6 +41,8 @@ extraResources:
           - "!*.d.mts"
     - from: public/openapi.json
       to: mcp/openapi.json
+    - LICENSE
+    - NOTICE
 
 # windows
 

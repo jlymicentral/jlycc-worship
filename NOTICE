@@ -1,0 +1,18 @@
+My Worship
+Copyright (C) 2026 JLYCC
+
+My Worship is a modified version of FreeShow 1.6.9-beta.1.
+Original project: https://github.com/ChurchApps/FreeShow
+Original author: Kristoffer Vassbø (2021) and the FreeShow / ChurchApps contributors.
+
+FreeShow is free software released under the GNU General Public License,
+version 3. My Worship is distributed under the same license; the full text is
+in the LICENSE file. There is no warranty, to the extent permitted by law.
+
+Changes: JLYCC has modified the original source since 2026-12-23. This includes
+the name, branding, interface, AI features and online services. The git history
+lists every change. "Upstream issue" and "upstream PR" numbers in source
+comments refer to the original project's repository.
+
+public/assets/soundtouch-processor.js is a modified copy of
+@soundtouchjs/audio-worklet, first modified by the FreeShow project.

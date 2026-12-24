@@ -1,19 +1,15 @@
-name: freeshow
+name: my-worship
 version: PLACEHOLDER
-title: FreeShow
+title: My Worship
 summary: Show song lyrics and more for free!
 description: A dynamic, user-friendly, and open-source presenter built for all of your presentations.
-contact:
-    - dev@freeshow.app
 license: GPL-3.0-or-later
-donation:
-    - https://churchapps.org/partner
 issues:
-    - https://github.com/churchapps/freeshow/issues
+    - https://github.com/jlymicentral/jlycc-worship/issues
 source-code:
-    - https://github.com/churchapps/freeshow
+    - https://github.com/jlymicentral/jlycc-worship
 website:
-    - https://freeshow.app
+    - https://jlycc.org
 platforms:
     amd64:
         build-on: amd64
@@ -40,7 +36,7 @@ layout:
     /usr/share/libdrm:
         bind: $SNAP/usr/share/libdrm
 parts:
-    freeshow:
+    my-worship:
         source: dist/linux-unpacked/
         plugin: dump
         stage-packages:
@@ -75,7 +71,7 @@ parts:
                 - "-resources/app.asar.unpacked/node_modules/jazz-midi/bin/linux64"
                 - "-resources/app.asar.unpacked/node_modules/jazz-midi/bin/*/linux64"
 apps:
-    freeshow:
+    my-worship:
         command: command.sh
         extensions: [gnome]
         plugs:
