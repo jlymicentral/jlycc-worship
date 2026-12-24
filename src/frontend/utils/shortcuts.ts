@@ -22,7 +22,7 @@ import { importFromClipboard } from "../converters/importHelpers"
 import { addSection } from "../converters/project"
 import { requestMain, sendMain } from "../IPC/main"
 import { changeSlidesView } from "../show/slides"
-import { toggleBlackout, toggleFailSafe } from "../components/output/failSafe"
+import { isHeldCoverKey, toggleBlackout, toggleFailSafe } from "../components/output/failSafe"
 import { activeDrawerTab, activeEdit, activeFocus, activePage, activePopup, activeProject, activeStage, alertMessage, audioChannelsData, contextActive, drawer, editMode, focusedArea, focusMode, guideActive, media, os, outLocked, outputs, playingVideoState, projects, quickSearchActive, refreshEditSlide, selected, showRecentlyUsedProjects, special, spellcheck, styles, timelineRecordingAction, topContextActive } from "../stores"
 import { audioExtensions, imageExtensions, videoExtensions } from "../values/extensions"
 import { drawerTabs } from "../values/tabs"
@@ -150,6 +150,8 @@ export function shouldOpenReplace() {
 export function keydown(e: KeyboardEvent) {
     // don't prevent close event
     if (e.key === "F4" && e.altKey) return
+    // before the output window forwards the key: the forwarded copy has no `repeat`
+    if (isHeldCoverKey(e)) return
 
     if (isOutputWindow()) {
         const currentOut = get(outputs)[Object.keys(get(outputs))[0]]?.out || {}

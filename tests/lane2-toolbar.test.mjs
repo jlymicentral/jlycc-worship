@@ -14,7 +14,7 @@ test("Top.svelte has all EW-style toolbar controls and no FreeShow/EasyWorship b
     }
     assert.ok(top.includes('activePopup.set("alert")'), "Alerts must open alert popup")
     assert.ok(top.includes('settingsTab.set("connection")'), "Remote must open Settings > Connection")
-    assert.ok(top.includes("clearAll(true)"), "Black must call clearAll")
+    assert.ok(top.includes("on:click={toggleBlackout}"), "Black must toggle blackout")
     assert.ok(top.includes("clearSlide()"), "Clear must call clearSlide")
     assert.equal(/freeshow|easyworship/i.test(top), false, "No FreeShow/EasyWorship text in Top.svelte")
 })

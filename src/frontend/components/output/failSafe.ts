@@ -33,6 +33,11 @@ export function toggleBlackout() {
     blackoutActive.update((a) => !a)
 }
 
+// a held or auto-repeating key would flash the covered content, so repeats are ignored
+export function isHeldCoverKey(e: { key: string; repeat?: boolean }): boolean {
+    return !!e.repeat && (e.key === "F6" || e.key === "F8")
+}
+
 export function publishBlackout(sendTo: (keys: string[], data: boolean) => void) {
     sendTo(["BLACKOUT"], get(blackoutActive))
 }

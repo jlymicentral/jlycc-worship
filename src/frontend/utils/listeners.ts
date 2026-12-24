@@ -410,7 +410,10 @@ export function storeSubscriber() {
         send(OUTPUT, ["LIVE_PREPARE"], a)
     })
     failSafeActive.subscribe(() => publishFailSafe((keys, data) => send(OUTPUT, keys, data)))
-    blackoutActive.subscribe(() => publishBlackout((keys, data) => send(OUTPUT, keys, data)))
+    blackoutActive.subscribe(() => {
+        publishBlackout((keys, data) => send(OUTPUT, keys, data))
+        if (Object.keys(get(connections).CONTROLLER || {}).length) sendData(CONTROLLER, { channel: "GET_OUTPUT_ID" })
+    })
     stageMessage.subscribe(() => publishStageMessage((keys, data) => send(OUTPUT, keys, data)))
 
     //

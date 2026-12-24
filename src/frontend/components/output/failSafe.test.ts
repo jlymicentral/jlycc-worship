@@ -1,6 +1,6 @@
 import { get } from "svelte/store"
 import { describe, expect, it, vi } from "vitest"
-import { blackoutActive, clampFadeMs, failSafeActive, failSafeCovers, publishBlackout, publishFailSafe, toggleBlackout, toggleFailSafe } from "./failSafe"
+import { blackoutActive, clampFadeMs, failSafeActive, failSafeCovers, isHeldCoverKey, publishBlackout, publishFailSafe, toggleBlackout, toggleFailSafe } from "./failSafe"
 
 describe("fail-safe logo", () => {
     it("toggles on and back off", () => {
@@ -46,5 +46,14 @@ describe("Black button", () => {
         toggleBlackout()
         expect(get(blackoutActive)).toBe(false)
         expect(get(failSafeActive)).toBe(false)
+    })
+})
+
+describe("held cover keys", () => {
+    it("ignores auto-repeat of F6 and F8 only", () => {
+        expect(isHeldCoverKey({ key: "F6", repeat: true })).toBe(true)
+        expect(isHeldCoverKey({ key: "F8", repeat: true })).toBe(true)
+        expect(isHeldCoverKey({ key: "F6", repeat: false })).toBe(false)
+        expect(isHeldCoverKey({ key: "ArrowRight", repeat: true })).toBe(false)
     })
 })

@@ -35,6 +35,7 @@
     export let ratio = 0
     export let mirror = false
     export let preview = false
+    export let onStage = false // mirrored inside a stage layout: never covered
     export let styleIdOverride = ""
     export let outOverride: OutData | null = null
 
@@ -484,10 +485,10 @@
         <Draw />
     {/if}
 
-    {#if failSafeCovers($failSafeActive, currentOutput)}
+    {#if !onStage && failSafeCovers($failSafeActive, currentOutput)}
         <FailSafe />
     {/if}
-    {#if failSafeCovers($blackoutActive, currentOutput)}
+    {#if !onStage && failSafeCovers($blackoutActive, currentOutput)}
         <FailSafe plain />
     {/if}
 

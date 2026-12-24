@@ -6,6 +6,7 @@ import { getFirstActiveOutput, getFirstOutput, getOutputResolution } from "../co
 import { OutputHelper } from "../components/helpers/OutputHelper"
 import { _show } from "../components/helpers/shows"
 import { clearAll, clearSlide } from "../components/output/clear"
+import { blackoutActive } from "../components/output/failSafe"
 import { outputs, overlays, paintCache, serverData, showsCache, version } from "../stores"
 import { draw, drawSettings, drawTool } from "./../stores"
 
@@ -95,7 +96,7 @@ export function getControllerState() {
     const hasOverlays = activeOverlayIds.length > 0
     const hasEffects = !!out?.effects?.length
     const cleared = !hasSlide && !hasBackground && !hasOverlays && !hasEffects
-    const black = !!output?.active && cleared
+    const black = get(blackoutActive) || (!!output?.active && cleared)
 
     let showTitle = ""
     let slideIndex = -1
