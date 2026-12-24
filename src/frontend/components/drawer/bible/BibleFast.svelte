@@ -2,20 +2,21 @@
     import { fade } from "svelte/transition"
     import { special } from "../../../stores"
     import MaterialToggleSwitch from "../../inputs/MaterialToggleSwitch.svelte"
-    import { bibleFastCycleTranslation, bibleFastEnter, bibleFastOpen, bibleFastStatus, bibleFastStep } from "./bibleFast"
+    import { bibleFastCycleTranslation, bibleFastOpen, bibleFastQuery, bibleFastSelectTick, bibleFastShortcut, bibleFastStatus, bibleFastStep, bibleFastSubmit } from "./bibleFast"
 
-    let value = ""
     let input: HTMLInputElement | null = null
     $: if ($bibleFastOpen) setTimeout(() => input?.focus(), 30)
+    // Ctrl+B again while open: select what is there, so typing replaces it
+    $: if ($bibleFastSelectTick) input?.select()
 
     function keydown(e: KeyboardEvent) {
         if (e.key === "Escape") return bibleFastOpen.set(false)
-        if (e.key === "Enter") return void bibleFastEnter(value)
+        if (e.key === "Enter") return void bibleFastSubmit()
         if (e.key === "Tab") {
             e.preventDefault()
             return void bibleFastCycleTranslation()
         }
-        // the input only has a reference in it, so the arrow keys are free for stepping
+        // the box only holds a reference, so the arrow keys are free for stepping
         const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
         if (step) {
             e.preventDefault()
@@ -28,7 +29,7 @@
             const target = e.target as HTMLElement | null
             if (target?.closest("[contenteditable], .edit, .editItem")) return // bold in text editing
             e.preventDefault()
-            bibleFastOpen.update((a) => !a)
+            bibleFastShortcut()
         }
     }
 </script>
@@ -37,7 +38,7 @@
 
 {#if $bibleFastOpen}
     <div class="bibleFast" transition:fade={{ duration: 50 }}>
-        <input bind:this={input} bind:value on:keydown={keydown} placeholder="Bible: john 3:16 · 1 cor 13:4-7 · Juan 3:16" spellcheck="false" autocomplete="off" />
+        <input bind:this={input} bind:value={$bibleFastQuery} on:keydown={keydown} placeholder="Bible: john 3:16 · 1 cor 13:4-7 · Juan 3:16" spellcheck="false" autocomplete="off" />
         <div class="line" class:error={$bibleFastStatus.error}>
             {#if $bibleFastStatus.text}{$bibleFastStatus.text}{#if $bibleFastStatus.ms !== null}<span class="ms"> · {$bibleFastStatus.ms} ms</span>{/if}{:else}Enter = show · arrows = previous / next verse · Tab = next translation · Esc = close{/if}
         </div>

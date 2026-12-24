@@ -8,6 +8,8 @@ import { loadJsonBible, playScripture } from "./scripture"
 // Ctrl+B: type a reference, Enter, and it is on the output. Arrow keys step verses, Tab cycles the translation.
 
 export const bibleFastOpen = writable(false)
+export const bibleFastQuery = writable("") // the text in the box
+export const bibleFastSelectTick = writable(0) // bumped to ask the box to select its text
 export const bibleFastStatus = writable<{ text: string; ms: number | null; error: boolean }>({ text: "", ms: null, error: false })
 
 let current: BibleQuery | null = null
@@ -46,10 +48,32 @@ async function show(query: BibleQuery, live: boolean) {
     setStatus(`${get(scriptures)[id]?.customName || get(scriptures)[id]?.name || id}: ${defaultBibleBookNames[query.book]} ${query.chapter}:${verses[0]}${verses.length > 1 ? "-" + verses[verses.length - 1] : ""}`, ms)
 }
 
-export async function bibleFastEnter(text: string, live = bibleFastGoesLive()) {
+// true when the reference was put on the screen (or opened as preview)
+export async function bibleFastEnter(text: string, live = bibleFastGoesLive()): Promise<boolean> {
     const query = parseBibleQuery(text)
-    if (!query) return setStatus("Not a Bible reference. Try: john 3:16, 1 cor 13:4-7, Juan 3:16", null, true)
+    if (!query) {
+        setStatus("Not a Bible reference. Try: john 3:16, 1 cor 13:4-7, Juan 3:16", null, true)
+        return false
+    }
     await show(query, live)
+    return !get(bibleFastStatus).error
+}
+
+// Enter in the box: a good reference closes the box so the result is what you see; a bad one stays with the message
+export async function bibleFastSubmit(): Promise<boolean> {
+    const ok = await bibleFastEnter(get(bibleFastQuery))
+    if (ok) {
+        bibleFastQuery.set("")
+        bibleFastOpen.set(false)
+    }
+    return ok
+}
+
+// Ctrl+B: closed -> open with an empty box; already open -> keep it open and select the text (Esc closes)
+export function bibleFastShortcut() {
+    if (get(bibleFastOpen)) return bibleFastSelectTick.update((a) => a + 1)
+    bibleFastQuery.set("")
+    bibleFastOpen.set(true)
 }
 
 async function lastVerseOf(query: BibleQuery) {
