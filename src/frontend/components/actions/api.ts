@@ -207,14 +207,14 @@ export type API_add_to_project = { projectId: string; id: string; data?: any }
 
 // CREATE
 
-export type API_create_show = { text: string; name?: string; category?: string; overwrite?: boolean }
+export type API_create_show = { text: string; name?: string; category?: string; overwrite?: boolean; addToProject?: boolean }
 export type API_create_project = { name: string; id?: string }
 
 // FIRST-TIME SETUP
 
 export type API_set_church_info = { name?: string; ccli?: string; logo?: string }
 export type API_import_easyworship = { folder?: string }
-export type API_import_songs_from_text = { songs: Record<string, string>[] }
+export type API_import_songs_from_text = { songs: Record<string, string>[]; addToService?: boolean }
 export type API_set_output = { id: string; enabled?: boolean; name?: string }
 export type API_set_bible = { id?: string; name?: string }
 export type API_set_stage_message = { text: string }

@@ -2413,6 +2413,9 @@
           },
           "overwrite": {
             "type": "boolean"
+          },
+          "addToProject": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -3040,7 +3043,7 @@
       },
       "Action_import_songs_from_text": {
         "type": "object",
-        "description": "Create songs from plain text. songs = [{title, lyrics}], blank line between slides, same title replaces the old song.",
+        "description": "Create songs from plain text. songs = [{title, lyrics}], blank line between slides, same title replaces the old song. Songs go to the library only; addToService=true also adds them to the active service.",
         "properties": {
           "action": {
             "type": "string",
@@ -3051,6 +3054,9 @@
             "items": {
               "type": "object"
             }
+          },
+          "addToService": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -5980,6 +5986,9 @@
           },
           "overwrite": {
             "type": "boolean"
+          },
+          "addToProject": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -6484,7 +6493,7 @@
     },
     {
       "name": "import_songs_from_text",
-      "description": "Create songs from plain text. songs = [{title, lyrics}], blank line between slides, same title replaces the old song.",
+      "description": "Create songs from plain text. songs = [{title, lyrics}], blank line between slides, same title replaces the old song. Songs go to the library only; addToService=true also adds them to the active service.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -6493,6 +6502,9 @@
             "items": {
               "type": "object"
             }
+          },
+          "addToService": {
+            "type": "boolean"
           }
         },
         "required": [

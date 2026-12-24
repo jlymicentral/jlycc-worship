@@ -1,3 +1,5 @@
+import { defaultBibleBookNames } from "../../converters/bibleReference"
+import { parseBibleQuery } from "../../converters/bibleQuery"
 import { get } from "svelte/store"
 import { uid } from "uid"
 import { sendMain } from "../../IPC/main"
@@ -239,10 +241,13 @@ export async function quicksearch(searchValue: string, categoryFilter: null | Se
     }
 
     // --- BIBLE ---
-    // if (isVisible("bible")) {
-    //     const bibleResults = trimValues(await getBibleResults(searchValue), MAX_RESULTS_LARGE)
-    //     addValues(bibleResults, "bible", "bible")
-    // }
+    // only when the text reads as a reference ("jn 3:16", "Juan 3:16"); opens it in the Bible tab
+    const reference = isVisible("bible") ? parseBibleQuery(searchValue) : null
+    if (reference) {
+        const verses = reference.verses.length ? reference.verses : [1]
+        const range = verses.length > 1 ? `${verses[0]}-${verses[verses.length - 1]}` : `${verses[0]}`
+        addValues([{ id: "bible_" + searchValue, name: `${defaultBibleBookNames[reference.book]} ${reference.chapter}:${range}`, data: { reference: { book: reference.book, chapter: reference.chapter, verses: [verses] } } }], "bible", "bible")
+    }
 
     return values
 

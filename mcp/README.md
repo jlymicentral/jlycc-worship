@@ -46,7 +46,7 @@ All tools use the same API password as the rest of the API. They are also plain 
 | `get_status` | Version, church info, outputs, Bibles, song and service counts, fail-safe state |
 | `set_church_info` | `name`, `ccli`, `logo` (picture file path; also the fail-safe cover) |
 | `import_easyworship` | Import EasyWorship 6/7 songs. No `folder` = search the usual places. Or give the `...\Databases\Data` folder |
-| `import_songs_from_text` | `songs: [{title, lyrics}]`, blank line between slides. Same title replaces the old song |
+| `import_songs_from_text` | `songs: [{title, lyrics}]`, blank line between slides. Same title replaces the old song. The library only: songs are not added to the open service unless `addToService: true` |
 | `get_outputs` / `set_output` | List outputs (audience / stage). Enable, disable or rename one (`id`, `enabled`, `name`) |
 | `get_bibles` / `set_bible` | List Bible translations. Choose the active one by `id` or `name` |
 | `set_stage_message` | Short message on the stage screens. Empty `text` clears it |
