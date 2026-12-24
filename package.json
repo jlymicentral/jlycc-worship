@@ -4,7 +4,7 @@
     "private": true,
     "main": "build/electron/index.js",
     "description": "My Worship presentation software for churches",
-    "author": "JLYCC",
+    "author": "JLYCC <jlymi.devs@gmail.com>",
     "license": "GPL-3.0",
     "engines": {
         "node": ">=22.12.0"
