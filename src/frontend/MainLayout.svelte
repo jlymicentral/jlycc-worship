@@ -34,9 +34,9 @@
 </script>
 
 <div class="column">
-    <UpdateBanner />
     {#if !$focusMode}
         <Top {isWindows} />
+        <UpdateBanner />
     {/if}
     <div class="row">
         <Resizeable id="leftPanel">
