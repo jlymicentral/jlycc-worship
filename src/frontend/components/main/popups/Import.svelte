@@ -112,6 +112,14 @@
     let openedPage = ""
 </script>
 
+<!-- one click: finds the EasyWorship song databases on this computer and imports them -->
+{#if !openedPage && mode !== "project" && $os.platform === "win32"}
+    <MaterialButton variant="outlined" style="justify-content: start;width: 100%;min-height: 50px;margin-bottom: 8px;" on:click={() => sendMain(Main.IMPORT_FILES, { id: "easyworship_auto", paths: [] })}>
+        <Icon id="download" size={1.6} white />
+        <p>Import from EasyWorship 7 (automatic)</p>
+    </MaterialButton>
+{/if}
+
 {#if openedPage === "powerpoint"}
     <MaterialButton class="popup-back" icon="back" iconSize={1.3} title="actions.back" on:click={() => (openedPage = "")} />
 

@@ -1,4 +1,5 @@
-import Database from "better-sqlite3"
+import { app } from "electron"
+import fs from "fs"
 import path, { join } from "path"
 import protobufjs from "protobufjs"
 // @ts-ignore (strange Rollup TS build problem, suddenly not realizing that the decleration exists)
@@ -10,6 +11,8 @@ import { sendToMain } from "../IPC/main"
 import { pptToShow } from "../output/ppt/pptToShow"
 import { asyncPool, doesPathExist, getDataFolderPath, getExtension, readFileAsync, readFileBufferAsync, toUnix } from "../utils/files"
 import { detectFileType } from "./bibleDetecter"
+import { readSqliteTables } from "./readSqliteTables"
+import { easyWorshipRoots, findEasyWorshipFolders } from "./easyworshipFolders"
 import { filePathHashCode } from "./thumbnails"
 import { decompressZip, decompressZipStream, isZip } from "./zip"
 
@@ -50,18 +53,7 @@ const specialImports = {
 
         for (const filePath of files) {
             try {
-                const db = new Database(filePath, { readonly: true })
-                const tables: { [key: string]: any[] } = {}
-
-                // Get all table names
-                const tableNames = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all() as { name: string }[]
-
-                // Get all data from each table
-                for (const { name } of tableNames) {
-                    tables[name] = db.prepare(`SELECT * FROM \`${name}\``).all()
-                }
-
-                db.close()
+                const tables = readSqliteTables(filePath)
                 data.push({ content: tables })
             } catch (err) {
                 console.error(err)
@@ -92,7 +84,23 @@ const specialImports = {
     }
 }
 
+// one click: find the EasyWorship databases on this computer and import both
+function findEasyWorshipFiles(): string[] {
+    const found = findEasyWorshipFolders(easyWorshipRoots(process.env, app.getPath("documents")))
+    if (!found.length) {
+        sendToMain(ToMain.ALERT, "No EasyWorship songs were found on this computer. Use Import > EasyWorship and pick SongWords.db by hand.")
+        return []
+    }
+    // the newest database is the one in use
+    const best = found.map((f) => ({ f, time: fs.statSync(f.words).mtimeMs })).sort((a, b) => b.time - a.time)[0].f
+    return [best.words, ...(best.songs ? [best.songs] : [])]
+}
+
 export async function importShow(id: string, files: string[] | null) {
+    if (id === "easyworship_auto") {
+        files = findEasyWorshipFiles()
+        id = "easyworship"
+    }
     if (!files?.length) return
 
     let importId = id
