@@ -21,7 +21,7 @@ export interface ChurchAppsStartupLoadData {
 }
 
 /**
- * Handles exporting FreeShow songs to ChurchApps.
+ * Handles exporting My Worship songs to ChurchApps.
  * Syncs local songs with ChurchApps by identifying missing songs and sending them in batches.
  */
 export class ChurchAppsExport {
@@ -73,7 +73,7 @@ export class ChurchAppsExport {
     }
 
     private static async getMissingSongIds(data: ChurchAppsStartupLoadData): Promise<string[]> {
-        const freeShowIds = this.getAllFreeShowSongIds(data)
+        const freeShowIds = this.getAllSongIds(data)
 
         const missingSongsResponse = await ChurchAppsConnect.apiRequest({
             api: "content",
@@ -87,7 +87,7 @@ export class ChurchAppsExport {
         return missingSongsResponse || []
     }
 
-    private static getAllFreeShowSongIds(data: ChurchAppsStartupLoadData): string[] {
+    private static getAllSongIds(data: ChurchAppsStartupLoadData): string[] {
         const shows = data.shows
         const selectedCategories = data.categories || ["song"]
         return Object.keys(shows).filter((key) => selectedCategories.includes(shows[key].category || ""))

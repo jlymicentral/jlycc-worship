@@ -57,7 +57,7 @@ async function deleteLocalFiles() {
 
 const DEBUG_MODE = false && !isProd
 
-const EXTRACT_LOCATION = path.join(app.getPath("temp"), "freeshow-cloud")
+const EXTRACT_LOCATION = path.join(app.getPath("temp"), "my-worship-cloud")
 const MERGE_INDIVIDUAL = ["OVERLAYS", "PROJECTS", "STAGE", "TEMPLATES", "SYNCED_SETTINGS"] // "EVENTS", "THEMES"
 
 // SYNCED_SETTINGS item-collections merged per-item via ledger.

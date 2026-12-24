@@ -44,7 +44,7 @@ describeIfFfmpeg("RTMP pipeline (real ffmpeg)", () => {
     let tmpDir: string
 
     beforeAll(() => {
-        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "freeshow-rtmp-"))
+        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "my-worship-rtmp-"))
     })
 
     const activeFeeds = new Set<NodeJS.Timeout>()

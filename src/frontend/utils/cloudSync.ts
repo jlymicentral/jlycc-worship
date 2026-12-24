@@ -3,7 +3,7 @@ import type { SyncProviderId } from "../../electron/cloud/syncManager"
 import { Main } from "../../types/IPC/Main"
 import { clone } from "../components/helpers/array"
 import { generateLightRandomColor } from "../components/helpers/color"
-import { isLocalFile } from "../components/helpers/media"
+import { isLocalFile, isMediaCachePath } from "../components/helpers/media"
 import { loadShows } from "../components/helpers/setShow"
 import { requestMain, sendMain } from "../IPC/main"
 import { activeEdit, activePage, activePopup, activeProject, activeShow, alertMessage, cloudSyncData, cloudUsers, deletedShows, deviceId, focusMode, popupData, providerConnections, renamedShows, saved, scripturesCache, shows, showsCache, special } from "../stores"
@@ -228,7 +228,7 @@ export function addToMediaFolder(filePath: string) {
 
     // ensure it's a valid local file path
     if (!isLocalFile(filePath)) return
-    if (filePath.includes("freeshow-cache") || filePath.includes("media-cache")) return
+    if (isMediaCachePath(filePath)) return
     if (!isMainWindow()) return
 
     sendMain(Main.MEDIA_FOLDER_COPY, { paths: [filePath] })

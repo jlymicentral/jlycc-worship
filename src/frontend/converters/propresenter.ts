@@ -535,7 +535,7 @@ function decodeBase64(text: string): string {
     let r = decodeBase64Chars(text)
 
     // https://www.oreilly.com/library/view/rtf-pocket-guide/9781449302047/ch04.html
-    // https://github.com/ChurchApps/FreeShow/issues/1200
+    // upstream issue #1200
     r = r.replaceAll("\\u8217 ?", "'")
 
     // Normalize curly quotes to a straight apostrophe.

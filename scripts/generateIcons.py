@@ -99,9 +99,6 @@ def main() -> None:
     IMPORT_LOGOS.mkdir(parents=True, exist_ok=True)
     icon_128 = make_icon(128)
     icon_128.save(IMPORT_LOGOS / "myworship.webp", format="WEBP", quality=92)
-    old_logo = IMPORT_LOGOS / "freeshow.webp"
-    if old_logo.exists():
-        old_logo.unlink()
 
     # DMG background
     make_dmg_bg().save(PUBLIC / "dmg.png", "PNG")

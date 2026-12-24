@@ -2,7 +2,7 @@ import { get } from "svelte/store"
 import type { Interaction as InteractionData } from "../../../../types/Main"
 import { activeInteractions, activePopup, alertMessage, interactions } from "../../../stores"
 import { clone, keysToID } from "../../helpers/array"
-import { createInteractionDb, deleteInteractionDb, getInteractionDb, subscribeInteraction, updateInteractionDb } from "./firebaseUtils"
+import { createInteractionDb, deleteInteractionDb, getInteractionDb, subscribeInteraction, updateInteractionDb } from "./interactionDb"
 
 const existingInteractions = new Map<string, Interaction>()
 
@@ -23,7 +23,7 @@ export async function startInteraction(id: string) {
     const interactionClass = new Interaction(id)
     const success = await interactionClass.init() // Adjusted to be async because DB initialization is network-bound
     if (!success) {
-        alertMessage.set("Failed to connect to Firebase. Please check your internet connection, or might be too many active users.")
+        alertMessage.set("Audience interactions need an online service that is not available in My Worship yet.")
         activePopup.set("alert")
 
         console.error(`Failed to start interaction with ID: ${id}`)

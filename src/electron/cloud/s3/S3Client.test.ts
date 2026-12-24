@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { getErrorMessage, normalizeS3Config, S3Client, S3Error } from "./S3Client"
 import { encodePath, signRequest } from "./sigv4"
 
-const base = { region: "auto", bucket: "freeshow", accessKeyId: "key", secretAccessKey: "secret" }
+const base = { region: "auto", bucket: "my-worship", accessKeyId: "key", secretAccessKey: "secret" }
 const mockFetch = (body: BodyInit | null, init: ResponseInit) => {
     const fn = vi.fn(async () => new Response(body, init))
     vi.stubGlobal("fetch", fn)
@@ -25,13 +25,13 @@ describe("S3Client", () => {
     })
 
     it("normalizes config and builds path-style and AWS URLs", () => {
-        const custom = new S3Client({ ...base, endpoint: "abc.r2.cloudflarestorage.com/", bucket: "freeshow/team a/" })
-        expect(custom.config).toMatchObject({ endpoint: "https://abc.r2.cloudflarestorage.com", bucket: "freeshow", prefix: "team a", pathStyle: true })
-        expect(custom.getUrl(custom.getKey("current.zip")).toString()).toBe("https://abc.r2.cloudflarestorage.com/freeshow/team%20a/current.zip")
+        const custom = new S3Client({ ...base, endpoint: "abc.r2.cloudflarestorage.com/", bucket: "my-worship/team a/" })
+        expect(custom.config).toMatchObject({ endpoint: "https://abc.r2.cloudflarestorage.com", bucket: "my-worship", prefix: "team a", pathStyle: true })
+        expect(custom.getUrl(custom.getKey("current.zip")).toString()).toBe("https://abc.r2.cloudflarestorage.com/my-worship/team%20a/current.zip")
 
         const aws = new S3Client({ ...base, region: "" })
         expect(aws.config).toMatchObject({ region: "us-east-1", pathStyle: false })
-        expect(aws.getUrl("current.zip").toString()).toBe("https://freeshow.s3.us-east-1.amazonaws.com/current.zip")
+        expect(aws.getUrl("current.zip").toString()).toBe("https://my-worship.s3.us-east-1.amazonaws.com/current.zip")
         expect(normalizeS3Config({ ...base, endpoint: "http://localhost:9000" }).pathStyle).toBe(true)
     })
 
@@ -52,7 +52,7 @@ describe("S3Client", () => {
         expect(await client.testConnection()).toEqual({ success: false, error: "Access denied (InvalidAccessKeyId). Check the access key and its permissions." })
 
         mockFetch("", { status: 500, statusText: "<img src=x onerror='alert(1)'>" })
-        expect(await client.testConnection()).toEqual({ success: false, error: "&lt;img src=x onerror=&#39;alert(1)&#39;&gt;: GET /freeshow/ failed (500)" })
+        expect(await client.testConnection()).toEqual({ success: false, error: "&lt;img src=x onerror=&#39;alert(1)&#39;&gt;: GET /my-worship/ failed (500)" })
 
         expect(getErrorMessage(Object.assign(new TypeError("fetch failed"), { cause: { code: "ENOTFOUND" } }))).toContain("Could not reach the storage server")
         expect(getErrorMessage(new S3Error(500, "InternalError", "Oops"))).toBe("InternalError: Oops")

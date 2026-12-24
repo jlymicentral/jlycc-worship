@@ -56,12 +56,12 @@
 
         // choose specific categories with colon or space syntax
         // SearchCategory ids with a few excluded, including singular forms
-        let categoryMatch = value.match(/^(settings?|stage|overlays?|projects?|actions?|faq|shows?|media|audio|bible)[:| ]\s*/i)
+        let categoryMatch = value.match(/^(settings?|stage|overlays?|projects?|actions?|shows?|media|audio|bible)[:| ]\s*/i)
         if (categoryMatch) {
             let matchedCategory = categoryMatch[1].toLowerCase()
 
             // add 's' to singular forms that should be plural
-            if (!matchedCategory.endsWith("s") && !["stage", "faq", "media", "audio", "bible"].includes(matchedCategory)) matchedCategory += "s"
+            if (!matchedCategory.endsWith("s") && !["stage", "media", "audio", "bible"].includes(matchedCategory)) matchedCategory += "s"
 
             activeCategory = matchedCategory as SearchCategory
             value = value.replace(categoryMatch[0], "").trim()

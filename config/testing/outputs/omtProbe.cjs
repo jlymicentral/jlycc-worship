@@ -1,4 +1,4 @@
-// OMT probe for the output test: receives FreeShow's outputs and sends a test source.
+// OMT probe for the output test: receives My Worship's outputs and sends a test source.
 // Runs under Electron as Node (ELECTRON_RUN_AS_NODE), so it loads the app's own native addon build.
 // Commands arrive as JSON lines on stdin; each reply is one JSON line on stdout with the same id.
 

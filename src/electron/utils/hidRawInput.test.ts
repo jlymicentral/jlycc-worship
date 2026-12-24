@@ -3,7 +3,7 @@ import { PassThrough } from "stream"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("electron", () => ({
-    app: { getAppPath: () => "C:\\FreeShow\\resources\\app.asar" }
+    app: { getAppPath: () => "C:\\My Worship\\resources\\app.asar" }
 }))
 
 class FakeChildProcess extends EventEmitter {

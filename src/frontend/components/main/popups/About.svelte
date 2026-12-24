@@ -36,7 +36,7 @@
 
 <div class="main">
     <div class="text" style="text-align: center;font-size: 0.9em;opacity: 0.9;">
-        Based on FreeShow (GPL-3.0), <Link url="https://github.com/ChurchApps/FreeShow">https://github.com/ChurchApps/FreeShow</Link>
+        My Worship is based on open-source software released under GPL-3.0. Original project credits are in the LICENSE and NOTICE files.
     </div>
 
     <hr />

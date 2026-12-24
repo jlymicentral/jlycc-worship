@@ -13,7 +13,7 @@
 
     // function importTheme() {
     //     const format = { extensions: ["fstheme", "theme", "json"], name: translateText("formats.theme") }
-    //     sendMain(Main.IMPORT, { channel: "freeshow_theme", format })
+    //     sendMain(Main.IMPORT, { channel: "myworship_theme", format })
     // }
 </script>
 

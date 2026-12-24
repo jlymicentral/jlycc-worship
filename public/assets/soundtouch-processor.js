@@ -1,4 +1,4 @@
-// ----- FreeShow Custom SoundTouch Processor -----
+// ----- Custom SoundTouch Processor (modified copy, see NOTICE) -----
 // This file is a local copy of @soundtouchjs/audio-worklet/processor
 // Modified to improve audio quality for real-time pitch shifting.
 
@@ -375,7 +375,7 @@ var RateTransposer = class RateTransposer extends AbstractFifoSamplePipe {
 //#region ../core/src/Stretch.ts
 var DEFAULT_SEQUENCE_MS = 0;
 var DEFAULT_SEEKWINDOW_MS = 0;
-var DEFAULT_OVERLAP_MS = 25; // [FreeShow] Increased from 8ms to 25ms to reduce graininess
+var DEFAULT_OVERLAP_MS = 25; // [Modified] Increased from 8ms to 25ms to reduce graininess
 var _SCAN_OFFSETS = [
 	[
 		124,
@@ -521,7 +521,7 @@ var Stretch = class Stretch extends AbstractFifoSamplePipe {
 	*/
 	constructor(createBuffers) {
 		super(createBuffers);
-		this._quickSeek = false; // [FreeShow] Disabled by default for higher fidelity
+		this._quickSeek = false; // [Modified] Disabled by default for higher fidelity
 		this.midBufferDirty = true;
 		this.midBuffer = null;
 		this.overlapLength = 0;

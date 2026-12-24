@@ -1,5 +1,5 @@
 name: Bug report
-description: Help us improve the stability of FreeShow
+description: Help us improve the stability of My Worship
 labels: ["bug"]
 
 body:
@@ -7,8 +7,8 @@ body:
     attributes:
       value: |
         Before submitting, please:
-        - Search existing **open and closed** [issues](https://github.com/ChurchApps/FreeShow/issues?q=is%3Aissue), if you find a related issue, please comment there even though it may be closed.
-        - Make sure you are on the latest released version of FreeShow: [See all releases](https://github.com/ChurchApps/FreeShow/releases)
+        - Search existing **open and closed** [issues](https://github.com/jlymicentral/jlycc-worship/issues?q=is%3Aissue), if you find a related issue, please comment there even though it may be closed.
+        - Make sure you are on the latest released version of My Worship: [See all releases](https://github.com/jlymicentral/jlycc-worship/releases)
         - If there's a newer version available, including a beta, you must reproduce the issue on that version.
 
   - type: checkboxes
@@ -63,7 +63,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: FreeShow version
+      label: My Worship version
       placeholder: e.g. 1.0.0
     validations:
       required: true

@@ -3,7 +3,7 @@ import { ShowList } from "../../types/Show"
 import { textCache } from "../stores"
 import { formatSearch, tokenize } from "./search"
 
-// https://github.com/ChurchApps/FreeShow/pull/2790
+// upstream PR #2790
 
 // ==========================================
 // INVERTED INDEX FOR O(1) WORD LOOKUPS

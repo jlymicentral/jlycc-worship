@@ -39,7 +39,7 @@
         } as SaveData)
 
         // WIP reset error log / other config files
-        // all content in FreeShow/ folder, including Shows/Scripture files are not deleted
+        // all content in My Worship/ folder, including Shows/Scripture files are not deleted
         // media cache is not deleted
 
         clearAll()

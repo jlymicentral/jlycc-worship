@@ -121,7 +121,6 @@ import type { SaveActions, SaveData, SaveList, SaveListSettings, SaveListSyncedS
 import { isSyncing, socketDisconnect, syncWithCloud } from "./cloudSync"
 import { newToast, setStatus, startAutosave } from "./common"
 import { syncDrive } from "./drive"
-import { autoDisableRemoteController, stopRemoteController } from "./remoteController"
 
 let savePromise: Promise<void> | null = null
 let resolveSave: (() => void) | null = null
@@ -382,8 +381,6 @@ export async function closeApp() {
         }
 
         await timeout(stopAllInteractions(), 500)
-        await timeout(stopRemoteController(), 500)
-        autoDisableRemoteController()
 
         await timeout(stopMediaRecorder(), 3000)
         await timeout(stopAllChannelRecordings(), 3000)

@@ -1,4 +1,4 @@
-// ----- FreeShow -----
+// ----- My Worship -----
 
 /// <reference types="svelte" />
 

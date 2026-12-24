@@ -115,7 +115,7 @@
     </InputRow>
 {:else if selectedDevice?.permission === "udev"}
     <InputRow>
-        <p style="font-size: 0.7em;opacity: 0.8;">Add this udev rule to /etc/udev/rules.d/70-freeshow-hid.rules and reconnect the device to grant access:</p>
+        <p style="font-size: 0.7em;opacity: 0.8;">Add this udev rule to /etc/udev/rules.d/70-my-worship-hid.rules and reconnect the device to grant access:</p>
     </InputRow>
     <InputRow>
         <code style="font-size: 0.7em;user-select: text;word-break: break-all;">{udevRule}</code>

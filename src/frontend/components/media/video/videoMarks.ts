@@ -1,5 +1,5 @@
 // Pure video marks & loop range helpers (ported from My Worship src/core/video-marks.js).
-// Persisted on FreeShow's existing `$media[path]` metadata (no new DB).
+// Persisted on My Worship's existing `$media[path]` metadata (no new DB).
 
 export const MAX_MARKS = 200
 export const MAX_MARK_NAME = 40

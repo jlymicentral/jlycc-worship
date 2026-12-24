@@ -319,7 +319,7 @@ function startOSC(PORT: number, bindHost = "127.0.0.1") {
     // const osc = new OSC({ plugin: new OSC.WebsocketServerPlugin() }) // ws://ip:port
     const osc = (servers.OSC = new OSC({ plugin: new OSC.DatagramPlugin() })) // UDP
 
-    osc.on("/freeshow/*", async (msg: OSC.Message) => {
+    const onOscMessage = async (msg: OSC.Message) => {
         const clientKey = "osc"
         const limit = authLimiter.check(clientKey)
         if (!limit.allowed) {
@@ -342,7 +342,7 @@ function startOSC(PORT: number, bindHost = "127.0.0.1") {
         }
         authLimiter.reset(clientKey)
 
-        const action = msg.address.replace("/freeshow", "").replace(/^\//, "")
+        const action = msg.address.replace(/^\/(myworship|freeshow)/, "").replace(/^\//, "")
         const payload = { action, ...(typeof args === "object" && args ? args : {}) }
         if (isBlockedAction(payload)) {
             osc.send(new OSC.Message(msg.address, JSON.stringify({ status: 400, error: "Invalid or disallowed action" })))
@@ -354,7 +354,9 @@ function startOSC(PORT: number, bindHost = "127.0.0.1") {
 
         const message = new OSC.Message(msg.address, returnData)
         osc.send(message)
-    })
+    }
+    osc.on("/myworship/*", onOscMessage)
+    osc.on("/freeshow/*", onOscMessage) // address used by existing controller setups
 
     osc.on("open", () => {
         console.info(`OSC: Listening for data at port ${PORT.toString()}`)

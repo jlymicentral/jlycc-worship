@@ -1,4 +1,4 @@
-// ----- FreeShow -----
+// ----- My Worship -----
 // This is the electron entry point
 
 import type { Rectangle } from "electron"
@@ -6,7 +6,7 @@ import { BrowserWindow, Menu, app, ipcMain, powerSaveBlocker, protocol, screen }
 import { AUDIO, BLACKMAGIC, CLOUD, EXPORT, MAIN, NDI, OMT, OUTPUT, STARTUP } from "../types/Channels"
 import { Main } from "../types/IPC/Main"
 import type { Dictionary } from "../types/Settings"
-import { cleanupProtectedCache, registerProtectedProtocol } from "./data/protected"
+import { cleanupProtectedCache, PROTOCOL_SCHEMES, registerProtectedProtocol } from "./data/protected"
 import { config, setupStores } from "./data/store"
 import { receiveMain, sendMain } from "./IPC/main"
 import { autoErrorReport } from "./IPC/responsesMain"
@@ -89,9 +89,9 @@ if (hardwareAccelerationDisabled) {
     console.info("Hardware Acceleration Disabled")
 }
 
-protocol.registerSchemesAsPrivileged([
-    {
-        scheme: "freeshow-protected",
+protocol.registerSchemesAsPrivileged(
+    PROTOCOL_SCHEMES.map((scheme) => ({
+        scheme,
         privileges: {
             standard: true,
             secure: true,
@@ -99,8 +99,8 @@ protocol.registerSchemesAsPrivileged([
             corsEnabled: true,
             stream: true
         }
-    }
-])
+    }))
+)
 
 // start when ready
 if (RECORD_STARTUP_TIME) console.time("Full startup")
@@ -163,7 +163,7 @@ function requestHeaders() {
     const session = require("electron").session.defaultSession
     session.webRequest.onBeforeSendHeaders((details: any, callback: any) => {
         if (details.url.includes("youtube.com") || details.url.includes("youtube-nocookie.com")) {
-            details.requestHeaders.Referer = "https://freeshow.app/"
+            details.requestHeaders.Referer = "https://jlycc.org/"
         }
         callback({ requestHeaders: details.requestHeaders })
     })

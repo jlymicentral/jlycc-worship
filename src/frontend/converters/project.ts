@@ -256,7 +256,7 @@ export async function updateRecentlyAddedFiles(paths: string[] | null = null) {
     recentFiles.update((a) => ({ ...a, cleared: [...a.cleared, ...projectFiles.map((p) => p.path)] }))
     if (!importProject) return
 
-    sendMain(Main.IMPORT_FILES, { id: "freeshow_project", paths: [projectFile.path] })
+    sendMain(Main.IMPORT_FILES, { id: "myworship_project", paths: [projectFile.path] })
 }
 
 export function markItemsAsPlayed(indexes: number[] | "active" | "all", customNewState?: boolean | undefined) {

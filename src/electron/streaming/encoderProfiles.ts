@@ -5,7 +5,7 @@ export const AUDIO_CHANNELS = 2
 const AUDIO_BITRATE = "128k"
 
 // overridable for machines where the render node is not the default one
-const VAAPI_DEVICE = process.env.FREESHOW_VAAPI_DEVICE || "/dev/dri/renderD128"
+const VAAPI_DEVICE = process.env.MY_WORSHIP_VAAPI_DEVICE || "/dev/dri/renderD128"
 
 export interface EncoderProfile {
     id: EncoderId

@@ -93,7 +93,7 @@ test("api.ts enforces localhost default bind, LAN password guard, timingSafeEqua
     assert.match(wsBlock, /authLimiter\.check\(/)
     assert.match(wsBlock, /authLimiter\.fail\(/)
     assert.match(wsBlock, /isBlockedAction\(parsedData\)/)
-    const oscBlock = src.slice(src.indexOf('osc.on("/freeshow/*"'), src.indexOf('osc.on("open"'))
+    const oscBlock = src.slice(src.indexOf('const onOscMessage'), src.indexOf('osc.on("open"'))
     assert.match(oscBlock, /authLimiter\.check\(/)
     assert.match(oscBlock, /authLimiter\.fail\(/)
     assert.match(oscBlock, /isBlockedAction\(payload\)/)

@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest a new feature or improvement for FreeShow
+description: Suggest a new feature or improvement for My Worship
 labels: ["enhancement"]
 
 body:
@@ -7,8 +7,8 @@ body:
     attributes:
       value: |
         Before submitting, please:
-        - Search existing **open and closed** [issues](https://github.com/ChurchApps/FreeShow/issues?q=is%3Aissue), if you find a related request, please comment there even though it may be closed.
-        - You can optionally search through the changelog to see if your request has already been added recently: [See all releases](https://github.com/ChurchApps/FreeShow/releases)
+        - Search existing **open and closed** [issues](https://github.com/jlymicentral/jlycc-worship/issues?q=is%3Aissue), if you find a related request, please comment there even though it may be closed.
+        - You can optionally search through the changelog to see if your request has already been added recently: [See all releases](https://github.com/jlymicentral/jlycc-worship/releases)
         - Also there's a big likelihood that what you have in mind is already an existing feature in some way and possible to do in the program.
 
   - type: textarea
