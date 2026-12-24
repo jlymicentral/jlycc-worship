@@ -3,6 +3,7 @@
     import { Main } from "../../../types/IPC/Main"
     import { sendMain } from "../../IPC/main"
     import { listenUpdateStatus, updateStatus } from "../../utils/updateStatus"
+    import Icon from "../helpers/Icon.svelte"
     import MaterialButton from "../inputs/MaterialButton.svelte"
 
     onMount(listenUpdateStatus)
@@ -19,7 +20,9 @@
         {#if s.state === "available" && s.url}
             <MaterialButton variant="outlined" on:click={() => sendMain(Main.URL, s.url || "")}>Download</MaterialButton>
         {/if}
-        <MaterialButton icon="close" title="Dismiss" on:click={() => (dismissed = key)} />
+        <button type="button" class="close-btn" aria-label="Dismiss" title="Dismiss" on:click={() => (dismissed = key)}>
+            <Icon id="close" white />
+        </button>
     </div>
 {/if}
 
@@ -40,5 +43,25 @@
     .update-banner :global(button) {
         padding: 2px 10px;
         min-height: 0;
+    }
+    .close-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: transparent;
+        border: none;
+        border-radius: 4px;
+        padding: 2px 6px;
+        cursor: pointer;
+        color: var(--text);
+        opacity: 0.8;
+    }
+    .close-btn:hover {
+        opacity: 1;
+        background: var(--hover);
+    }
+    .close-btn:focus-visible {
+        outline: 2px solid var(--secondary);
+        outline-offset: 1px;
     }
 </style>
