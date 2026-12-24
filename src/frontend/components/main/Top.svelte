@@ -1,6 +1,8 @@
 <script lang="ts">
     import { slide } from "svelte/transition"
+    import { hasAlertsUpdate } from "../../../electron/updateLogic"
     import { activeEdit, activePage, activePopup, activeProfile, activeProject, activeShow, cloudUsers, dictionary, disabledServers, outLocked, outputCache, outputDisplay, outputs, profiles, projects, projectView, quickSearchActive, saved, settingsTab, showRecentlyUsedProjects, shows } from "../../stores"
+    import { listenUpdateStatus, updateStatus } from "../../utils/updateStatus"
     import { getCloudUsers } from "../../utils/cloudSync"
     import { translateText } from "../../utils/language"
     import { save } from "../../utils/save"
@@ -32,6 +34,9 @@
     let confirm = false
     let disableClick = false
     let cancelConfirmTimeout: NodeJS.Timeout | null = null
+
+    listenUpdateStatus()
+    $: hasUpdateBadge = hasAlertsUpdate($updateStatus)
 
     function toggleOutput(e: any) {
         if (cancelConfirmTimeout) clearTimeout(cancelConfirmTimeout)
@@ -264,13 +269,14 @@
             <span class="tb-label">Go Live</span>
         </button>
 
-        <button class="tb-btn" title="Alerts" on:click={handleAlerts}>
+        <button class="tb-btn" title={hasUpdateBadge ? `Alerts — Update v${$updateStatus.version} available` : "Alerts"} on:click={handleAlerts}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <rect x="3" y="5" width="22" height="17" rx="3" fill="#2c7be5" stroke="#1a56b0" stroke-width="1.2" />
                     <path d="M14 8.5a4 4 0 0 0-4 4v3l-1.5 2h11L18 15.5v-3a4 4 0 0 0-4-4z" fill="#e8f1ff" />
                     <circle cx="14" cy="19.2" r="1.4" fill="#e8f1ff" />
                 </svg>
+                {#if hasUpdateBadge}<span class="badge-dot accent" />{/if}
             </span>
             <span class="tb-label">Alerts</span>
         </button>
@@ -457,6 +463,11 @@
 
     .badge-dot.red {
         background-color: #ea4335;
+        box-shadow: 0 0 0 1px #232426;
+    }
+
+    .badge-dot.accent {
+        background-color: var(--secondary);
         box-shadow: 0 0 0 1px #232426;
     }
 

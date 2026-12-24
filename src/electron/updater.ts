@@ -7,7 +7,7 @@
 import { app } from "electron"
 import { ToMain, type UpdateStatus } from "../types/IPC/ToMain"
 import { sendToMain } from "./IPC/main"
-import { isNewerVersion, updateMode } from "./updateLogic"
+import { isNewerVersion, parseReleaseNotes, updateMode } from "./updateLogic"
 
 const OWNER_REPO = "jlymicentral/jlycc-worship"
 const FIRST_CHECK_MS = 20 * 1000
@@ -118,7 +118,8 @@ async function checkGithubRelease() {
     setStatus({
         state: "available",
         version: String(release.tag_name).replace(/^v/, ""),
-        url: String(release.html_url || `https://github.com/${OWNER_REPO}/releases/latest`)
+        url: String(release.html_url || `https://github.com/${OWNER_REPO}/releases/latest`),
+        notes: parseReleaseNotes(release.body)
     })
 }
 
@@ -135,7 +136,11 @@ async function getAutoUpdater() {
 
     autoUpdater.on("update-available", (info) => {
         if (!enabled) return
-        setStatus({ state: "available", version: info.version })
+        setStatus({ state: "available", version: info.version, notes: parseReleaseNotes(info.releaseNotes) })
+    })
+    autoUpdater.on("download-progress", (p) => {
+        if (!enabled || isDownloaded()) return
+        setStatus({ ...status, state: "available", progress: Math.max(0, Math.min(100, Math.round(p?.percent || 0))) })
     })
     autoUpdater.on("update-not-available", () => {
         if (!enabled) return
@@ -143,7 +148,7 @@ async function getAutoUpdater() {
     })
     autoUpdater.on("update-downloaded", (info) => {
         if (!enabled) return
-        setStatus({ state: "downloaded", version: info.version })
+        setStatus({ state: "downloaded", version: info.version, notes: parseReleaseNotes(info.releaseNotes), progress: 100 })
     })
     autoUpdater.on("error", (err) => {
         console.warn("[Updater] Error:", err?.message || String(err))

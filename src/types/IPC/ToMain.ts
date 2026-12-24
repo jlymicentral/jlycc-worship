@@ -44,7 +44,7 @@ export enum ToMain {
     HID_DATA = "HID_DATA",
     UPDATE_STATUS = "UPDATE_STATUS"
 }
-export type UpdateStatus = { state: "idle" | "checking" | "available" | "downloaded" | "error"; version?: string; url?: string; message?: string }
+export type UpdateStatus = { state: "idle" | "checking" | "available" | "downloaded" | "error"; version?: string; url?: string; message?: string; notes?: string[]; progress?: number }
 
 export interface ToMainSendPayloads {
     [ToMain.ALERT]: string

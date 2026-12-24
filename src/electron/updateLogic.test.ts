@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { isNewerVersion, updateMode } from "./updateLogic"
+import { hasAlertsUpdate, isNewerVersion, parseReleaseNotes, updateActionKind, updateMode } from "./updateLogic"
 
 describe("isNewerVersion", () => {
     it("is true only for a strictly newer x.y.z tag", () => {
@@ -47,5 +47,27 @@ describe("updateMode", () => {
     it("only notifies on macOS and Linux deb (no silent install)", () => {
         expect(updateMode({ ...base, platform: "darwin" })).toBe("notify")
         expect(updateMode({ ...base, platform: "linux" })).toBe("notify")
+    })
+})
+
+describe("Alerts update helpers", () => {
+    it("shows badge/section only when available or downloaded", () => {
+        expect(hasAlertsUpdate({ state: "idle" })).toBe(false)
+        expect(hasAlertsUpdate({ state: "checking" })).toBe(false)
+        expect(hasAlertsUpdate({ state: "error" })).toBe(false)
+        expect(hasAlertsUpdate({ state: "available" })).toBe(true)
+        expect(hasAlertsUpdate({ state: "downloaded" })).toBe(true)
+    })
+
+    it("picks open-url for notify platforms, download for auto platforms, ready when downloaded", () => {
+        expect(updateActionKind({ state: "idle" })).toBe("none")
+        expect(updateActionKind({ state: "available" })).toBe("download")
+        expect(updateActionKind({ state: "available", url: "https://github.com/jlymicentral/jlycc-worship/releases/tag/v0.5.3" })).toBe("open-url")
+        expect(updateActionKind({ state: "downloaded" })).toBe("ready")
+    })
+
+    it("extracts short bullet lines from release notes", () => {
+        expect(parseReleaseNotes("## What's New\n- Auto-update support\n* Neon wordmark\nFull Changelog: https://example.com")).toEqual(["What's New", "Auto-update support", "Neon wordmark"])
+        expect(parseReleaseNotes(undefined)).toEqual([])
     })
 })

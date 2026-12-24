@@ -25,3 +25,24 @@ export function updateMode({ isPackaged, platform, enabled, appImage }: { isPack
     if (platform === "darwin") return "notify"
     return "skip"
 }
+
+export function hasAlertsUpdate(status: { state?: string } | null | undefined): boolean {
+    return status?.state === "available" || status?.state === "downloaded"
+}
+
+export type UpdateActionKind = "open-url" | "download" | "ready" | "none"
+
+export function updateActionKind(status: { state?: string; url?: string } | null | undefined): UpdateActionKind {
+    if (status?.state === "downloaded") return "ready"
+    if (status?.state === "available") return status.url ? "open-url" : "download"
+    return "none"
+}
+
+export function parseReleaseNotes(raw: unknown, maxLines = 5): string[] {
+    const text = typeof raw === "string" ? raw : Array.isArray(raw) ? raw.map((x: any) => (typeof x === "string" ? x : x?.note || "")).join("\n") : ""
+    return text
+        .split(/\r?\n/)
+        .map((l) => l.replace(/^\s*(?:[-*•]+|\d+\.)\s*/, "").replace(/^#+\s*/, "").trim())
+        .filter((l) => l.length > 0 && !/^full changelog:/i.test(l))
+        .slice(0, maxLines)
+}
