@@ -52,13 +52,13 @@ export function parseReleaseNotes(raw: unknown, maxLines = 5): string[] {
         .slice(0, maxLines)
 }
 
-// idle: dialog. Live: one notification, then silence (also after the output is cleared).
-export type UpdatePromptDecision = "dialog" | "notification" | "nothing"
+// idle: dialog. Live: the toolbar badge only, also after the output is cleared.
+export type UpdatePromptDecision = "dialog" | "badge" | "nothing"
 
-export function updatePromptDecision({ updateState, version, outputLive, answeredThisSession, notifiedThisSession }: { updateState?: string; version?: string; outputLive: boolean; answeredThisSession: boolean; notifiedThisSession: boolean }): UpdatePromptDecision {
+export function updatePromptDecision({ updateState, version, outputLive, answeredThisSession, badgedThisSession }: { updateState?: string; version?: string; outputLive: boolean; answeredThisSession: boolean; badgedThisSession: boolean }): UpdatePromptDecision {
     if (!hasAlertsUpdate({ state: updateState }) || !version) return "nothing"
-    if (answeredThisSession || notifiedThisSession) return "nothing"
-    return outputLive ? "notification" : "dialog"
+    if (answeredThisSession || badgedThisSession) return "nothing"
+    return outputLive ? "badge" : "dialog"
 }
 
 export function shouldAutoInstallOnQuit({ enabled, consent, mode }: { enabled: boolean; consent: boolean; mode: UpdateMode }): boolean {

@@ -84,17 +84,17 @@ describe("Alerts update helpers", () => {
     })
 
     describe("updatePromptDecision", () => {
-        const base = { updateState: "available", version: "0.5.3", outputLive: false, answeredThisSession: false, notifiedThisSession: false }
+        const base = { updateState: "available", version: "0.5.3", outputLive: false, answeredThisSession: false, badgedThisSession: false }
 
         it("idle: shows the dialog for an available or downloaded update", () => {
             expect(updatePromptDecision(base)).toBe("dialog")
             expect(updatePromptDecision({ ...base, updateState: "downloaded" })).toBe("dialog")
         })
 
-        it("live: one notification, then silence, also after the output is cleared", () => {
-            expect(updatePromptDecision({ ...base, outputLive: true })).toBe("notification")
-            expect(updatePromptDecision({ ...base, outputLive: true, notifiedThisSession: true })).toBe("nothing")
-            expect(updatePromptDecision({ ...base, outputLive: false, notifiedThisSession: true })).toBe("nothing")
+        it("live: badge only, then silence, also after the output is cleared", () => {
+            expect(updatePromptDecision({ ...base, outputLive: true })).toBe("badge")
+            expect(updatePromptDecision({ ...base, outputLive: true, badgedThisSession: true })).toBe("nothing")
+            expect(updatePromptDecision({ ...base, outputLive: false, badgedThisSession: true })).toBe("nothing")
         })
 
         it("after Later: silent, idle or live", () => {

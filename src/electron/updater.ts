@@ -1,12 +1,13 @@
 // Background app updates. Windows NSIS + Linux AppImage: electron-updater downloads and
-// installs on quit (never quitAndInstall, so a live show is never interrupted).
+// installs on quit. "Update Now" closes through the normal quit path (show saved), then
+// quitAndInstall. Nothing restarts or pops up while an output is showing.
 // macOS + Linux deb: GitHub "latest release" check, banner + link only.
 // Every failure is swallowed (offline = silent). A failed download or sha512 check
 // is never installed: electron-updater only installs a verified "update-downloaded" file.
 
 // shortcut: updater only updates the install it runs from; second legacy installs on the same PC are left untouched.
 
-import { app, BrowserWindow, Notification } from "electron"
+import { app } from "electron"
 import { ToMain, type UpdateStatus } from "../types/IPC/ToMain"
 import { sendToMain } from "./IPC/main"
 import { isNewerVersion, parseReleaseNotes, shouldAutoInstallOnQuit, updateMode, updatePromptDecision } from "./updateLogic"
@@ -17,19 +18,21 @@ const INTERVAL_MS = 6 * 60 * 60 * 1000
 
 let timers: NodeJS.Timeout[] = []
 let status: UpdateStatus = { state: "idle" }
-let updaterWired = false
+let wired: (typeof import("electron-updater"))["autoUpdater"] | null = null
 let enabled = false // off until the renderer sends the saved setting
 let consent = false
 let outputLive = false
-let notifiedVersion = ""
+let badgedVersion = "" // became known while live: the badge only, no dialog later either
 let answeredVersion = ""
 let installAfterDownload = false
+let installOnExit = false
+let closeForInstall: () => void = () => {}
 let activeCancel: { cancel(): void } | null = null
 
 function syncAutoInstall() {
     const mode = getMode(enabled)
     const allowQuitInstall = shouldAutoInstallOnQuit({ enabled, consent, mode })
-    if (updaterWired) import("electron-updater").then(({ autoUpdater }) => (autoUpdater.autoInstallOnAppQuit = allowQuitInstall)).catch(() => {})
+    if (wired) wired.autoInstallOnAppQuit = allowQuitInstall
 }
 
 function promptUpdate() {
@@ -39,32 +42,10 @@ function promptUpdate() {
         version,
         outputLive,
         answeredThisSession: answeredVersion === version,
-        notifiedThisSession: notifiedVersion === version
+        badgedThisSession: badgedVersion === version
     })
-    if (decision === "dialog") {
-        sendToMain(ToMain.UPDATE_OPEN_DIALOG, undefined)
-        return
-    }
-    if (decision !== "notification") return
-    notifiedVersion = version
-    if (typeof Notification?.isSupported === "function" && !Notification.isSupported()) return
-    try {
-        const n = new Notification({
-            title: "My Worship Update",
-            body: `My Worship v${notifiedVersion} is available - open Alerts to update`
-        })
-        n.on("click", () => {
-            const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
-            if (win) {
-                if (win.isMinimized()) win.restore()
-                win.focus()
-            }
-            sendToMain(ToMain.UPDATE_OPEN_DIALOG, undefined)
-        })
-        n.show()
-    } catch (err) {
-        console.warn("[Updater] Notification failed:", err instanceof Error ? err.message : String(err))
-    }
+    if (decision === "dialog") sendToMain(ToMain.UPDATE_OPEN_DIALOG, undefined)
+    else if (decision === "badge") badgedVersion = version
 }
 
 function clearTimers() {
@@ -99,6 +80,7 @@ export function setAutoUpdate(value: boolean) {
 
     if (!enabled) {
         installAfterDownload = false
+        installOnExit = false
         activeCancel?.cancel()
         activeCancel = null
         setStatus({ state: "idle" })
@@ -124,6 +106,7 @@ export function setOutputLive(live: boolean) {
     outputLive = live === true
     if (outputLive) {
         installAfterDownload = false
+        installOnExit = false
         promptUpdate() // going idle again stays silent until the next launch
     }
 }
@@ -131,19 +114,36 @@ export function setOutputLive(live: boolean) {
 // "Update now", "Later" or closing the dialog: no more prompts for this version until the next launch
 export function setUpdateAnswered() {
     answeredVersion = status.version || ""
+    installAfterDownload = false // "Later" also takes back an "Update Now" still downloading
 }
 
-export async function installUpdateNow() {
+// close = what the window's X button does, so the show is saved (or the user is asked) first
+export async function installUpdateNow(close: () => void) {
+    closeForInstall = close
     if (outputLive) return // non-negotiable: never restart while output/show is live
     if (getMode(enabled) !== "auto") return
     consent = true
     syncAutoInstall()
     if (isDownloaded()) {
-        ;(await getAutoUpdater()).quitAndInstall(false, true)
+        startInstall()
         return
     }
     installAfterDownload = true
     if (status.state !== "available") await checkForUpdates()
+}
+
+function startInstall() {
+    // shortcut: if the user cancels the save question, their next close still installs and restarts
+    installOnExit = true
+    closeForInstall()
+}
+
+// last step of exitApp: true when the installer was started (it quits the app itself)
+export async function quitAndInstallIfRequested() {
+    if (!installOnExit) return false
+    installOnExit = false
+    ;(await getAutoUpdater()).quitAndInstall(false, true)
+    return true
 }
 
 function isDownloaded() {
@@ -205,10 +205,11 @@ async function checkGithubRelease() {
 }
 
 async function getAutoUpdater() {
+    if (wired) return wired
     // loaded lazily so dev/unpackaged runs never touch electron-updater
     const { autoUpdater } = await import("electron-updater")
-    if (updaterWired) return autoUpdater
-    updaterWired = true
+    if (wired) return wired
+    wired = autoUpdater
 
     autoUpdater.autoDownload = true
     autoUpdater.autoInstallOnAppQuit = shouldAutoInstallOnQuit({ enabled, consent, mode: getMode(enabled) })
@@ -232,9 +233,7 @@ async function getAutoUpdater() {
         const shouldInstall = installAfterDownload
         installAfterDownload = false
         setStatus({ state: "downloaded", version: info.version, notes: parseReleaseNotes(info.releaseNotes), progress: 100 })
-        if (shouldInstall && !outputLive) {
-            autoUpdater.quitAndInstall(false, true)
-        }
+        if (shouldInstall && !outputLive) startInstall()
     })
     autoUpdater.on("error", (err) => {
         installAfterDownload = false

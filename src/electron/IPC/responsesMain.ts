@@ -103,7 +103,7 @@ export const mainResponses: MainResponses = {
     [Main.AUTO_UPDATE_CONSENT]: (data) => setAutoUpdateConsent(data === true),
     [Main.AUTO_UPDATE_LIVE]: (data) => setOutputLive(data === true),
     [Main.AUTO_UPDATE_ANSWERED]: () => setUpdateAnswered(),
-    [Main.AUTO_UPDATE_INSTALL_NOW]: () => installUpdateNow(),
+    [Main.AUTO_UPDATE_INSTALL_NOW]: () => installUpdateNow(() => mainWindow?.close()),
     [Main.URL]: (data) => openURL(data),
     [Main.LANGUAGE]: (data) => setGlobalMenu(data.strings),
     [Main.GET_PATHS]: () => getPaths(),

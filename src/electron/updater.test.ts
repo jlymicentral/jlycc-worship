@@ -12,14 +12,7 @@ const mockAutoUpdater = Object.assign(new EventEmitter(), {
     quitAndInstall: vi.fn()
 })
 
-const mockNotificationShow = vi.fn()
-class MockNotification {
-    static isSupported = () => true
-    on = vi.fn()
-    show = mockNotificationShow
-}
-
-vi.mock("electron", () => ({ app: mockApp, BrowserWindow: { getAllWindows: () => [] }, Notification: MockNotification }))
+vi.mock("electron", () => ({ app: mockApp }))
 vi.mock("./IPC/main", () => ({ sendToMain: mockSendToMain }))
 vi.mock("electron-updater", () => ({ autoUpdater: mockAutoUpdater }))
 
@@ -86,7 +79,6 @@ describe("update prompt wiring", () => {
         vi.resetModules()
         vi.useFakeTimers()
         mockSendToMain.mockClear()
-        mockNotificationShow.mockClear()
         mockAutoUpdater.removeAllListeners()
         mockAutoUpdater.checkForUpdates.mockReset()
         mockAutoUpdater.quitAndInstall.mockReset()
@@ -106,32 +98,52 @@ describe("update prompt wiring", () => {
         mockAutoUpdater.emit("update-downloaded", info)
         updater.setOutputLive(true)
         expect(dialogs()).toBe(1)
-        expect(mockNotificationShow).not.toHaveBeenCalled()
     })
 
-    it("live: one notification and never a dialog, also after the output is cleared", async () => {
+    it("live: badge only, never a dialog, also after the output is cleared", async () => {
         const updater = await load()
         updater.setOutputLive(true)
         mockAutoUpdater.emit("update-available", info)
-        mockAutoUpdater.emit("download-progress", { percent: 50 })
         updater.setOutputLive(false)
         mockAutoUpdater.emit("update-downloaded", info)
-        updater.setOutputLive(true)
-        expect(mockNotificationShow).toHaveBeenCalledTimes(1)
         expect(dialogs()).toBe(0)
     })
 
-    it("going live before an answer sends the notification", async () => {
+    it("Update Now closes the app normally first; the installer runs only at the end of exit", async () => {
+        const close = vi.fn()
         const updater = await load()
         mockAutoUpdater.emit("update-available", info)
+        await updater.installUpdateNow(close) // still downloading
+        expect(close).not.toHaveBeenCalled()
+
+        mockAutoUpdater.emit("update-downloaded", info)
+        expect(close).toHaveBeenCalledTimes(1)
+        expect(mockAutoUpdater.quitAndInstall).not.toHaveBeenCalled() // the show is being saved
+
+        expect(await updater.quitAndInstallIfRequested()).toBe(true)
+        expect(mockAutoUpdater.quitAndInstall).toHaveBeenCalledTimes(1)
+    })
+
+    it("no install while live, or after the output went live, or after Later", async () => {
+        const close = vi.fn()
+        const updater = await load()
+        mockAutoUpdater.emit("update-available", info)
+        await updater.installUpdateNow(close)
+        updater.setUpdateAnswered() // Later
+        mockAutoUpdater.emit("update-downloaded", info)
+        expect(close).not.toHaveBeenCalled()
+
+        await updater.installUpdateNow(close) // downloaded: closes at once
         updater.setOutputLive(true)
-        expect(mockNotificationShow).toHaveBeenCalledTimes(1)
+        expect(await updater.quitAndInstallIfRequested()).toBe(false)
+        await updater.installUpdateNow(close)
+        expect(close).toHaveBeenCalledTimes(1)
     })
 
     it("failed download after Update now never restarts on a later retry", async () => {
         const updater = await load()
         mockAutoUpdater.emit("update-available", info)
-        await updater.installUpdateNow()
+        await updater.installUpdateNow(vi.fn())
         mockAutoUpdater.emit("error", new Error("network drop"))
         mockAutoUpdater.emit("update-downloaded", info)
         expect(mockAutoUpdater.quitAndInstall).not.toHaveBeenCalled()
@@ -140,7 +152,7 @@ describe("update prompt wiring", () => {
     it("going live cancels a pending installAfterDownload", async () => {
         const updater = await load()
         mockAutoUpdater.emit("update-available", info)
-        await updater.installUpdateNow()
+        await updater.installUpdateNow(vi.fn())
         updater.setOutputLive(true)
         updater.setOutputLive(false)
         mockAutoUpdater.emit("update-downloaded", info)
@@ -153,7 +165,7 @@ describe("update prompt wiring", () => {
         mockAutoUpdater.checkForUpdates.mockClear()
         mockSendToMain.mockClear()
 
-        await updater.installUpdateNow()
+        await updater.installUpdateNow(vi.fn())
         expect(mockAutoUpdater.checkForUpdates).not.toHaveBeenCalled()
         expect(mockSendToMain.mock.calls.some(([id, data]) => id === "UPDATE_STATUS" && data?.state === "checking")).toBe(false)
     })

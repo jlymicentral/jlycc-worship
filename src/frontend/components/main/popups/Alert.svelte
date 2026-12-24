@@ -29,7 +29,13 @@
         autoUpdateConsent.set(true)
         sendMain(Main.AUTO_UPDATE_CONSENT, true)
         sendMain(Main.AUTO_UPDATE_INSTALL_NOW)
+        requested = true
     }
+
+    // after "Update Now" the button shows the download until the app closes
+    let requested = false
+    $: if (!$updateConfirmOpen) requested = false
+    $: downloading = $updateStatus.progress !== undefined && $updateStatus.state !== "downloaded"
 
     registerPopupSubmit(() => (msg !== "actions.closing" ? close() : null))
 
@@ -51,8 +57,7 @@
         <section class="update-section">
             {#if $updateConfirmOpen}
                 <div class="update-header">
-                    <strong>Update to v{$updateStatus.version}?</strong>
-                    <span class="version-pill">v{$updateStatus.version}</span>
+                    <strong>Update available v{$updateStatus.version}</strong>
                 </div>
                 <ul class="update-notes">
                     {#each updateNotes as note}
@@ -63,8 +68,8 @@
                     <p class="update-hint">{updateLiveHintText($autoUpdateConsent)}</p>
                 {/if}
                 <div class="update-action">
-                    <MaterialButton variant="contained" icon="download" disabled={confirmAction === "defer-live" || confirmAction === "none" || ($updateStatus.progress !== undefined && $updateStatus.state !== "downloaded")} on:click={handleUpdateNow}>
-                        {$updateStatus.progress !== undefined && $updateStatus.state !== "downloaded" ? `Downloading... ${$updateStatus.progress}%` : "Update now"}
+                    <MaterialButton variant="contained" icon="download" disabled={confirmAction === "defer-live" || confirmAction === "none" || (requested && downloading)} on:click={handleUpdateNow}>
+                        {requested && downloading ? `Downloading... ${$updateStatus.progress}%` : "Update Now"}
                     </MaterialButton>
                     <MaterialButton variant="outlined" on:click={close}>Later</MaterialButton>
                 </div>

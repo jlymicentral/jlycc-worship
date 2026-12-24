@@ -4,7 +4,7 @@
     import { Main } from "../../../types/IPC/Main"
     import { sendMain } from "../../IPC/main"
     import { autoUpdateConsent } from "../../stores"
-    import { listenUpdateStatus, updateStatus } from "../../utils/updateStatus"
+    import { listenUpdateStatus, outputLive, updateStatus } from "../../utils/updateStatus"
     import Icon from "../helpers/Icon.svelte"
     import MaterialButton from "../inputs/MaterialButton.svelte"
 
@@ -16,7 +16,7 @@
     $: text = s.state === "downloaded" ? updateReadyText(s.version, $autoUpdateConsent) : s.state === "available" && s.url ? `New version v${s.version} available` : ""
 </script>
 
-{#if text && dismissed !== key}
+{#if text && dismissed !== key && !$outputLive}
     <div class="update-banner" role="status">
         <span>{text}</span>
         {#if s.state === "available" && s.url}
