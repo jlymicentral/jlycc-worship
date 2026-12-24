@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "My Worship REST API",
-    "version": "0.6.4",
+    "version": "0.6.5",
     "description": "Local/LAN REST API for controlling My Worship. Authenticate with Bearer token or x-api-key header when a password is configured."
   },
   "servers": [
