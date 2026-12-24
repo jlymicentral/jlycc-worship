@@ -318,8 +318,8 @@ export async function playScripture(): Promise<boolean> {
     const templateId = getScriptureTemplateId()
     const _template = new TemplateHelper(templateId)
 
-    const outputIsScripture = getFirstActiveOutput()?.out?.slide?.id === "temp"
-    if (!outputIsScripture) {
+    const alreadyScripture = outputIsScripture()
+    if (!alreadyScripture) {
         // trigger action activation
         customActionActivation("scripture_start")
         // trigger template action(s)
