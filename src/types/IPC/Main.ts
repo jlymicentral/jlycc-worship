@@ -1,3 +1,4 @@
+import type { AiCliStatus } from "../../electron/aiCliLogic"
 import type { Display } from "electron"
 import type { ChatMessage, ChatResponse } from "../Chat"
 import type { ExifData } from "exif"
@@ -130,6 +131,10 @@ export enum Main {
     WEBSOCKET_START = "WEBSOCKET_START",
     WEBSOCKET_STOP = "WEBSOCKET_STOP",
     MCP_PATH = "MCP_PATH",
+    AI_CLI_STATUS = "AI_CLI_STATUS",
+    AI_CLI_CONNECT = "AI_CLI_CONNECT",
+    AI_CLI_DISCONNECT = "AI_CLI_DISCONNECT",
+    AI_CLI_DECLINE = "AI_CLI_DECLINE",
     API_TRIGGER = "API_TRIGGER",
     EMIT_OSC = "EMIT_OSC",
     CHAT_RESPONSE = "CHAT_RESPONSE",
@@ -266,6 +271,10 @@ export interface MainSendPayloads {
     [Main.SERVER_DATA]: { [key: string]: any }
     [Main.WEBSOCKET_START]: { port?: number; password?: string; allowLan?: boolean }
     [Main.MCP_PATH]: undefined
+    [Main.AI_CLI_STATUS]: undefined
+    [Main.AI_CLI_CONNECT]: { url: string; key: string; apiWasOff: boolean }
+    [Main.AI_CLI_DISCONNECT]: undefined
+    [Main.AI_CLI_DECLINE]: undefined
     [Main.API_TRIGGER]: { action: string; returnId: string; data: any }
     [Main.EMIT_OSC]: { signal: any; data: any }
     [Main.CHAT_RESPONSE]: ChatResponse
@@ -352,6 +361,10 @@ export interface MainReturnPayloads {
     [Main.GET_DEVICE_NAME]: string
     [Main.IP]: string[]
     [Main.MCP_PATH]: string
+    [Main.AI_CLI_STATUS]: AiCliStatus
+    [Main.AI_CLI_CONNECT]: Promise<boolean>
+    [Main.AI_CLI_DISCONNECT]: Promise<{ ok: boolean; apiWasOff: boolean }>
+    [Main.AI_CLI_DECLINE]: void
     [Main.CHECK_RAM_USAGE]: { total: number; free: number; performanceMode: boolean }
     ///
     // [Main.SAVE]: { closeWhenFinished: boolean; customTriggers: any } | Promise<void>

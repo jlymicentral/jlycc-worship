@@ -7,6 +7,7 @@ import type { MainResponses } from "../../types/IPC/Main"
 import { Main } from "../../types/IPC/Main"
 import { ToMain } from "../../types/IPC/ToMain"
 import type { ErrorLog, LyricSearchResult, OS } from "../../types/Main"
+import { AiCli, stableMcp } from "../utils/aiCli"
 import { completeLLM, fetchProviderModels } from "../ai/llm/llmProviders"
 import { setAiKey } from "../ai/setup/aiKeys"
 import { aiHandleLocalSetup, LocalModelManager } from "../ai/setup/LocalModelManager"
@@ -55,6 +56,13 @@ const lazy = {
 }
 
 // no need to await Promise returns here
+function mcpScriptPath() {
+    const fsMod = require("fs")
+    const candidates = [path.join(process.resourcesPath || "", "mcp", "my-worship-mcp.mjs"), path.resolve(__dirname, "../../../mcp/my-worship-mcp.mjs"), path.resolve(process.cwd(), "mcp/my-worship-mcp.mjs")]
+    return candidates.find((p: string) => p && fsMod.existsSync(p)) || candidates[1]
+}
+const aiCli = () => new AiCli(app.getPath("userData"))
+
 export const mainResponses: MainResponses = {
     // DEV
     [Main.LOG]: (data) => console.info(data),
@@ -168,16 +176,12 @@ export const mainResponses: MainResponses = {
     // WebSocket / REST / OSC
     [Main.WEBSOCKET_START]: (data) => startWebSocketAndRest(data),
     [Main.WEBSOCKET_STOP]: () => stopApiListener(),
-    [Main.MCP_PATH]: () => {
-        const pathMod = require("path")
-        const fsMod = require("fs")
-        const candidates = [
-            pathMod.join(process.resourcesPath || "", "mcp", "my-worship-mcp.mjs"),
-            pathMod.resolve(__dirname, "../../../mcp/my-worship-mcp.mjs"),
-            pathMod.resolve(process.cwd(), "mcp/my-worship-mcp.mjs")
-        ]
-        return candidates.find((p: string) => p && fsMod.existsSync(p)) || candidates[1]
-    },
+    [Main.MCP_PATH]: () => mcpScriptPath(),
+    // AI CLI (Claude Code)
+    [Main.AI_CLI_STATUS]: () => aiCli().status(),
+    [Main.AI_CLI_CONNECT]: ({ url, key, apiWasOff }) => aiCli().connect({ ...stableMcp(mcpScriptPath(), app.getPath("userData")), url, key }, apiWasOff),
+    [Main.AI_CLI_DISCONNECT]: () => aiCli().disconnect(),
+    [Main.AI_CLI_DECLINE]: () => aiCli().decline(),
     [Main.API_TRIGGER]: (data) => apiReturnData(data),
     [Main.EMIT_OSC]: (data) => emitOSC(data),
     // CHAT
@@ -336,10 +340,16 @@ export const mainResponses: MainResponses = {
         await lazy.presenter().getPresenterServer().stop()
         return { ok: true }
     },
-    [Main.PRESENTER_CREATE_LINK]: (data) => lazy.presenter().getPresenterServer().createLink(data || {}),
+    [Main.PRESENTER_CREATE_LINK]: (data) =>
+        lazy
+            .presenter()
+            .getPresenterServer()
+            .createLink(data || {}),
     [Main.PRESENTER_REVOKE_LINK]: (data) => ({ ok: lazy.presenter().getPresenterServer().revokeLink(data.id) }),
     [Main.PRESENTER_UPDATE_LIVE]: (data) => {
-        lazy.presenter().getPresenterServer().updateLive(data || {})
+        lazy.presenter()
+            .getPresenterServer()
+            .updateLive(data || {})
     }
 }
 

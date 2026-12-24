@@ -5,6 +5,8 @@
     import { DEFAULT_BIBLES_URL } from "../../../../types/BibleCatalog"
     import { Main } from "../../../../types/IPC/Main"
     import { requestMain, sendMain } from "../../../IPC/main"
+    import type { AiCliStatus } from "../../../../electron/aiCliLogic"
+    import { connectAiCli, disconnectAiCli, generateApiPassword } from "../../../utils/aiCli"
     import { activePopup, activeTriggerFunction, connections, disabledServers, maxConnections, obsData, outputs, popupData, ports, serverData, special } from "../../../stores"
     import Icon from "../../helpers/Icon.svelte"
     import { checkWindowCapture } from "../../helpers/output"
@@ -26,6 +28,10 @@
         ip = localIps[0] || "localhost"
         ipsLoaded = true
     })
+
+    let aiCli: AiCliStatus = { found: false }
+    const loadAiCli = async () => (aiCli = (await requestMain(Main.AI_CLI_STATUS)) || { found: false })
+    onMount(loadAiCli)
 
     // WIP reset in popups
     // function reset() {
@@ -59,12 +65,6 @@
 
             if (value) checkWindowCapture()
         }
-    }
-
-    function generateApiPassword(): string {
-        const bytes = new Uint8Array(18)
-        crypto.getRandomValues(bytes)
-        return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")
     }
 
     function getApiConfig() {
@@ -415,6 +415,17 @@
         </div>
     {/if}
 {/each}
+
+{#if aiCli.found || aiCli.answer === "connected"}
+    <Title label="Claude Code" icon="connection" />
+    <div style="display: flex;gap: 6px;flex-wrap: wrap;align-items: center;margin: 4px 0 12px;">
+        <MaterialButton variant="outlined" on:click={() => connectAiCli().then(loadAiCli)}>{aiCli.answer === "connected" ? "Reconnect" : "Connect"}</MaterialButton>
+        {#if aiCli.answer === "connected"}
+            <MaterialButton variant="outlined" on:click={() => disconnectAiCli().then(loadAiCli)}>Disconnect</MaterialButton>
+            <span style="font-size: 0.78em;opacity: 0.7;">Connected. Reconnect after you change the key or port.</span>
+        {/if}
+    </div>
+{/if}
 
 <!-- OBS Studio Controller -->
 <Title label="OBS Studio" icon="record" />
