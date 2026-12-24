@@ -165,7 +165,11 @@ export const mainResponses: MainResponses = {
     [Main.MCP_PATH]: () => {
         const pathMod = require("path")
         const fsMod = require("fs")
-        const candidates = [pathMod.join(process.resourcesPath || "", "mcp", "my-worship-mcp.mjs"), pathMod.resolve(__dirname, "../../../mcp/my-worship-mcp.mjs"), pathMod.resolve(process.cwd(), "mcp/my-worship-mcp.mjs")]
+        const candidates = [
+            pathMod.join(process.resourcesPath || "", "mcp", "my-worship-mcp.mjs"),
+            pathMod.resolve(__dirname, "../../../mcp/my-worship-mcp.mjs"),
+            pathMod.resolve(process.cwd(), "mcp/my-worship-mcp.mjs")
+        ]
         return candidates.find((p: string) => p && fsMod.existsSync(p)) || candidates[1]
     },
     [Main.API_TRIGGER]: (data) => apiReturnData(data),
@@ -230,10 +234,7 @@ export const mainResponses: MainResponses = {
     [Main.PCO_LIVE_GET]: (data) => ContentProviderRegistry.getPcoLiveData(data.serviceTypeId, data.planId).catch(() => null),
     [Main.PCO_PUSHER_AUTH]: (data) => ContentProviderRegistry.getPcoPusherAuth(data.socketId, data.channelName, data.serviceTypeId),
     [Main.ONSTAGE_GET_TEAMS]: () => ContentProviderRegistry.getOnStageTeams().catch(() => []),
-    [Main.ONSTAGE_SWITCH_TEAM]: (data) =>
-        ContentProviderRegistry.switchOnStageTeam(data.teamId).catch(() => ({
-            success: false
-        })),
+    [Main.ONSTAGE_SWITCH_TEAM]: (data) => ContentProviderRegistry.switchOnStageTeam(data.teamId).catch(() => ({ success: false })),
     [Main.ONSTAGE_LOAD_SERVICE]: (data) => ContentProviderRegistry.loadOnStageService(data.serviceId, data.data),
     // Content Library
     [Main.GET_CONTENT_PROVIDERS]: () => {
@@ -297,35 +298,14 @@ export const mainResponses: MainResponses = {
     [Main.FFMPEG_DOWNLOAD]: async () => {
         try {
             await downloadFfmpeg((progress) => {
-                sendToMain(ToMain.MEDIA_DOWNLOAD_PROGRESS, {
-                    url: "ffmpeg",
-                    name: "FFmpeg",
-                    progress,
-                    total: 100,
-                    status: "downloading"
-                })
+                sendToMain(ToMain.MEDIA_DOWNLOAD_PROGRESS, { url: "ffmpeg", name: "FFmpeg", progress, total: 100, status: "downloading" })
             })
-            sendToMain(ToMain.MEDIA_DOWNLOAD_PROGRESS, {
-                url: "ffmpeg",
-                name: "FFmpeg",
-                progress: 100,
-                total: 100,
-                status: "complete"
-            })
+            sendToMain(ToMain.MEDIA_DOWNLOAD_PROGRESS, { url: "ffmpeg", name: "FFmpeg", progress: 100, total: 100, status: "complete" })
             return { success: true }
         } catch (error: any) {
             console.error("FFmpeg download error:", error)
-            sendToMain(ToMain.MEDIA_DOWNLOAD_PROGRESS, {
-                url: "ffmpeg",
-                name: "FFmpeg",
-                progress: 0,
-                total: 0,
-                status: "error"
-            })
-            return {
-                success: false,
-                error: error?.message || "Unknown download error"
-            }
+            sendToMain(ToMain.MEDIA_DOWNLOAD_PROGRESS, { url: "ffmpeg", name: "FFmpeg", progress: 0, total: 0, status: "error" })
+            return { success: false, error: error?.message || "Unknown download error" }
         }
     },
     // AI
@@ -345,28 +325,17 @@ export const mainResponses: MainResponses = {
             const addr = await lazy.presenter().getPresenterServer().start(data?.port)
             return { ok: true, ...addr }
         } catch (err: any) {
-            return {
-                ok: false,
-                error: err?.message || "Failed to start presenter server."
-            }
+            return { ok: false, error: err?.message || "Failed to start presenter server." }
         }
     },
     [Main.PRESENTER_STOP]: async () => {
         await lazy.presenter().getPresenterServer().stop()
         return { ok: true }
     },
-    [Main.PRESENTER_CREATE_LINK]: (data) =>
-        lazy
-            .presenter()
-            .getPresenterServer()
-            .createLink(data || {}),
-    [Main.PRESENTER_REVOKE_LINK]: (data) => ({
-        ok: lazy.presenter().getPresenterServer().revokeLink(data.id)
-    }),
+    [Main.PRESENTER_CREATE_LINK]: (data) => lazy.presenter().getPresenterServer().createLink(data || {}),
+    [Main.PRESENTER_REVOKE_LINK]: (data) => ({ ok: lazy.presenter().getPresenterServer().revokeLink(data.id) }),
     [Main.PRESENTER_UPDATE_LIVE]: (data) => {
-        lazy.presenter()
-            .getPresenterServer()
-            .updateLive(data || {})
+        lazy.presenter().getPresenterServer().updateLive(data || {})
     }
 }
 
@@ -448,12 +417,7 @@ async function getConversationId(teamId: string): Promise<string | null> {
 async function sendSocketMessage(data: { churchId: string; teamId: string; displayName: string; content: string }): Promise<boolean> {
     const conversationId = await ChurchAppsChat.getOrCreateConversation(data.teamId)
     if (!conversationId) return false
-    return ChurchAppsChat.sendMessage({
-        churchId: data.churchId,
-        conversationId,
-        displayName: data.displayName,
-        content: data.content
-    })
+    return ChurchAppsChat.sendMessage({ churchId: data.churchId, conversationId, displayName: data.displayName, content: data.content })
 }
 
 function getOS() {
@@ -463,13 +427,7 @@ function getOS() {
         locale = app.getSystemLocale() || ""
     } catch {}
 
-    return {
-        platform: os.platform(),
-        name: os.hostname(),
-        arch: os.arch(),
-        wayland: isNativeWayland(),
-        locale
-    } as OS
+    return { platform: os.platform(), name: os.hostname(), arch: os.arch(), wayland: isNativeWayland(), locale } as OS
 }
 
 function getDeviceName() {
@@ -513,12 +471,7 @@ async function searchLyrics({ artist, title }: { artist: string; title: string }
 
 async function getLyrics({ song }: { song: LyricSearchResult }) {
     const lyrics = await LyricSearch.get(song)
-    return {
-        lyrics,
-        source: song.source,
-        title: song.title,
-        artist: song.artist
-    }
+    return { lyrics, source: song.source, title: song.title, artist: song.artist }
 }
 
 // GET DEVICE MEDIA PERMISSION

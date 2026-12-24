@@ -124,10 +124,7 @@ import { autoDisableRemoteController, stopRemoteController } from "./remoteContr
 
 let savePromise: Promise<void> | null = null
 let resolveSave: (() => void) | null = null
-let pendingSave: {
-    closeWhenFinished: boolean
-    customTriggers: SaveActions
-} | null = null
+let pendingSave: { closeWhenFinished: boolean; customTriggers: SaveActions } | null = null
 
 export function save(closeWhenFinished = false, customTriggers: SaveActions = {}) {
     updateSyncedOutputs()
@@ -236,11 +233,7 @@ export function save(closeWhenFinished = false, customTriggers: SaveActions = {}
         SHOWS: get(shows),
         STAGE: get(stageShows),
         // STORES
-        PROJECTS: {
-            projects: get(projects),
-            folders: get(folders),
-            projectTemplates: get(projectTemplates)
-        },
+        PROJECTS: { projects: get(projects), folders: get(folders), projectTemplates: get(projectTemplates) },
         OVERLAYS: get(overlays),
         TEMPLATES: get(templates),
         EVENTS: get(events),
@@ -403,15 +396,7 @@ export async function closeApp() {
 
 export function unsavedUpdater() {
     const cachedValues: { [key: string]: string } = {}
-    const s = {
-        ...saveList,
-        folders,
-        projects,
-        showsCache,
-        stageShows,
-        deletedShows,
-        renamedShows
-    }
+    const s = { ...saveList, folders, projects, showsCache, stageShows, deletedShows, renamedShows }
 
     let initialized = false
     Object.keys(s).forEach((id) => {

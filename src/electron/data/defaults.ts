@@ -1,13 +1,6 @@
 import type { SaveListSettings, SaveListSyncedSettings } from "../../types/Save"
 
-export const defaultConfig = {
-    loaded: false,
-    maximized: true,
-    bounds: { width: 800, height: 600, x: 0, y: 0 },
-    dataPath: null,
-    disableHardwareAcceleration: null,
-    graphicsDevice: null
-}
+export const defaultConfig = { loaded: false, maximized: true, bounds: { width: 800, height: 600, x: 0, y: 0 }, dataPath: null, disableHardwareAcceleration: null, graphicsDevice: null }
 
 export const defaultGroups = {
     break: { name: "break", default: true, color: "#4b5563" },
@@ -76,12 +69,7 @@ export const defaultSettings: { [key in SaveListSettings]: any } = {
     audioRouting: {},
     audioChannelsData: {},
     cloudSyncData: {},
-    driveData: {
-        mainFolderId: null,
-        disabled: false,
-        initializeMethod: null,
-        disableUpload: false
-    },
+    driveData: { mainFolderId: null, disabled: false, initializeMethod: null, disableUpload: false },
     calendarAddShow: "",
     metronome: {},
     audioEffects: {},
@@ -105,11 +93,7 @@ export const defaultSettings: { [key in SaveListSettings]: any } = {
 export const defaultSyncedSettings: { [key in SaveListSyncedSettings]: any } = {
     categories: {
         song: { name: "category.song", icon: "song", default: true },
-        presentation: {
-            name: "category.presentation",
-            icon: "presentation",
-            default: true
-        }
+        presentation: { name: "category.presentation", icon: "presentation", default: true }
     },
     drawSettings: {},
     overlayCategories: {
@@ -119,11 +103,7 @@ export const defaultSyncedSettings: { [key in SaveListSyncedSettings]: any } = {
     },
     templateCategories: {
         song: { name: "category.song", icon: "song", default: true },
-        presentation: {
-            name: "category.presentation",
-            icon: "presentation",
-            default: true
-        },
+        presentation: { name: "category.presentation", icon: "presentation", default: true },
         scripture: { name: "category.scripture", icon: "scripture", default: true }
     },
     styles: {},
@@ -145,24 +125,9 @@ export const defaultSyncedSettings: { [key in SaveListSyncedSettings]: any } = {
             id: "de4e12af7f28f599-02",
             copyright: "PUBLIC DOMAIN except in the United Kingdom, where a Crown Copyright applies to printing the KJV. See http://www.cambridge.org/about-us/who-we-are/queens-printers-patent"
         },
-        asv: {
-            name: "The Holy Bible, American Standard Version",
-            api: true,
-            id: "06125adad2d5898a-01",
-            copyright: "PUBLIC DOMAIN"
-        },
-        web: {
-            name: "World English Bible",
-            api: true,
-            id: "9879dbb7cfe39e4d-04",
-            copyright: "PUBLIC DOMAIN"
-        },
-        wmb: {
-            name: "World Messianic Bible",
-            api: true,
-            id: "f72b840c855f362c-04",
-            copyright: "PUBLIC DOMAIN"
-        },
+        asv: { name: "The Holy Bible, American Standard Version", api: true, id: "06125adad2d5898a-01", copyright: "PUBLIC DOMAIN" },
+        web: { name: "World English Bible", api: true, id: "9879dbb7cfe39e4d-04", copyright: "PUBLIC DOMAIN" },
+        wmb: { name: "World Messianic Bible", api: true, id: "f72b840c855f362c-04", copyright: "PUBLIC DOMAIN" },
         bsb: {
             name: "Berean Study Bible",
             api: true,

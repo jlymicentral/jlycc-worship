@@ -102,11 +102,7 @@ export interface SaveData {
     SHOWS: TrimmedShows
     STAGE: StageLayouts
     // STORES
-    PROJECTS: {
-        projects: Projects
-        folders: Folders
-        projectTemplates: Projects
-    }
+    PROJECTS: { projects: Projects; folders: Folders; projectTemplates: Projects }
     OVERLAYS: Overlays
     TEMPLATES: Templates
     EVENTS: { [key: string]: Event }
@@ -126,9 +122,4 @@ export interface SaveData {
     closeWhenFinished: boolean
     customTriggers: SaveActions
 }
-export type SaveActions = {
-    backup?: boolean
-    isAutoBackup?: boolean
-    autosave?: boolean
-    reset?: boolean
-}
+export type SaveActions = { backup?: boolean; isAutoBackup?: boolean; autosave?: boolean; reset?: boolean }
