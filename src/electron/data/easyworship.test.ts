@@ -39,7 +39,7 @@ describe("EasyWorship songs", () => {
         expect(grace).toMatchObject({ title: "Amazing Grace", author: "John Newton", copyright: "Public Domain", ccli: "22025", notes: "slow" })
         expect(grace.slides).toEqual([["Verse 1", "Amazing grace how sweet the sound", "That saved a wretch like me"], ["Chorus", "I once was lost\u00e9 but now am found"]])
         expect(songs.find((s) => s.key === "uid-2")!.slides[0]).toEqual(["Salamat po, Panginoon", "\u2019Yong kabutihan"])
-        expect(failed).toBe(1) // the row without words and song; the broken RTF row never throws
+        expect(failed).toBe(2) // the row without words and song, and the broken RTF row with no title and under 3 words
     })
 
     it("works with only SongWords.db (no titles)", () => {
@@ -51,6 +51,20 @@ describe("EasyWorship songs", () => {
         expect(["Verse 1", "chorus", "Pre-Chorus", "Bridge 2:", "Verse"].every(looksLikeGroupLabel)).toBe(true)
         expect(["Verses of old", "Amazing"].some(looksLikeGroupLabel)).toBe(false)
         expect(splitEwSlides(rtf("Verse 1", "a", "Chorus", "b"))).toEqual([["Verse 1", "a"], ["Chorus", "b"]])
+    })
+
+    it("a blank paragraph starts a new slide, with labels or without, nested or flat", () => {
+        expect(splitEwSlides(rtf("a", "b", "", "c", "d"))).toEqual([["a", "b"], ["c", "d"]])
+        expect(splitEwSlides(rtf("Verse 1", "a", "b", "", "Chorus", "c"))).toEqual([["Verse 1", "a", "b"], ["Chorus", "c"]])
+        expect(splitEwSlides("{\\rtf1\\ansi a\\par b\\par \\par c\\par d\\par }")).toEqual([["a", "b"], ["c", "d"]])
+        expect(splitEwSlides(rtf("", "", "a", "", "", "b"))).toEqual([["a"], ["b"]]) // no empty slides
+    })
+
+    it("counts a row with no title and fewer than 3 words as failed, but keeps a short titled song", () => {
+        const data = [{ content: { word: [{ song_id: 1, words: rtf("Hallelujah") }, { song_id: 2, words: rtf("Holy") }, { song_id: 3, words: "{\\rtf1 {{{ broken" }] } }, { content: { song: [{ rowid: 2, title: "Holy" }] } }]
+        const { songs, failed } = readEwSongs(data)
+        expect(songs.map((x) => x.title)).toEqual(["Holy"])
+        expect(failed).toBe(2)
     })
 
     it("never throws on bad input", () => {

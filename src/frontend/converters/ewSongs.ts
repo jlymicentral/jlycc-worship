@@ -73,7 +73,7 @@ export function cleanRTFTags(text: string) {
     return cleaned.replace(/\s+/g, " ").trim()
 }
 
-// one slide per block; a new slide also starts at every label line (Verse 1, Chorus, ...)
+// one slide per block; a new slide also starts at every label line (Verse 1, Chorus, ...) and at every blank paragraph
 export function splitEwSlides(words: string, isLabel: (line: string) => boolean = looksLikeGroupLabel): string[][] {
     const newSlides: any[] = []
     let lines: any[] = []
@@ -105,6 +105,10 @@ export function splitEwSlides(words: string, isLabel: (line: string) => boolean 
                 lines = []
             }
             lines.push(cleanedLine)
+        } else if (lines.length > 0) {
+            // a blank paragraph is the gap between two slides
+            newSlides.push(lines)
+            lines = []
         }
     }
 
@@ -128,6 +132,9 @@ export function splitEwSlides(words: string, isLabel: (line: string) => boolean 
                     lines = []
                 }
                 lines.push(cleaned)
+            } else if (lines.length > 0) {
+                newSlides.push(lines)
+                lines = []
             }
         })
     }
@@ -149,7 +156,9 @@ export function readEwSongs(data: any[], isLabel: (line: string) => boolean = lo
             const song = byId.get(row.song_id)
             const slides = splitEwSlides(String(row?.words ?? ""), isLabel).filter((lines) => lines.some((l) => l.length))
             const title = String(song?.title ?? "").trim()
-            if (!slides.length && !title) {
+            // no title in Songs.db and almost no text = junk row, not a song
+            const wordCount = slides.flat().join(" ").split(/\s+/).filter(Boolean).length
+            if (!title && wordCount < 3) {
                 failed++
                 continue
             }
