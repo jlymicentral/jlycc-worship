@@ -28,6 +28,18 @@ describe("sortLocalIPs", () => {
         ).toEqual(["192.168.1.21", "192.168.1.20", "10.0.0.8", "172.16.5.2"])
     })
 
+    it("deprioritizes Linux KVM, WireGuard, OpenVPN, and Podman interfaces", () => {
+        const ips = sortLocalIPs([
+            { name: "virbr0", address: "192.168.122.1" },
+            { name: "wg0", address: "10.8.0.2" },
+            { name: "tun0", address: "10.9.0.2" },
+            { name: "tap0", address: "10.10.0.2" },
+            { name: "podman0", address: "10.88.0.1" },
+            { name: "enp3s0", address: "10.0.0.5" }
+        ])
+        expect(ips[0]).toBe("10.0.0.5")
+    })
+
     it("returns [] when there is no interface", () => {
         expect(sortLocalIPs([])).toEqual([])
     })

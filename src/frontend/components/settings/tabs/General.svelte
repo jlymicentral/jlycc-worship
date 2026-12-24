@@ -60,7 +60,7 @@
 <!-- UPDATES -->
 <Title label="Updates" icon="download" />
 <MaterialToggleSwitch label="Automatic updates" checked={$autoUpdate} defaultValue={true} on:change={(e) => toggleAutoUpdate(e.detail)} />
-<MaterialButton variant="outlined" icon="refresh" disabled={!$autoUpdate || $updateStatus.state === "checking"} on:click={() => sendMain(Main.AUTO_UPDATE)}>Check for updates</MaterialButton>
+<MaterialButton variant="outlined" icon="refresh" disabled={!$autoUpdate || $updateStatus.state === "checking" || ($updateStatus.state === "available" && !$updateStatus.url)} on:click={() => sendMain(Main.AUTO_UPDATE)}>Check for updates</MaterialButton>
 {#if updateText}
     <div style="font-size: 0.8em;opacity: 0.8;margin-top: 4px;">{updateText}</div>
 {/if}

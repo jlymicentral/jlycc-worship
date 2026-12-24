@@ -1,7 +1,7 @@
 // Rank LAN IPv4s so the QR/connect URL uses the address a phone on the same Wi-Fi can reach.
 // Without this, Linux/Windows can list Tailscale, Docker, WSL or Hyper-V adapters first.
 
-const VIRTUAL_NAME = /docker|^br-|^veth|vethernet|wsl|hyper-v|tailscale|zerotier|utun|vmnet|virtualbox|vbox|vmware/i
+const VIRTUAL_NAME = /docker|^br-|^veth|vethernet|wsl|hyper-v|tailscale|zerotier|utun|vmnet|virtualbox|vbox|vmware|^virbr|^wg\d|^tun\d|^tap\d|podman/i
 const PREFERRED_NAME = /^(en0|eth0|wi-?fi|wlan0)$/i
 
 function rangeRank(ip: string) {
