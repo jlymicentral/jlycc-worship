@@ -66,6 +66,13 @@ const NUMBERED = /\b(one|two|three) (?=(corinthians|peter|timothy|thessalonians|
 const NUMBERED_JOHN = /\b(one|two|three) (?=(john|juan)\b)/g
 // "thirteen one thirteen" is how "thirteen verse thirteen" can come out
 const VERSE_WORD = /\b(verses?|ver|talata|bersikulo)\b/
+// a teen is often a misheard "twenty ...", whose unit lands a moment later
+const TEEN = /^(ten|eleven|twelve|(thir|four|fif|six|seven|eigh|nine)teen)$/
+const UNIT = "one|two|three|four|five|six|seven|eight|nine"
+const BELOW_TWENTY = `${UNIT}|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen`
+const TENS = "twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety"
+// "verse twelve twenty six": one of the numbers is wrong. Not for "verses six seven", which announces a list.
+const TWO_NUMBERS = new RegExp(`\\b(?:verse|ver se|ver|talata)\\s+(?:(?:${TENS})\\s+)?(?:${BELOW_TWENTY})\\s+(?:${BELOW_TWENTY}|${TENS})\\b`)
 const DIGIT: Record<string, string> = { one: "1 ", two: "2 ", three: "3 " }
 const numbered = (text: string, pattern: RegExp) => text.replace(pattern, (_, n: string) => DIGIT[n])
 
@@ -81,6 +88,7 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
     let lastAt = -Infinity
     let saidSinceAct = 0
     let sincePause = 0 // words since the last real pause
+    let heardNumberedJohn = false
     let peekedAt = 0 // when a command was acted on from a partial result; its committed words follow shortly
     let spokenRefAt = -Infinity
     const shown = new Map<string, number>()
@@ -117,13 +125,16 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
         const closed = !NUMBERISH.test(last) && options.detect(text.split(" ").slice(0, -1).join(" "))?.key === hit.key
         if (!closed && !settled) return null
         const before = line[line.length - 2] || ""
-        const hold = closed ? 0 : OPEN_END.test(last) ? 900 : CAN_GROW.test(last) && !OPEN_END.test(before) ? 350 : 0
+        const hold = closed ? 0 : OPEN_END.test(last) ? 900 : CAN_GROW.test(last) && !OPEN_END.test(before) ? 350 : TEEN.test(last) && !OPEN_END.test(before) ? 450 : 0
+        // the engine can drop the "one" of "one John"
+        if (/^[123] John /.test(hit.reference)) heardNumberedJohn = true
+        const maybeNumbered = heardNumberedJohn && /^John [1-5]:/.test(hit.reference)
         if (!hold) {
             line = closed ? [last] : [] // the word that closed it may be the next book
             spokenRefAt = at
             if (!fire(hit.key, at)) return null
         }
-        return { kind: "verse", reference: hit.reference, key: hit.key, confidence: hit.confidence, suggest: text !== plain || (/:1$/.test(hit.reference) && /\bone\b/.test(text) && !VERSE_WORD.test(text)), hold }
+        return { kind: "verse", reference: hit.reference, key: hit.key, confidence: hit.confidence, suggest: maybeNumbered || TWO_NUMBERS.test(text) || text !== plain || (/:1$/.test(hit.reference) && /\bone\b/.test(text) && !VERSE_WORD.test(text)), hold }
     }
 
     function quote(at: number): VoiceHit | null {
@@ -165,6 +176,7 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
             line = []
             shown.clear()
             offered.clear()
+            heardNumberedJohn = false
             peekedAt = 0
         },
         // a partial (not yet committed) result: only commands are safe to act on this early

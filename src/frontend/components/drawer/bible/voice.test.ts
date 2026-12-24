@@ -57,11 +57,24 @@ describe("heard in real sermons", () => {
         expect(say(make(), "one Corinthians thirteen one")).toMatchObject([{ reference: "1 Corinthians 13:1", suggest: true }])
         expect(say(make(), "Romans chapter eight verse one")).toMatchObject([{ reference: "Romans 8:1", suggest: false }])
     })
+    it("waits after a teen, and only offers two numbers in a row after 'verse'", () => {
+        const v = make()
+        expect(say(v, "James chapter two verse twelve")).toMatchObject([{ reference: "James 2:12", hold: 450 }])
+        expect(v.hear("twenty six", { at: 1300, settled: true })).toMatchObject([{ reference: "James 2:12", suggest: true }])
+        expect(say(make(), "Romans eight verse twenty eight")).toMatchObject([{ reference: "Romans 8:28", suggest: false }])
+    })
+    it("only offers a plain John chapter one to five once a numbered John was spoken", () => {
+        const v = make()
+        expect(say(v, "John chapter three verse sixteen", 1000)).toMatchObject([{ suggest: false }])
+        say(v, "first John chapter four verse seven", 100000)
+        expect(say(v, "John chapter three verse seventeen", 900000)).toMatchObject([{ reference: "John 3:17", suggest: true }])
+        expect(say(v, "John chapter eight verse twelve", 990000)).toMatchObject([{ reference: "John 8:12", suggest: false }])
+    })
     it("waits for the rest of a number that can still become a teen", () => {
         const v = make()
         const first = say(v, "Romans chapter one verse seven")
         expect(first).toMatchObject([{ reference: "Romans 1:7", hold: 350 }])
-        expect(v.hear("teen", { at: 3000, settled: true, glue: true })).toMatchObject([{ reference: "Romans 1:17", hold: 0 }])
+        expect(v.hear("teen", { at: 3000, settled: true, glue: true })).toMatchObject([{ reference: "Romans 1:17", hold: 450 }])
     })
 })
 
