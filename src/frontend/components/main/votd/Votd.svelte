@@ -73,7 +73,7 @@
 
     <div class="actions">
         {#if verse}
-            <MaterialButton small title="Opens in preview. Nothing goes live." on:click={showInPreview}>Show on output</MaterialButton>
+            <MaterialButton small title="Opens in preview. Nothing goes live." on:click={showInPreview}>Open in preview</MaterialButton>
             <MaterialButton small on:click={addToSchedule}>Add to schedule</MaterialButton>
         {:else if !hasBible}
             <MaterialButton small icon="download" on:click={openBibleCatalog}>Download a Bible</MaterialButton>

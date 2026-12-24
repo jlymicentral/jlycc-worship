@@ -10,7 +10,7 @@ export interface QuoteVerse {
     text: string
 }
 
-export type VoiceHit = { kind: "verse"; reference: string; key: string; confidence: number; suggest: boolean; hold: boolean } | { kind: "step"; dir: 1 | -1; suggest: boolean } | { kind: "version"; want: string; suggest: boolean }
+export type VoiceHit = { kind: "verse"; reference: string; key: string; confidence: number; suggest: boolean; hold: number /* ms to wait for the rest of the number, 0 = show now */ } | { kind: "step"; dir: 1 | -1; suggest: boolean } | { kind: "version"; want: string; suggest: boolean }
 
 const DEDUPE_MS = 60_000
 const NEW_LINE_MS = 3000 // this long with no words: what came before is another sentence
@@ -59,6 +59,16 @@ const NUMBERISH = /^(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven
 const OPEN_END = /^(20|30|40|50|60|70|80|90|100|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|and|to|through|dalawampu|tatlumpu|apatnapu|limampu|hanggang|at)$/
 
 // "ver": the engine commits the first half of "verse" about 0.3 s before the rest
+// "seven" arrives a moment before "teen"
+const CAN_GROW = /^(four|six|seven|eight|nine)$/
+// the engine writes "one Corinthians" for "first Corinthians". These books only exist numbered; John does not.
+const NUMBERED = /\b(one|two|three) (?=(corinthians|peter|timothy|thessalonians|samuel|kings|chronicles|pedro|corinto|timoteo)\b)/g
+const NUMBERED_JOHN = /\b(one|two|three) (?=(john|juan)\b)/g
+// "thirteen one thirteen" is how "thirteen verse thirteen" can come out
+const VERSE_WORD = /\b(verses?|ver|talata|bersikulo)\b|:/
+const DIGIT: Record<string, string> = { one: "1 ", two: "2 ", three: "3 " }
+const numbered = (text: string, pattern: RegExp) => text.replace(pattern, (_, n: string) => DIGIT[n])
+
 const STEP = /(next|susunod|sunod|previous|naunang|nakaraang|nakaraan)( na)? (ver|verse|talata|bersikulo)$/
 const VERSIONS = "kjv|king james|tagalog|filipino|english|ingles|adb|ang dating biblia|niv|nlt|esv|nkjv|nasb|amp|msg|message|web|asv|(?:ta|to|da) ?g[ao]l[ao][gk]?"
 const VERSION = new RegExp(`(?:^| )(?:(?:can|could) (?:i|we) (?:get|have|see)|give me|read (?:it|that) in|basahin (?:natin|po natin) sa|sa|in)(?: the| ang)? (${VERSIONS})(?: version| translation| please| po)*$`)
@@ -97,19 +107,23 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
     }
 
     function reference(settled: boolean, at: number): VoiceHit | null {
-        const hit = options.detect(line.join(" "))
+        const plain = numbered(line.join(" ").toLowerCase(), NUMBERED)
+        // "one John" may be First John or "that one, John ...": offer it, never show it by itself
+        const text = numbered(plain, NUMBERED_JOHN)
+        const hit = options.detect(text)
         if (!hit || hit.endVerse === null) return null
         const last = line[line.length - 1]
         // words after the reference prove it ended
-        const closed = !NUMBERISH.test(last) && options.detect(line.slice(0, -1).join(" "))?.key === hit.key
+        const closed = !NUMBERISH.test(last) && options.detect(text.split(" ").slice(0, -1).join(" "))?.key === hit.key
         if (!closed && !settled) return null
-        const hold = !closed && OPEN_END.test(last)
+        const before = line[line.length - 2] || ""
+        const hold = closed ? 0 : OPEN_END.test(last) ? 900 : CAN_GROW.test(last) && !OPEN_END.test(before) ? 350 : 0
         if (!hold) {
-            line = []
+            line = closed ? [last] : [] // the word that closed it may be the next book
             spokenRefAt = at
             if (!fire(hit.key, at)) return null
         }
-        return { kind: "verse", reference: hit.reference, key: hit.key, confidence: hit.confidence, suggest: false, hold }
+        return { kind: "verse", reference: hit.reference, key: hit.key, confidence: hit.confidence, suggest: text !== plain || (/:1$/.test(hit.reference) && !VERSE_WORD.test(text)), hold }
     }
 
     function quote(at: number): VoiceHit | null {
@@ -127,7 +141,7 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
             offered.add(key)
         }
         const reference = formatReference({ book: BOOKS[bookIndex].name, chapter: verse.chapter, startVerse: verse.verse, endVerse: verse.verse })
-        return { kind: "verse", reference, key, confidence: sure ? 0.9 : 0.6, suggest: !sure, hold: false }
+        return { kind: "verse", reference, key, confidence: sure ? 0.9 : 0.6, suggest: !sure, hold: 0 }
     }
 
     function gap(at: number) {

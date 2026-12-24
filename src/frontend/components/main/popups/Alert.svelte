@@ -92,7 +92,9 @@
 
     <p>
         {#key msg}
-            {#if msg.includes("captions#")}
+            {#if !msg}
+                {showUpdateSection ? "" : "No new alerts."}
+            {:else if msg.includes("captions#")}
                 {translateText("captions.info")}
                 <br />
                 <br />

@@ -19,7 +19,7 @@ function say(voice: ReturnType<typeof make>, text: string, at = 1000, settle = t
     const words = text.split(" ")
     return words.flatMap((w, i) => voice.hear(w, { at: at + i * 250, settled: settle && i === words.length - 1 }))
 }
-const refs = (hits: any[]) => hits.filter((h) => h.kind === "verse" && !h.suggest).map((h) => h.reference)
+const refs = (hits: any[]) => hits.filter((h) => h.kind === "verse" && !h.suggest && h.hold !== 900).map((h) => h.reference)
 
 describe("spoken references", () => {
     it("fires once the number is complete, from word-by-word fragments", () => {
@@ -28,15 +28,40 @@ describe("spoken references", () => {
     it("never shows the first half of a compound verse number", () => {
         const v = make()
         const early = say(v, "Romans chapter eight verse twenty", 1000, true)
-        expect(early.every((h: any) => h.hold)).toBe(true)
+        expect(early.every((h: any) => h.hold === 900)).toBe(true)
         expect(refs(say(v, "eight", 2800))).toEqual(["Romans 8:28"])
     })
     it("takes references back to back", () => {
         const v = make()
-        expect([...refs(say(v, "Matthew eleven verse four", 1000)), ...refs(say(v, "Revelation two verse five", 3000))]).toEqual(["Matthew 11:4", "Revelation 2:5"])
+        const first = say(v, "Matthew eleven verse five", 1000)
+        expect([...refs(first), ...refs(say(v, "Revelation two verse five", 3000))]).toEqual(["Matthew 11:5", "Revelation 2:5"])
+    })
+    it("keeps the next book when it is what closed the reference", () => {
+        const v = make()
+        say(v, "Matthew eleven verse four", 1000)
+        const hits = say(v, "Revelation two verse five", 2400).filter((h: any) => !h.hold)
+        expect(refs(hits)).toEqual(["Matthew 11:4", "Revelation 2:5"])
     })
     it("reads Tagalog numbers", () => {
         expect(refs(say(make(), "Juan tatlo labing-anim"))).toEqual(["John 3:16"])
+    })
+})
+
+describe("heard in real sermons", () => {
+    it("does not show John when the preacher said one John", () => {
+        const hits = say(make(), "so I know one John chapter three verse sixteen")
+        expect(hits).toMatchObject([{ reference: "1 John 3:16", suggest: true }])
+        expect(refs(say(make(), "one Corinthians thirteen verse thirteen"))).toEqual(["1 Corinthians 13:13"])
+    })
+    it("only offers a bare verse one, because the engine can hear 'verse' as 'one'", () => {
+        expect(say(make(), "one Corinthians thirteen one")).toMatchObject([{ reference: "1 Corinthians 13:1", suggest: true }])
+        expect(say(make(), "Romans chapter eight verse one")).toMatchObject([{ reference: "Romans 8:1", suggest: false }])
+    })
+    it("waits for the rest of a number that can still become a teen", () => {
+        const v = make()
+        const first = say(v, "Romans chapter one verse seven")
+        expect(first).toMatchObject([{ reference: "Romans 1:7", hold: 350 }])
+        expect(v.hear("teen", { at: 3000, settled: true, glue: true })).toMatchObject([{ reference: "Romans 1:17", hold: 0 }])
     })
 })
 

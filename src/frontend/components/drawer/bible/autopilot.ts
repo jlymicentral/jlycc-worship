@@ -19,7 +19,6 @@ export const MANUAL_PAUSE_MS = 30_000
 
 // voice commands, and `suggest` = not sure enough to put on screen by itself
 export type LiveEvent = (AutopilotEvent | { kind: "step"; at: number; dir: 1 | -1 } | { kind: "version"; at: number; want: string }) & { suggest?: boolean }
-const HOLD_MS = 900 // "verse twenty" waits this long for an "eight"
 
 export interface AutopilotLogEntry {
     id: number
@@ -46,6 +45,7 @@ export const autopilotPanelOpen = writable(false)
 const brain = createAutopilot({ detect: () => null })
 const voice = createVoice({ detect: toDetectFn(detectReferences) })
 let held: ReturnType<typeof setTimeout> | null = null
+let heldMs = 0
 let quotesFor = ""
 let nextId = 1
 let songsLoadedFor = -1
@@ -206,10 +206,11 @@ function toEvent(h: VoiceHit, at: number): LiveEvent {
 function dispatch(hits: VoiceHit[], at: number) {
     for (const h of hits) {
         if (h.kind === "verse" && h.hold) {
+            heldMs = h.hold
             held = setTimeout(() => {
                 voice.commit(h.key, Date.now())
                 void enqueue(() => handle(toEvent(h, at)))
-            }, HOLD_MS)
+            }, h.hold)
         } else void enqueue(() => handle(toEvent(h, at)))
     }
 }
@@ -230,6 +231,8 @@ export function autopilotIngest(text: string, tSec = Date.now() / 1000, meta: { 
 // partial words: only "next verse" style commands act this early
 export function autopilotPeek(text: string) {
     if (get(autopilotMode) === "off" || !text) return
+    // the "teen" of "seventeen" is on its way: the held "seven" must not go out
+    if (held && heldMs < 500 && /^t(e+n?|y)?$/i.test(text.trim())) cancelHeld()
     dispatch(voice.peek(text, Date.now()), Date.now() / 1000)
 }
 
