@@ -1,6 +1,6 @@
 {
     "name": "my-worship",
-    "version": "0.7.0",
+    "version": "0.7.1",
     "private": true,
     "main": "build/electron/index.js",
     "description": "My Worship presentation software for churches",
