@@ -105,7 +105,6 @@ import {
 import { checkForUpdates } from "./checkForUpdates"
 import { isMainWindow, startAutosave } from "./common"
 import { setLanguage } from "./language"
-import { startRemoteController } from "./remoteController"
 import { send } from "./request"
 
 export function updateSyncedSettings(data: any) {
@@ -172,7 +171,7 @@ export function updateSettings(data: any) {
         )
     }
 
-    // theme: enforce dark-only EW8 palette (ignore legacy FreeShow/light themes)
+    // theme: enforce dark-only EW8 palette (ignore legacy light and custom themes)
     theme.set("default")
     themes.set({ default: clone(defaultThemes.default) })
     updateThemeValues(defaultThemes.default)
@@ -429,9 +428,6 @@ const updateList: { [key in SaveListSettings | SaveListSyncedSettings]: any } = 
             // let "activeProject" setting update first
             setTimeout(() => projectView.set(true))
             showRecentlyUsedProjects.set(false)
-        }
-        if (v.remoteController) {
-            startRemoteController(v.remoteControllerId)
         }
 
         // DEPRECATED (migrate)

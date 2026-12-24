@@ -15,7 +15,6 @@ import { findBestBreak, splitTextContentInHalf } from "../../../show/slides"
 import { activeProject, activeScripture, activeShow, drawerTabsData, media, notFound, outLocked, overlays, scriptureHistory, scriptures, scripturesCache, scriptureSettings, styles, templates } from "../../../stores"
 import { trackScriptureUsage } from "../../../utils/analytics"
 import { TemplateHelper } from "../../../utils/templates"
-import { getKey } from "../../../values/keys"
 import { customActionActivation } from "../../actions/actions"
 import { getItemText } from "../../edit/scripts/textStyle"
 import { clone, removeDuplicates } from "../../helpers/array"
@@ -23,8 +22,6 @@ import { history } from "../../helpers/history"
 import { getMediaStyle } from "../../helpers/media"
 import { getAllNormalOutputs, getFirstActiveOutput, setOutput } from "../../helpers/output"
 import { checkName } from "../../helpers/show"
-
-const SCRIPTURE_API_URL = "https://api.churchapps.org/content/bibles"
 
 let hasChecked = false
 let customApiBibleKey: string = ""
@@ -39,13 +36,8 @@ async function getCustomApiBibleKey() {
 
 export async function getApiBiblesList() {
     const customKey = await getCustomApiBibleKey()
-    const key = "*" // not needed here
-    try {
-        return await ApiBiblesList(customKey || key, customKey ? "" : SCRIPTURE_API_URL)
-    } catch (err) {
-        console.error("Error loading API Bible:", err)
-        return await ApiBiblesList(customKey ? key : getKey("bibleapi"), customKey ? SCRIPTURE_API_URL : "")
-    }
+    if (!customKey) throw new Error("Online Bibles need your own API.Bible key. You can still import a Bible file.")
+    return await ApiBiblesList(customKey, "")
 }
 
 export type BibleInstance = Awaited<ReturnType<typeof JsonBible>> | Awaited<ReturnType<typeof JsonBibleApi>>
@@ -61,18 +53,14 @@ export async function loadJsonBible(id: string): Promise<BibleInstance | null> {
 
     if (isApi) {
         const customKey = await getCustomApiBibleKey()
-        const key = getKey("bibleapi")
-        const apiId = scriptureData?.id || id
-        try {
-            const instance = await JsonBibleApi(customKey || key, apiId, customKey ? "" : SCRIPTURE_API_URL)
-            jsonBibleCache[id] = instance
-            return instance
-        } catch (err) {
-            console.error("Error loading API Bible:", err)
-            const instance = await JsonBibleApi(key, apiId, customKey ? SCRIPTURE_API_URL : "")
-            jsonBibleCache[id] = instance
-            return instance
+        if (!customKey) {
+            console.warn("Online Bible skipped: no API.Bible key")
+            return null
         }
+
+        const instance = await JsonBibleApi(customKey, scriptureData?.id || id, "")
+        jsonBibleCache[id] = instance
+        return instance
     }
 
     if (scriptureData?.collection) {
@@ -2211,7 +2199,7 @@ export async function openActiveInRouteBible() {
     sendMain(Main.URL, routeBibleURL)
 }
 
-// buildRouteBibleUrl("John 3:16") = "https://route.bible/?q=John+3%3A16&utm_source=freeshow&utm_medium=link"
+// buildRouteBibleUrl("John 3:16") = "https://route.bible/?q=John+3%3A16&utm_source=my_worship&utm_medium=link"
 function buildRouteBibleUrl(referenceLabel: string, translation = "") {
     if (typeof referenceLabel !== "string") return ""
     referenceLabel = referenceLabel.trim()
@@ -2219,7 +2207,7 @@ function buildRouteBibleUrl(referenceLabel: string, translation = "") {
 
     const url = new URL("https://route.bible/")
     url.searchParams.set("q", referenceLabel)
-    url.searchParams.set("utm_source", "freeshow")
+    url.searchParams.set("utm_source", "my_worship")
     url.searchParams.set("utm_medium", "link")
 
     if (translation.trim()) {

@@ -7,7 +7,6 @@
     import { requestMain, sendMain } from "../../../IPC/main"
     import { activePage, activePopup, activeShow, activeTriggerFunction, cloudSyncData, connections, contentProviderData, disabledServers, maxConnections, notFound, obsData, outputs, popupData, ports, projectTemplates, providerConnections, saved, serverData, special } from "../../../stores"
     import { translateText } from "../../../utils/language"
-    import { startRemoteController, stopRemoteController } from "../../../utils/remoteController"
     import { contentProviderSync } from "../../../utils/startup"
     import { keysToID, sortByName } from "../../helpers/array"
     import Icon from "../../helpers/Icon.svelte"
@@ -360,20 +359,6 @@
         }
     }
 
-    // Remote Control
-
-    function toggleRemoteController(value: boolean) {
-        special.update((a) => ({ ...a, remoteController: value }))
-
-        if (value) {
-            popupData.set({ remoteController: true })
-            activePopup.set("connect")
-            if ($special.remoteControllerId) startRemoteController()
-        } else {
-            stopRemoteController()
-        }
-    }
-
     // OBS Controller
 
     let obsWasDisabled = !$obsData.enabled
@@ -518,25 +503,6 @@
         </div>
     {/if}
 {/each}
-
-<InputRow>
-    <MaterialButton
-        style="flex: 1;justify-content: space-between;"
-        disabled={!$special.remoteController}
-        on:click={() => {
-            popupData.set({ remoteController: true })
-            activePopup.set("connect")
-        }}
-    >
-        <span style="display: flex;align-items: center;justify-content: center;gap: 15px;">
-            <Icon id="web" size={1.1} />
-
-            Remote Clicker
-        </span>
-    </MaterialButton>
-
-    <MaterialToggleSwitch label="" checked={$special.remoteController} on:change={(e) => toggleRemoteController(e.detail)} />
-</InputRow>
 
 {#if !$providerConnections.planningcenter && (!$providerConnections.churchApps || cloudOnly.churchApps) && !$providerConnections.amazinglife && !$providerConnections.onstage}
     <!-- No provider connected - show connection options -->
