@@ -9,7 +9,6 @@
     import { getActiveOutputs, getOutputContent, isOutCleared } from "../../helpers/output"
     import T from "../../helpers/T.svelte"
     import MaterialButton from "../../inputs/MaterialButton.svelte"
-    import { failSafeActive, toggleFailSafe } from "../failSafe"
     import { clearAll, clearBackground, clearOverlays, clearScene, clearSlide, clearTimers, restoreOutput } from "../clear"
 
     export let autoChange: any
@@ -213,13 +212,6 @@
             </div>
         {/if}
     </span>
-
-    <span>
-        <MaterialButton style="padding: 0.3em 0.8em;" class="failSafeBtn" isActive={$failSafeActive} title="Fail-safe logo [F8]" on:click={toggleFailSafe}>
-            <Icon id="shield" size={1.1} white />
-            {#if !$labelsDisabled}Fail-safe{/if}
-        </MaterialButton>
-    </span>
 </div>
 
 <style>
@@ -228,8 +220,7 @@
         flex-direction: column;
     }
 
-    :global(.clearAll),
-    :global(.failSafeBtn) {
+    :global(.clearAll) {
         width: 100%;
     }
 

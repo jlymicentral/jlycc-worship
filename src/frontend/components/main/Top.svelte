@@ -14,6 +14,7 @@
     import { OutputHelper } from "../helpers/OutputHelper"
     import { startShow } from "../helpers/showActions"
     import T from "../helpers/T.svelte"
+    import { failSafeActive, toggleFailSafe } from "../output/failSafe"
     import { clearAll, clearBackground, clearOverlays, clearSlide, restoreOutput } from "../output/clear"
     import ListenPanel from "../drawer/bible/ListenPanel.svelte"
     import { listenStore, toggleListenPanel } from "../drawer/bible/listenStore"
@@ -312,6 +313,16 @@
                 </svg>
             </span>
             <span class="tb-label">Clear</span>
+        </button>
+
+        <button class="tb-btn" class:active={$failSafeActive} title="Fail-safe logo [F8]" on:click={toggleFailSafe}>
+            <span class="tb-icon" aria-hidden="true">
+                <svg viewBox="0 0 28 28" width="24" height="24">
+                    <path d="M14 3L5 6.5v6.5c0 5.2 3.6 9.6 9 11 5.4-1.4 9-5.8 9-11V6.5z" fill="#3a6ea5" stroke="#e8eaed" stroke-width="1.3" />
+                    <path d="M10 14l3 3 5-6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+            </span>
+            <span class="tb-label">Fail-safe</span>
         </button>
 
         <div class="tb-divider" />
