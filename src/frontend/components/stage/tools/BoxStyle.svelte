@@ -182,6 +182,7 @@
     }
     $: if (item && isSlideText) {
         setBoxInputValue(stageSections, "default", "lineCount", "hidden", Number(item.slideOffset || 0) === 0)
+        setBoxInputValue(stageSections, "default", "contextLyrics", "hidden", Number(item.slideOffset || 0) !== 0)
         setBoxInputValue(stageSections, "default", "invertItems", "hidden", Number(item.itemNumber || 0) !== 0)
     }
 

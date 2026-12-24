@@ -88,7 +88,7 @@
 
     // CONTEXT LYRICS: dimmed previous line, bright current, dimmed next line (each part is this component again)
     $: contextOn = !!stageItem?.contextLyrics && slideOffset === 0 && !style && currentSlide?.id !== "temp"
-    $: ctxOffsets = contextLineOffsets(slideIndex, showRef.length)
+    $: ctxOffsets = contextLineOffsets(slideIndex, (showRef || []).map((r) => !!r.data?.disabled))
 
     $: clickRevealed = slideOffset === 0 && !!currentSlide?.itemClickReveal
     $: revealed = slideOffset === 0 ? (currentSlide?.revealCount || 0) - 1 : -1
