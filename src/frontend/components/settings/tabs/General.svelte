@@ -9,7 +9,13 @@
     import { isGroupHidden } from "../../../utils/profile"
     import { sortByName } from "../../helpers/array"
     import Title from "../../input/Title.svelte"
+    import { DEFAULT_QUICK_MESSAGES, AUTO_CLEAR_OPTIONS } from "../../chat/quickMessageTimer"
+    import { clampFadeMs, FAIL_SAFE_FADE_DEFAULT, FAIL_SAFE_FADE_MAX } from "../../output/failSafe"
+    import { imageExtensions } from "../../../values/extensions"
     import MaterialDropdown from "../../inputs/MaterialDropdown.svelte"
+    import MaterialFilePicker from "../../inputs/MaterialFilePicker.svelte"
+    import MaterialNumberInput from "../../inputs/MaterialNumberInput.svelte"
+    import MaterialTextarea from "../../inputs/MaterialTextarea.svelte"
     import MaterialPopupButton from "../../inputs/MaterialPopupButton.svelte"
     import MaterialToggleSwitch from "../../inputs/MaterialToggleSwitch.svelte"
 
@@ -18,6 +24,13 @@
             if (!allowEmpty && !value) delete a[key]
             else a[key] = value
 
+            return a
+        })
+    }
+
+    function updateFailSafe(key: "logo" | "fadeMs", value: any) {
+        special.update((a) => {
+            a.failSafe = { ...(a.failSafe || {}), [key]: value }
             return a
         })
     }
@@ -63,6 +76,17 @@
 <MaterialToggleSwitch label="settings.full_colors" checked={$fullColors} defaultValue={false} on:change={(e) => fullColors.set(e.detail)} />
 
 <MaterialToggleSwitch label="Verse of the day" checked={$special.votd !== false} defaultValue={true} on:change={(e) => updateSpecial(e.detail, "votd", true)} />
+
+<!-- FAIL-SAFE LOGO (F8) -->
+<Title label="Fail-safe logo" icon="shield" />
+<MaterialFilePicker label="Fail-safe logo picture" value={$special.failSafe?.logo} filter={{ name: "Images", extensions: imageExtensions }} on:change={(e) => updateFailSafe("logo", e.detail)} allowEmpty />
+<MaterialNumberInput label="Fade time (ms)" value={clampFadeMs($special.failSafe?.fadeMs)} defaultValue={FAIL_SAFE_FADE_DEFAULT} min={0} max={FAIL_SAFE_FADE_MAX} step={50} on:change={(e) => updateFailSafe("fadeMs", clampFadeMs(e.detail))} />
+
+<!-- STAGE QUICK MESSAGES -->
+<Title label="Stage messages" icon="message" />
+<MaterialTextarea label="Quick messages (one per line)" value={$special.quickMessages ?? DEFAULT_QUICK_MESSAGES.join("\n")} rows={6} on:change={(e) => updateSpecial(e.detail, "quickMessages")} />
+<MaterialDropdown label="Clear message after" value={$special.quickMessageClear || "never"} options={AUTO_CLEAR_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} on:change={(e) => updateSpecial(e.detail, "quickMessageClear")} />
+<MaterialToggleSwitch label="Flash message on stage screens" checked={!!$special.quickMessageFlash} defaultValue={false} on:change={(e) => updateSpecial(e.detail, "quickMessageFlash")} />
 
 <!-- UPDATES -->
 <Title label="Updates" icon="download" />

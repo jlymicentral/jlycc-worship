@@ -98,7 +98,7 @@
                             <span class="time">{formatTime(msg.timestamp)}</span>
                         </div>
                     {/if}
-                    <div class="msg" class:outgoing={isSelf} class:incoming={!isSelf} title={formatExactTime(msg.timestamp)}>
+                    <div class="msg" class:outgoing={isSelf} class:incoming={!isSelf} class:flash={msg.metadata?.flash && i === $chatMessages.length - 1} title={formatExactTime(msg.timestamp)}>
                         <div class="text">{msg.text}</div>
 
                         {#if msg.options?.length}
@@ -377,6 +377,21 @@
 
         .send-btn {
             padding: 6px 10px;
+        }
+    }
+
+    .msg.flash {
+        animation: flashPulse 1s ease-in-out infinite;
+    }
+    @keyframes flashPulse {
+        50% {
+            box-shadow: 0 0 0 4px #ff3b3b;
+        }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .msg.flash {
+            animation: none;
+            box-shadow: 0 0 0 3px #ff3b3b;
         }
     }
 </style>

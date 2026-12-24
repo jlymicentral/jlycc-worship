@@ -4,8 +4,9 @@ import { STAGE } from "../../../types/Channels"
 import type { ChatMessage, ChatPayload } from "../../../types/Chat"
 import { Main } from "../../../types/IPC/Main"
 import { sendMain } from "../../IPC/main"
-import { connections } from "../../stores"
+import { connections, special } from "../../stores"
 import { send } from "../../utils/request"
+import { autoClearMs, createAutoClear } from "./quickMessageTimer"
 
 export const chatMessages = writable<ChatMessage[]>([])
 export const chatOpen = writable<boolean>(false)
@@ -103,7 +104,7 @@ export function respondToChatMessage(messageId: string, value: string) {
     })
 }
 
-export function sendOutgoingChatMessage(text: string, sender = "My Worship"): ChatMessage | null {
+export function sendOutgoingChatMessage(text: string, sender = "My Worship", metadata?: ChatMessage["metadata"]): ChatMessage | null {
     const trimmed = text.trim()
     if (!trimmed) return null
 
@@ -113,7 +114,8 @@ export function sendOutgoingChatMessage(text: string, sender = "My Worship"): Ch
         direction: "outgoing",
         text: trimmed,
         timestamp: Date.now(),
-        read: true
+        read: true,
+        metadata
     }
 
     chatMessages.update((list) => [...list, msg])
@@ -136,4 +138,30 @@ export function markAllChatRead() {
 
 export function getChatMessages() {
     return get(chatMessages)
+}
+
+// QUICK MESSAGES (preset chips sent to the stage screens)
+
+// id of the quick message currently on the stage screens (drives the red "live" indicator)
+export const liveQuickMessage = writable<string | null>(null)
+
+const quickClear = createAutoClear(clearQuickMessage)
+
+export function sendQuickMessage(text: string) {
+    const settings = get(special)
+    clearQuickMessage()
+    // flash is read by the stage chat item
+    const msg = sendOutgoingChatMessage(text, "Operator", settings.quickMessageFlash ? { flash: true } : undefined)
+    if (!msg) return
+    liveQuickMessage.set(msg.id)
+    quickClear.start(autoClearMs(settings.quickMessageClear))
+}
+
+export function clearQuickMessage() {
+    quickClear.cancel()
+    const id = get(liveQuickMessage)
+    if (!id) return
+    liveQuickMessage.set(null)
+    chatMessages.update((list) => list.filter((m) => m.id !== id))
+    syncChatToStage()
 }

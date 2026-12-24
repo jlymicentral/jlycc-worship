@@ -1,8 +1,9 @@
 <script lang="ts">
     import { fade, fly } from "svelte/transition"
-    import { ai } from "../../stores"
+    import { ai, special } from "../../stores"
     import { translateText } from "../../utils/language"
-    import { chatMessages, chatOpen, chatToast, dismissChatToast, markAllChatRead, respondToChatMessage, sendOutgoingChatMessage } from "./chat"
+    import { chatMessages, chatOpen, chatToast, clearQuickMessage, dismissChatToast, liveQuickMessage, markAllChatRead, respondToChatMessage, sendOutgoingChatMessage, sendQuickMessage } from "./chat"
+    import { DEFAULT_QUICK_MESSAGES, parseQuickMessages } from "./quickMessageTimer"
     import Icon from "../helpers/Icon.svelte"
     import MaterialButton from "../inputs/MaterialButton.svelte"
     import Center from "../system/Center.svelte"
@@ -11,6 +12,7 @@
     $: unreadCount = $chatMessages.filter((m) => !m.read && m.direction === "incoming").length
     $: hasMessages = $chatMessages.length > 0
     $: aiOffset = Boolean($ai.enabled)
+    $: quickMessages = $special.quickMessages ? parseQuickMessages($special.quickMessages) : DEFAULT_QUICK_MESSAGES
 
     $: sharedMessages = $chatMessages.map((msg) => ({
         id: msg.id,
@@ -61,6 +63,7 @@
         {#if !$chatOpen}
             <button class="chat-fab" on:click={toggleChat} data-title={translateText("main.open: <b>chat.chat</b>")}>
                 <Icon id="message" size={1.35} white />
+                {#if $liveQuickMessage}<span class="live-dot" />{/if}
                 {#if unreadCount > 0}
                     <span class="badge">{unreadCount > 99 ? "99+" : unreadCount}</span>
                 {/if}
@@ -78,6 +81,17 @@
                         <MaterialButton class="popup-close" icon="close" iconSize={1.2} title="actions.close" style="padding: 8px;" on:click={toggleChat} />
                     </div>
                 </div>
+
+                <div class="quick-row">
+                    {#each quickMessages as text}
+                        <MaterialButton variant="outlined" style="padding: 3px 10px;border-radius: 999px;" on:click={() => sendQuickMessage(text)}>{text}</MaterialButton>
+                    {/each}
+                </div>
+                {#if $liveQuickMessage}
+                    <button class="quick-live" on:click={clearQuickMessage} data-title="Clear the message on the stage screens">
+                        <span class="dot" /> Live on stage - clear
+                    </button>
+                {/if}
 
                 <ChatView messages={sharedMessages} autoFocus on:send={(e) => sendOutgoingChatMessage(e.detail)}>
                     <Center slot="empty" faded>
@@ -279,5 +293,36 @@
         flex-wrap: wrap;
         gap: 3px;
         margin-top: 5px;
+    }
+
+    .quick-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--primary-lighter);
+    }
+    .quick-live {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border: none;
+        background-color: #4a1313;
+        color: #ffd6d6;
+        font-size: 0.85em;
+        cursor: pointer;
+    }
+    .dot,
+    .live-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background-color: #ff3b3b;
+    }
+    .live-dot {
+        position: absolute;
+        top: 2px;
+        left: 2px;
     }
 </style>
