@@ -66,6 +66,7 @@ import {
     variables,
     variableTags
 } from "../stores"
+import { failSafeActive } from "../components/output/failSafe"
 import { hasNewerUpdate } from "./common"
 import { driveConnect } from "./drive"
 import { convertBackgrounds, getFilteredAudioChannels } from "./remoteTalk"
@@ -406,6 +407,9 @@ export function storeSubscriber() {
     })
     livePrepare.subscribe((a) => {
         send(OUTPUT, ["LIVE_PREPARE"], a)
+    })
+    failSafeActive.subscribe((a) => {
+        send(OUTPUT, ["FAIL_SAFE"], a)
     })
 
     //

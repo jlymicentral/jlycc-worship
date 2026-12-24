@@ -25,6 +25,8 @@
     import PdfOutput from "./layers/PdfOutput.svelte"
     import SceneMedia from "./layers/SceneMedia.svelte"
     import SlideContent from "./layers/SlideContent.svelte"
+    import FailSafe from "./FailSafe.svelte"
+    import { failSafeActive, failSafeCovers } from "./failSafe"
     import RepaintTick from "./RepaintTick.svelte"
     import Window from "./Window.svelte"
 
@@ -480,6 +482,10 @@
     <!-- draw -->
     {#if zoomActive}
         <Draw />
+    {/if}
+
+    {#if failSafeCovers($failSafeActive, currentOutput)}
+        <FailSafe />
     {/if}
 
     {#if !mirror && !preview}

@@ -6,6 +6,7 @@ import { MIN_DB } from "../audio/dBUtils"
 import { runAction } from "../components/actions/actions"
 import { getDynamicValue } from "../components/edit/scripts/itemHelpers"
 import { clone } from "../components/helpers/array"
+import { failSafeActive } from "../components/output/failSafe"
 import { receiveMainGlobal } from "../IPC/main"
 import {
     actions,
@@ -266,6 +267,7 @@ export const receiveOUTPUTasOUTPUT: any = {
     },
 
     COLORBARS: (a: any) => colorbars.set(a),
+    FAIL_SAFE: (a: boolean) => failSafeActive.set(a),
     LIVE_PREPARE: (a: any) => livePrepare.set(a)
 }
 

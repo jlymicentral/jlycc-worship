@@ -1,0 +1,22 @@
+import { writable } from "svelte/store"
+
+export const FAIL_SAFE_FADE_DEFAULT = 600
+export const FAIL_SAFE_FADE_MAX = 3000
+
+// on/off state of the fail-safe logo, synced to the output windows
+export const failSafeActive = writable(false)
+
+export function clampFadeMs(value: unknown): number {
+    const ms = Number(value)
+    if (!Number.isFinite(ms)) return FAIL_SAFE_FADE_DEFAULT
+    return Math.min(FAIL_SAFE_FADE_MAX, Math.max(0, Math.round(ms)))
+}
+
+// audience outputs only: stage screens keep showing their content
+export function failSafeCovers(active: boolean, output?: { stageOutput?: string }): boolean {
+    return active && !output?.stageOutput
+}
+
+export function toggleFailSafe() {
+    failSafeActive.update((a) => !a)
+}
