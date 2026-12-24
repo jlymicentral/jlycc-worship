@@ -8,6 +8,7 @@
     import { getLayoutRef } from "../helpers/show"
     import { getItemText } from "../helpers/textStyle"
     import { showsCache } from "../util/stores"
+    import { contextLineOffsets } from "../../../types/contextLyrics"
 
     export let currentSlide: OutSlide
     export let slideOffset: number = 0
@@ -85,6 +86,10 @@
         return oneItem ? [oneItem as Item] : []
     }
 
+    // CONTEXT LYRICS: dimmed previous line, bright current, dimmed next line (each part is this component again)
+    $: contextOn = !!stageItem?.contextLyrics && slideOffset === 0 && !style && currentSlide?.id !== "temp"
+    $: ctxOffsets = contextLineOffsets(slideIndex, showRef.length)
+
     $: clickRevealed = slideOffset === 0 && !!currentSlide?.itemClickReveal
     $: revealed = slideOffset === 0 ? (currentSlide?.revealCount || 0) - 1 : -1
 
@@ -93,7 +98,15 @@
     $: slideBackgroundColor = (slide as any)?.settings?.color || currentSlide?.settings?.color || "transparent"
 </script>
 
-{#if slide}
+{#if contextOn}
+    <div class="contextLyrics">
+        {#each ctxOffsets as offset}
+            <div class="ctx" class:dim={offset !== 0} class:current={offset === 0}>
+                <svelte:self {currentSlide} slideOffset={offset} stageItem={{ ...stageItem, contextLyrics: false, lineCount: offset === 0 ? stageItem.lineCount : 1 }} {chords} {textStyle} {autoSize} {fontSize} {autoStage} />
+            </div>
+        {/each}
+    </div>
+{:else if slide}
     {#if style}
         <Main let:width let:height>
             <Zoomed background={slideBackgroundColor} show={{ settings: { resolution: slideResolution } }} dynamicResolution={false} style={getStyleResolution(slideResolution, width, height, "fit")} center>
@@ -110,3 +123,22 @@
         {/each}
     {/if}
 {/if}
+
+<style>
+    .contextLyrics {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        width: 100%;
+        height: 100%;
+    }
+    .ctx.current {
+        flex: 1;
+        min-height: 0;
+    }
+    .ctx.dim {
+        flex: 0 0 22%;
+        opacity: 0.4;
+        overflow: hidden;
+    }
+</style>

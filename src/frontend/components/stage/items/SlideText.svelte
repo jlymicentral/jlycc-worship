@@ -10,6 +10,7 @@
     import { getStyleResolution } from "../../slide/getStyleResolution"
     import Main from "../../system/Main.svelte"
     import { getStageTextLayoutOffset } from "../stage"
+    import { contextLineOffsets } from "../../../../types/contextLyrics"
 
     export let currentSlide: OutSlide
     export let slideOffset = 0
@@ -73,6 +74,10 @@
         return [oneItem as Item]
     }
 
+    // CONTEXT LYRICS: dimmed previous line, bright current, dimmed next line (each part is this component again)
+    $: contextOn = !!stageItem?.contextLyrics && slideOffset === 0 && !style && currentSlide?.id !== "temp"
+    $: ctxOffsets = contextLineOffsets(slideIndex, showRef.length)
+
     // PRE LOAD SLIDE ITEMS (AUTO SIZE)
 
     let firstActive = false
@@ -116,7 +121,15 @@
     // DEBUG: SlideText rendering and fontSize prop logging commented out
 </script>
 
-{#if style}
+{#if contextOn}
+    <div class="contextLyrics">
+        {#each ctxOffsets as offset}
+            <div class="ctx" class:dim={offset !== 0} class:current={offset === 0}>
+                <svelte:self {currentSlide} slideOffset={offset} stageItem={{ ...stageItem, contextLyrics: false, lineCount: offset === 0 ? stageItem.lineCount : 1 }} {chords} {textStyle} {autoSize} {fontSize} {ref} />
+            </div>
+        {/each}
+    </div>
+{:else if style}
     {#if slide}
         <Main let:resolution let:width let:height>
             <Zoomed background={slideBackgroundColor} style={getStyleResolution(resolution, width, height, "fit")} center>
@@ -162,5 +175,21 @@
         top: 0;
         left: 0;
         pointer-events: none;
+    }
+    .contextLyrics {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        width: 100%;
+        height: 100%;
+    }
+    .ctx.current {
+        flex: 1;
+        min-height: 0;
+    }
+    .ctx.dim {
+        flex: 0 0 22%;
+        opacity: 0.4;
+        overflow: hidden;
     }
 </style>

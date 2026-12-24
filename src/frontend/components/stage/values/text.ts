@@ -8,6 +8,7 @@ export const slideTextSections: { [key: string]: EditBoxSection } = {
             { id: "includeMedia", type: "checkbox", value: false, values: { label: "edit.includeMedia" } },
             { id: "keepStyle", type: "checkbox", value: false, values: { label: "edit.keepStyle" } },
             { id: "itemNumber", type: "number", value: 0, values: { label: "edit.item_number" } },
+            { id: "contextLyrics", type: "checkbox", value: false, values: { label: "Context lyrics (previous / next line)" } },
             { id: "invertItems", type: "checkbox", value: false, values: { label: "edit.invert_items" } }
         ])
     },
