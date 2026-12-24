@@ -20,6 +20,7 @@ import { getS3PublicConfig, setS3Config } from "../cloud/S3SyncManager"
 import { canSync, getSyncTeams, hasTeamData, markAsNewSync, restoreCloudBackup, syncData } from "../cloud/syncManager"
 import { ContentProviderRegistry } from "../contentProviders/ContentProviderRegistry"
 import { deleteBackup, getBackups, restoreFiles } from "../data/backup"
+import { downloadBible, getBibleCatalog } from "../data/bibleCatalog"
 import { getLocalIPs } from "../data/bonjour"
 import { checkIfMediaDownloaded, downloadLessonsMedia, downloadMedia } from "../data/downloadMedia"
 import { save } from "../data/save"
@@ -88,7 +89,6 @@ export const mainResponses: MainResponses = {
     [Main.FULLSCREEN]: () => getMainWindow()?.setFullScreen(!getMainWindow()?.isFullScreen()),
     [Main.SPELLCHECK]: (a) => correctSpelling(a),
     /// //////////////////////
-    [Main.GET_CONFIG_DATA]: (data) => config.get(data.key) ?? "",
     [Main.SAVE]: (a) => save(a),
     [Main.BACKUPS]: () => getBackups(),
     [Main.DELETE_BACKUP]: (data) => deleteBackup(data),
@@ -204,6 +204,14 @@ export const mainResponses: MainResponses = {
     [Main.BUNDLE_MEDIA_FILES]: (data) => bundleMediaFiles(data),
     [Main.MEDIA_FOLDER_COPY]: (data) => addToMediaFolder(data.paths),
     [Main.READ_BIBLES_FOLDER]: () => readBiblesFolder(),
+    [Main.BIBLE_CATALOG]: (data) => getBibleCatalog(data.url),
+    [Main.BIBLE_DOWNLOAD]: async ({ bible, url }) => {
+        const progress = { url: `bible:${bible.id}`, name: bible.name, total: bible.size }
+        sendToMain(ToMain.MEDIA_DOWNLOAD_PROGRESS, { ...progress, progress: 0, status: "downloading" })
+        const result = await downloadBible(bible, url, (bytes) => sendToMain(ToMain.MEDIA_DOWNLOAD_PROGRESS, { ...progress, progress: bytes, status: "downloading" }))
+        sendToMain(ToMain.MEDIA_DOWNLOAD_PROGRESS, { ...progress, progress: 0, status: result.error ? "error" : "complete" })
+        return result
+    },
     [Main.FILE_INFO]: (data) => getFileInfo(data),
     [Main.READ_FOLDER]: (data) => readFolderContent(data),
     [Main.READ_FILE]: (data) => ({ content: readFile(data.path) }),

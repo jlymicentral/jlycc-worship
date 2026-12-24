@@ -1,100 +1,18 @@
 <script lang="ts">
-    import type { CustomBibleListContent } from "json-bible/lib/api/ApiBible"
-    import { uid } from "uid"
     import { Main } from "../../../../types/IPC/Main"
     import { requestMain, sendMain } from "../../../IPC/main"
-    import { scriptures } from "../../../stores"
+    import { popupData, scriptures } from "../../../stores"
     import { translateText } from "../../../utils/language"
-    import { replace } from "../../../utils/languageData"
-    import { customBibleData, getApiBiblesList } from "../../drawer/bible/scripture"
-    import { clone, sortByName } from "../../helpers/array"
     import T from "../../helpers/T.svelte"
+    import BibleCatalog from "./BibleCatalog.svelte"
     import HRule from "../../input/HRule.svelte"
-    import Link from "../../inputs/Link.svelte"
     import MaterialButton from "../../inputs/MaterialButton.svelte"
-    import MaterialCheckbox from "../../inputs/MaterialCheckbox.svelte"
     import MaterialMultiChoice from "../../inputs/MaterialMultiChoice.svelte"
-    import MaterialTextInput from "../../inputs/MaterialTextInput.svelte"
-    import Center from "../../system/Center.svelte"
-    import Loader from "../Loader.svelte"
 
-    let bibles: CustomBibleListContent[] = []
-    let recommended: CustomBibleListContent[] = []
-    let error: null | string = null
-
-    $: if (importType === "api") loadApiBibles()
-    async function loadApiBibles() {
-        try {
-            let bibleList = await getApiBiblesList()
-            bibleList = bibleList.map((a) => {
-                const bible = customBibleData(a)
-                if (bible.description && (bible.description.toLowerCase() === "common" || bible.description === "Holy Bible" || bible.name.includes(bible.description))) bible.description = ""
-                return bible
-            })
-
-            // get list of bibles in language
-            let langCode = window.navigator.language.slice(-2).toLowerCase()
-            // if it needs attribution, it's probably more in demand!
-            bibleList = sortByName(bibleList).sort((a, b) => ((b.attributionRequired || b.attributionString) as any) - ((a.attributionRequired || a.attributionString) as any))
-            let newSorted: any[] = []
-            bibleList.forEach((bible) => {
-                let lang = bible.language
-                if (lang === "nob" || lang === "nor" || lang === "nno") lang = "no"
-
-                newSorted.push(bible)
-                let match = false
-                // eng <> en
-                if (lang.includes(langCode)) match = true
-                else {
-                    langCode = replace[langCode] ? langCode : Object.entries(replace).find(([_id, r]) => r.includes(langCode))?.[0] || ""
-                    if (lang.includes(langCode)) match = true
-                }
-
-                if (match) {
-                    recommended.push({ ...bible, name: bible.nameLocal || bible.name, description: bible.nameLocal ? bible.name : bible.description })
-                    newSorted.pop()
-                }
-            })
-            bibles = newSorted
-            recommended = recommended
-        } catch (err) {
-            error = err
-        }
-    }
-
-    let searchedBibles: CustomBibleListContent[] = []
-    let searchedRecommendedBibles: CustomBibleListContent[] = []
-    $: searchedBibles = bibles
-    $: searchedRecommendedBibles = clone(recommended)
-
-    function toggleScripture(bible: CustomBibleListContent) {
-        scriptures.update((a) => {
-            const id = bible.sourceKey
-            const existingId = Object.entries(a).find(([_key, value]: any) => value.id === id)?.[0]
-
-            if (existingId) delete a[existingId]
-            else a[uid()] = { name: bible.name, api: true, id, metadata: { copyright: bible.copyright }, attributionRequired: bible.attributionRequired, attributionString: bible.attributionString }
-
-            return a
-        })
-    }
-
-    function search(e: any) {
-        let value = e.detail.toLowerCase()
-
-        if (value.length < 2) {
-            searchedBibles = bibles
-            searchedRecommendedBibles = clone(recommended)
-            return
-        }
-
-        searchedBibles = bibles.filter((a) => value.split(" ").find((value) => a.name.toLowerCase().includes(value)))
-        searchedRecommendedBibles = clone(recommended).filter((a) => value.split(" ").find((value) => a.name.toLowerCase().includes(value)))
-    }
-
-    let importType = ""
+    let importType: string = $popupData.importType || ""
+    popupData.set({})
     const importTypes = [
-        { id: "api", name: "API", icon: "web" }, // translate | scripture_alt
+        { id: "online", name: "Download", icon: "download" },
         { id: "local", name: translateText("cloud.local"), icon: "folder" } // scripture
     ]
 
@@ -103,7 +21,6 @@
     async function getLocalBibles() {
         localBibles = (await requestMain(Main.READ_BIBLES_FOLDER)) || []
         const existingBibles = Object.values($scriptures).map((a) => a.name.replace(/\.fsb$/i, ""))
-        console.log(localBibles, existingBibles, $scriptures)
         // remove already existing
         localBibles = localBibles.filter((a) => !existingBibles.includes(a.name))
     }
@@ -116,6 +33,7 @@
     <MaterialButton class="popup-back" icon="back" iconSize={1.3} title="actions.back" on:click={() => (importType = "")} />
 {/if}
 
+<<<<<<< HEAD
 {#if importType === "api"}
     {#if error}
         <p style="white-space: normal;opacity: 0.85;">This online Bible is not available right now. Open Settings &gt; Scripture to download it from the My Worship catalog, or import a Bible file.</p>
@@ -154,6 +72,10 @@
             {/if}
         </div>
     {/if}
+=======
+{#if importType === "online"}
+    <BibleCatalog />
+>>>>>>> feat/own-bibles
 {:else if importType === "local"}
     {#if localBibles.length}
         <div class="existingBiblesList">
@@ -189,46 +111,6 @@
 {/if}
 
 <style>
-    .list {
-        display: flex;
-        flex-direction: column;
-        max-height: 55vh;
-        margin-top: 10px;
-        overflow: auto;
-
-        background-color: var(--primary-darker);
-        border-radius: 8px;
-        padding: 10px 0;
-    }
-    /* .list :global(button:nth-child(odd)) {
-        background-color: var(--primary-darkest) !important;
-    } */
-
-    .list :global(button) {
-        justify-content: start;
-        font-weight: normal;
-
-        line-height: 1.5em;
-
-        border-radius: 0;
-        cursor: pointer;
-        padding: 16px 20px;
-    }
-
-    hr {
-        border: 1px solid var(--primary-lighter);
-        margin: 20px 0;
-    }
-
-    .info {
-        position: absolute;
-        right: 40px;
-        top: 8px;
-        padding: 10px 20px;
-        font-size: 0.7em;
-        opacity: 0.3;
-    }
-
     .existingBiblesList {
         display: flex;
         flex-direction: column;

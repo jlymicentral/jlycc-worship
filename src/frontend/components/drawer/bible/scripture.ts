@@ -1,18 +1,17 @@
 import JsonBible from "json-bible"
-import { ApiBiblesList, ApiBible as JsonBibleApi } from "json-bible/lib/api"
-import type { CustomBibleListContent } from "json-bible/lib/api/ApiBible"
 import { stripMarkdown } from "json-bible/lib/markdown"
 import { get } from "svelte/store"
 import { uid } from "uid"
 import { Main } from "../../../../types/IPC/Main"
+import type { CatalogBible } from "../../../../types/BibleCatalog"
 import type { BibleContent } from "../../../../types/Scripture"
 import type { Item, Show } from "../../../../types/Show"
+import type { BibleCategories } from "../../../../types/Tabs"
 import { ShowObj } from "../../../classes/Show"
-import { defaultBibleBookNames } from "../../../converters/bebliaBible"
 import { createCategory } from "../../../converters/importHelpers"
 import { requestMain, sendMain } from "../../../IPC/main"
 import { findBestBreak, splitTextContentInHalf } from "../../../show/slides"
-import { activeProject, activeScripture, activeShow, drawerTabsData, media, notFound, outLocked, overlays, scriptureHistory, scriptures, scripturesCache, scriptureSettings, styles, templates } from "../../../stores"
+import { activePopup, activeProject, activeScripture, activeShow, drawerTabsData, media, notFound, outLocked, overlays, popupData, scriptureHistory, scriptures, scripturesCache, scriptureSettings, styles, templates } from "../../../stores"
 import { trackScriptureUsage } from "../../../utils/analytics"
 import { TemplateHelper } from "../../../utils/templates"
 import { customActionActivation } from "../../actions/actions"
@@ -23,24 +22,7 @@ import { getMediaStyle } from "../../helpers/media"
 import { getAllNormalOutputs, getFirstActiveOutput, setOutput } from "../../helpers/output"
 import { checkName } from "../../helpers/show"
 
-let hasChecked = false
-let customApiBibleKey: string = ""
-async function getCustomApiBibleKey() {
-    if (hasChecked) return customApiBibleKey
-
-    const customKey = await requestMain(Main.GET_CONFIG_DATA, { key: "customApiBibleKey" })
-    hasChecked = true
-    customApiBibleKey = customKey || ""
-    return customApiBibleKey
-}
-
-export async function getApiBiblesList() {
-    const customKey = await getCustomApiBibleKey()
-    if (!customKey) throw new Error("Online Bibles need your own API.Bible key. You can still import a Bible file.")
-    return await ApiBiblesList(customKey, "")
-}
-
-export type BibleInstance = Awaited<ReturnType<typeof JsonBible>> | Awaited<ReturnType<typeof JsonBibleApi>>
+export type BibleInstance = Awaited<ReturnType<typeof JsonBible>>
 export type BookInstance = Awaited<ReturnType<BibleInstance["getBook"]>>
 export type ChapterInstance = Awaited<ReturnType<BookInstance["getChapter"]>>
 
@@ -49,19 +31,8 @@ export async function loadJsonBible(id: string): Promise<BibleInstance | null> {
     if (jsonBibleCache[id]) return jsonBibleCache[id]
 
     const scriptureData = get(scriptures)[id]
-    const isApi = !!scriptureData?.api
-
-    if (isApi) {
-        const customKey = await getCustomApiBibleKey()
-        if (!customKey) {
-            console.warn("Online Bible skipped: no API.Bible key")
-            return null
-        }
-
-        const instance = await JsonBibleApi(customKey, scriptureData?.id || id, "")
-        jsonBibleCache[id] = instance
-        return instance
-    }
+    // saved by older versions: these had no local file, they can be downloaded from the catalog
+    if (scriptureData?.api) return null
 
     if (scriptureData?.collection) {
         console.warn("Collections must load one at a time")
@@ -85,6 +56,26 @@ export async function loadJsonBible(id: string): Promise<BibleInstance | null> {
         console.error("Error loading local Bible:", err)
         return null
     }
+}
+
+export function openBibleCatalog() {
+    popupData.set({ importType: "online" })
+    activePopup.set("import_scripture")
+}
+
+/** Adds a Bible that was just downloaded to the Bibles folder. */
+export function addDownloadedBible(bible: CatalogBible, name: string) {
+    delete jsonBibleCache[bible.id]
+    scripturesCache.update((a) => {
+        delete a[bible.id]
+        return a
+    })
+    notFound.update((a) => ({ ...a, bible: a.bible.filter((id) => id !== bible.id) }))
+    scriptures.update((a) => {
+        const { customName, favorite } = a[bible.id] || {}
+        a[bible.id] = { name, id: bible.id, copyright: bible.copyright, ...(customName && { customName }), ...(favorite && { favorite }) } as BibleCategories
+        return a
+    })
 }
 
 async function getLocalBible(id: string) {
@@ -2089,19 +2080,6 @@ export function getShortBibleName(name: string) {
     return name || "B"
 }
 
-// hard coded custom Bible data
-const bibleData = {
-    "eea18ccd2ca05dde-01": {
-        nameLocal: "Bibel 2011 Bokmål" // med gammeltestamentlige apokryfer
-    },
-    "7bcaa2f2e77739d5-01": {
-        nameLocal: "Bibel 2011 Nynorsk"
-    }
-}
-export function customBibleData(data: CustomBibleListContent) {
-    return { ...data, ...(bibleData[data.sourceKey] || {}) } as CustomBibleListContent
-}
-
 export function swapPreviewBible(collectionId: string) {
     const collection = get(scriptures)[collectionId]?.collection
     const versions = collection?.versions || []
@@ -2256,24 +2234,6 @@ export async function resolveScriptureReference(referenceText: string, scripture
         console.error("Error resolving scripture reference:", err)
         return null
     }
-}
-
-const bookNameToId: Record<string, number> = Object.fromEntries(Object.entries(defaultBibleBookNames).map(([id, name]: any) => [name.toLowerCase(), Number(id)]))
-export function parseEngScriptureRefToNumbers(ref: string) {
-    const match = ref.trim().match(/^(.+?)\s+(\d+):([\d,-]+)$/)
-    if (!match) return null
-
-    const [, bookName, chapterStr, versesStr] = match
-    const book = bookNameToId[bookName.toLowerCase()]
-    if (!book) return null
-
-    const verses = versesStr.split(",").flatMap((part) => {
-        const [start, end] = part.split("-").map(Number)
-        if (!end) return [start]
-        return Array.from({ length: end - start + 1 }, (_, i) => start + i)
-    })
-
-    return { id: ref, book, chapter: Number(chapterStr), verses }
 }
 
 export async function generateScriptureShowFromReference(referenceText: string) {

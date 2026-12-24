@@ -62,6 +62,8 @@
 <MaterialToggleSwitch label="settings.disable_labels" checked={$labelsDisabled} defaultValue={false} on:change={(e) => labelsDisabled.set(e.detail)} />
 <MaterialToggleSwitch label="settings.full_colors" checked={$fullColors} defaultValue={false} on:change={(e) => fullColors.set(e.detail)} />
 
+<MaterialToggleSwitch label="Verse of the day" checked={$special.votd !== false} defaultValue={true} on:change={(e) => updateSpecial(e.detail, "votd", true)} />
+
 <!-- UPDATES -->
 <Title label="Updates" icon="download" />
 <MaterialToggleSwitch label="Automatic updates" checked={$autoUpdate} defaultValue={true} on:change={(e) => toggleAutoUpdate(e.detail)} />

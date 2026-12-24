@@ -2,6 +2,11 @@
     import { onMount } from "svelte"
     import qrcode from "qrcode-generator"
     import { buildSkillMarkdown } from "../../../../../mcp/skill.mjs"
+<<<<<<< HEAD
+=======
+    import type { ContentProviderId } from "../../../../electron/contentProviders/base/types"
+    import { DEFAULT_BIBLES_URL } from "../../../../types/BibleCatalog"
+>>>>>>> feat/own-bibles
     import { Main } from "../../../../types/IPC/Main"
     import { requestMain, sendMain } from "../../../IPC/main"
     import { activePopup, activeTriggerFunction, connections, disabledServers, maxConnections, obsData, outputs, popupData, ports, serverData } from "../../../stores"
@@ -268,6 +273,16 @@
     let obsPort = $obsData.port || 4455
     $: if (obsIP || obsPort) obsData.update((d) => ({ ...d, ip: obsIP, port: obsPort }))
 
+    // only saved when it is not the default, so a later default still applies
+    function updateBiblesUrl(value: string) {
+        const url = value.trim()
+        special.update((a) => {
+            if (!url || url === DEFAULT_BIBLES_URL) delete a.biblesUrl
+            else a.biblesUrl = url
+            return a
+        })
+    }
+
     // QR Phone Pairing (Remote / Stage)
     let qrCopyStatus = ""
     function makeQrDataUrl(text: string): string {
@@ -429,6 +444,10 @@
 {#if $obsData.enabled && obsWasDisabled}
     <Tip value="edit.position: guide_title.drawer > tabs.functions > OBS Studio" top={15} />
 {/if}
+
+<!-- Online Bibles -->
+<Title label="Online Bibles" icon="scripture" />
+<MaterialTextInput label="Bible catalog address" value={$special.biblesUrl || DEFAULT_BIBLES_URL} defaultValue={DEFAULT_BIBLES_URL} placeholder={DEFAULT_BIBLES_URL} on:change={(e) => updateBiblesUrl(e.detail)} />
 
 <!-- Phone Pairing (QR) -->
 <Title label="Phone Pairing (QR)" icon="connection" />
