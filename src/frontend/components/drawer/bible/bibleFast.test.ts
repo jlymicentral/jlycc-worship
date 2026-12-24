@@ -2,8 +2,9 @@ import { get } from "svelte/store"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const played: any[] = []
-vi.mock("./scripture", () => ({ playScripture: vi.fn(async () => { if (slowShow) await new Promise((r) => setTimeout(r, slowShow)); played.push(1) }), loadJsonBible: vi.fn(async () => null) }))
+vi.mock("./scripture", () => ({ playScripture: vi.fn(async () => { if (slowShow) await new Promise((r) => setTimeout(r, slowShow)); played.push(1); return playOk }), loadJsonBible: vi.fn(async () => ({})) }))
 let slowShow = 0
+let playOk = true
 vi.mock("../../helpers/historyHelpers", async () => {
     const { drawerTabsData } = await import("../../../stores")
     return { setDrawerTabData: vi.fn((tab: string, id: string) => drawerTabsData.update((a: any) => ({ ...a, [tab]: { ...(a[tab] || {}), activeSubTab: id } }))) }
@@ -15,6 +16,7 @@ import { bibleFastCycleTranslation, bibleFastEnter, bibleFastOpen, bibleFastQuer
 beforeEach(() => {
     played.length = 0
     slowShow = 0
+    playOk = true
     drawerTabsData.set({} as any)
     scriptures.set({ kjv: { name: "KJV" } } as any)
     special.set({} as any)
@@ -89,6 +91,15 @@ describe("Ctrl+B box", () => {
         expect(get(bibleFastQuery)).toBe("zzz 3:1")
         expect(get(bibleFastStatus).error).toBe(true)
         expect(played).toHaveLength(0)
+    })
+
+    it("never fails silently: nothing reached the screen means an error and false", async () => {
+        playOk = false
+        bibleFastShortcut()
+        bibleFastQuery.set("john 3:16")
+        expect(await bibleFastSubmit()).toBe(false)
+        expect(get(bibleFastStatus).error).toBe(true)
+        expect(get(bibleFastStatus).text).toMatch(/Could not show on screen/)
     })
 
     it("with no Bible installed Enter does not pretend: error, box stays open", async () => {

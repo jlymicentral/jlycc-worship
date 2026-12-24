@@ -272,11 +272,12 @@ export function sortScriptureSelection(selection: (string | number)[]) {
 
 // OUTPUT
 
-export async function playScripture() {
-    if (get(outLocked)) return
+// true only when the scripture really is on the output
+export async function playScripture(): Promise<boolean> {
+    if (get(outLocked)) return false
 
     const biblesContent = await getActiveScripturesContent()
-    if (!biblesContent?.length || !biblesContent[0]) return
+    if (!biblesContent?.length || !biblesContent[0]) return false
 
     const selectedChapters = biblesContent[0].chapters || []
     const selectedVerses = biblesContent[0].activeVerses || []
@@ -349,7 +350,7 @@ export async function playScripture() {
     const templateBackground = _template.getSetting("backgroundPath")
 
     // play template background
-    if (!templateBackground) return
+    if (!templateBackground) return outputIsScripture()
 
     // get style (for media "fit")
     const currentOutput = getFirstActiveOutput()
@@ -357,6 +358,8 @@ export async function playScripture() {
 
     const mediaStyle = getMediaStyle(get(media)[templateBackground], currentStyle)
     setOutput("background", { path: templateBackground, loop: true, muted: true, ...mediaStyle })
+
+    return outputIsScripture()
 
     ///
 

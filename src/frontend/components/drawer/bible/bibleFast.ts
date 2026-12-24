@@ -31,6 +31,10 @@ async function show(query: BibleQuery, live: boolean) {
     const id = activeTranslation()
     if (!id) return setStatus("No Bible installed yet. Add one in the Scripture tab.", null, true)
 
+    // load the Bible now: the first Enter on a cold start must not depend on the Bible tab having been opened
+    const first = get(scriptures)[id]?.collection?.versions?.[0] || id
+    if (!(await loadJsonBible(first))) return setStatus(`Could not load the Bible "${get(scriptures)[id]?.customName || get(scriptures)[id]?.name || id}".`, null, true)
+
     const started = performance.now()
     if (get(drawerTabsData).scripture?.activeSubTab !== id) setDrawerTabData("scripture", id)
     const verses = query.verses.length ? query.verses : [1]
@@ -38,7 +42,7 @@ async function show(query: BibleQuery, live: boolean) {
 
     if (live) {
         activeScripture.set({ id, reference: { book: query.book, chapters: [query.chapter], verses: [verses] } })
-        await playScripture()
+        if (!(await playScripture())) return setStatus("Could not show on screen. Check the output is on and not locked.", null, true)
     } else {
         activeDrawerTab.set("scripture")
         openScripture.set({ book: query.book, chapter: query.chapter, verses: [verses], play: false })
