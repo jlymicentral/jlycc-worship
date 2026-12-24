@@ -4,7 +4,7 @@
     import { Main } from "../../../types/IPC/Main"
     import type { Project, Tree } from "../../../types/Projects"
     import { sendMain } from "../../IPC/main"
-    import { activePopup, activeProject, activeRename, contentProviderData, dictionary, drawer, editingProjectTemplate, focusMode, folders, openedFolders, pcoPlansWithUpdates, projects, projectTemplates, projectView, providerConnections, showRecentlyUsedProjects, sorted, special } from "../../stores"
+    import { activePopup, activeProject, activeRename, dictionary, drawer, editingProjectTemplate, focusMode, folders, openedFolders, projects, projectTemplates, projectView, showRecentlyUsedProjects, sorted, special } from "../../stores"
     import { translateText } from "../../utils/language"
     import { getAccess } from "../../utils/profile"
     import { exportProject } from "../export/project"
@@ -91,8 +91,6 @@
 
     $: projectActive = !$projectView && $activeProject !== null
     $: currentProject = $activeProject ? $projects[$activeProject] : null
-    $: currentProjectPcoFolderId = $activeProject ? ($contentProviderData?.planningcenter?.availablePlans as { planId: string; serviceTypeId: string }[] | undefined)?.find((p) => p.planId === $activeProject)?.serviceTypeId : undefined
-    $: currentProjectIsOnStage = !!$providerConnections.onstage && (currentProject?.origin === "onstage" || $activeProject?.startsWith("onstage_"))
 
     function createProject(folder = false) {
         let parent = interactedFolder || ($folders[currentProject?.parent || ""] ? currentProject?.parent || "/" : "/")
@@ -341,22 +339,6 @@
         })
     }
 
-    // PCO Live
-
-    function openPcoPicker() {
-        addMenuOpen = false
-        activePopup.set("pco_picker")
-    }
-
-    function refreshPcoProject(serviceTypeId: string, planId: string) {
-        sendMain(Main.PCO_LOAD_PLAN, { serviceTypeId, planId })
-    }
-
-    function refreshOnStageProject(projectId: string) {
-        const serviceId = projectId.replace("onstage_", "")
-        sendMain(Main.ONSTAGE_LOAD_SERVICE, { serviceId, data: $contentProviderData.onstage })
-    }
-
     function handleKeydown(e: KeyboardEvent) {
         if (addMenuOpen && e.key === "Escape") {
             addMenuOpen = false
@@ -383,11 +365,6 @@
                         <p style="margin-left: 42px;font-style: italic;opacity: 0.7;font-size: 1.08em;"><T id="info.recently_used" /></p>
                     {:else}
                         <p style="max-width: 80%;font-size: 1.08em;display: flex;align-items: center;gap: 8px;">
-                            {#if currentProjectPcoFolderId}
-                                {@const hasUpdates = $pcoPlansWithUpdates.includes($activeProject || "")}
-                                <Icon id={hasUpdates ? "cloud_download" : "cloud"} title={hasUpdates ? "Changes available" : "Planning Center"} size={0.9} white />
-                            {/if}
-
                             {#if currentProject?.name}
                                 {currentProject.name}
                             {:else}
@@ -404,22 +381,6 @@
                             {#if showProjectDropdown && currentProject}
                                 <!-- WIP use context menu style -->
                                 <div class="projectDropdown" transition:fade={{ duration: 100 }} role="none" on:click={() => (showProjectDropdown = false)}>
-                                    {#if currentProjectIsOnStage && $activeProject}
-                                        <MaterialButton title="Sync with OnStage" icon="refresh" on:click={() => refreshOnStageProject($activeProject)} white>
-                                            <T id="cloud.sync" />
-                                        </MaterialButton>
-
-                                        <div class="DIVIDER"></div>
-                                    {/if}
-
-                                    {#if currentProjectPcoFolderId && $activeProject}
-                                        <MaterialButton title="Sync with Planning Center" icon="refresh" on:click={() => refreshPcoProject(currentProjectPcoFolderId, $activeProject)} white>
-                                            <T id="cloud.sync" />
-                                        </MaterialButton>
-
-                                        <div class="DIVIDER"></div>
-                                    {/if}
-
                                     {#if currentProject.sourcePath}
                                         <MaterialButton title="actions.save_to_file" icon="save" on:click={() => exportProject(currentProject, $activeProject || "", currentProject.sourcePath)} white>
                                             <T id="actions.save_to_file" />
@@ -567,11 +528,6 @@
                             <Icon id="folder" size={0.7} white />
                         </div>
                     </MaterialButton>
-
-                    {#if $providerConnections.planningcenter}
-                        <div class="group-spacer" />
-                        <MaterialButton variant="outlined" icon="list" title="Planning Center" on:click={openPcoPicker} white>Planning Center</MaterialButton>
-                    {/if}
                 </div>
             {/if}
 

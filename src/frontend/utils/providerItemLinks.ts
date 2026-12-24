@@ -18,7 +18,7 @@ export function setProviderItemLink(providerId: ContentProviderId, itemId: strin
     })
 }
 
-const LEGACY_LINK_KEYS: { [key in ContentProviderId]?: string } = { planningcenter: "pcoLink", churchApps: "chumsLink", amazinglife: "alLink", onstage: "onstageLink" }
+const LEGACY_LINK_KEYS: { [key in ContentProviderId]?: string } = {}
 export async function syncProviderItemLinks(providerId: ContentProviderId) {
     const links = get(providerItemLinks)
 
@@ -41,8 +41,7 @@ export async function syncProviderItemLinks(providerId: ContentProviderId) {
 }
 
 function getProviderFromOrigin(origin?: string | null): ContentProviderId | null {
-    if (origin === "pco") return "planningcenter"
-    return (origin as ContentProviderId) || null
+    return origin === "canva" ? "canva" : null
 }
 
 function getProjectItemLinkKey(project: Project | null | undefined, item: ProjectShowRef | undefined): string {

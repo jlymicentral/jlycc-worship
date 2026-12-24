@@ -263,9 +263,9 @@ class MockProvider {
 
 const mockProviderInstance = new MockProvider()
 
-vi.mock("./ChurchAppsSyncManager", () => {
+vi.mock("./S3SyncManager", () => {
     return {
-        getChurchAppsSyncManager: () => mockProviderInstance
+        getS3SyncManager: () => mockProviderInstance
     }
 })
 
@@ -348,7 +348,7 @@ describe("syncManager tests", () => {
         }
 
         const syncResult = await syncData({
-            id: "churchApps",
+            id: "s3",
             churchId: "test-church",
             teamId: "test-team",
             method: "upload"
@@ -373,7 +373,7 @@ describe("syncManager tests", () => {
             }
         }
         await syncData({
-            id: "churchApps",
+            id: "s3",
             churchId: "test-church",
             teamId: "test-team",
             method: "upload"
@@ -388,7 +388,7 @@ describe("syncManager tests", () => {
 
         // 3. Perform replace sync
         const syncResult = await syncData({
-            id: "churchApps",
+            id: "s3",
             churchId: "test-church",
             teamId: "test-team",
             method: "replace"
@@ -424,7 +424,7 @@ describe("syncManager tests", () => {
             }
         }
         await syncData({
-            id: "churchApps",
+            id: "s3",
             churchId: "test-church",
             teamId: "test-team",
             method: "upload"
@@ -451,7 +451,7 @@ describe("syncManager tests", () => {
 
         // 3. Merge sync
         const syncResult = await syncData({
-            id: "churchApps",
+            id: "s3",
             churchId: "test-church",
             teamId: "test-team",
             method: "merge"
@@ -479,7 +479,7 @@ describe("syncManager tests", () => {
             const showContent = JSON.stringify(["multi-show-id", { name: "Multi Show", slides: [], timestamps: { modified: 1000 } }])
             await writeFileAsync(path.join(showsDirA, "multi-show.show"), showContent)
 
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // Verify cloud ZIP is created
             expect(mockProviderInstance.mockCloudZipPath).not.toBeNull()
@@ -493,7 +493,7 @@ describe("syncManager tests", () => {
             // Initially, Device B does not have the show
             expect(fs.existsSync(path.join(showsDirB, "multi-show.show"))).toBe(false)
 
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // Now Device B should have downloaded the show
             expect(fs.existsSync(path.join(showsDirB, "multi-show.show"))).toBe(true)
@@ -502,14 +502,14 @@ describe("syncManager tests", () => {
             const updatedShowContent = JSON.stringify(["multi-show-id", { name: "Multi Show Updated", slides: [], timestamps: { modified: 5000 } }])
             await writeFileAsync(path.join(showsDirB, "multi-show.show"), updatedShowContent)
 
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // 4. Device A syncs and receives Device B's updates
             h.currentMachineId = "device-A"
             resetSyncManagerModule()
             createStores()
 
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             const contentOnA = fs.readFileSync(path.join(showsDirA, "multi-show.show"), "utf8")
             expect(contentOnA).toContain("Multi Show Updated")
@@ -538,7 +538,7 @@ describe("syncManager tests", () => {
             fs.mkdirSync(path.dirname(fileA), { recursive: true })
             fs.writeFileSync(fileA, JSON.stringify(projectStoreA))
 
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // 2. Device B syncs and downloads the project
             h.currentMachineId = "device-B"
@@ -550,7 +550,7 @@ describe("syncManager tests", () => {
             fs.mkdirSync(path.dirname(fileB), { recursive: true })
             fs.writeFileSync(fileB, JSON.stringify(projectStoreB))
 
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // Verify downloaded state on disk for B
             const projectStoreB_updated = JSON.parse(fs.readFileSync(fileB, "utf8"))
@@ -559,21 +559,21 @@ describe("syncManager tests", () => {
             // 3. Device B modifies the project and syncs
             projectStoreB_updated.projects["proj-1"] = { id: "proj-1", name: "Project B Modified", modified: 5000 }
             fs.writeFileSync(fileB, JSON.stringify(projectStoreB_updated))
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // 4. Device A syncs and receives the modification
             h.currentMachineId = "device-A"
             resetSyncManagerModule()
             createStores()
 
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
             const projectStoreA_updated = JSON.parse(fs.readFileSync(fileA, "utf8"))
             expect(projectStoreA_updated.projects["proj-1"]).toEqual({ id: "proj-1", name: "Project B Modified", modified: 5000 })
 
             // 5. Device A deletes the project and syncs
             delete projectStoreA_updated.projects["proj-1"]
             fs.writeFileSync(fileA, JSON.stringify(projectStoreA_updated))
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // 6. Device B syncs and deletes the project locally
             h.currentMachineId = "device-B"
@@ -584,7 +584,7 @@ describe("syncManager tests", () => {
             const projectStoreB_preDelete = { projects: { "proj-1": { id: "proj-1", name: "Project B Modified", modified: 5000 } }, folders: {}, projectTemplates: {} }
             fs.writeFileSync(fileB, JSON.stringify(projectStoreB_preDelete))
 
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             const projectStoreB_final = JSON.parse(fs.readFileSync(fileB, "utf8"))
             expect(projectStoreB_final.projects["proj-1"]).toBeUndefined()
@@ -615,7 +615,7 @@ describe("syncManager tests", () => {
             await writeFileAsync(path.join(showsDirA, "local-show.show"), localShowContent)
 
             // Sync. This should trigger the stale merge guard and force A into read-only mode.
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // Verify that Device A's changes were NOT uploaded to the cloud zip since it ran in read-only mode
             // We can check if Device A's local-show.show exists in the cloud zip (it should not)
@@ -654,7 +654,7 @@ describe("syncManager tests", () => {
             await writeFileAsync(path.join(showsDirA, "local-show.show"), localShowContent)
 
             // 3. Sync using method: "read_only"
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "read_only" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "read_only" })
 
             // 4. Verify Device A downloaded the cloud-show.show
             expect(fs.existsSync(path.join(showsDirA, "cloud-show.show"))).toBe(true)
@@ -696,7 +696,7 @@ describe("syncManager tests", () => {
             await writeFileAsync(path.join(showsDirC, "c-unique.show"), uniqueShowContent)
 
             // C syncs (uploads its unique show as a new device)
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // 3. Device A syncs. It should download Device C's unique show (NOT mark it as deleted!)
             h.currentMachineId = "device-A"
@@ -704,7 +704,7 @@ describe("syncManager tests", () => {
             createStores()
 
             const showsDirA = getDataFolderPath("shows")
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
             expect(fs.existsSync(path.join(showsDirA, "c-unique.show"))).toBe(true)
 
             // 4. Device C syncs again. Its unique show should NOT be deleted!
@@ -712,7 +712,7 @@ describe("syncManager tests", () => {
             resetSyncManagerModule()
             createStores()
 
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
             expect(fs.existsSync(path.join(showsDirC, "c-unique.show"))).toBe(true)
         })
     })
@@ -736,26 +736,26 @@ describe("syncManager tests", () => {
             createStores()
             const showsDirA = getDataFolderPath("shows")
             await writeFileAsync(path.join(showsDirA, "scenario-1.show"), JSON.stringify(["scen-1", { name: "Scen 1", slides: [], timestamps: { modified: Date.now() } }]))
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // Device B downloads it
             h.currentMachineId = "device-B"
             resetSyncManagerModule()
             createStores()
             const showsDirB = getDataFolderPath("shows")
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
             expect(fs.existsSync(path.join(showsDirB, "scenario-1.show"))).toBe(true)
 
             // Device B deletes it and syncs (uploads deletion)
             fs.unlinkSync(path.join(showsDirB, "scenario-1.show"))
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // Device C (which never had it) syncs. It should NOT download it because it is marked deleted in the cloud.
             h.currentMachineId = "device-C"
             resetSyncManagerModule()
             createStores()
             const showsDirC = getDataFolderPath("shows")
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
             expect(fs.existsSync(path.join(showsDirC, "scenario-1.show"))).toBe(false)
         })
 
@@ -777,7 +777,7 @@ describe("syncManager tests", () => {
             createStores()
             const showsDirA = getDataFolderPath("shows")
             await writeFileAsync(path.join(showsDirA, "scenario-2.show"), JSON.stringify(["scen-2", { name: "Scen 2", slides: [], timestamps: { modified: Date.now() } }]))
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // Device B (which does not have it locally) syncs and downloads it
             h.currentMachineId = "device-B"
@@ -785,7 +785,7 @@ describe("syncManager tests", () => {
             createStores()
             const showsDirB = getDataFolderPath("shows")
             expect(fs.existsSync(path.join(showsDirB, "scenario-2.show"))).toBe(false)
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
             expect(fs.existsSync(path.join(showsDirB, "scenario-2.show"))).toBe(true)
         })
 
@@ -809,14 +809,14 @@ describe("syncManager tests", () => {
             await writeFileAsync(path.join(showsDirA, "scenario-3-4.show"), JSON.stringify(["scen-3-4", { name: "Scen 3-4", slides: [], timestamps: { modified: Date.now() } }]))
 
             // Syncing will mark it as created in the ledger because it exists locally only
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // Now, we simulate Scenario 3 by downloading on Device B
             h.currentMachineId = "device-B"
             resetSyncManagerModule()
             createStores()
             const showsDirB = getDataFolderPath("shows")
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
             expect(fs.existsSync(path.join(showsDirB, "scenario-3-4.show"))).toBe(true)
         })
 
@@ -839,14 +839,14 @@ describe("syncManager tests", () => {
             const showsDirA = getDataFolderPath("shows")
             await writeFileAsync(path.join(showsDirA, "scenario-5.show"), JSON.stringify(["scen-5", { name: "Scen 5", slides: [], timestamps: { modified: Date.now() } }]))
             await writeFileAsync(path.join(showsDirA, "scenario-5-dummy.show"), JSON.stringify(["scen-5-dummy", { name: "Scen 5 Dummy", slides: [], timestamps: { modified: Date.now() } }]))
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // Device B downloads both
             h.currentMachineId = "device-B"
             resetSyncManagerModule()
             createStores()
             const showsDirB = getDataFolderPath("shows")
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
             expect(fs.existsSync(path.join(showsDirB, "scenario-5.show"))).toBe(true)
             expect(fs.existsSync(path.join(showsDirB, "scenario-5-dummy.show"))).toBe(true)
 
@@ -855,13 +855,13 @@ describe("syncManager tests", () => {
             resetSyncManagerModule()
             createStores()
             fs.unlinkSync(path.join(showsDirA, "scenario-5.show"))
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // Device B syncs and deletes scenario-5.show locally
             h.currentMachineId = "device-B"
             resetSyncManagerModule()
             createStores()
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
             expect(fs.existsSync(path.join(showsDirB, "scenario-5.show"))).toBe(false)
             expect(fs.existsSync(path.join(showsDirB, "scenario-5-dummy.show"))).toBe(true)
         })
@@ -884,18 +884,18 @@ describe("syncManager tests", () => {
             createStores()
             const showsDirA = getDataFolderPath("shows")
             await writeFileAsync(path.join(showsDirA, "scenario-6.show"), JSON.stringify(["scen-6", { name: "Scen 6 Version A", slides: [], timestamps: { modified: 1000 } }]))
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // Device B downloads it
             h.currentMachineId = "device-B"
             resetSyncManagerModule()
             createStores()
             const showsDirB = getDataFolderPath("shows")
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // Device B modifies it with a newer timestamp (modified: 5000) and syncs
             await writeFileAsync(path.join(showsDirB, "scenario-6.show"), JSON.stringify(["scen-6", { name: "Scen 6 Version B", slides: [], timestamps: { modified: 5000 } }]))
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // Device A modifies it with an older timestamp (modified: 2000)
             h.currentMachineId = "device-A"
@@ -904,7 +904,7 @@ describe("syncManager tests", () => {
             await writeFileAsync(path.join(showsDirA, "scenario-6.show"), JSON.stringify(["scen-6", { name: "Scen 6 Version A Modified", slides: [], timestamps: { modified: 2000 } }]))
 
             // Device A syncs. Since Device B's cloud version is newer (5000 > 2000), Device A should be updated to B's version
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
             const content = fs.readFileSync(path.join(showsDirA, "scenario-6.show"), "utf8")
             expect(content).toContain("Scen 6 Version B")
         })
@@ -927,11 +927,11 @@ describe("syncManager tests", () => {
             createStores()
             const showsDirA = getDataFolderPath("shows")
             await writeFileAsync(path.join(showsDirA, "scenario-7.show"), JSON.stringify(["scen-7", { name: "Scen 7", slides: [], timestamps: { modified: 1000 } }]))
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // 2. Device A deletes the show locally and syncs (uploads A's deletion)
             fs.unlinkSync(path.join(showsDirA, "scenario-7.show"))
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // 3. Device A restores/creates the show again locally
             await writeFileAsync(path.join(showsDirA, "scenario-7.show"), JSON.stringify(["scen-7", { name: "Scen 7 Revived", slides: [], timestamps: { modified: 2000 } }]))
@@ -939,7 +939,7 @@ describe("syncManager tests", () => {
             // 4. Device A syncs again.
             // Since it exists locally on A, but the cloud ledger says "device-A" deleted it,
             // A should unmark it as deleted, mark it as created, and upload it!
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
             expect(fs.existsSync(path.join(showsDirA, "scenario-7.show"))).toBe(true)
 
             // 5. Device B syncs. It should download it!
@@ -947,7 +947,7 @@ describe("syncManager tests", () => {
             resetSyncManagerModule()
             createStores()
             const showsDirB = getDataFolderPath("shows")
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
             expect(fs.existsSync(path.join(showsDirB, "scenario-7.show"))).toBe(true)
         })
 
@@ -969,14 +969,14 @@ describe("syncManager tests", () => {
             createStores()
             const showsDirA = getDataFolderPath("shows")
             await writeFileAsync(path.join(showsDirA, "scenario-8.show"), JSON.stringify(["scen-8", { name: "Scen 8", slides: [], timestamps: { modified: Date.now() } }]))
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // 2. Device B downloads it
             h.currentMachineId = "device-B"
             resetSyncManagerModule()
             createStores()
             const showsDirB = getDataFolderPath("shows")
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
             expect(fs.existsSync(path.join(showsDirB, "scenario-8.show"))).toBe(true)
 
             // 3. Device A deletes ALL shows (including dummy) and uploads empty state
@@ -986,13 +986,13 @@ describe("syncManager tests", () => {
             fs.unlinkSync(path.join(showsDirA, "scenario-8.show"))
             const dummyA = path.join(showsDirA, "dummy.show")
             if (fs.existsSync(dummyA)) fs.unlinkSync(dummyA)
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // 4. Device B syncs. Since the cloud has NO shows, B should still propagate deletions and delete both scenario-8.show and dummy.show
             h.currentMachineId = "device-B"
             resetSyncManagerModule()
             createStores()
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
             expect(fs.existsSync(path.join(showsDirB, "scenario-8.show"))).toBe(false)
             expect(fs.existsSync(path.join(showsDirB, "dummy.show"))).toBe(false)
         })
@@ -1026,7 +1026,7 @@ describe("syncManager tests", () => {
             fs.mkdirSync(path.dirname(fileA), { recursive: true })
             fs.writeFileSync(fileA, JSON.stringify(projectStoreA))
 
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // 2. Device B downloads the project
             h.currentMachineId = "device-B"
@@ -1035,7 +1035,7 @@ describe("syncManager tests", () => {
 
             fs.mkdirSync(path.dirname(fileB), { recursive: true })
             fs.writeFileSync(fileB, JSON.stringify({ projects: {}, folders: {}, projectTemplates: {} }))
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // 3. Device C downloads the project
             h.currentMachineId = "device-C"
@@ -1044,7 +1044,7 @@ describe("syncManager tests", () => {
 
             fs.mkdirSync(path.dirname(fileC), { recursive: true })
             fs.writeFileSync(fileC, JSON.stringify({ projects: {}, folders: {}, projectTemplates: {} }))
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // 4. Device B modifies the project with an older change (modified = 5000) and syncs
             h.currentMachineId = "device-B"
@@ -1054,7 +1054,7 @@ describe("syncManager tests", () => {
             const projectStoreB_updated = JSON.parse(fs.readFileSync(fileB, "utf8"))
             projectStoreB_updated.projects["proj-shared"] = { id: "proj-shared", name: "Project Modified by B", modified: 5000 }
             fs.writeFileSync(fileB, JSON.stringify(projectStoreB_updated))
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // 5. Device C modifies the project with a newer change (modified = 10000) and syncs
             h.currentMachineId = "device-C"
@@ -1064,13 +1064,13 @@ describe("syncManager tests", () => {
             const projectStoreC_updated = JSON.parse(fs.readFileSync(fileC, "utf8"))
             projectStoreC_updated.projects["proj-shared"] = { id: "proj-shared", name: "Project Modified by C (Newest)", modified: 10000 }
             fs.writeFileSync(fileC, JSON.stringify(projectStoreC_updated))
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // 6. Device A and B sync again to receive the newest modification (from C)
             h.currentMachineId = "device-A"
             resetSyncManagerModule()
             createStores()
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             const projectStoreA_final = JSON.parse(fs.readFileSync(fileA, "utf8"))
             expect(projectStoreA_final.projects["proj-shared"].name).toBe("Project Modified by C (Newest)")
@@ -1078,7 +1078,7 @@ describe("syncManager tests", () => {
             h.currentMachineId = "device-B"
             resetSyncManagerModule()
             createStores()
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             const projectStoreB_final = JSON.parse(fs.readFileSync(fileB, "utf8"))
             expect(projectStoreB_final.projects["proj-shared"].name).toBe("Project Modified by C (Newest)")
@@ -1110,7 +1110,7 @@ describe("syncManager tests", () => {
             const showAContent = JSON.stringify(["show-A-id", { name: "Show A", slides: [], timestamps: { modified: 1000 } }])
             fs.mkdirSync(showsDirA, { recursive: true })
             await writeFileAsync(path.join(showsDirA, "show-A.show"), showAContent)
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // 2. Device B syncs (downloads show-A), creates show-B, and syncs
             h.currentMachineId = "device-B"
@@ -1118,12 +1118,12 @@ describe("syncManager tests", () => {
             createStores()
 
             fs.mkdirSync(showsDirB, { recursive: true })
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
             expect(fs.existsSync(path.join(showsDirB, "show-A.show"))).toBe(true)
 
             const showBContent = JSON.stringify(["show-B-id", { name: "Show B", slides: [], timestamps: { modified: 2000 } }])
             await writeFileAsync(path.join(showsDirB, "show-B.show"), showBContent)
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // 3. Device C syncs. It should download both show-A and show-B
             h.currentMachineId = "device-C"
@@ -1131,7 +1131,7 @@ describe("syncManager tests", () => {
             createStores()
 
             fs.mkdirSync(showsDirC, { recursive: true })
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
             expect(fs.existsSync(path.join(showsDirC, "show-A.show"))).toBe(true)
             expect(fs.existsSync(path.join(showsDirC, "show-B.show"))).toBe(true)
 
@@ -1140,7 +1140,7 @@ describe("syncManager tests", () => {
             resetSyncManagerModule()
             createStores()
 
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
             expect(fs.existsSync(path.join(showsDirA, "show-B.show"))).toBe(true)
         })
     })
@@ -1170,7 +1170,7 @@ describe("syncManager tests", () => {
             const farFuture = new Date(Date.now() + 1000 * 60 * 60 * 24 * 365)
             fs.utimesSync(fileA, farFuture, farFuture)
 
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // 2. Device B: Real, tracked edit (earlier than A's mtime).
             h.currentMachineId = "device-resync-b"
@@ -1181,7 +1181,7 @@ describe("syncManager tests", () => {
             fs.writeFileSync(fileB, JSON.stringify({ background: { brightness: 5 } }))
             await setLocalFileModified("MEDIA", earlyRealEditTime)
 
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             const settingsB = JSON.parse(fs.readFileSync(fileB, "utf8"))
             expect(settingsB.background.brightness).toBe(5)
@@ -1191,7 +1191,7 @@ describe("syncManager tests", () => {
             resetSyncManagerModule()
             createStores()
 
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             const settingsA = JSON.parse(fs.readFileSync(fileA, "utf8"))
             expect(settingsA.background.brightness).toBe(5)
@@ -1219,7 +1219,7 @@ describe("syncManager tests", () => {
             fs.writeFileSync(fileA, JSON.stringify({ background: { brightness: 1 } }))
             fs.utimesSync(fileA, new Date(1000), new Date(1000))
 
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // 2. Device B: Future mtime, also untracked. Must win by mtime.
             h.currentMachineId = "device-mtime-b"
@@ -1231,14 +1231,14 @@ describe("syncManager tests", () => {
             const farFuture = new Date(Date.now() + 1000 * 60 * 60 * 24 * 365)
             fs.utimesSync(fileB, farFuture, farFuture)
 
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // 3. Device A: Syncs again and adopts B's content (newer by mtime).
             h.currentMachineId = "device-mtime-a"
             resetSyncManagerModule()
             createStores()
 
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             const settingsA = JSON.parse(fs.readFileSync(fileA, "utf8"))
             expect(settingsA.background.brightness).toBe(2)
@@ -1268,7 +1268,7 @@ describe("syncManager tests", () => {
             fs.writeFileSync(fileNew, JSON.stringify({ background: { brightness: 1 } }))
             await setLocalFileModified("MEDIA", 1000)
 
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // 2. Old client: Real edit now, but untracked (no concept of fileModified).
             h.currentMachineId = "device-old"
@@ -1278,7 +1278,7 @@ describe("syncManager tests", () => {
             fs.mkdirSync(path.dirname(fileOld), { recursive: true })
             fs.writeFileSync(fileOld, JSON.stringify({ background: { brightness: 2 } }))
 
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // Old client's edit is discarded for the cloud's tracked value (accepted cost).
             const settingsOld = JSON.parse(fs.readFileSync(fileOld, "utf8"))
@@ -1316,7 +1316,7 @@ describe("syncManager tests", () => {
             fs.mkdirSync(showsDirA, { recursive: true })
             await writeFileAsync(path.join(showsDirA, "show-1.show"), JSON.stringify(["s1", { name: "Show 1 Local", slides: [], timestamps: { modified: t1 } }]))
 
-            const syncResult = await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            const syncResult = await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
             expect((syncResult as any).success).toBe(true)
 
             // Cloud zip must have been re-uploaded WITHOUT show-2.show and WITH deletion tombstone
@@ -1360,7 +1360,7 @@ describe("syncManager tests", () => {
                 }
             }
 
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // Device B syncs and must receive Device A's timers collection and atomic setting
             h.currentMachineId = "device-B"
@@ -1373,7 +1373,7 @@ describe("syncManager tests", () => {
                 fs.utimesSync(_store.SYNCED_SETTINGS.path, oldDate, oldDate)
             }
 
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             const syncedB = _store.SYNCED_SETTINGS?.store
             expect(syncedB?.timers?.["timer-1"]).toEqual({ name: "Countdown", type: "counter" })
@@ -1390,7 +1390,7 @@ describe("syncManager tests", () => {
             await writeFileAsync(path.join(showsDir, "local-only.show"), JSON.stringify(["local-id", { name: "Local Only", slides: [] }]))
 
             // Cloud has no zip (mockCloudZipPath === null)
-            const result = await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "read_only" })
+            const result = await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "read_only" })
             expect((result as any).success).toBe(false)
             expect(mockProviderInstance.mockCloudZipPath).toBeNull()
         })
@@ -1410,7 +1410,7 @@ describe("syncManager tests", () => {
             createStores()
 
             const showsDirB = getDataFolderPath("shows")
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             expect(fs.existsSync(path.join(showsDirB, "no-timestamp.show"))).toBe(true)
         })
@@ -1455,7 +1455,7 @@ describe("syncManager tests", () => {
                 }
             }
 
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // Existing cloud data must win over the new device's local/default data
             const showContentC = fs.readFileSync(path.join(showsDirC, "shared.show"), "utf8")
@@ -1481,14 +1481,14 @@ describe("syncManager tests", () => {
             createStores()
             fs.mkdirSync(showsDirA, { recursive: true })
             await writeFileAsync(path.join(showsDirA, "Old Title.show"), JSON.stringify([originalId, { name: "Old Title", slides: {}, timestamps: { modified: now + 1000 } }]))
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // 2. Device B syncs so _store.SHOWS caches { [originalId]: { name: "Old Title", ... } }
             h.currentMachineId = "device-B"
             resetSyncManagerModule()
             createStores()
             fs.mkdirSync(showsDirB, { recursive: true })
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
             expect(fs.existsSync(path.join(showsDirB, "Old Title.show"))).toBe(true)
             expect(_store.SHOWS?.store[originalId]?.name).toBe("Old Title")
 
@@ -1498,13 +1498,13 @@ describe("syncManager tests", () => {
             createStores()
             fs.unlinkSync(path.join(showsDirA, "Old Title.show"))
             await writeFileAsync(path.join(showsDirA, "New Title.show"), JSON.stringify([originalId, { name: "New Title", slides: {}, timestamps: { modified: now + 2000 } }]))
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // 4. Device B syncs: should delete "Old Title.show", download "New Title.show", and preserve originalId
             h.currentMachineId = "device-B"
             resetSyncManagerModule()
             createStores()
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             expect(fs.existsSync(path.join(showsDirB, "Old Title.show"))).toBe(false)
             expect(fs.existsSync(path.join(showsDirB, "New Title.show"))).toBe(true)
@@ -1532,14 +1532,14 @@ describe("syncManager tests", () => {
             createStores()
             fs.mkdirSync(showsDirA, { recursive: true })
             await writeFileAsync(path.join(showsDirA, "my song.show"), JSON.stringify([originalId, { name: "my song", slides: {}, timestamps: { modified: now + 1000 } }]))
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // 2. Device B syncs
             h.currentMachineId = "device-B"
             resetSyncManagerModule()
             createStores()
             fs.mkdirSync(showsDirB, { recursive: true })
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
             expect(fs.readdirSync(showsDirB)).toContain("my song.show")
             expect(_store.SHOWS?.store[originalId]?.name).toBe("my song")
 
@@ -1549,13 +1549,13 @@ describe("syncManager tests", () => {
             createStores()
             fs.renameSync(path.join(showsDirA, "my song.show"), path.join(showsDirA, "My Song.show"))
             await writeFileAsync(path.join(showsDirA, "My Song.show"), JSON.stringify([originalId, { name: "My Song", slides: {}, timestamps: { modified: now + 2000 } }]))
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             // 4. Device B syncs: file must NOT be deleted, casing must update to "My Song.show", and ID must be preserved
             h.currentMachineId = "device-B"
             resetSyncManagerModule()
             createStores()
-            await syncData({ id: "churchApps", churchId: "test-church", teamId: "test-team", method: "merge" })
+            await syncData({ id: "s3", churchId: "test-church", teamId: "test-team", method: "merge" })
 
             expect(fs.readdirSync(showsDirB)).toContain("My Song.show")
             expect(fs.readdirSync(showsDirB)).not.toContain("my song.show")

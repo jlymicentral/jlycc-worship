@@ -20,8 +20,8 @@ export class CanvaConnect {
 
     private static initializeOAuthHelper(data?: any): void {
         if (!this.oauthHelper) {
-            let clientId: string = data?.canvaClientId || "" // getKey("canva_id")
-            let clientSecret: string = data?.canvaClientSecret || "" // getKey("canva_secret")
+            let clientId: string = data?.canvaClientId || ""
+            let clientSecret: string = data?.canvaClientSecret || ""
 
             const secrets = getStoreValue({ file: "ACCESS", key: "secrets" }) || {}
             if (!clientId || !clientSecret) {

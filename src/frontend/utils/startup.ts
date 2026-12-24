@@ -163,12 +163,7 @@ export async function contentProviderSync(startup = false, remainingOnly = false
         await waitForStore(shows, (s) => Object.keys(s).length > 0, 2000)
     }
 
-    const providers = [
-        { providerId: "planningcenter" as ContentProviderId, scope: "services", data: { syncFolderIds: get(contentProviderData).planningcenter?.syncFolderIds || [], songOrigin: get(contentProviderData).planningcenter?.songOrigin || "" }, autoSync: get(contentProviderData).planningcenter?.autoSync !== false },
-        { providerId: "churchApps" as ContentProviderId, scope: "plans", data: { shows: get(shows), categories: get(contentProviderData).churchApps?.syncCategories || [] } },
-        { providerId: "amazinglife" as ContentProviderId, scope: "openid profile email" },
-        { providerId: "onstage" as ContentProviderId, scope: "presenter", data: get(contentProviderData).onstage || {}, autoSync: get(contentProviderData).onstage?.autoSync !== false }
-    ]
+    const providers: { providerId: ContentProviderId; scope: string; data?: any; autoSync?: boolean }[] = []
 
     providers.forEach(({ providerId, scope, data, autoSync }) => {
         if (startup && autoSync === false) return
@@ -179,19 +174,8 @@ export async function contentProviderSync(startup = false, remainingOnly = false
         if (now - lastSync < 5000) return
         lastProviderSyncs[providerId] = now
 
-        const cloudOnly = providerId === "churchApps" && get(special).churchAppsCloudOnly
-        sendMain(Main.PROVIDER_STARTUP_LOAD, { providerId, scope, data, cloudOnly })
+        sendMain(Main.PROVIDER_STARTUP_LOAD, { providerId, scope, data })
     })
-
-    setTimeout(() => {
-        if (get(cloudSyncData).id) return
-
-        const hasDriveSync = typeof get(driveKeys) === "object" && Object.keys(get(driveKeys)).length
-        if (!Object.keys(get(providerConnections)).length && !get(activePopup) && Math.random() < (hasDriveSync ? 0.2 : 0.001)) {
-            alertMessage.set("You can now set up free cloud sync with ChurchApps! Go to Settings>Files to log in." + (hasDriveSync ? "<br>It's recommended to switch over from your current Google Sync!" : ""))
-            activePopup.set("alert")
-        }
-    }, 2000)
 }
 
 function getMainData() {
@@ -208,9 +192,6 @@ function getMainData() {
             if (!a) return
             providerConnections.update((c) => {
                 Object.keys(a).forEach((providerId) => {
-                    // churchApps is handled separately, due to cloud sync
-                    if (providerId === "churchApps") return
-
                     c[providerId as ContentProviderId] = true
                 })
                 return c

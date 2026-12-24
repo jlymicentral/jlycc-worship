@@ -430,11 +430,8 @@ const updateList: { [key in SaveListSettings | SaveListSyncedSettings]: any } = 
             showRecentlyUsedProjects.set(false)
         }
 
-        // DEPRECATED (migrate)
-        if (v.pcoLocalAlways) {
-            contentProviderData.update((a) => ({ ...a, planningcenter: { localAlways: true } }))
-            delete v.pcoLocalAlways
-        }
+        // DEPRECATED (removed provider keys safely ignored on load)
+        if (v.pcoLocalAlways) delete v.pcoLocalAlways
 
         // DEPRECATED (migrate)
         v.customUserDataLocation = true
@@ -465,10 +462,8 @@ const updateList: { [key in SaveListSettings | SaveListSyncedSettings]: any } = 
     },
     timeline: (v: any) => timeline.set(v),
     timecode: (v: any) => timecode.set(v),
-    // @ts-ignore - DEPERACTED (migrate)
-    chumsSyncCategories: (v: any) => {
-        if (v?.length > 1) contentProviderData.set({ ...get(contentProviderData), churchApps: { syncCategories: v } })
-    },
+    // @ts-ignore - DEPRECATED (removed provider key safely ignored on load)
+    chumsSyncCategories: (_v: any) => {},
     contentProviderData: (v: any) => contentProviderData.set(v),
     providerItemLinks: (v: any) => providerItemLinks.set(v || {}),
     obsData: (v: any) => obsData.set(v),
