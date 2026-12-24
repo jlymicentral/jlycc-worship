@@ -1,0 +1,75 @@
+import fs from "node:fs"
+import path from "node:path"
+import { gunzipSync } from "node:zlib"
+import { beforeAll, describe, expect, it } from "vitest"
+import { toDetectFn } from "./autopilotCore"
+import { detectReferences } from "./listenDetector"
+import { createQuoteIndex, createVoice, type QuoteVerse } from "./voice"
+
+const load = (name: string): QuoteVerse[] => {
+    const bible = JSON.parse(gunzipSync(fs.readFileSync(path.resolve("public/bibles", name))).toString("utf8"))
+    return bible.books.flatMap((b: any) => b.chapters.flatMap((c: any) => c.verses.map((v: any) => ({ book: b.number, chapter: c.number, verse: v.number, text: v.text || v.value }))))
+}
+let verses: QuoteVerse[] = []
+beforeAll(() => (verses = [...load("kjv.json.gz"), ...load("adb1905.json.gz")]))
+
+const make = () => createVoice({ detect: toDetectFn(detectReferences), quotes: createQuoteIndex(verses) })
+// words arrive like committed stream fragments; the last one is marked as followed by silence
+function say(voice: ReturnType<typeof make>, text: string, at = 1000, settle = true) {
+    const words = text.split(" ")
+    return words.flatMap((w, i) => voice.hear(w, { at: at + i * 250, settled: settle && i === words.length - 1 }))
+}
+const refs = (hits: any[]) => hits.filter((h) => h.kind === "verse" && !h.suggest).map((h) => h.reference)
+
+describe("spoken references", () => {
+    it("fires once the number is complete, from word-by-word fragments", () => {
+        expect(refs(say(make(), "John three verse sixteen"))).toEqual(["John 3:16"])
+    })
+    it("never shows the first half of a compound verse number", () => {
+        const v = make()
+        const early = say(v, "Romans chapter eight verse twenty", 1000, true)
+        expect(early.every((h: any) => h.hold)).toBe(true)
+        expect(refs(say(v, "eight", 2800))).toEqual(["Romans 8:28"])
+    })
+    it("takes references back to back", () => {
+        const v = make()
+        expect([...refs(say(v, "Matthew eleven verse four", 1000)), ...refs(say(v, "Revelation two verse five", 3000))]).toEqual(["Matthew 11:4", "Revelation 2:5"])
+    })
+    it("reads Tagalog numbers", () => {
+        expect(refs(say(make(), "Juan tatlo labing-anim"))).toEqual(["John 3:16"])
+    })
+})
+
+describe("quoted verse text", () => {
+    it("finds the verse with no reference, in KJV and Ang Dating Biblia", () => {
+        expect(refs(say(make(), "In the beginning God created the heaven and the earth"))).toEqual(["Genesis 1:1"])
+        expect(refs(say(make(), "For God so loved the world that he gave his only begotten Son"))).toEqual(["John 3:16"])
+        const tl = verses.filter((v) => v.book === 43 && v.chapter === 3 && v.verse === 16).pop()!
+        expect(refs(say(make(), tl.text.split(" ").slice(0, 10).join(" ")))).toEqual(["John 3:16"])
+    })
+    it("shows nothing by itself for a phrase that is in many verses", () => {
+        for (const t of ["and it came to pass after these things that", "verily verily I say unto you", "praise the Lord everybody are you happy this morning"]) expect(refs(say(make(), t))).toEqual([])
+    })
+})
+
+describe("commands", () => {
+    it("steps on next / previous verse said on its own", () => {
+        expect(say(make(), "next verse")).toEqual([{ kind: "step", dir: 1, suggest: false }])
+        expect(say(make(), "okay previous verse")).toEqual([{ kind: "step", dir: -1, suggest: false }])
+        expect(say(make(), "susunod na talata")).toEqual([{ kind: "step", dir: 1, suggest: false }])
+    })
+    it("acts on the partial result, once", () => {
+        const v = make()
+        expect(v.peek("next verse", 1000)).toEqual([{ kind: "step", dir: 1, suggest: false }])
+        expect(say(v, "next verse", 1100)).toEqual([])
+    })
+    it("only suggests when the words are part of a sentence", () => {
+        expect(say(make(), "and we will see in the next verse")).toEqual([{ kind: "step", dir: 1, suggest: true }])
+    })
+    it("switches version", () => {
+        expect(say(make(), "can I get the King James version")).toEqual([{ kind: "version", want: "kjv", suggest: false }])
+        expect(say(make(), "sa Tagalog")).toEqual([{ kind: "version", want: "tagalog", suggest: false }])
+        expect(say(make(), "can I get NLT")).toEqual([{ kind: "version", want: "nlt", suggest: false }])
+        expect(say(make(), "in English please")).toEqual([{ kind: "version", want: "english", suggest: false }])
+    })
+})

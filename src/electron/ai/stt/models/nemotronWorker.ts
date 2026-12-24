@@ -16,7 +16,7 @@ export type NemotronWorkerResponse = { type: "ready" } | { type: "segment"; segm
 
 const SAMPLE_RATE = 16000
 
-// the export's encoder grid: one step per 1120ms of audio, 12.5 decoder frames per second
+// 12.5 decoder frames per second. CHUNK_SHIFT_MS is only padding for the flush at stop(), generous on purpose
 const CHUNK_SHIFT_MS = 1120
 const FRAMES_PER_SECOND = 12.5
 // silence pushed at stop() so the audio after the last encoder step is still decoded
@@ -29,7 +29,8 @@ const VAD_MAX_SPEECH = 30
 const MAX_UTTERANCE_SAMPLES = VAD_MAX_SPEECH * SAMPLE_RATE
 
 // decoder frames with no token: after the first the trailing word is settled, after the second the speaker is done
-const COMMIT_TRAILING_BLANKS = Math.round(VAD_MIN_SILENCE * FRAMES_PER_SECOND)
+// 240 ms: a spoken reference must reach the screen within a second, and its number is always the last word
+const COMMIT_TRAILING_BLANKS = 3
 const CLOSE_TRAILING_BLANKS = Math.round(2.5 * FRAMES_PER_SECOND)
 
 interface Hypothesis {
@@ -86,7 +87,8 @@ export class NemotronDriver implements TranscriptionDriver {
 
         this.stream = this.recognizer.createStream()
         if (typeof this.stream.setOption !== "function") throw new Error("sherpa-onnx-node 1.13.7 or newer is required")
-        if (this.options.decodeLanguage) this.stream.setOption("language", this.options.decodeLanguage)
+        // left on auto, this multilingual model writes Filipino church speech in Devanagari
+        this.stream.setOption("language", this.options.decodeLanguage || "en")
 
         this.vad = new sherpa.Vad(
             {
@@ -224,7 +226,7 @@ export class NemotronDriver implements TranscriptionDriver {
         }
 
         // an empty segment at close marks the utterance end
-        if (candidate || (mode === "closed" && this.emittedChars > 0)) this.emitText(candidate, mode === "closed", confidence, glue)
+        if (candidate || (mode === "closed" && this.emittedChars > 0)) this.emitText(candidate, mode === "closed", confidence, glue, final)
 
         this.options.onInterim?.(final ? "" : text.slice(this.emittedChars).trim())
     }
@@ -246,13 +248,14 @@ export class NemotronDriver implements TranscriptionDriver {
         this.inUtterance = false
     }
 
-    private emitText(text: string, utteranceEnd: boolean, confidence?: number, glue = false) {
+    private emitText(text: string, utteranceEnd: boolean, confidence?: number, glue = false, settled = false) {
         const endMs = this.currentMs()
         const segment: TranscriberSegment = { text, startMs: this.nextEmitStartMs, endMs }
         if (confidence !== undefined) segment.confidence = confidence
         if (glue) segment.glue = true
         if (isMusicAnnotation(text)) segment.music = true
         if (utteranceEnd) segment.utteranceEnd = true
+        if (settled) segment.settled = true
         if (this.options.language) segment.language = this.options.language
 
         this.nextEmitStartMs = endMs

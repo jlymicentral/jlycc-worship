@@ -1,9 +1,10 @@
 import { get, writable } from "svelte/store"
 import { defaultBibleBookNames } from "../../../converters/bibleReference"
 import { parseBibleQuery, stepVerse, type BibleQuery } from "../../../converters/bibleQuery"
-import { activeDrawerTab, activeScripture, drawerTabsData, openScripture, scriptures, special } from "../../../stores"
+import { activeDrawerTab, activeScripture, drawerTabsData, openScripture, scriptures, scripturesCache, special } from "../../../stores"
 import { setDrawerTabData } from "../../helpers/historyHelpers"
 import { ensureBundledBibles, loadJsonBible, playScripture } from "./scripture"
+import type { QuoteVerse } from "./voice"
 
 // Ctrl+B: type a reference, Enter, and it is on the output. Arrow keys step verses, Tab cycles the translation.
 
@@ -95,6 +96,40 @@ export async function bibleFastStep(direction: 1 | -1) {
     if (!current) return
     const next = stepVerse(current, direction, await lastVerseOf(current))
     await show(next, bibleFastGoesLive())
+}
+
+// every verse of the installed Bibles, for matching quoted text; null when the set of Bibles has not changed
+export async function bibleFastAllVerses(known: string): Promise<{ ids: string; list: QuoteVerse[] } | null> {
+    await ensureBundledBibles()
+    const ids = localIds().filter((id) => !get(scriptures)[id].collection)
+    if (ids.join() === known) return null
+    const list: QuoteVerse[] = []
+    for (const id of ids) {
+        if (!(await loadJsonBible(id))) continue
+        for (const b of (get(scripturesCache)[id]?.books || []) as any[]) for (const c of b.chapters || []) for (const v of c.verses || []) list.push({ book: Number(b.number), chapter: Number(c.number), verse: Number(v.number), text: v.text || v.value || "" })
+    }
+    return { ids: ids.join(), list }
+}
+
+// voice commands act on the verse that is on screen, which the operator may have changed by hand
+export function bibleFastSync(active: { reference?: { book: number | string; chapters: (number | string)[]; verses: (number | string)[][] } } | null): boolean {
+    const r = active?.reference
+    const verses = (r?.verses?.[0] || []).map(Number).filter(Boolean)
+    if (!r || !verses.length) return false
+    current = { book: Number(r.book), chapter: Number(r.chapters[0]), verses }
+    return true
+}
+
+const VERSION_NAMES: Record<string, RegExp> = { kjv: /king james|\bkjv\b/i, tagalog: /dating biblia|tagalog|\badb/i, english: /king james|english|\bkjv\b/i }
+
+// same verse in another INSTALLED Bible; returns why not, or "" when done
+export async function bibleFastVersion(want: string): Promise<string> {
+    const pattern = VERSION_NAMES[want] || new RegExp(`\\b${want}\\b`, "i")
+    const id = localIds().find((a) => pattern.test(`${get(scriptures)[a].customName || ""} ${get(scriptures)[a].name}`))
+    if (!id) return `${want.toUpperCase()} is not installed`
+    setDrawerTabData("scripture", id)
+    if (current) await show(current, bibleFastGoesLive())
+    return ""
 }
 
 export async function bibleFastCycleTranslation() {

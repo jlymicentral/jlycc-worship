@@ -4,11 +4,12 @@ import { clearAll } from "../../output/clear"
 import { selectSlideByIndex } from "../../actions/apiHelper"
 import { loadShows } from "../../helpers/setShow"
 import { _show } from "../../helpers/shows"
-import { outputs, shows, showsCache } from "../../../stores"
+import { activeScripture, outputs, shows, showsCache } from "../../../stores"
 import { newToast } from "../../../utils/common"
 import { createAutopilot, toDetectFn, type AutopilotEvent, type SongInput } from "./autopilotCore"
-import { bibleFastEnter } from "./bibleFast"
+import { bibleFastAllVerses, bibleFastEnter, bibleFastStep, bibleFastSync, bibleFastVersion } from "./bibleFast"
 import { detectReferences } from "./listenDetector"
+import { createQuoteIndex, createVoice, type VoiceHit } from "./voice"
 
 // Autopilot runtime: listens to transcript lines, decides with the pure brain, and either suggests or acts.
 // Human override always wins: any real click or key pauses it, F9 turns it off, fail-safe blocks it.
@@ -16,10 +17,14 @@ import { detectReferences } from "./listenDetector"
 export type AutopilotMode = "off" | "suggest" | "auto"
 export const MANUAL_PAUSE_MS = 30_000
 
+// voice commands, and `suggest` = not sure enough to put on screen by itself
+export type LiveEvent = (AutopilotEvent | { kind: "step"; at: number; dir: 1 | -1 } | { kind: "version"; at: number; want: string }) & { suggest?: boolean }
+const HOLD_MS = 900 // "verse twenty" waits this long for an "eight"
+
 export interface AutopilotLogEntry {
     id: number
     at: number // Date.now()
-    kind: AutopilotEvent["kind"]
+    kind: LiveEvent["kind"]
     label: string
     status: "done" | "suggested" | "skipped" | "undone" | "test"
     reason?: string
@@ -27,7 +32,7 @@ export interface AutopilotLogEntry {
 }
 export interface AutopilotSuggestion {
     id: number
-    event: AutopilotEvent
+    event: LiveEvent
     label: string
 }
 
@@ -37,7 +42,11 @@ export const autopilotLog = writable<AutopilotLogEntry[]>([])
 export const autopilotSuggestion = writable<AutopilotSuggestion | null>(null)
 export const autopilotPanelOpen = writable(false)
 
-const brain = createAutopilot({ detect: toDetectFn(detectReferences), autoCommit: false })
+// the brain follows songs; verses and commands come from the voice module, which joins the streamed words
+const brain = createAutopilot({ detect: () => null })
+const voice = createVoice({ detect: toDetectFn(detectReferences) })
+let held: ReturnType<typeof setTimeout> | null = null
+let quotesFor = ""
 let nextId = 1
 let songsLoadedFor = -1
 
@@ -47,7 +56,9 @@ function addLog(entry: Omit<AutopilotLogEntry, "id" | "at">) {
     return full
 }
 
-export function labelOf(e: AutopilotEvent): string {
+export function labelOf(e: LiveEvent): string {
+    if (e.kind === "step") return e.dir > 0 ? "Next verse" : "Previous verse"
+    if (e.kind === "version") return `Version: ${e.want.toUpperCase()}`
     if (e.kind === "verse") return e.reference
     if (e.kind === "song") return `${e.name}, slide ${e.slide + 1}`
     return "Clear the screen"
@@ -60,7 +71,17 @@ export function setAutopilotMode(mode: AutopilotMode) {
     if (mode === "off") return
     autopilotPausedUntil.set(0)
     brain.reset()
+    voice.reset()
     void refreshAutopilotSongs()
+    void refreshQuotes()
+}
+
+// offline index of the installed Bibles, so quoted text finds its verse
+async function refreshQuotes() {
+    const verses = await bibleFastAllVerses(quotesFor)
+    if (!verses) return
+    quotesFor = verses.ids
+    voice.setQuotes(createQuoteIndex(verses.list))
 }
 
 export function killAutopilot() {
@@ -118,11 +139,21 @@ function restoreOrClear(prev: OutSlide) {
     else clearAll(true)
 }
 
-async function perform(e: AutopilotEvent) {
+async function perform(e: LiveEvent) {
     const prev = currentOutSlide()
     const finish = (entry: Omit<AutopilotLogEntry, "id" | "at">) => {
         lastActionSig = sig(currentOutSlide())
         return addLog(entry)
+    }
+    if (e.kind === "step" || e.kind === "version") {
+        // both work on the verse that is on the screen now, however it got there
+        if (currentOutSlide()?.id !== "temp" || !bibleFastSync(get(activeScripture))) return addLog({ kind: e.kind, label: labelOf(e), status: "skipped", reason: "no verse on screen" })
+        const problem = e.kind === "version" ? await bibleFastVersion(e.want) : (await bibleFastStep(e.dir), "")
+        if (problem) {
+            newToast(problem)
+            return addLog({ kind: e.kind, label: labelOf(e), status: "skipped", reason: problem })
+        }
+        return finish({ kind: e.kind, label: labelOf(e), status: "done", undo: () => restoreOrClear(prev) })
     }
     if (e.kind === "verse") {
         await bibleFastEnter(e.reference, true)
@@ -143,16 +174,17 @@ async function perform(e: AutopilotEvent) {
 let queue: Promise<unknown> = Promise.resolve()
 const enqueue = (fn: () => Promise<unknown>) => (queue = queue.then(fn).catch(() => {}))
 
-async function handle(e: AutopilotEvent, dryRun = false) {
+async function handle(e: LiveEvent, dryRun = false) {
     const label = labelOf(e)
     if (dryRun) return addLog({ kind: e.kind, label, status: "test", reason: "test, nothing shown" })
     const mode = get(autopilotMode)
     if (mode === "off") return
+    // a verse that was blocked can be said again
+    if (e.kind === "verse" && (get(failSafeActive) || isAutopilotPaused())) voice.forget(e.key)
     // a blocked verse is not committed, so the pastor saying it again after the block is lifted still works
     if (get(failSafeActive)) return addLog({ kind: e.kind, label, status: "skipped", reason: "fail-safe is on" })
     if (isAutopilotPaused()) return addLog({ kind: e.kind, label, status: "skipped", reason: "paused after a manual action" })
-    if (e.kind === "verse") brain.commit(e.key, e.at)
-    if (mode === "suggest") {
+    if (mode === "suggest" || e.suggest) {
         const id = nextId++
         autopilotSuggestion.set({ id, event: e, label })
         addLog({ kind: e.kind, label, status: "suggested" })
@@ -165,10 +197,40 @@ async function handle(e: AutopilotEvent, dryRun = false) {
     }
 }
 
+function toEvent(h: VoiceHit, at: number): LiveEvent {
+    if (h.kind === "step") return { kind: "step", at, dir: h.dir, suggest: h.suggest }
+    if (h.kind === "version") return { kind: "version", at, want: h.want, suggest: h.suggest }
+    return { kind: "verse", at, reference: h.reference, key: h.key, confidence: h.confidence, suggest: h.suggest }
+}
+
+function dispatch(hits: VoiceHit[], at: number) {
+    for (const h of hits) {
+        if (h.kind === "verse" && h.hold) {
+            held = setTimeout(() => {
+                voice.commit(h.key, Date.now())
+                void enqueue(() => handle(toEvent(h, at)))
+            }, HOLD_MS)
+        } else void enqueue(() => handle(toEvent(h, at)))
+    }
+}
+
+function cancelHeld() {
+    if (held) clearTimeout(held)
+    held = null
+}
+
 // the one entry point for live speech (Transcript.push) and for the test sample
-export function autopilotIngest(text: string, tSec = Date.now() / 1000, nowSec = tSec) {
+export function autopilotIngest(text: string, tSec = Date.now() / 1000, meta: { settled?: boolean; glue?: boolean } = { settled: true }) {
     if (get(autopilotMode) === "off") return
-    for (const e of brain.ingest(text, tSec, nowSec)) enqueue(() => handle(e))
+    cancelHeld()
+    for (const e of brain.ingest(text, tSec)) void enqueue(() => handle(e))
+    dispatch(voice.hear(text, { at: Date.now(), ...meta }), tSec)
+}
+
+// partial words: only "next verse" style commands act this early
+export function autopilotPeek(text: string) {
+    if (get(autopilotMode) === "off" || !text) return
+    dispatch(voice.peek(text, Date.now()), Date.now() / 1000)
 }
 
 export async function acceptSuggestion() {

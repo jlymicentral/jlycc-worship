@@ -8,16 +8,16 @@ import { ensureSherpaRuntime, isSherpaPlatformSupported, isSherpaRuntimeReady } 
 // int8 export of NVIDIA's Nemotron 3.5 streaming transducer, multilingual. Chosen over the
 // English-only 0.6b on 19 sermon excerpts: same CPU cost, better accuracy, fewer repeated words,
 // around 40 languages. Pinned to a revision and per-file hashes so exactly these bytes land.
-const MODEL_REVISION = "cba1c96ca5ef0e8393b50584ae153a79145dc492"
-const MODEL_BASE_URL = `https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-1120ms-int8-2026-06-11/resolve/${MODEL_REVISION}`
+const MODEL_REVISION = "b3a4dbde84fba1a13cb4270e6730b525ac6a2db6"
+const MODEL_BASE_URL = `https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-160ms-int8-2026-06-11/resolve/${MODEL_REVISION}`
 
 export const NEMOTRON_MODEL_FILES = {
-    encoder: { file: "encoder.int8.onnx", sha256: "2fff2166acaa535bd969fb223c1f0783d71029f143cb298bc54c2afe85abf772" },
+    encoder: { file: "encoder.int8.onnx", sha256: "e1b39e5e16bef578a54ed2fba5f031438e000cc36c3ea2ca49d55699d5baebd4" },
     decoder: { file: "decoder.int8.onnx", sha256: "19f9c98fc6d0a2c33a65a43b36fdb2e914c26c0aa9764be3aebc502a1e982fb0" },
     joiner: { file: "joiner.int8.onnx", sha256: "4101c7c679a0bc30483794b27a059e34e79232aa2068d78d51231a22c8b0d7ce" },
     tokens: { file: "tokens.txt", sha256: "729cc103155bafa785f9cd45746cd41cabe97eab7182fc04d594129587958f8a" }
 }
-export const NEMOTRON_MODEL_BYTES = 682_200_000
+export const NEMOTRON_MODEL_BYTES = 682_859_325
 
 export const NEMOTRON_VAD_FILE = "silero_vad.onnx"
 const NEMOTRON_VAD_SHA256 = "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"

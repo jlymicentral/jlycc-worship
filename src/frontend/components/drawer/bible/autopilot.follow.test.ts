@@ -2,7 +2,7 @@
 import { get } from "svelte/store"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 const shown: string[] = []
-vi.mock("./bibleFast", () => ({ bibleFastEnter: vi.fn(async (ref: string) => void shown.push(ref)) }))
+vi.mock("./bibleFast", () => ({ bibleFastEnter: vi.fn(async (ref: string) => void shown.push(ref)), bibleFastAllVerses: vi.fn(async () => null) }))
 vi.mock("../../actions/apiHelper", () => ({ selectSlideByIndex: vi.fn(async (d: any) => void shown.push(d.showId + "#" + d.index)) }))
 vi.mock("../../output/clear", () => ({ clearAll: vi.fn(() => void shown.push("CLEAR")) }))
 vi.mock("../../helpers/setShow", () => ({ loadShows: vi.fn(async () => {}) }))

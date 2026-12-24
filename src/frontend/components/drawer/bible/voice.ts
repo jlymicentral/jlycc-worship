@@ -1,0 +1,195 @@
+// Voice control brain: pure code, no stores, no DOM, no network. Fed with the words the speech engine commits.
+// Rule: unsure means `suggest`, never a wrong verse on the screen.
+import type { DetectFn } from "./autopilotCore"
+import { BOOKS, formatReference } from "./listenDetector"
+
+export interface QuoteVerse {
+    book: number // 1-66
+    chapter: number
+    verse: number
+    text: string
+}
+
+export type VoiceHit = { kind: "verse"; reference: string; key: string; confidence: number; suggest: boolean; hold: boolean } | { kind: "step"; dir: 1 | -1; suggest: boolean } | { kind: "version"; want: string; suggest: boolean }
+
+const DEDUPE_MS = 60_000
+const NEW_LINE_MS = 3000 // this long with no words: what came before is another sentence
+const PAUSE_MS = 700 // a command must start after at least this much quiet to count as said on its own
+const GRAM = 4
+const SHOW_RUN = 7 // words in a row, in one verse only, before quoted text goes on screen by itself
+const SUGGEST_RUN = 5
+const LEAD = 3 // the next best verse must be this many words behind
+
+const words = (text: string) => String(text || "").toLowerCase().replace(/[’']/g, "").match(/[\p{L}\p{N}]+/gu) || []
+
+// longest run of consecutive words shared with a verse; verses of all installed translations are merged by reference
+export function createQuoteIndex(verses: QuoteVerse[]) {
+    const tokens = verses.map((v) => words(v.text))
+    const grams = new Map<string, number[]>() // gram -> flat [verse, position, verse, position, ...]
+    tokens.forEach((t, v) => {
+        for (let i = 0; i + GRAM <= t.length; i++) {
+            const g = t.slice(i, i + GRAM).join(" ")
+            const list = grams.get(g)
+            if (list) list.push(v, i)
+            else grams.set(g, [v, i])
+        }
+    })
+
+    return (said: string[]): { verse: QuoteVerse; run: number; lead: number } | null => {
+        const best = new Map<string, { verse: QuoteVerse; run: number }>()
+        for (let q = 0; q + GRAM <= said.length; q++) {
+            const list = grams.get(said.slice(q, q + GRAM).join(" "))
+            if (!list) continue
+            for (let k = 0; k < list.length; k += 2) {
+                const t = tokens[list[k]]
+                let run = GRAM
+                while (q + run < said.length && said[q + run] === t[list[k + 1] + run]) run++
+                const verse = verses[list[k]]
+                const key = `${verse.book}.${verse.chapter}.${verse.verse}`
+                if (run > (best.get(key)?.run || 0)) best.set(key, { verse, run })
+            }
+        }
+        const [first, second] = [...best.values()].sort((a, b) => b.run - a.run)
+        return first ? { ...first, lead: first.run - (second?.run || 0) } : null
+    }
+}
+
+const NUMBERISH = /^(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|[a-z]+ty|hundred|and|to|through|verse|verses|chapter|isa|dalawa|tatlo|apat|lima|anim|pito|walo|siyam|sampu|at|talata|kabanata|hanggang)$/
+// "verse twenty" may still become "twenty eight": such an ending has to wait
+const OPEN_END = /^(20|30|40|50|60|70|80|90|100|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|and|to|through|dalawampu|tatlumpu|apatnapu|limampu|hanggang|at)$/
+
+const STEP = /(next|susunod|sunod|previous|naunang|nakaraang|nakaraan)( na)? (verse|talata|bersikulo)$/
+const VERSIONS = "kjv|king james|tagalog|filipino|english|ingles|adb|ang dating biblia|niv|nlt|esv|nkjv|nasb|amp|msg|message|web|asv"
+const VERSION = new RegExp(`(?:^| )(?:(?:can|could) (?:i|we) (?:get|have|see)|give me|read (?:it|that) in|basahin (?:natin|po natin) sa|sa|in)(?: the| ang)? (${VERSIONS})(?: version| translation| please| po)*$`)
+const FILLER = /^(ok|okay|and|so|alright|now|please|po|ang|yung|then|amen|next|sige)$/
+const NAMED: Record<string, string> = { "king james": "kjv", filipino: "tagalog", adb: "tagalog", "ang dating biblia": "tagalog", ingles: "english" }
+
+export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typeof createQuoteIndex> | null }) {
+    let quotes = options.quotes || null
+    let line: string[] = [] // words not yet acted on
+    let lastAt = -Infinity
+    let saidSinceAct = 0
+    let sincePause = 0 // words since the last real pause
+    let peeked = "" // command already acted on from a partial result
+    let spokenRefAt = -Infinity
+    const shown = new Map<string, number>()
+
+    function command(all: string[], alone: number): VoiceHit | null {
+        const text = all.join(" ")
+        const step = STEP.exec(text)
+        // "on its own": nothing but filler between the last pause and the command
+        const onOwn = (matched: string) => all.slice(all.length - alone, all.length - words(matched).length).every((w) => FILLER.test(w))
+        if (step) return { kind: "step", dir: /^(next|susunod|sunod)/.test(step[0]) ? 1 : -1, suggest: !onOwn(step[0]) }
+        const version = VERSION.exec(text)
+        if (!version) return null
+        const phrase = version[0].trim()
+        // "sa Tagalog ang ibig sabihin" style talk: a bare "in X" / "sa X" must stand alone
+        const asked = /^(can|could|give|read|basahin)/.test(phrase)
+        return { kind: "version", want: NAMED[version[1]] || version[1], suggest: !asked && !onOwn(phrase) }
+    }
+
+    function fire(key: string, at: number) {
+        const before = shown.get(key)
+        shown.set(key, at)
+        return before === undefined || at - before >= DEDUPE_MS
+    }
+
+    function reference(settled: boolean, at: number): VoiceHit | null {
+        const hit = options.detect(line.join(" "))
+        if (!hit || hit.endVerse === null) return null
+        const last = line[line.length - 1]
+        // words after the reference prove it ended
+        const closed = !NUMBERISH.test(last) && options.detect(line.slice(0, -1).join(" "))?.key === hit.key
+        if (!closed && !settled) return null
+        const hold = !closed && OPEN_END.test(last)
+        if (!hold) {
+            line = []
+            spokenRefAt = at
+            if (!fire(hit.key, at)) return null
+        }
+        return { kind: "verse", reference: hit.reference, key: hit.key, confidence: hit.confidence, suggest: false, hold }
+    }
+
+    function quote(at: number): VoiceHit | null {
+        const found = quotes?.(line.slice(-24))
+        if (!found || found.run < SUGGEST_RUN || found.lead < 1) return null
+        const { verse } = found
+        const bookIndex = verse.book - 1
+        const key = `${bookIndex}:${verse.chapter}:${verse.verse}:${verse.verse}`
+        // right after a spoken reference the pastor is reading around it: do not jump away on text alone
+        const sure = found.run >= SHOW_RUN && found.lead >= LEAD && at - spokenRefAt > 10_000
+        if (sure) {
+            if (!fire(key, at)) return null
+        } else if (shown.has(key)) return null
+        const reference = formatReference({ book: BOOKS[bookIndex].name, chapter: verse.chapter, startVerse: verse.verse, endVerse: verse.verse })
+        return { kind: "verse", reference, key, confidence: sure ? 0.9 : 0.6, suggest: !sure, hold: false }
+    }
+
+    function gap(at: number) {
+        if (at - lastAt > NEW_LINE_MS) line = []
+        if (at - lastAt > PAUSE_MS) sincePause = 0
+    }
+
+    return {
+        setQuotes(next: ReturnType<typeof createQuoteIndex> | null) {
+            quotes = next
+        },
+        // a held verse that did go out, or one that was blocked and may be said again
+        commit(key: string, at: number) {
+            shown.set(key, at)
+            line = []
+        },
+        forget(key: string) {
+            shown.delete(key)
+        },
+        reset() {
+            line = []
+            shown.clear()
+            peeked = ""
+        },
+        // a partial (not yet committed) result: only commands are safe to act on this early
+        peek(partial: string, at: number): VoiceHit[] {
+            const extra = words(partial)
+            const all = [...line, ...extra]
+            const quiet = at - lastAt > PAUSE_MS
+            const found = command(all, (quiet ? 0 : sincePause) + extra.length)
+            if (!found || found.suggest || found.kind !== "step") return []
+            peeked = `${found.dir}`
+            line = []
+            saidSinceAct = 0
+            return [found]
+        },
+        // committed words; settled = the speaker went quiet after them; glue = continues the previous word
+        hear(fragment: string, meta: { at: number; settled?: boolean; glue?: boolean }): VoiceHit[] {
+            const added = words(fragment)
+            gap(meta.at)
+            lastAt = meta.at
+            if (meta.glue && added.length && line.length) line[line.length - 1] += added.shift()
+            line = [...line, ...added].slice(-40)
+            sincePause += added.length
+            if (!line.length) return []
+
+            if (peeked) {
+                // the words of a command already acted on arrive again as committed text
+                if (STEP.test(line.join(" "))) line = []
+                else if (++saidSinceAct < 6) return []
+                peeked = ""
+                return []
+            }
+
+            const spoken = reference(!!meta.settled, meta.at)
+            if (spoken) return [spoken]
+
+            const found = command(line, sincePause)
+            // a command waits for silence, so "next verse says..." mid sentence can be told apart
+            if (found && meta.settled) {
+                line = []
+                return [found]
+            }
+
+            const quoted = quote(meta.at)
+            if (quoted?.kind === "verse" && !quoted.suggest) line = []
+            return quoted ? [quoted] : []
+        }
+    }
+}
