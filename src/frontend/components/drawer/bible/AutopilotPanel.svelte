@@ -251,6 +251,7 @@
         transition: width 0.1s linear;
     }
     .hint {
+        white-space: normal;
         font-size: 0.8em;
         opacity: 0.7;
         margin: 0;
