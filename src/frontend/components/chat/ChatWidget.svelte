@@ -10,7 +10,6 @@
     import ChatView from "./ChatView.svelte"
 
     $: unreadCount = $chatMessages.filter((m) => !m.read && m.direction === "incoming").length
-    $: hasMessages = $chatMessages.length > 0
     $: aiOffset = Boolean($ai.enabled)
     $: quickMessages = $special.quickMessages ? parseQuickMessages($special.quickMessages) : DEFAULT_QUICK_MESSAGES
 
@@ -37,7 +36,8 @@
 
 <svelte:window on:keydown={(e) => $chatOpen && e.key === "Escape" && toggleChat()} />
 
-{#if hasMessages || $chatOpen}
+<!-- always available: the quick message chips live in the open chat window -->
+{#if true}
     <!-- Incoming message pill sliding out to the left of the closed bubble (matching AI SmartAction) -->
     {#if !$chatOpen && $chatToast}
         <div class="chat-toast" class:ai-offset={aiOffset} transition:fly={{ x: 45 + 62 / 2, duration: 200 }} on:click={toggleChat} role="button" tabindex="0" on:keydown={(e) => e.key === "Enter" && toggleChat()}>
