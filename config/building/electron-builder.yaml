@@ -49,13 +49,23 @@ extraResources:
 win:
     target: NSIS
     artifactName: My-Worship-${version}-win-${arch}.${ext}
-    icon: build/public/icon.png
+    icon: build/public/icon.ico
     asarUnpack:
         - "**/node_modules/macadam/**/*.node"
         - "**/node_modules/libspotifyctl/**/*"
         - "**/node_modules/openmediatransport/**"
         - "**/assets/bin/aero-peek-helper.exe"
         - "**/assets/bin/hid-input-helper.exe"
+
+# one-click per-user install, Start menu + desktop shortcut named "My Worship", settings kept when updating or uninstalling
+nsis:
+    oneClick: true
+    perMachine: false
+    shortcutName: My Worship
+    createDesktopShortcut: always
+    createStartMenuShortcut: true
+    deleteAppDataOnUninstall: false
+    runAfterFinish: true
 
 # linux
 

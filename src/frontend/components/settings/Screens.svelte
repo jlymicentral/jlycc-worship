@@ -16,6 +16,7 @@
     import MaterialRadialPicker from "../inputs/MaterialRadialPicker.svelte"
     import MaterialToggleSwitch from "../inputs/MaterialToggleSwitch.svelte"
     import Tip from "../main/Tip.svelte"
+    import { pickExternalDisplay } from "./externalDisplay"
 
     export let activateOutput = false
 
@@ -139,6 +140,10 @@
             alertMessage.set("")
         }
     }
+
+    // one click: audience output goes to the external screen (not the laptop panel)
+    $: externalDisplay = screens.length > 1 ? pickExternalDisplay(screens) : null
+    $: externalSelected = !!externalDisplay && currentScreen.screen === externalDisplay.id.toString()
 
     function lockScreen() {
         if (!screenId) return
@@ -264,6 +269,12 @@
     <MaterialButton variant="outlined" style="width: 100%;" icon="edit" disabled={currentScreen.boundsLocked} on:click={() => activePopup.set("change_output_values")} title={activateOutput ? "popup.change_output_values" : "settings.manual_input_hint"}>
         <p><T id={activateOutput ? "settings.manual_input_hint" : "popup.change_output_values"} /></p>
     </MaterialButton>
+
+    {#if externalDisplay}
+        <MaterialButton variant="outlined" style="width: 100%;" icon="display" disabled={currentScreen.boundsLocked || externalSelected} on:click={() => changeOutputScreen({ detail: externalDisplay })}>
+            <p>Audience on external display</p>
+        </MaterialButton>
+    {/if}
 
     {#if !activateOutput && showMore}
         <InputRow>
