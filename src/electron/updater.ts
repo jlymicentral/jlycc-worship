@@ -122,7 +122,10 @@ export function setAutoUpdateConsent(value: boolean) {
 
 export function setOutputLive(live: boolean) {
     outputLive = live === true
-    if (outputLive) promptUpdate() // going idle again stays silent until the next launch
+    if (outputLive) {
+        installAfterDownload = false
+        promptUpdate() // going idle again stays silent until the next launch
+    }
 }
 
 // "Update now", "Later" or closing the dialog: no more prompts for this version until the next launch
@@ -140,7 +143,7 @@ export async function installUpdateNow() {
         return
     }
     installAfterDownload = true
-    await checkForUpdates()
+    if (status.state !== "available") await checkForUpdates()
 }
 
 function isDownloaded() {
@@ -226,13 +229,15 @@ async function getAutoUpdater() {
     })
     autoUpdater.on("update-downloaded", (info) => {
         if (!enabled) return
+        const shouldInstall = installAfterDownload
+        installAfterDownload = false
         setStatus({ state: "downloaded", version: info.version, notes: parseReleaseNotes(info.releaseNotes), progress: 100 })
-        if (installAfterDownload && !outputLive) {
-            installAfterDownload = false
+        if (shouldInstall && !outputLive) {
             autoUpdater.quitAndInstall(false, true)
         }
     })
     autoUpdater.on("error", (err) => {
+        installAfterDownload = false
         console.warn("[Updater] Error:", err?.message || String(err))
         if (enabled && status.state !== "downloaded") setStatus({ state: "error", message: "Could not check for updates." })
     })

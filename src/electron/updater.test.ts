@@ -8,7 +8,8 @@ const mockAutoUpdater = Object.assign(new EventEmitter(), {
     autoInstallOnAppQuit: false,
     allowPrerelease: true,
     logger: {} as any,
-    checkForUpdates: vi.fn()
+    checkForUpdates: vi.fn(),
+    quitAndInstall: vi.fn()
 })
 
 const mockNotificationShow = vi.fn()
@@ -87,6 +88,8 @@ describe("update prompt wiring", () => {
         mockSendToMain.mockClear()
         mockNotificationShow.mockClear()
         mockAutoUpdater.removeAllListeners()
+        mockAutoUpdater.checkForUpdates.mockReset()
+        mockAutoUpdater.quitAndInstall.mockReset()
         Object.defineProperty(process, "platform", { value: "win32", configurable: true })
     })
     afterEach(() => {
@@ -123,5 +126,35 @@ describe("update prompt wiring", () => {
         mockAutoUpdater.emit("update-available", info)
         updater.setOutputLive(true)
         expect(mockNotificationShow).toHaveBeenCalledTimes(1)
+    })
+
+    it("failed download after Update now never restarts on a later retry", async () => {
+        const updater = await load()
+        mockAutoUpdater.emit("update-available", info)
+        await updater.installUpdateNow()
+        mockAutoUpdater.emit("error", new Error("network drop"))
+        mockAutoUpdater.emit("update-downloaded", info)
+        expect(mockAutoUpdater.quitAndInstall).not.toHaveBeenCalled()
+    })
+
+    it("going live cancels a pending installAfterDownload", async () => {
+        const updater = await load()
+        mockAutoUpdater.emit("update-available", info)
+        await updater.installUpdateNow()
+        updater.setOutputLive(true)
+        updater.setOutputLive(false)
+        mockAutoUpdater.emit("update-downloaded", info)
+        expect(mockAutoUpdater.quitAndInstall).not.toHaveBeenCalled()
+    })
+
+    it("Update now while available does not re-check or flip state to checking", async () => {
+        const updater = await load()
+        mockAutoUpdater.emit("update-available", info)
+        mockAutoUpdater.checkForUpdates.mockClear()
+        mockSendToMain.mockClear()
+
+        await updater.installUpdateNow()
+        expect(mockAutoUpdater.checkForUpdates).not.toHaveBeenCalled()
+        expect(mockSendToMain.mock.calls.some(([id, data]) => id === "UPDATE_STATUS" && data?.state === "checking")).toBe(false)
     })
 })
