@@ -4,7 +4,7 @@ import os from "os"
 import path from "path"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { looksLikeGroupLabel, readEwSongs, splitEwSlides } from "../../frontend/converters/ewSongs"
-import { easyWorshipRoots, findEasyWorshipFolders } from "./easyworshipFolders"
+import { easyWorshipRoots, findEasyWorshipFolder, findEasyWorshipFolders } from "./easyworshipFolders"
 import { readSqliteTables } from "./readSqliteTables"
 
 // synthetic EasyWorship 6/7 databases: Songs.db table "song", SongWords.db table "word" (RTF)
@@ -76,6 +76,13 @@ describe("EasyWorship folder finder", () => {
         expect(found.find((f) => f.dir === data)!.songs).toBe(path.join(data, "Songs.db"))
         expect(found.find((f) => f.dir === other)!.songs).toBeNull()
         fs.rmSync(base, { recursive: true, force: true })
+    })
+
+    it("accepts a Data folder given by hand (any file name case)", () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ew-manual-"))
+        expect(findEasyWorshipFolder(dir)).toBeNull()
+        fs.writeFileSync(path.join(dir, "SONGWORDS.DB"), "")
+        expect(findEasyWorshipFolder(dir)).toEqual({ dir, words: path.join(dir, "SONGWORDS.DB"), songs: null })
     })
 
     it("returns nothing when EasyWorship is not installed", () => {

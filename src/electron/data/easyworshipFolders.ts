@@ -27,6 +27,12 @@ function findFile(dir: string, names: string[]): string | null {
     }
 }
 
+// a Databases\Data folder given by hand
+export function findEasyWorshipFolder(dir: string): EwFolder | null {
+    const words = findFile(dir, ["songwords.db", "songswords.db"])
+    return words ? { dir, words, songs: findFile(dir, ["songs.db"]) } : null
+}
+
 // roots: folders that may hold "Softouch" (Documents, OneDrive Documents, Public Documents, ProgramData)
 export function findEasyWorshipFolders(roots: string[]): EwFolder[] {
     const result: EwFolder[] = []

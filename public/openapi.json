@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "My Worship REST API",
-    "version": "0.5.2",
+    "version": "0.6.0",
     "description": "Local/LAN REST API for controlling My Worship. Authenticate with Bearer token or x-api-key header when a password is configured."
   },
   "servers": [
@@ -2987,6 +2987,261 @@
           "action"
         ]
       },
+      "Action_get_status": {
+        "type": "object",
+        "description": "First-time setup: app version, church info, outputs, Bibles, song and service counts, fail-safe state.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_status"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_set_church_info": {
+        "type": "object",
+        "description": "Set the church name, CCLI license number and logo (file path on this computer). The logo is also the fail-safe cover picture.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "set_church_info"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ccli": {
+            "type": "string"
+          },
+          "logo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_import_easyworship": {
+        "type": "object",
+        "description": "Import songs from EasyWorship 6/7. No folder = search the usual Windows locations; or give the Databases\\Data folder that holds SongWords.db.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "import_easyworship"
+          },
+          "folder": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_import_songs_from_text": {
+        "type": "object",
+        "description": "Create songs from plain text. songs = [{title, lyrics}], blank line between slides, same title replaces the old song.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "import_songs_from_text"
+          },
+          "songs": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "action",
+          "songs"
+        ]
+      },
+      "Action_get_outputs": {
+        "type": "object",
+        "description": "List outputs with id, name, enabled and type (audience or stage).",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_outputs"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_set_output": {
+        "type": "object",
+        "description": "Enable or disable an output and/or rename it.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "set_output"
+          },
+          "id": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      },
+      "Action_get_bibles": {
+        "type": "object",
+        "description": "List installed Bible translations and which one is active.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_bibles"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_set_bible": {
+        "type": "object",
+        "description": "Choose the active Bible translation by id or name.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "set_bible"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_set_stage_message": {
+        "type": "object",
+        "description": "Show a short message on the stage screens. Empty text clears it. Uses the auto-clear and flash settings.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "set_stage_message"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "text"
+        ]
+      },
+      "Action_trigger_failsafe": {
+        "type": "object",
+        "description": "Cover the audience outputs with the fail-safe logo (active true/false, or no value to toggle).",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "trigger_failsafe"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_show_bible": {
+        "type": "object",
+        "description": "Show a Bible reference such as \"John 3:16\", \"1 Cor 13:4-7\" or \"Juan 3:16\" (live = false opens it as preview only).",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "show_bible"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "live": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action",
+          "reference"
+        ]
+      },
+      "Action_get_songs": {
+        "type": "object",
+        "description": "List or search songs by name (query, limit).",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "get_songs"
+          },
+          "query": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "Action_add_song_to_service": {
+        "type": "object",
+        "description": "Add a song (by name) to an existing service (project, by name).",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "add_song_to_service"
+          },
+          "song": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "song"
+        ]
+      },
+      "Action_make_service": {
+        "type": "object",
+        "description": "Create a service (project) and add songs by name in order: items = [\"Amazing Grace\", ...].",
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "make_service"
+          },
+          "name": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "action",
+          "name",
+          "items"
+        ]
+      },
       "Action_send_chat_message": {
         "type": "object",
         "description": "Send chat message.",
@@ -3548,6 +3803,48 @@
                   },
                   {
                     "$ref": "#/components/schemas/Action_get_cleared"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_status"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_set_church_info"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_import_easyworship"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_import_songs_from_text"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_outputs"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_set_output"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_bibles"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_set_bible"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_set_stage_message"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_trigger_failsafe"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_show_bible"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_get_songs"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_add_song_to_service"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Action_make_service"
                   },
                   {
                     "$ref": "#/components/schemas/Action_send_chat_message"
@@ -6142,6 +6439,222 @@
         "type": "object",
         "properties": {},
         "required": []
+      }
+    },
+    {
+      "name": "get_status",
+      "description": "First-time setup: app version, church info, outputs, Bibles, song and service counts, fail-safe state.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "set_church_info",
+      "description": "Set the church name, CCLI license number and logo (file path on this computer). The logo is also the fail-safe cover picture.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "ccli": {
+            "type": "string"
+          },
+          "logo": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "import_easyworship",
+      "description": "Import songs from EasyWorship 6/7. No folder = search the usual Windows locations; or give the Databases\\Data folder that holds SongWords.db.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "import_songs_from_text",
+      "description": "Create songs from plain text. songs = [{title, lyrics}], blank line between slides, same title replaces the old song.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "songs": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "songs"
+        ]
+      }
+    },
+    {
+      "name": "get_outputs",
+      "description": "List outputs with id, name, enabled and type (audience or stage).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "set_output",
+      "description": "Enable or disable an output and/or rename it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "get_bibles",
+      "description": "List installed Bible translations and which one is active.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "set_bible",
+      "description": "Choose the active Bible translation by id or name.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "set_stage_message",
+      "description": "Show a short message on the stage screens. Empty text clears it. Uses the auto-clear and flash settings.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      }
+    },
+    {
+      "name": "trigger_failsafe",
+      "description": "Cover the audience outputs with the fail-safe logo (active true/false, or no value to toggle).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "show_bible",
+      "description": "Show a Bible reference such as \"John 3:16\", \"1 Cor 13:4-7\" or \"Juan 3:16\" (live = false opens it as preview only).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string"
+          },
+          "live": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reference"
+        ]
+      }
+    },
+    {
+      "name": "get_songs",
+      "description": "List or search songs by name (query, limit).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "add_song_to_service",
+      "description": "Add a song (by name) to an existing service (project, by name).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "song": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "song"
+        ]
+      }
+    },
+    {
+      "name": "make_service",
+      "description": "Create a service (project) and add songs by name in order: items = [\"Amazing Grace\", ...].",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "items"
+        ]
       }
     },
     {

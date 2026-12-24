@@ -12,7 +12,7 @@ import { pptToShow } from "../output/ppt/pptToShow"
 import { asyncPool, doesPathExist, getDataFolderPath, getExtension, readFileAsync, readFileBufferAsync, toUnix } from "../utils/files"
 import { detectFileType } from "./bibleDetecter"
 import { readSqliteTables } from "./readSqliteTables"
-import { easyWorshipRoots, findEasyWorshipFolders } from "./easyworshipFolders"
+import { easyWorshipRoots, findEasyWorshipFolder, findEasyWorshipFolders } from "./easyworshipFolders"
 import { filePathHashCode } from "./thumbnails"
 import { decompressZip, decompressZipStream, isZip } from "./zip"
 
@@ -85,8 +85,9 @@ const specialImports = {
 }
 
 // one click: find the EasyWorship databases on this computer and import both
-function findEasyWorshipFiles(): string[] {
-    const found = findEasyWorshipFolders(easyWorshipRoots(process.env, app.getPath("documents")))
+function findEasyWorshipFiles(folder?: string): string[] {
+    const manual = folder ? findEasyWorshipFolder(folder) : null
+    const found = manual ? [manual] : findEasyWorshipFolders(easyWorshipRoots(process.env, app.getPath("documents")))
     if (!found.length) {
         sendToMain(ToMain.ALERT, "No EasyWorship songs were found on this computer. Use Import > EasyWorship and pick SongWords.db by hand.")
         return []
@@ -98,7 +99,7 @@ function findEasyWorshipFiles(): string[] {
 
 export async function importShow(id: string, files: string[] | null) {
     if (id === "easyworship_auto") {
-        files = findEasyWorshipFiles()
+        files = findEasyWorshipFiles(files?.[0])
         id = "easyworship"
     }
     if (!files?.length) return

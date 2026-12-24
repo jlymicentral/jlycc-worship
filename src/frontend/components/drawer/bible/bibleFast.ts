@@ -46,10 +46,10 @@ async function show(query: BibleQuery, live: boolean) {
     setStatus(`${get(scriptures)[id]?.customName || get(scriptures)[id]?.name || id}: ${defaultBibleBookNames[query.book]} ${query.chapter}:${verses[0]}${verses.length > 1 ? "-" + verses[verses.length - 1] : ""}`, ms)
 }
 
-export async function bibleFastEnter(text: string) {
+export async function bibleFastEnter(text: string, live = bibleFastGoesLive()) {
     const query = parseBibleQuery(text)
     if (!query) return setStatus("Not a Bible reference. Try: john 3:16, 1 cor 13:4-7, Juan 3:16", null, true)
-    await show(query, bibleFastGoesLive())
+    await show(query, live)
 }
 
 async function lastVerseOf(query: BibleQuery) {

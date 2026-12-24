@@ -180,3 +180,73 @@ test("MCP stdio handshake: initialize, tools/list (all actions + list_actions), 
         await new Promise((resolve) => mockServer.close(resolve))
     }
 })
+
+const SETUP_TOOLS = {
+    get_status: [],
+    set_church_info: [],
+    import_easyworship: [],
+    import_songs_from_text: ["songs"],
+    get_outputs: [],
+    set_output: ["id"],
+    get_bibles: [],
+    set_bible: [],
+    set_stage_message: ["text"],
+    trigger_failsafe: [],
+    show_bible: ["reference"],
+    get_songs: [],
+    add_song_to_service: ["song"],
+    make_service: ["name", "items"]
+}
+
+test("first-time setup tools exist with schemas, forward their arguments with the API password, and are never blocked", async () => {
+    const spec = JSON.parse(fs.readFileSync(OPENAPI_PATH, "utf8"))
+    const byName = new Map(spec["x-myworship-actions"].map((a) => [a.name, a]))
+    for (const [name, required] of Object.entries(SETUP_TOOLS)) {
+        const tool = byName.get(name)
+        assert.ok(tool, `Missing setup tool ${name}`)
+        for (const key of required) assert.ok(tool.inputSchema.required?.includes(key), `${name} should require ${key}`)
+    }
+    assert.deepEqual(byName.get("make_service").inputSchema.properties.items, { type: "array", items: { type: "string" } })
+
+    // none of the names or the argument keys trips the blocked-action filter used by REST, WS and OSC
+    const src = fs.readFileSync(API_SERVER_TS, "utf8")
+    const blocked = new RegExp(src.match(/const BLOCKED_ACTION_RE = \/(.*)\/i/)[1], "i")
+    for (const name of Object.keys(SETUP_TOOLS)) assert.equal(blocked.test(name), false, `${name} is blocked`)
+
+    const received = []
+    const secret = "setup-secret"
+    const mockServer = http.createServer((req, res) => {
+        let body = ""
+        req.on("data", (c) => (body += c.toString()))
+        req.on("end", () => {
+            if (req.headers.authorization !== `Bearer ${secret}`) {
+                res.writeHead(401)
+                return res.end("{}")
+            }
+            received.push(JSON.parse(body || "{}"))
+            res.writeHead(200, { "Content-Type": "application/json" })
+            res.end(JSON.stringify({ version: "x", songs: 3 }))
+        })
+    })
+    await new Promise((resolve) => mockServer.listen(0, "127.0.0.1", resolve))
+    try {
+        const call = (id, name, args) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } })
+        const { messages } = await runMcpSession(
+            [
+                call(1, "get_status", {}),
+                call(2, "show_bible", { reference: "John 3:16", live: false }),
+                call(3, "make_service", { name: "Sunday", items: ["Amazing Grace", "How Great Is Our God"] }),
+                call(4, "not_a_tool", {})
+            ],
+            { MYWORSHIP_URL: `http://127.0.0.1:${mockServer.address().port}`, MYWORSHIP_KEY: secret }
+        )
+        const byId = new Map(messages.map((m) => [m.id, m]))
+        assert.equal(JSON.parse(byId.get(1).result.content[0].text).songs, 3)
+        assert.deepEqual(received.map((r) => r.action), ["get_status", "show_bible", "make_service"])
+        assert.deepEqual(received[1], { action: "show_bible", reference: "John 3:16", live: false })
+        assert.deepEqual(received[2].items, ["Amazing Grace", "How Great Is Our God"])
+        assert.equal(byId.get(4).result.isError, true)
+    } finally {
+        await new Promise((resolve) => mockServer.close(resolve))
+    }
+})

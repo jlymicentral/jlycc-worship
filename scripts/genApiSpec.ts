@@ -15,6 +15,20 @@ const OUT_PATH = path.join(ROOT, "public/openapi.json")
 const PKG_PATH = path.join(ROOT, "package.json")
 
 const DESCRIPTIONS: Record<string, string> = {
+    get_status: "First-time setup: app version, church info, outputs, Bibles, song and service counts, fail-safe state.",
+    set_church_info: "Set the church name, CCLI license number and logo (file path on this computer). The logo is also the fail-safe cover picture.",
+    import_easyworship: "Import songs from EasyWorship 6/7. No folder = search the usual Windows locations; or give the Databases\\Data folder that holds SongWords.db.",
+    import_songs_from_text: "Create songs from plain text. songs = [{title, lyrics}], blank line between slides, same title replaces the old song.",
+    get_outputs: "List outputs with id, name, enabled and type (audience or stage).",
+    set_output: "Enable or disable an output and/or rename it.",
+    get_bibles: "List installed Bible translations and which one is active.",
+    set_bible: "Choose the active Bible translation by id or name.",
+    set_stage_message: "Show a short message on the stage screens. Empty text clears it. Uses the auto-clear and flash settings.",
+    trigger_failsafe: "Cover the audience outputs with the fail-safe logo (active true/false, or no value to toggle).",
+    show_bible: "Show a Bible reference such as \"John 3:16\", \"1 Cor 13:4-7\" or \"Juan 3:16\" (live = false opens it as preview only).",
+    get_songs: "List or search songs by name (query, limit).",
+    add_song_to_service: "Add a song (by name) to an existing service (project, by name).",
+    make_service: "Create a service (project) and add songs by name in order: items = [\"Amazing Grace\", ...].",
     next_slide: "Advance all active outputs to the next slide.",
     previous_slide: "Move all active outputs to the previous slide.",
     random_slide: "Jump to a random slide in the active show.",
@@ -110,6 +124,7 @@ function parseFieldType(rawType: string): Record<string, unknown> {
     if (t === "string") return { type: "string" }
     if (t === "number") return { type: "number" }
     if (t === "boolean") return { type: "boolean" }
+    if (t === "string[]") return { type: "array", items: { type: "string" } }
     if (t.endsWith("[]")) return { type: "array", items: { type: "object" } }
     if (t === "any" || t === "unknown") return {}
     if (t.startsWith("string") && t.includes("number")) return { type: ["string", "number"] }

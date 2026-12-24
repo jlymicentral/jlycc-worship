@@ -1,3 +1,4 @@
+import { addSongToService, getBibles, getOutputsList, getSongs, getStatus, importEasyWorship, importSongsFromText, makeService, setBible, setChurchInfo, setOutput, setStageMessage, showBible, triggerFailsafe } from "./setupApi"
 import type { ChatPayload } from "../../../types/Chat"
 import { Main } from "../../../types/IPC/Main"
 import type { MidiValues, TransitionType } from "../../../types/Show"
@@ -208,6 +209,20 @@ export type API_add_to_project = { projectId: string; id: string; data?: any }
 
 export type API_create_show = { text: string; name?: string; category?: string; overwrite?: boolean }
 export type API_create_project = { name: string; id?: string }
+
+// FIRST-TIME SETUP
+
+export type API_set_church_info = { name?: string; ccli?: string; logo?: string }
+export type API_import_easyworship = { folder?: string }
+export type API_import_songs_from_text = { songs: Record<string, string>[] }
+export type API_set_output = { id: string; enabled?: boolean; name?: string }
+export type API_set_bible = { id?: string; name?: string }
+export type API_set_stage_message = { text: string }
+export type API_trigger_failsafe = { active?: boolean }
+export type API_show_bible = { reference: string; live?: boolean }
+export type API_get_songs = { query?: string; limit?: number }
+export type API_add_song_to_service = { song: string; service?: string }
+export type API_make_service = { name: string; items: string[] }
 
 // EDIT
 
@@ -451,6 +466,22 @@ export const API_ACTIONS = {
     get_slide_thumbnail: (data: API_slide_thumbnail) => getSlideThumbnail(data),
     get_pdf_thumbnails: (data: API_media) => getPDFThumbnails(data),
     get_cleared: () => getClearedState(),
+
+    // FIRST-TIME SETUP (AI / MCP)
+    get_status: () => getStatus(),
+    set_church_info: (data: API_set_church_info) => setChurchInfo(data),
+    import_easyworship: (data: API_import_easyworship) => importEasyWorship(data),
+    import_songs_from_text: (data: API_import_songs_from_text) => importSongsFromText(data),
+    get_outputs: () => getOutputsList(),
+    set_output: (data: API_set_output) => setOutput(data),
+    get_bibles: () => getBibles(),
+    set_bible: (data: API_set_bible) => setBible(data),
+    set_stage_message: (data: API_set_stage_message) => setStageMessage(data),
+    trigger_failsafe: (data: API_trigger_failsafe) => triggerFailsafe(data),
+    show_bible: (data: API_show_bible) => showBible(data),
+    get_songs: (data: API_get_songs) => getSongs(data),
+    add_song_to_service: (data: API_add_song_to_service) => addSongToService(data),
+    make_service: (data: API_make_service) => makeService(data),
 
     // CHAT
     send_chat_message: (data: ChatPayload) => receiveChatMessage(data),
