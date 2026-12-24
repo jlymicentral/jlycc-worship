@@ -37,6 +37,11 @@
         My Worship is based on open-source software released under GPL-3.0. Original project credits are in the LICENSE and NOTICE files.
     </div>
 
+    <div class="gpl-links" style="display: flex;justify-content: center;gap: 18px;margin-top: 8px;font-size: 0.9em;">
+        <Link url="https://github.com/jlymicentral/jlycc-worship">Source code</Link>
+        <Link url="https://github.com/jlymicentral/jlycc-worship/blob/main/LICENSE">License: GPL-3.0</Link>
+    </div>
+
     <hr />
 
     <div>
