@@ -4,15 +4,16 @@
     import { Main } from "../../../../types/IPC/Main"
     import { audioClippedAt, audioLevelStore, inputMissing, SpeechToText, resolveSttEngine } from "../../../ai/stt/stt"
     import { requestMain } from "../../../IPC/main"
-    import { ai, mediaDownloads } from "../../../stores"
-    import { acceptSuggestion, autopilotLog, autopilotMode, autopilotPanelOpen, autopilotPausedUntil, autopilotReplay, autopilotSuggestion, dismissSuggestion, setAutopilotMode, undoLogEntry, watchManualInput, type AutopilotMode } from "./autopilot"
+    import { ai, loaded, mediaDownloads } from "../../../stores"
+    import { acceptSuggestion, autopilotLog, autopilotMode, autopilotPanelOpen, autopilotPausedUntil, autopilotReplay, autopilotSuggestion, dismissSuggestion, restoreAutopilotMode, setAutopilotMode, undoLogEntry, watchManualInput } from "./autopilot"
     import { AUTOPILOT_SAMPLE } from "./autopilotSample"
 
-    const modes: { id: AutopilotMode; label: string; hint: string }[] = [
-        { id: "off", label: "Off", hint: "Does nothing." },
-        { id: "suggest", label: "Suggest", hint: "Shows a chip. F7 accepts it." },
-        { id: "auto", label: "Auto-show", hint: "Puts verses and song slides on the screen by itself." }
-    ]
+    let restored = false
+    $: if ($loaded && !restored) {
+        restored = true
+        restoreAutopilotMode()
+    }
+    $: autoShow = $autopilotMode === "auto"
 
     let listening = false
     let message = ""
@@ -82,6 +83,8 @@
             message = "The speech model is not downloaded yet. Use the Download button."
             return
         }
+        // the Bibles may not have been ready at startup: index them again
+        if ($autopilotMode !== "off") setAutopilotMode($autopilotMode)
         const result: any = await SpeechToText.enable().catch((err) => ({ ok: false, error: err?.message }))
         listening = !!result?.ok
         if (!listening) message = result?.error || "Could not start the microphone."
@@ -120,12 +123,15 @@
             <button class="x" title="Close [Esc]" on:click={() => autopilotPanelOpen.set(false)}>×</button>
         </div>
 
-        <div class="modes">
-            {#each modes as m}
-                <button class:on={$autopilotMode === m.id} class:autoOn={m.id === "auto" && $autopilotMode === "auto"} title={m.hint} on:click={() => setAutopilotMode(m.id)}>{m.label}</button>
-            {/each}
-        </div>
-        <p class="hint">{modes.find((m) => m.id === $autopilotMode)?.hint} F9 turns it off. Any click or key pauses it for 30 seconds.</p>
+        <button class="toggle" class:autoOn={autoShow} role="switch" aria-checked={autoShow} on:click={() => setAutopilotMode(autoShow ? "suggest" : "auto")}>
+            <span>Auto-show verse</span>
+            <b>{autoShow ? "ON" : "OFF"}</b>
+        </button>
+        <p class="hint">
+            {#if autoShow}Puts verses and song slides on the screen by itself.{:else if $autopilotMode === "suggest"}Only suggests. F7 shows it.{:else}Autopilot is off (F9). It does nothing.{/if}
+            {#if $autopilotMode !== "off"}F9 turns it off. Any click or key pauses it for 30 seconds.{/if}
+        </p>
+        {#if $autopilotMode !== "off"}<button on:click={() => setAutopilotMode("off")}>Turn Autopilot off</button>{/if}
         {#if $autopilotMode !== "off" && pausedLeft > 0}<p class="warn">Paused for {pausedLeft} s (you used the app).</p>{/if}
 
         <div class="row">
@@ -205,12 +211,11 @@
         display: flex;
         justify-content: space-between;
     }
-    .modes {
+    .toggle {
         display: flex;
-        gap: 6px;
-    }
-    .modes button {
-        flex: 1;
+        justify-content: space-between;
+        font-size: 1.05em;
+        padding: 10px 12px;
     }
     button {
         padding: 6px 10px;
@@ -219,10 +224,6 @@
         background: var(--primary-darker);
         color: var(--text);
         cursor: pointer;
-    }
-    button.on {
-        background: #7b93c9;
-        color: #fff;
     }
     button.autoOn {
         background: #1e8e3e;

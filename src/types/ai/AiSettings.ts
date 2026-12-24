@@ -1,4 +1,5 @@
 export interface AiSettings {
+    autopilotMode?: "suggest" | "auto"
     enabled?: boolean
     stt?: SttSettings
     llm?: LlmSettings

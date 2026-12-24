@@ -4,7 +4,7 @@ import { clearAll } from "../../output/clear"
 import { selectSlideByIndex } from "../../actions/apiHelper"
 import { loadShows } from "../../helpers/setShow"
 import { _show } from "../../helpers/shows"
-import { activeScripture, outputs, shows, showsCache } from "../../../stores"
+import { activeScripture, ai, outputs, shows, showsCache } from "../../../stores"
 import { newToast } from "../../../utils/common"
 import { createAutopilot, toDetectFn, type AutopilotEvent, type SongInput } from "./autopilotCore"
 import { bibleFastAllVerses, bibleFastEnter, bibleFastStep, bibleFastSync, bibleFastVersion } from "./bibleFast"
@@ -35,7 +35,7 @@ export interface AutopilotSuggestion {
     label: string
 }
 
-export const autopilotMode = writable<AutopilotMode>("off") // never remembered: a restart is always Off
+export const autopilotMode = writable<AutopilotMode>("off") // "off" is for this session only; suggest/auto is remembered in $ai
 export const autopilotPausedUntil = writable(0)
 export const autopilotLog = writable<AutopilotLogEntry[]>([])
 export const autopilotSuggestion = writable<AutopilotSuggestion | null>(null)
@@ -69,11 +69,17 @@ export function setAutopilotMode(mode: AutopilotMode) {
     autopilotSuggestion.set(null)
     lastActionSig = null
     if (mode === "off") return
+    if (get(ai).autopilotMode !== mode) ai.update((a) => ({ ...a, autopilotMode: mode }))
     autopilotPausedUntil.set(0)
     brain.reset()
     voice.reset()
     void refreshAutopilotSongs()
     void refreshQuotes()
+}
+
+// at startup, after the profile is loaded; a profile with no saved choice auto-shows
+export function restoreAutopilotMode() {
+    setAutopilotMode(get(ai).autopilotMode || "auto")
 }
 
 // offline index of the installed Bibles, so quoted text finds its verse

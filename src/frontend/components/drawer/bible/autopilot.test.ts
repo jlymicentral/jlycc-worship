@@ -10,9 +10,9 @@ let layoutRefs: any[] = []
 vi.mock("../../helpers/shows", () => ({ _show: () => ({ layouts: () => ({ ref: () => [layoutRefs] }) }) }))
 vi.mock("../../../utils/common", () => ({ newToast: vi.fn() }))
 
-import { outputs, shows, showsCache } from "../../../stores"
+import { ai, outputs, shows, showsCache } from "../../../stores"
 import { failSafeActive } from "../../output/failSafe"
-import { acceptSuggestion, autopilotIngest, autopilotLog, autopilotMode, autopilotPausedUntil, autopilotReplay, autopilotSuggestion, isAutopilotPaused, killAutopilot, pauseForManualAction, setAutopilotMode, undoLogEntry } from "./autopilot"
+import { acceptSuggestion, autopilotIngest, autopilotLog, autopilotMode, autopilotPausedUntil, autopilotReplay, autopilotSuggestion, isAutopilotPaused, killAutopilot, pauseForManualAction, restoreAutopilotMode, setAutopilotMode, undoLogEntry } from "./autopilot"
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
 let clock = 1000
@@ -183,5 +183,32 @@ describe("hardening (v0.6.3)", () => {
         await flush()
         undoLogEntry(get(autopilotLog)[0].id)
         expect(shown).toEqual(["Psalms 101:2", "CLEAR"])
+    })
+})
+
+describe("auto-show setting", () => {
+    it("is ON for a fresh or upgraded profile", () => {
+        ai.set({ stt: { micDeviceId: "mixer" } } as any)
+        restoreAutopilotMode()
+        expect(get(autopilotMode)).toBe("auto")
+    })
+
+    it("OFF (suggest) survives a restart", () => {
+        ai.set({})
+        setAutopilotMode("suggest")
+        const saved = JSON.parse(JSON.stringify(get(ai)))
+        autopilotMode.set("off") // the app closes
+        ai.set(saved)
+        restoreAutopilotMode()
+        expect(get(autopilotMode)).toBe("suggest")
+    })
+
+    it("F9 is for this session only, the saved choice stays", () => {
+        ai.set({})
+        setAutopilotMode("suggest")
+        killAutopilot()
+        expect(get(autopilotMode)).toBe("off")
+        restoreAutopilotMode()
+        expect(get(autopilotMode)).toBe("suggest")
     })
 })
