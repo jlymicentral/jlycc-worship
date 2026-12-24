@@ -1,4 +1,8 @@
-name: Release Windows Installer
+name: Release (Windows + Linux)
+
+# Files go to a DRAFT GitHub release only. electron-updater ignores drafts, so nothing
+# reaches installed apps until Hermes publishes the draft after QA APPROVED-FOR-PRODUCTION.
+# Never add a step that publishes / un-drafts the release.
 
 on:
   workflow_dispatch:
@@ -34,21 +38,84 @@ jobs:
 
       - name: List installer artifacts
         shell: bash
-        run: ls -lh dist/*.exe
+        run: ls -lh dist/*.exe dist/*.exe.blockmap dist/latest.yml
 
       - name: Upload NSIS installer artifact
         uses: actions/upload-artifact@v4
         with:
           name: My-Worship-Windows-x64
-          path: dist/*.exe
+          path: |
+            dist/*.exe
+            dist/*.exe.blockmap
+            dist/latest.yml
 
-      - name: Attach installer to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+  build-linux:
+    name: Build Linux AppImage + deb (x64)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install native build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfontconfig1-dev uuid-dev libltc-dev libusb-1.0-0-dev libudev-dev --fix-missing
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build application
+        run: npm run build
+
+      - name: Package Linux AppImage + deb
+        run: npx electron-builder --config config/building/electron-builder.yaml --linux AppImage deb --publish never
+
+      - name: List Linux artifacts
+        run: ls -lh dist/*.AppImage dist/*.deb dist/latest-linux.yml
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: My-Worship-Linux-x64
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/latest-linux.yml
+
+  # one job attaches everything, so parallel jobs cannot create two drafts.
+  # does not need build-macos (no runner today): the release never waits on it.
+  release-draft:
+    name: Attach to DRAFT GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-files
+          merge-multiple: true
+
+      - run: ls -lh release-files
+
+      - name: Attach files to DRAFT release (never published here)
         uses: softprops/action-gh-release@v2
         with:
           draft: true
           generate_release_notes: true
-          files: dist/*.exe
+          files: |
+            release-files/*.exe
+            release-files/*.exe.blockmap
+            release-files/latest.yml
+            release-files/*.AppImage
+            release-files/*.deb
+            release-files/latest-linux.yml
 
   build-macos:
     name: Build macOS DMG (arm64 + x64, unsigned)

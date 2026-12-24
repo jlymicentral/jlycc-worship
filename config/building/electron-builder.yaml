@@ -1,7 +1,13 @@
 appId: com.jlycc.myworship
 productName: My Worship
 artifactName: My-Worship-${version}-${os}-${arch}.${ext}
-publish: null
+# update feed for electron-updater (app-update.yml). Builds always pass --publish never;
+# CI attaches files to a DRAFT release, nothing reaches installed apps until it is published.
+publish:
+    provider: github
+    owner: jlymicentral
+    repo: jlycc-worship
+    releaseType: release
 electronLanguages:
     - en-US
 
@@ -29,6 +35,10 @@ extraResources:
           - connector-*
     - from: mcp/
       to: mcp
+      filter:
+          - "**/*"
+          - "!*.test.ts"
+          - "!*.d.mts"
     - from: public/openapi.json
       to: mcp/openapi.json
 
@@ -58,7 +68,6 @@ linux:
     target:
         - AppImage
         - deb
-        - rpm
     icon: build/public
 
 deb:
