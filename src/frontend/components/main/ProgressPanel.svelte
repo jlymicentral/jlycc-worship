@@ -2,7 +2,7 @@
     import { fade, slide } from "svelte/transition"
     import Icon from "../helpers/Icon.svelte"
     import MaterialButton from "../inputs/MaterialButton.svelte"
-    import { mediaDownloads, pdfImports } from "../../stores"
+    import { activePopup, mediaDownloads, pdfImports } from "../../stores"
     import { translateText } from "../../utils/language"
     import T from "../helpers/T.svelte"
 
@@ -11,7 +11,9 @@
     let errorPaths = new Set<string>()
 
     $: rawMediaEntries = Array.from($mediaDownloads.entries())
-    $: mediaEntries = rawMediaEntries.filter(([url, data]) => !(data.status === "error" && errorPaths.has(url)))
+    // the Bible catalog has its own progress and errors
+    $: catalogOpen = $activePopup === "import_scripture"
+    $: mediaEntries = rawMediaEntries.filter(([url, data]) => !(data.status === "error" && errorPaths.has(url)) && !(catalogOpen && url.startsWith("bible:")))
     $: hasDownloads = mediaEntries.length > 0 && !dismissed
 
     $: rawImports = Array.from($pdfImports.entries())

@@ -1,10 +1,9 @@
 <script lang="ts">
     import JSONBible from "json-bible"
-    import { ApiBible } from "json-bible/lib/api"
     import type { Verse } from "json-bible/lib/Bible"
     import type { VerseReference } from "json-bible/lib/reference"
     import { onMount } from "svelte"
-    import { defaultBibleBookNames } from "../../../converters/bebliaBible"
+    import { defaultBibleBookNames } from "../../../converters/bibleReference"
     import { activeEdit, activeScripture, activeTriggerFunction, customScriptureBooks, notFound, openScripture, outLocked, outputs, resized, scriptureHistory, scriptureMode, scriptures, scriptureSettings, selected } from "../../../stores"
     import { escapeRegExp, wait } from "../../../utils/common"
     import { translateText } from "../../../utils/language"
@@ -22,7 +21,7 @@
     import TextInput from "../../inputs/TextInput.svelte"
     import Loader from "../../main/Loader.svelte"
     import Center from "../../system/Center.svelte"
-    import { createScriptureShow, formatBibleText, getShortBibleName, getVerseIdParts, getVersePartLetter, joinRange, loadJsonBible, moveSelection, outputIsScripture, playScripture, sanitizeVerseText, scriptureRangeSelect, sortScriptureSelection, splitText, swapPreviewBible } from "./scripture"
+    import { createScriptureShow, formatBibleText, getShortBibleName, getVerseIdParts, getVersePartLetter, joinRange, loadJsonBible, moveSelection, openBibleCatalog, outputIsScripture, playScripture, sanitizeVerseText, scriptureRangeSelect, sortScriptureSelection, splitText, swapPreviewBible } from "./scripture"
 
     export let active: string | null
     export let searchValue: string
@@ -44,7 +43,9 @@
 
     // auto load scriptures when changed
     // timeout is to load drawer tab "instantly", before loading scripture
-    $: setTimeout(() => loadScripture(previewBibleId), 10)
+    // also when it has been downloaded
+    $: isMissing = isApi || $notFound.bible.includes(previewBibleId)
+    $: if (!isMissing) setTimeout(() => loadScripture(previewBibleId), 10)
 
     // Load all scriptures in collection for multi-version display
     $: if (isCollection) {
@@ -177,7 +178,7 @@
         verses: $activeScripture.reference?.verses || []
     }
 
-    type BibleReturn = Awaited<ReturnType<typeof JSONBible>> | Awaited<ReturnType<typeof ApiBible>>
+    type BibleReturn = Awaited<ReturnType<typeof JSONBible>>
     type TBook = Awaited<ReturnType<BibleReturn["getBook"]>>
     type TChapter = Awaited<ReturnType<TBook["getChapter"]>>
     type TVerse = ReturnType<TChapter["getVerses"]>
@@ -240,11 +241,7 @@
     // Keep just the first part, for a single Bible and for a collection.
     $: if (splitEnabled) focusFirstSplitPart(splittedVerses, activeReference.verses)
 
-    let apiError = false
-
     async function loadScripture(id: string) {
-        apiError = false
-
         if (!id) return
         if (data[id]) {
             openBook()
@@ -258,7 +255,6 @@
             data[id] = { bibleData: jsonBible }
         } catch (err) {
             console.error(err)
-            if (isApi) apiError = true
             return
         }
 
@@ -1047,9 +1043,10 @@
 
 <div class="scroll" style="flex: 1;overflow-y: auto;">
     <div class="main scripture">
-        {#if !previewBibleId || $notFound.bible?.includes(previewBibleId) || !$scriptures[previewBibleId] || apiError}
+        {#if !previewBibleId || isMissing || !$scriptures[previewBibleId]}
             <Center faded>
-                <T id="error.bible{apiError ? '_api' : ''}" />
+                <T id="error.bible" />
+                <MaterialButton variant="outlined" icon="download" style="margin-top: 10px;" on:click={openBibleCatalog}>Download a Bible</MaterialButton>
             </Center>
         {:else if contentSearchResults !== null}
             {#if contentSearchResults.length}
