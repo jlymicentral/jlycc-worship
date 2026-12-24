@@ -65,7 +65,7 @@ const CAN_GROW = /^(four|six|seven|eight|nine)$/
 const NUMBERED = /\b(one|two|three) (?=(corinthians|peter|timothy|thessalonians|samuel|kings|chronicles|pedro|corinto|timoteo)\b)/g
 const NUMBERED_JOHN = /\b(one|two|three) (?=(john|juan)\b)/g
 // "thirteen one thirteen" is how "thirteen verse thirteen" can come out
-const VERSE_WORD = /\b(verses?|ver|talata|bersikulo)\b|:/
+const VERSE_WORD = /\b(verses?|ver|talata|bersikulo)\b/
 const DIGIT: Record<string, string> = { one: "1 ", two: "2 ", three: "3 " }
 const numbered = (text: string, pattern: RegExp) => text.replace(pattern, (_, n: string) => DIGIT[n])
 
@@ -123,7 +123,7 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
             spokenRefAt = at
             if (!fire(hit.key, at)) return null
         }
-        return { kind: "verse", reference: hit.reference, key: hit.key, confidence: hit.confidence, suggest: text !== plain || (/:1$/.test(hit.reference) && !VERSE_WORD.test(text)), hold }
+        return { kind: "verse", reference: hit.reference, key: hit.key, confidence: hit.confidence, suggest: text !== plain || (/:1$/.test(hit.reference) && /\bone\b/.test(text) && !VERSE_WORD.test(text)), hold }
     }
 
     function quote(at: number): VoiceHit | null {
