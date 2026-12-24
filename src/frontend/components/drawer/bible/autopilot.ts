@@ -4,7 +4,7 @@ import { clearAll } from "../../output/clear"
 import { selectSlideByIndex } from "../../actions/apiHelper"
 import { loadShows } from "../../helpers/setShow"
 import { _show } from "../../helpers/shows"
-import { shows, showsCache } from "../../../stores"
+import { outputs, shows, showsCache } from "../../../stores"
 import { newToast } from "../../../utils/common"
 import { createAutopilot, toDetectFn, type AutopilotEvent, type SongInput } from "./autopilotCore"
 import { bibleFastEnter } from "./bibleFast"
@@ -37,7 +37,7 @@ export const autopilotLog = writable<AutopilotLogEntry[]>([])
 export const autopilotSuggestion = writable<AutopilotSuggestion | null>(null)
 export const autopilotPanelOpen = writable(false)
 
-const brain = createAutopilot({ detect: toDetectFn(detectReferences) })
+const brain = createAutopilot({ detect: toDetectFn(detectReferences), autoCommit: false })
 let nextId = 1
 let songsLoadedFor = -1
 
@@ -56,6 +56,7 @@ export function labelOf(e: AutopilotEvent): string {
 export function setAutopilotMode(mode: AutopilotMode) {
     autopilotMode.set(mode)
     autopilotSuggestion.set(null)
+    lastActionSig = null
     if (mode === "off") return
     autopilotPausedUntil.set(0)
     brain.reset()
@@ -101,26 +102,56 @@ export async function refreshAutopilotSongs() {
     brain.setSongs(songs)
 }
 
+// what the first audience output shows now (id, layout, slide index): used to restore on Undo and to notice manual changes
+type OutSlide = { id?: string; layout?: string; index?: number } | null
+export function currentOutSlide(): OutSlide {
+    const first: any = Object.values(get(outputs)).find((o: any) => o.enabled && !o.stageOutput)
+    const slide = first?.out?.slide
+    return slide ? { id: slide.id, layout: slide.layout, index: slide.index } : null
+}
+const sig = (s: OutSlide) => (s ? `${s.id}|${s.layout}|${s.index}` : "none")
+let lastActionSig: string | null = null // output right after autopilot's last action
+
+function restoreOrClear(prev: OutSlide) {
+    // a real song/show slide is put back; anything else (scripture, nothing) is cleared
+    if (prev?.id && prev.index !== undefined && get(shows)[prev.id]) void selectSlideByIndex({ showId: prev.id, layoutId: prev.layout, index: prev.index })
+    else clearAll(true)
+}
+
 async function perform(e: AutopilotEvent) {
+    const prev = currentOutSlide()
+    const finish = (entry: Omit<AutopilotLogEntry, "id" | "at">) => {
+        lastActionSig = sig(currentOutSlide())
+        return addLog(entry)
+    }
     if (e.kind === "verse") {
         await bibleFastEnter(e.reference, true)
-        return addLog({ kind: "verse", label: labelOf(e), status: "done", undo: () => clearAll(true) })
+        return finish({ kind: "verse", label: labelOf(e), status: "done", undo: () => restoreOrClear(prev) })
     }
     if (e.kind === "song") {
         await selectSlideByIndex({ showId: e.songId, index: e.slide })
-        return addLog({ kind: "song", label: labelOf(e), status: "done", undo: () => clearAll(true) })
+        return finish({ kind: "song", label: labelOf(e), status: "done", undo: () => restoreOrClear(prev) })
     }
+    // the idle clear must not wipe something the operator put up by hand since autopilot's last action
+    if (lastActionSig !== null && sig(currentOutSlide()) !== lastActionSig) return addLog({ kind: "clear", label: labelOf(e), status: "skipped", reason: "the screen was changed by hand" })
     clearAll(true)
+    lastActionSig = sig(currentOutSlide())
     return addLog({ kind: "clear", label: labelOf(e), status: "done" })
 }
+
+// verse and clear from one transcript line run one after the other, never in parallel
+let queue: Promise<unknown> = Promise.resolve()
+const enqueue = (fn: () => Promise<unknown>) => (queue = queue.then(fn).catch(() => {}))
 
 async function handle(e: AutopilotEvent, dryRun = false) {
     const label = labelOf(e)
     if (dryRun) return addLog({ kind: e.kind, label, status: "test", reason: "test, nothing shown" })
     const mode = get(autopilotMode)
     if (mode === "off") return
+    // a blocked verse is not committed, so the pastor saying it again after the block is lifted still works
     if (get(failSafeActive)) return addLog({ kind: e.kind, label, status: "skipped", reason: "fail-safe is on" })
     if (isAutopilotPaused()) return addLog({ kind: e.kind, label, status: "skipped", reason: "paused after a manual action" })
+    if (e.kind === "verse") brain.commit(e.key, e.at)
     if (mode === "suggest") {
         const id = nextId++
         autopilotSuggestion.set({ id, event: e, label })
@@ -137,7 +168,7 @@ async function handle(e: AutopilotEvent, dryRun = false) {
 // the one entry point for live speech (Transcript.push) and for the test sample
 export function autopilotIngest(text: string, tSec = Date.now() / 1000, nowSec = tSec) {
     if (get(autopilotMode) === "off") return
-    for (const e of brain.ingest(text, tSec, nowSec)) void handle(e)
+    for (const e of brain.ingest(text, tSec, nowSec)) enqueue(() => handle(e))
 }
 
 export async function acceptSuggestion() {
@@ -145,7 +176,7 @@ export async function acceptSuggestion() {
     if (!s) return
     autopilotSuggestion.set(null)
     if (get(failSafeActive)) return void addLog({ kind: s.event.kind, label: s.label, status: "skipped", reason: "fail-safe is on" })
-    await perform(s.event)
+    await enqueue(() => perform(s.event))
 }
 
 export function dismissSuggestion() {

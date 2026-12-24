@@ -15,7 +15,7 @@ export interface SongInput {
     slides: string[] // one string per slide, lines separated by \n
 }
 
-export type AutopilotEvent = { kind: "verse"; at: number; reference: string; confidence: number } | { kind: "song"; at: number; songId: string; name: string; slide: number; confidence: number; switched: boolean } | { kind: "clear"; at: number }
+export type AutopilotEvent = { kind: "verse"; at: number; reference: string; key: string; confidence: number } | { kind: "song"; at: number; songId: string; name: string; slide: number; confidence: number; switched: boolean } | { kind: "clear"; at: number }
 
 export interface AutopilotOptions {
     detect: DetectFn
@@ -24,6 +24,9 @@ export interface AutopilotOptions {
     songMinScore?: number // below this a lyric match is ignored (the screen stays put)
     songSwitchScore?: number // needed to jump to a different song
     songIdleClearSec?: number // following a song, then this long with no lyric match = clear
+    // true (default): a reference counts as seen the moment it fires. The runtime sets false and calls commit()
+    // only when the verse was really shown or suggested, so one that was blocked (fail-safe, pause) can fire again.
+    autoCommit?: boolean
 }
 
 const STOP = new Set(["the", "and", "oh", "yeah", "hey", "ooh", "ah", "uh", "um", "a", "to", "of", "in", "is", "it"])
@@ -108,6 +111,7 @@ export function createAutopilot(options: AutopilotOptions) {
     const songMinScore = options.songMinScore ?? 0.6
     const songSwitchScore = options.songSwitchScore ?? 0.78
     const idleClear = options.songIdleClearSec ?? 60
+    const autoCommit = options.autoCommit ?? true
 
     let index: SongIndex | null = null
     const lastVerseAt = new Map<string, number>()
@@ -189,6 +193,10 @@ export function createAutopilot(options: AutopilotOptions) {
             current = pending = null
             recent.length = 0
         },
+        // the verse was really shown or suggested: repeats of it are now ignored for the dedupe window
+        commit(key: string, at: number) {
+            lastVerseAt.set(key, at)
+        },
         reset() {
             lastVerseAt.clear()
             recent.length = 0
@@ -205,9 +213,9 @@ export function createAutopilot(options: AutopilotOptions) {
             if (hit && hit.endVerse !== null) {
                 const last = lastVerseAt.get(hit.key)
                 if (last === undefined || tSec - last >= verseDedupeSec) {
-                    events.push({ kind: "verse", at: tSec, reference: hit.reference, confidence: hit.confidence })
-                }
-                lastVerseAt.set(hit.key, tSec)
+                    events.push({ kind: "verse", at: tSec, reference: hit.reference, key: hit.key, confidence: hit.confidence })
+                    if (autoCommit) lastVerseAt.set(hit.key, tSec)
+                } else lastVerseAt.set(hit.key, tSec) // said again while it is still up: keep the window open
             }
 
             const song = ingestSong(clean, tSec)

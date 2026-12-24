@@ -6,11 +6,13 @@ vi.mock("./bibleFast", () => ({ bibleFastEnter: vi.fn(async (ref: string) => voi
 vi.mock("../../actions/apiHelper", () => ({ selectSlideByIndex: vi.fn(async (d: any) => void shown.push(`${d.showId}#${d.index}`)) }))
 vi.mock("../../output/clear", () => ({ clearAll: vi.fn(() => void shown.push("CLEAR")) }))
 vi.mock("../../helpers/setShow", () => ({ loadShows: vi.fn(async () => {}) }))
-vi.mock("../../helpers/shows", () => ({ _show: () => ({ layouts: () => ({ ref: () => [[]] }) }) }))
+let layoutRefs: any[] = []
+vi.mock("../../helpers/shows", () => ({ _show: () => ({ layouts: () => ({ ref: () => [layoutRefs] }) }) }))
 vi.mock("../../../utils/common", () => ({ newToast: vi.fn() }))
 
+import { outputs, shows, showsCache } from "../../../stores"
 import { failSafeActive } from "../../output/failSafe"
-import { acceptSuggestion, autopilotIngest, autopilotLog, autopilotMode, autopilotReplay, autopilotSuggestion, isAutopilotPaused, killAutopilot, pauseForManualAction, setAutopilotMode, undoLogEntry } from "./autopilot"
+import { acceptSuggestion, autopilotIngest, autopilotLog, autopilotMode, autopilotPausedUntil, autopilotReplay, autopilotSuggestion, isAutopilotPaused, killAutopilot, pauseForManualAction, setAutopilotMode, undoLogEntry } from "./autopilot"
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
 let clock = 1000
@@ -22,6 +24,9 @@ beforeEach(() => {
     failSafeActive.set(false)
     setAutopilotMode("off")
     autopilotLog.set([])
+    autopilotPausedUntil.set(0)
+    outputs.set({})
+    layoutRefs = []
 })
 
 describe("autopilot runtime", () => {
@@ -90,5 +95,93 @@ describe("autopilot runtime", () => {
         expect(found.map((f) => f.label)).toEqual(["Mark 4:39"])
         expect(shown).toEqual([])
         expect(get(autopilotLog)[0].status).toBe("test")
+    })
+})
+
+const text = (t: string) => ({ items: [{ lines: [{ text: [{ value: t }] }] }] })
+const withSong = async () => {
+    layoutRefs = [{ id: "a" }, { id: "b" }]
+    shows.set({ song1: { name: "Test Song", category: null } } as any)
+    showsCache.set({ song1: { slides: { a: text("amazing grace how sweet the sound"), b: text("that saved a wretch like me") } } } as any)
+    setAutopilotMode("auto")
+    await flush()
+}
+const sing = (t0: number) => {
+    autopilotIngest("amazing grace how sweet the sound", t0)
+    autopilotIngest("amazing grace how sweet the sound", t0 + 4)
+}
+
+describe("hardening (v0.6.3)", () => {
+    it("L1: a verse heard while fail-safe was on fires when said again after it is off", async () => {
+        setAutopilotMode("auto")
+        failSafeActive.set(true)
+        say("turn to 1 John 4 verse 7 to 8")
+        await flush()
+        expect(shown).toEqual([])
+        failSafeActive.set(false)
+        say("turn to 1 John 4 verse 7 to 8")
+        await flush()
+        expect(shown).toEqual(["1 John 4:7-8"])
+        autopilotIngest("turn to 1 John 4 verse 7 to 8", clock + 10) // now it is up, a repeat 10 s later is ignored
+        await flush()
+        expect(shown).toEqual(["1 John 4:7-8"])
+    })
+
+    it("L1: a verse heard during the 30 s manual pause is not marked seen either", async () => {
+        setAutopilotMode("auto")
+        pauseForManualAction(Date.now())
+        say("turn to Titus 2 verse 11")
+        await flush()
+        autopilotPausedUntil.set(0)
+        say("turn to Titus 2 verse 11")
+        await flush()
+        expect(shown).toEqual(["Titus 2:11"])
+    })
+
+    it("L2: the idle clear is skipped when the operator changed the screen by hand", async () => {
+        await withSong()
+        sing(1000)
+        await flush()
+        expect(shown).toEqual(["song1#0"])
+        outputs.set({ o: { enabled: true, out: { slide: { id: "manual", layout: "x", index: 0 } } } } as any)
+        autopilotIngest("please be seated", 1070)
+        await flush()
+        expect(shown).toEqual(["song1#0"])
+        expect(get(autopilotLog)[0]).toMatchObject({ status: "skipped", reason: "the screen was changed by hand" })
+    })
+
+    it("L2: the idle clear still clears when nothing was touched", async () => {
+        await withSong()
+        sing(2000)
+        await flush()
+        autopilotIngest("please be seated", 2070)
+        await flush()
+        expect(shown).toEqual(["song1#0", "CLEAR"])
+    })
+
+    it("L2: a verse and a clear from the same line run in order", async () => {
+        await withSong()
+        sing(3000)
+        await flush()
+        autopilotIngest("now turn to Hebrews 4 verse 12", 3070)
+        await flush()
+        expect(shown).toEqual(["song1#0", "Hebrews 4:12", "CLEAR"])
+    })
+
+    it("L3: Undo puts the previous slide back when there was one, else clears", async () => {
+        setAutopilotMode("auto")
+        shows.set({ prev: { name: "Prev" } } as any)
+        outputs.set({ o: { enabled: true, out: { slide: { id: "prev", layout: "l1", index: 3 } } } } as any)
+        say("turn to Psalm 100 verse 4")
+        await flush()
+        undoLogEntry(get(autopilotLog)[0].id)
+        expect(shown).toEqual(["Psalms 100:4", "prev#3"])
+
+        shown.length = 0
+        outputs.set({})
+        say("turn to Psalm 101 verse 2")
+        await flush()
+        undoLogEntry(get(autopilotLog)[0].id)
+        expect(shown).toEqual(["Psalms 101:2", "CLEAR"])
     })
 })

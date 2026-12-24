@@ -74,6 +74,19 @@ const songs: SongInput[] = [
     { id: "hi", name: "Holy Holy Holy", slides: ["Holy holy holy Lord God almighty\nEarly in the morning our song shall rise to thee", "Holy holy holy merciful and mighty\nGod in three persons blessed trinity"] }
 ]
 
+describe("commit", () => {
+    it("with autoCommit off a reference fires again until it is committed", () => {
+        const b = createAutopilot({ detect, autoCommit: false })
+        const first = b.ingest("turn to John 3:16", 10)
+        expect(first).toHaveLength(1)
+        expect(b.ingest("turn to John 3:16", 20)).toHaveLength(1) // never shown, so not seen
+        const ev = first[0] as any
+        b.commit(ev.key, 20)
+        expect(b.ingest("turn to John 3:16", 30)).toEqual([])
+        expect(b.ingest("turn to John 3:16", 100)).toHaveLength(1) // window over
+    })
+})
+
 describe("song follow", () => {
     it("jumps to the song, follows slides forward, and ignores one stray line", () => {
         const b = brain(songs)
