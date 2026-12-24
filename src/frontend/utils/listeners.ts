@@ -1,5 +1,5 @@
 import { get } from "svelte/store"
-import { OUTPUT, REMOTE, STAGE } from "../../types/Channels"
+import { CONTROLLER, OUTPUT, REMOTE, STAGE } from "../../types/Channels"
 import { AudioPlayer } from "../audio/audioPlayer"
 import { midiInListen } from "../components/actions/midi"
 import { hidInListen } from "../components/actions/hid"
@@ -20,6 +20,7 @@ import {
     cachedShowsData,
     categories,
     colorbars,
+    connections,
     customMessageCredits,
     customMetadata,
     draw,
@@ -210,6 +211,11 @@ export function storeSubscriber() {
 
         // STAGE
         sendData(STAGE, { channel: "OUT" })
+
+        // CONTROLLER
+        if (Object.keys(get(connections).CONTROLLER || {}).length) {
+            sendData(CONTROLLER, { channel: "GET_OUTPUT_ID" })
+        }
         // sendData(STAGE, { channel: "SLIDES" }, true)
         // send(STAGE, ["OUTPUTS"], data)
         // sendBackgroundToStage(a)
