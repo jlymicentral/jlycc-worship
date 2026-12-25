@@ -11,7 +11,7 @@ import { sendToMain } from "../IPC/main"
 import { pptToShow } from "../output/ppt/pptToShow"
 import { asyncPool, doesPathExist, getDataFolderPath, getExtension, readFileAsync, readFileBufferAsync, toUnix } from "../utils/files"
 import { detectFileType } from "./bibleDetecter"
-import { readSqliteTables } from "./readSqliteTables"
+import { readSqliteCopy, readSqliteTables } from "./readSqliteTables"
 import { easyWorshipRoots, findEasyWorshipFolder, findEasyWorshipFolders } from "./easyworshipFolders"
 import { filePathHashCode } from "./thumbnails"
 import { decompressZip, decompressZipStream, isZip } from "./zip"
@@ -85,17 +85,33 @@ const specialImports = {
 }
 
 // one click: find the EasyWorship databases on this computer and import both
-function findEasyWorshipFiles(folder?: string): string[] {
+function findEasyWorshipFiles(folder?: string, quiet = false): string[] {
     const manual = folder ? findEasyWorshipFolder(folder) : null
     const found = manual ? [manual] : findEasyWorshipFolders(easyWorshipRoots(process.env, app.getPath("documents")))
     if (!found.length) {
-        sendToMain(ToMain.ALERT, "No EasyWorship songs were found on this computer. Use Import > EasyWorship and pick SongWords.db by hand.")
+        if (!quiet) sendToMain(ToMain.ALERT, "No EasyWorship songs were found on this computer. Use Import > EasyWorship and pick SongWords.db by hand.")
         return []
     }
     // the newest database is the one in use
     const best = found.map((f) => ({ f, time: fs.statSync(f.words).mtimeMs })).sort((a, b) => b.time - a.time)[0].f
     return [best.words, ...(best.songs ? [best.songs] : [])]
 }
+
+const readEwTables = (files: string[]) => files.map((filePath) => ({ content: readSqliteCopy(filePath) }))
+
+// first launch: the song tables, only if the question was never answered and EasyWorship is here
+export function checkEasyWorship() {
+    if (fs.existsSync(ewAskedFile())) return null
+    try {
+        const files = findEasyWorshipFiles(undefined, true)
+        return files.length ? readEwTables(files) : null
+    } catch (err) {
+        console.error("Could not read the EasyWorship databases:", err)
+        return null
+    }
+}
+export const setEasyWorshipAsked = () => fs.writeFileSync(ewAskedFile(), "")
+const ewAskedFile = () => path.join(app.getPath("userData"), "easyworship-asked")
 
 export async function importShow(id: string, files: string[] | null) {
     if (id === "easyworship_auto") {
@@ -109,7 +125,16 @@ export async function importShow(id: string, files: string[] | null) {
 
     const sqliteFile = id === "openlp" && files.find((a) => a.endsWith(".sqlite"))
     if (sqliteFile) files = files.filter((a) => a.endsWith(".sqlite"))
-    if (id === "easyworship" || id === "softprojector" || sqliteFile) importId = "sqlite"
+    if (id === "easyworship") {
+        try {
+            sendToMain(ToMain.IMPORT2, { channel: id, data: readEwTables(files) })
+        } catch (err) {
+            console.error("Could not read the EasyWorship databases:", err)
+            sendToMain(ToMain.ALERT, "Could not read the EasyWorship song database.")
+        }
+        return
+    }
+    if (id === "softprojector" || sqliteFile) importId = "sqlite"
     const mdbFile = id === "mediashout" && files.find((a) => a.endsWith(".mdb"))
     if (mdbFile) files = files.filter((a) => a.endsWith(".mdb"))
     if (mdbFile) importId = "mdb"

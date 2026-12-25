@@ -131,6 +131,8 @@ export enum Main {
     WEBSOCKET_START = "WEBSOCKET_START",
     WEBSOCKET_STOP = "WEBSOCKET_STOP",
     MCP_PATH = "MCP_PATH",
+    EASYWORSHIP_CHECK = "EASYWORSHIP_CHECK",
+    EASYWORSHIP_ASKED = "EASYWORSHIP_ASKED",
     AI_CLI_STATUS = "AI_CLI_STATUS",
     AI_CLI_CONNECT = "AI_CLI_CONNECT",
     AI_CLI_DISCONNECT = "AI_CLI_DISCONNECT",
@@ -271,6 +273,8 @@ export interface MainSendPayloads {
     [Main.SERVER_DATA]: { [key: string]: any }
     [Main.WEBSOCKET_START]: { port?: number; password?: string; allowLan?: boolean }
     [Main.MCP_PATH]: undefined
+    [Main.EASYWORSHIP_CHECK]: undefined
+    [Main.EASYWORSHIP_ASKED]: undefined
     [Main.AI_CLI_STATUS]: undefined
     [Main.AI_CLI_CONNECT]: { url: string; key: string; apiWasOff: boolean }
     [Main.AI_CLI_DISCONNECT]: undefined
@@ -361,6 +365,8 @@ export interface MainReturnPayloads {
     [Main.GET_DEVICE_NAME]: string
     [Main.IP]: string[]
     [Main.MCP_PATH]: string
+    [Main.EASYWORSHIP_CHECK]: { content: { [table: string]: any[] } }[] | null
+    [Main.EASYWORSHIP_ASKED]: void
     [Main.AI_CLI_STATUS]: AiCliStatus
     [Main.AI_CLI_CONNECT]: Promise<boolean>
     [Main.AI_CLI_DISCONNECT]: Promise<{ ok: boolean; apiWasOff: boolean }>

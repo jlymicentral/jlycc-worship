@@ -3,7 +3,7 @@ import { shouldAskAiCli } from "../../electron/aiCliLogic"
 import { Main } from "../../types/IPC/Main"
 import { requestMain, sendMain } from "../IPC/main"
 import { activePopup, ports, serverData } from "../stores"
-import { confirmCustom } from "./popup"
+import { askWhileIdle } from "./askIdle"
 import { newToast } from "./common"
 import { outputLive } from "./updateStatus"
 
@@ -46,16 +46,7 @@ export async function askAiCli() {
     const status = await requestMain(Main.AI_CLI_STATUS)
     if (!status || !shouldAskAiCli({ ...status, outputLive: get(outputLive), popupOpen: !!get(activePopup) })) return
 
-    // an output that opens takes the question away; it stays unanswered until the next launch
-    let interrupted = false
-    const stop = outputLive.subscribe((live) => {
-        if (!live) return
-        interrupted = true
-        if (get(activePopup) === "confirm") activePopup.set(null)
-    })
-    const yes = await confirmCustom("Claude Code found. Connect?<br><br><small>Turns on the My Worship API on this computer only, with a key. You can disconnect in Settings > Connection.</small>")
-    stop()
-
-    if (yes && !get(outputLive)) await connectAiCli()
-    else if (!interrupted) sendMain(Main.AI_CLI_DECLINE)
+    const yes = await askWhileIdle("Claude Code found. Connect?<br><br><small>Turns on the My Worship API on this computer only, with a key. You can disconnect in Settings > Connection.</small>")
+    if (yes) await connectAiCli()
+    else if (yes === false) sendMain(Main.AI_CLI_DECLINE)
 }

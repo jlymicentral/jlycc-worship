@@ -12,6 +12,8 @@
     const prompt = $popupData.prompt || ""
     const inputType = $popupData.inputType || ""
     const message = $popupData.message || ""
+    const yes = $popupData.yes || "main.yes"
+    const no = $popupData.no || "main.no"
 
     function close() {
         popupData.set({})
@@ -47,11 +49,11 @@
     <InputRow style="display: flex;justify-content: center;gap: 5px;">
         <MaterialButton style="min-width: 150px;" on:click={close}>
             <Icon id="close" style="fill: #ff5454;" size={1.1} white />
-            <T id="main.no" />
+            <T id={no} />
         </MaterialButton>
         <MaterialButton style="min-width: 150px;" on:click={confirm}>
             <Icon id="check" style="fill: #b7ffac;" size={1.1} white />
-            <T id="main.yes" />
+            <T id={yes} />
         </MaterialButton>
     </InputRow>
 {/if}

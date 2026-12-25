@@ -177,6 +177,8 @@ export const mainResponses: MainResponses = {
     [Main.WEBSOCKET_START]: (data) => startWebSocketAndRest(data),
     [Main.WEBSOCKET_STOP]: () => stopApiListener(),
     [Main.MCP_PATH]: () => mcpScriptPath(),
+    [Main.EASYWORSHIP_CHECK]: () => lazy.importer().checkEasyWorship(),
+    [Main.EASYWORSHIP_ASKED]: () => lazy.importer().setEasyWorshipAsked(),
     // AI CLI (Claude Code)
     [Main.AI_CLI_STATUS]: () => aiCli().status(),
     [Main.AI_CLI_CONNECT]: ({ url, key, apiWasOff }) => aiCli().connect({ ...stableMcp(mcpScriptPath(), app.getPath("userData")), url, key }, apiWasOff),

@@ -150,6 +150,7 @@ export function readEwSongs(data: any[], isLabel: (line: string) => boolean = lo
     const byId = new Map<number, any>(songsTable.map((s) => [s.rowid, s]))
 
     const songs: EwSong[] = []
+    const keys = new Set<string>() // the same song twice in one database is one show
     let failed = 0
     for (const row of wordsTable) {
         try {
@@ -162,8 +163,11 @@ export function readEwSongs(data: any[], isLabel: (line: string) => boolean = lo
                 failed++
                 continue
             }
+            const key = song?.song_uid || "ew_" + row.song_id
+            if (keys.has(key)) continue
+            keys.add(key)
             songs.push({
-                key: song?.song_uid || "ew_" + row.song_id,
+                key,
                 title,
                 author: String(song?.author ?? ""),
                 copyright: String(song?.copyright ?? ""),
