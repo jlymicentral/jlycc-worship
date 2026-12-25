@@ -25,7 +25,13 @@ export function deselect() {
 }
 
 // SHIFT RANGE
-export let shiftAnchor: { id: string; data: any } | null = null
-export function setShiftAnchor(id: string, data: any) {
-    shiftAnchor = id ? { id, data } : null
+// `target` names what was under the pointer, so a later Cut can tell that it is still there
+export let shiftAnchor: { id: string; data: any; target?: string } | null = null
+export function setShiftAnchor(id: string, data: any, target?: string) {
+    shiftAnchor = id ? { id, data, target } : null
+}
+
+// a press anywhere else means the operator moved on: Cut/Copy must not reach back to that slide
+export function dropAnchorOnPress(pressed: any) {
+    if (shiftAnchor?.id === "slide" && !pressed?.closest?.("#slide, .contextMenu, .menus")) shiftAnchor = null
 }

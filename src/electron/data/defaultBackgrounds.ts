@@ -28,6 +28,23 @@ export function listBackgrounds(items: DefaultBackground[], folder: string) {
 // "confirm=t" answers the "too large to scan for viruses" page Drive shows for big files
 const link = (id: string) => `https://drive.usercontent.google.com/download?id=${encodeURIComponent(id)}&export=download&confirm=t`
 
+// the download may bounce between Google servers; a hotel or captive Wi-Fi must not send us elsewhere
+const fromGoogle = (url: URL) => url.protocol === "https:" && /(^|\.)(google|googleusercontent)\.com$/.test(url.hostname)
+const MAX_HOPS = 5
+
+async function fetchFromGoogle(address: string, signal: AbortSignal) {
+    let url = new URL(address)
+    for (let hop = 0; hop <= MAX_HOPS; hop++) {
+        const res = await fetch(url.href, { signal, redirect: "manual" })
+        const location = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null
+        if (!location) return res
+
+        url = new URL(location, url)
+        if (!fromGoogle(url)) break
+    }
+    throw new DownloadError("Google Drive did not send the file: the network redirected the download. Please retry later.")
+}
+
 // a second click while it runs waits for the same download instead of writing over it
 const running = new Map<string, ReturnType<typeof fetchBackground>>()
 
@@ -47,7 +64,8 @@ async function fetchBackground(item: DefaultBackground, folder: string, onProgre
     let stall = setTimeout(() => controller.abort(), STALL_MS)
     let file: fs.promises.FileHandle | null = null
     try {
-        const res = await fetch(link(item.drive), { signal: controller.signal }).catch(() => {
+        const res = await fetchFromGoogle(link(item.drive), controller.signal).catch((err) => {
+            if (err instanceof DownloadError) throw err
             throw new DownloadError("Could not reach Google Drive. Check the internet, then retry.")
         })
         if (!res.ok || !res.body) throw new DownloadError(`Google Drive did not send the file (${res.status}). Please retry later.`)

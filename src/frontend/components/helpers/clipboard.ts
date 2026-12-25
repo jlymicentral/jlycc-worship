@@ -75,7 +75,7 @@ import { history } from "./history"
 import { deleteStore } from "./historyStores"
 import { getFileName, removeExtension } from "./media"
 import { updateActiveSceneOutputs } from "./output"
-import { select, shiftAnchor } from "./select"
+import { select, setShiftAnchor, shiftAnchor } from "./select"
 import { loadShows } from "./setShow"
 import { checkName, getLayoutRef, removeTemplatesFromShow, updateShowsList } from "./show"
 import { _show } from "./shows"
@@ -102,7 +102,8 @@ export function copy(clip: Clipboard | null = null, getData = true, shouldDuplic
 
     // a plain click puts a slide live without selecting it, so act on the one clicked last
     const onShowPage = get(activePage) === "show"
-    if (!clip && onShowPage && (!copyData?.id || copyData.id === "item" || !copyActions[copyData.id])) copyData = lastClickedSlide() || copyData
+    // only when nothing is selected: a selected project or file must never make Cut remove a slide
+    if (!clip && onShowPage && !get(selected).id) copyData = lastClickedSlide() || copyData
 
     if (!copyData?.id || !copyActions[copyData.id]) {
         if (copyData?.id) console.info("No copy action:", copyData)
@@ -127,9 +128,14 @@ export function copy(clip: Clipboard | null = null, getData = true, shouldDuplic
     return copyObj
 }
 
+// layout and slide at this position in the open show
+export function slideKey(index: number) {
+    return `${_show().get("settings.activeLayout")}:${getLayoutRef()[index]?.id}`
+}
+
 function lastClickedSlide(): Clipboard | null {
     const anchor = shiftAnchor?.id === "slide" ? shiftAnchor.data : null
-    if (!anchor || anchor.showId !== get(activeShow)?.id || !getLayoutRef()[anchor.index]) return null
+    if (!anchor || anchor.showId !== get(activeShow)?.id || !getLayoutRef()[anchor.index] || shiftAnchor!.target !== slideKey(anchor.index)) return null
 
     return { id: "slide", data: [clone(anchor)] }
 }
@@ -202,6 +208,8 @@ export function cut(clip: Clipboard | null = null) {
     const copyData = copy(clip)
     if (!copyData) return
     deleteAction(copyData)
+    // another slide now sits where the cut one was (or its twin does)
+    if (copyData.id === "slide") setShiftAnchor("", null)
 
     console.info("CUTTED:", copyData)
 }

@@ -33,6 +33,7 @@ import { triggerPopupSubmit } from "./popup"
 import { send } from "./request"
 import { save } from "./save"
 import { isTypingTarget } from "./shortcutsHelper"
+import { setShiftAnchor } from "../components/helpers/select"
 import { comboOf, readKeymap, recordingShortcut, route } from "./keymap"
 
 const menus: TopViews[] = ["show", "edit", "stage", "draw", "settings"]
@@ -91,6 +92,8 @@ function toggleTextEdit() {
 export const disablePopupClose = ["initialize", "cloud_method"]
 const keys = {
     Escape: () => {
+        setShiftAnchor("", null)
+
         // hide quick search
         if (get(quickSearchActive)) {
             quickSearchActive.set(false)
@@ -160,7 +163,8 @@ export function keydown(e: KeyboardEvent) {
 
         // allow custom shortcuts through main display (could be useful in some cases when you need output over the main app)
         const allowThroughWindow = ["Escape", "ArrowRight", "ArrowLeft", " ", "PageDown", "PageUp", "Home", "End", ".", "F1", "F2", "F3", "F4", "F5", "F6", "F8"]
-        if (allowThroughWindow.includes(e.key)) send(OUTPUT, ["MAIN_SHORTCUT"], { key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey })
+        // F keys and Ctrl keys go too: any of them may be what an action was remapped to (the app decides)
+        if (allowThroughWindow.includes(e.key) || /^F([79]|10|12)$/.test(e.key) || ((e.ctrlKey || e.metaKey) && e.key.length === 1)) send(OUTPUT, ["MAIN_SHORTCUT"], { key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, repeat: e.repeat })
 
         return
     }

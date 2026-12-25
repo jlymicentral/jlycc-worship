@@ -60,14 +60,14 @@ function createServerInstance(id: ServerName) {
     const app = express()
     const server = http.createServer(app)
 
-    // Serve NowPlaying cover image
-    app.get("/nowplayingcover", (_req, res: Response) => {
-        const filePath = getNowPlayingMediaPath()
-        if (doesPathExist(filePath)) res.sendFile(filePath)
-        else res.status(404).end()
-    })
-
     if (id === "STAGE") {
+        // Serve NowPlaying cover image
+        app.get("/nowplayingcover", (_req, res: Response) => {
+            const filePath = getNowPlayingMediaPath()
+            if (doesPathExist(filePath)) res.sendFile(filePath)
+            else res.status(404).end()
+        })
+
         // app.get('/show/:showId/:slideId', handleShowSlideHtmlRequest);
         // Serve media files
         // app.get('/media/:token', handleMediaRequest);

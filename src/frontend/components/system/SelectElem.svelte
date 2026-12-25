@@ -6,7 +6,8 @@
     import { arrayHasData, clone } from "../helpers/array"
     import { _show } from "../helpers/shows"
     import { getLayoutRef } from "../helpers/show"
-    import { setShiftAnchor, shiftAnchor } from "../helpers/select"
+    import { dropAnchorOnPress, setShiftAnchor, shiftAnchor } from "../helpers/select"
+    import { slideKey } from "../helpers/clipboard"
 
     export let id: SelectIds
     export let data: any
@@ -152,7 +153,7 @@
             return
         }
 
-        if (!dragged && !rightClick && e.button === 0 && !e.shiftKey) setShiftAnchor(id, clone(data))
+        if (!dragged && !rightClick && e.button === 0 && !e.shiftKey) setShiftAnchor(id, clone(data), id === "slide" ? slideKey(data.index) : undefined)
         if (e.shiftKey && shiftAnchor?.id === id && ($selected.id !== id || !$selected.data?.length)) {
             selected.set({ id, data: [shiftAnchor.data] })
         }
@@ -274,6 +275,7 @@
     }
 
     function deselect(e: any) {
+        dropAnchorOnPress(e.target)
         if (e.ctrlKey || e.metaKey || !remainSelected(e)) return
         if (e.target.closest(".menus") || e.target.closest(".selectElem") || e.target.closest(".popup") || e.target.closest(".edit") || e.target.closest(".contextMenu") || e.target.closest(".editTools")) return
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { ACTIONS, comboOf, currentKey, isAllowed, readKeymap, refusal, route, toStored, type ActionId } from "./keymap"
+import { ACTIONS, comboOf, currentKey, forwardedKey, isAllowed, readKeymap, refusal, route, toStored, type ActionId } from "./keymap"
 
 const ids = Object.keys(ACTIONS) as ActionId[]
 const defaults = readKeymap(undefined)
@@ -70,5 +70,28 @@ describe("shortcut map", () => {
         const map = readKeymap({ newShow: "F7", acceptSuggestion: "Ctrl+K" })
         expect(currentKey("Ctrl+K", map)).toBe("F7")
         expect(currentKey("Ctrl+Enter", map)).toBe("Ctrl+Enter")
+    })
+
+    it("never leaves a moved default to the old handler while typing", () => {
+        const swapped = readKeymap({ blackout: "Ctrl+O", outputs: "F6" })
+        expect(route(swapped, "Ctrl+O", true)).toEqual({ do: "swallow" })
+        const clicked = readKeymap({ logo: "Ctrl+O", outputs: "Ctrl+P" })
+        expect(route(clicked, "Ctrl+O", true)).toEqual({ do: "swallow" })
+        // a key that was nobody's default stays a normal text key
+        expect(route(readKeymap({ blackout: "Ctrl+0" }), "Ctrl+0", true)).toEqual({ do: "native" })
+    })
+
+    it("follows the remapped keys when a focused output window forwards them", () => {
+        const map = readKeymap({ blackout: "F10", logo: "Ctrl+0" })
+        expect(forwardedKey(map, { key: "F6" })).toBeNull()
+        expect(forwardedKey(map, { key: "F10" })).toEqual({ key: "F6" })
+        expect(forwardedKey(map, { key: "0", ctrlKey: true })).toEqual({ click: "logo" })
+        expect(forwardedKey(map, { key: "ArrowRight" })).toEqual({ key: "ArrowRight" })
+        expect(forwardedKey(readKeymap({ goLive: "F10" }), { key: "F10" })).toEqual({ key: " " })
+        expect(forwardedKey(readKeymap({ goLive: "F10" }), { key: " " })).toBeNull()
+    })
+
+    it("lets a shortcut with no default be cleared again", () => {
+        expect(refusal(readKeymap({ newProject: "Ctrl+0" }), "newProject", "")).toBe("")
     })
 })

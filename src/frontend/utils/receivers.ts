@@ -1,4 +1,5 @@
 import { get } from "svelte/store"
+import { forwardedKey, readKeymap } from "./keymap"
 import { CLOUD, CONTROLLER, NDI, OMT, OUTPUT, OUTPUT_STREAM, REMOTE, STAGE } from "../../types/Channels"
 import type { ClientMessage } from "../../types/Socket"
 import { AudioMicrophone } from "../audio/audioMicrophone"
@@ -6,12 +7,13 @@ import { MIN_DB } from "../audio/dBUtils"
 import { runAction } from "../components/actions/actions"
 import { getDynamicValue } from "../components/edit/scripts/itemHelpers"
 import { clone } from "../components/helpers/array"
-import { blackoutActive, failSafeActive } from "../components/output/failSafe"
+import { blackoutActive, failSafeActive, isHeldCoverKey } from "../components/output/failSafe"
 import { stageMessage, type StageMessage } from "../components/chat/chat"
 import { receiveMainGlobal } from "../IPC/main"
 import {
     actions,
     activePopup,
+    guideActive,
     activeProject,
     activeShow,
     activeTimers,
@@ -155,9 +157,14 @@ const receiveOUTPUTasMAIN: any = {
         alertMessage.set(data)
         activePopup.set("alert")
     },
-    MAIN_SHORTCUT: (data: { key: string }) => {
-        if (previewShortcuts[data.key]) {
-            previewShortcuts[data.key]({ ...data, preventDefault: () => "" })
+    MAIN_SHORTCUT: (data: { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; repeat?: boolean }) => {
+        const target = forwardedKey(readKeymap(get(special).keymap), data)
+        if (!target) return
+
+        if ("click" in target) {
+            if (!data.repeat && !get(activePopup) && !get(guideActive)) document.querySelector<HTMLElement>(`button[data-action="${target.click}"]`)?.click()
+        } else if (previewShortcuts[target.key] && !isHeldCoverKey({ key: target.key, repeat: data.repeat })) {
+            previewShortcuts[target.key]({ ...data, key: target.key, repeat: false, preventDefault: () => "" })
         }
     },
     MAIN_SHOWS_DATA: () => send(OUTPUT, ["SHOWS_DATA"], get(shows)),

@@ -76,4 +76,25 @@ describe("default backgrounds", () => {
         expect((await downloadBackground(item, folder)).path).toBeDefined()
         expect(fetcher).not.toHaveBeenCalled()
     })
+
+    it("follows redirects only to Google over https", async () => {
+        const to = (location: string) => new Response(null, { status: 302, headers: { location } })
+        const good = vi.fn().mockResolvedValueOnce(to("https://doc-0.googleusercontent.com/x")).mockResolvedValueOnce(new Response(data as any))
+        vi.stubGlobal("fetch", good)
+        expect((await downloadBackground(item, folder)).path).toBeDefined()
+        expect(good.mock.calls[0][1].redirect).toBe("manual")
+        fs.rmSync(path.join(folder, "bg-001.mp4"))
+
+        for (const location of ["http://drive.google.com/x", "https://192.168.1.1/x", "https://google.com.evil.test/x", "https://evilgoogle.com/x"]) {
+            const bad = vi.fn(async () => to(location))
+            vi.stubGlobal("fetch", bad)
+            expect((await downloadBackground(item, folder)).error, location).toMatch(/Google Drive/)
+            expect(bad).toHaveBeenCalledTimes(1)
+        }
+        const loop = vi.fn(async () => to("https://drive.google.com/again"))
+        vi.stubGlobal("fetch", loop)
+        expect((await downloadBackground(item, folder)).error).toMatch(/Google Drive/)
+        expect(loop.mock.calls.length).toBeLessThanOrEqual(6)
+        expect(fs.readdirSync(folder)).toEqual([])
+    })
 })

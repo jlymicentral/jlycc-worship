@@ -89,6 +89,7 @@ export function readKeymap(stored: unknown): Keymap {
 // why a key can't be given to an action, or "" when it can
 export function refusal(map: Keymap, id: ActionId, combo: string) {
     if (combo !== ACTIONS[id].def && !isAllowed(combo)) return `${combo} is reserved. Use an F key or Ctrl + one key.`
+    if (!combo) return ""
     const owner = IDS.find((other) => other !== id && map[other] === combo)
     return owner ? `${combo} is already used by ${ACTIONS[owner].label}.` : ""
 }
@@ -110,13 +111,26 @@ export function route(map: Keymap, combo: string, typing: boolean): Route {
     // single keys always reach a text field
     if (typing && !/^(Ctrl\+|F\d)/.test(combo)) return { do: "native" }
 
+    const isDefault = IDS.some((a) => ACTIONS[a].def === combo)
     const id = IDS.find((a) => map[a] === combo)
-    if (!id) return IDS.some((a) => ACTIONS[a].def === combo) ? { do: "swallow" } : { do: "native" }
+    if (!id) return isDefault ? { do: "swallow" } : { do: "native" }
 
     const action: Action = ACTIONS[id]
-    if (action.click) return typing ? { do: "native" } : { do: "click", id }
+    // a moved key's old handler must not fire behind the text field's back
+    const leaveAlone: Route = isDefault ? { do: "swallow" } : { do: "native" }
+    if (action.click) return typing ? leaveAlone : { do: "click", id }
     if (action.def === combo) return { do: "native" }
     // an F-key action moved to a Ctrl key must not start firing from inside a text field
-    if (typing && combo.startsWith("Ctrl+") && !action.def.startsWith("Ctrl+")) return { do: "native" }
+    if (typing && combo.startsWith("Ctrl+") && !action.def.startsWith("Ctrl+")) return leaveAlone
     return { do: "send", combo: action.def }
+}
+
+// a key forwarded by a focused output window: the default key to act on, a toolbar action, or nothing
+export function forwardedKey(map: Keymap, data: { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean }): { key: string } | { click: ActionId } | null {
+    const combo = comboOf(data.key, !!(data.ctrlKey || data.metaKey), false, !!data.altKey)
+    const result: Route = combo ? route(map, combo, false) : { do: "native" }
+    if (result.do === "native") return { key: data.key }
+    if (result.do === "click") return { click: result.id }
+    if (result.do === "swallow" || result.combo.startsWith("Ctrl+")) return null
+    return { key: result.combo === "Space" ? " " : result.combo }
 }
