@@ -105,10 +105,10 @@
             {@const progress = $mediaDownloads.get(`background:${item.id}`)}
             <figure>
                 <img src="./backgrounds/{item.id}.jpg" alt={item.name} loading="lazy" />
-                <figcaption>
+                <div class="caption">
                     <span class="name" title={item.name}>{item.name}</span>
                     <span class="author" title={`by ${item.author} · ${item.license}`}>by {item.author} · {item.license}</span>
-                </figcaption>
+                </div>
                 {#if item.path}
                     <MaterialButton variant="contained" small on:click={() => use(item)} disabled={$outLocked}>Use as background</MaterialButton>
                 {:else if busy[item.id] || progress?.status === "downloading"}
@@ -152,7 +152,7 @@
         border-radius: 4px;
     }
 
-    figcaption {
+    .caption {
         display: flex;
         flex-direction: column;
         min-width: 0;
