@@ -1,10 +1,10 @@
 <script>
-    import { os } from "../../../stores"
+    import { os, special } from "../../../stores"
+    import { currentKey, readKeymap } from "../../../utils/keymap"
     import { translateText } from "../../../utils/language"
     import HRule from "../../input/HRule.svelte"
 
     const ctrl = $os.platform === "darwin" ? "cmd" : "ctrl"
-    const alt = $os.platform === "darwin" ? "option" : "alt"
 
     const shortcuts = {
         "actions.selectAll": `${ctrl} + a`,
@@ -36,21 +36,17 @@
         "actions.cut": `${ctrl} + x`,
         "actions.redo": `${ctrl} + y`, // or Ctrl+Shift+Z
         "actions.undo": `${ctrl} + z`,
-        "popup.shortcuts": `${ctrl} + ?`,
+        "popup.shortcuts": `${ctrl} + /`,
 
         shift: "SEPARATOR",
 
-        "actions.focus_mode": `${ctrl} + shift + f`,
+        "actions.focus_mode": `${ctrl} + \``,
         // "new.show": `${ctrl} + shift + n`, // normally Ctrl+n
-        "show.change_view": `${ctrl} + shift + v`,
+        "show.change_view": `${ctrl} + ,`,
 
-        ctrl_alt: "SEPARATOR",
+        "Show Import from Clipboard": `${ctrl} + ]`,
 
-        "Show Import from Clipboard": `${ctrl} + ${alt} + i`,
-
-        alt: "SEPARATOR",
-
-        "actions.cut_in_half": `${alt} + enter`,
+        "actions.cut_in_half": `${ctrl} + \\`,
         // "actions.delete": "del / backspace",
 
         clear: "SEPARATOR",
@@ -92,6 +88,15 @@
         "context.addToProject": `Enter`,
         "media.play": `${ctrl} + Enter`
     }
+
+    // rows that follow the user's keys (text formatting keys are fixed)
+    $: map = readKeymap($special.keymap)
+    function bound(id: string, shortcut: string) {
+        if (id.startsWith("edit._title")) return shortcut
+        const combo = shortcut.replace(`${ctrl} + `, "Ctrl+").replace(/.$/, (c) => c.toUpperCase())
+        const now = currentKey(combo, map)
+        return now === combo ? shortcut : now.replace("Ctrl+", `${ctrl} + `)
+    }
 </script>
 
 <main>
@@ -101,7 +106,7 @@
         {:else}
             <div>
                 <p>{translateText(id)}</p>
-                <span class="shortcut">{shortcut}</span>
+                <span class="shortcut">{map && bound(id, shortcut)}</span>
             </div>
         {/if}
     {/each}

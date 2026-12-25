@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { KEYS, keyTip } from "../../utils/keytips"
+    import { ACTIONS } from "../../utils/keymap"
+    import { keyTip } from "../../utils/keytips"
     import { slide } from "svelte/transition"
     import { hasAlertsUpdate } from "../../../electron/updateLogic"
     import { activeEdit, activePage, activePopup, activeProfile, activeProject, activeShow, cloudUsers, dictionary, disabledServers, outLocked, outputCache, outputDisplay, outputs, profiles, projects, projectView, quickSearchActive, saved, settingsTab, showRecentlyUsedProjects, shows } from "../../stores"
@@ -176,7 +177,7 @@
 <div class="top toolbar" class:drag={!isWindows}>
     <!-- LEFT GROUP: New, Open, Save, Web | Remote -->
     <div class="group left">
-        <button class="tb-btn" data-title="New Project" on:click={handleNew}>
+        <button class="tb-btn" data-action="newProject" data-title="New Project" on:click={handleNew}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <path d="M7 4h10l5 5v15a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z" fill="#e8eaed" stroke="#5f6368" stroke-width="1.2" />
@@ -188,7 +189,7 @@
             <span class="tb-label">New</span>
         </button>
 
-        <button class="tb-btn" data-title={keyTip("Open / Import", KEYS.import)} on:click={handleOpen}>
+        <button class="tb-btn" data-title={keyTip("Open / Import", ACTIONS.import.def)} on:click={handleOpen}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h5.2l2 2.2H22a1.5 1.5 0 0 1 1.5 1.5v1.8H6.5L4 19.5z" fill="#8ab4f8" stroke="#4285f4" stroke-width="1" />
@@ -213,7 +214,7 @@
             <span class="tb-label">Save</span>
         </button>
 
-        <button class="tb-btn" data-title={keyTip("Web / Quick Search", KEYS.quickSearch)} on:click={handleWeb}>
+        <button class="tb-btn" data-title={keyTip("Web / Quick Search", ACTIONS.quickSearch.def)} on:click={handleWeb}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <circle cx="14" cy="14" r="10" fill="#2b7a5b" stroke="#81c995" stroke-width="1.2" />
@@ -226,7 +227,7 @@
 
         <div class="tb-divider" />
 
-        <button class="tb-btn" data-title="Remote Settings" disabled={settingsDisabled} on:click={handleRemote}>
+        <button class="tb-btn" data-action="remote" data-title="Remote Settings" disabled={settingsDisabled} on:click={handleRemote}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <path d="M7.5 18.5a8.5 8.5 0 0 1 0-10M20.5 8.5a8.5 8.5 0 0 1 0 10" fill="none" stroke={remoteEnabled ? "#81c995" : "#9aa0a6"} stroke-width="1.6" stroke-linecap="round" />
@@ -237,7 +238,7 @@
             </span>
             <span class="tb-label">Remote</span>
         </button>
-        <button class="tb-btn" class:active={$listenStore.panelOpen} data-title="Listen (Bible verse detection)" on:click={() => toggleListenPanel()}>
+        <button class="tb-btn" class:active={$listenStore.panelOpen} data-action="listen" data-title="Listen (Bible verse detection)" on:click={() => toggleListenPanel()}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <rect x="10.5" y="4" width="7" height="12" rx="3.5" fill={$listenStore.panelOpen ? "#22c55e" : "#bdc1c6"} />
@@ -253,7 +254,7 @@
 
     <!-- RIGHT GROUP: Go Live, Alerts | Logo, Black, Clear | Live -->
     <div class="group right">
-        <button class="tb-btn" data-title={keyTip("Go Live / Next Slide", KEYS.goLive)} disabled={$outLocked} on:click={handleGoLive}>
+        <button class="tb-btn" data-title={keyTip("Go Live / Next Slide", ACTIONS.goLive.def)} disabled={$outLocked} on:click={handleGoLive}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <rect x="3" y="5" width="22" height="17" rx="3" fill="#46a049" stroke="#2e7d32" stroke-width="1.2" />
@@ -263,7 +264,7 @@
             <span class="tb-label">Go Live</span>
         </button>
 
-        <button class="tb-btn" data-title={hasUpdateBadge ? `Alerts — Update v${$updateStatus.version} available` : "Alerts"} on:click={handleAlerts}>
+        <button class="tb-btn" data-action="alerts" data-title={hasUpdateBadge ? `Alerts — Update v${$updateStatus.version} available` : "Alerts"} on:click={handleAlerts}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <rect x="3" y="5" width="22" height="17" rx="3" fill="#2c7be5" stroke="#1a56b0" stroke-width="1.2" />
@@ -277,7 +278,7 @@
 
         <div class="tb-divider" />
 
-        <button class="tb-btn" class:active={logoActive} data-title="Logo" disabled={$outLocked} on:click={handleLogo}>
+        <button class="tb-btn" class:active={logoActive} data-action="logo" data-title="Logo" disabled={$outLocked} on:click={handleLogo}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <rect x="3" y="5" width="22" height="17" rx="2" fill="#3a6ea5" stroke="#e8eaed" stroke-width="1.3" />
@@ -327,7 +328,7 @@
             <span class="tb-label">Autopilot {$autopilotMode === "auto" ? "ON" : $autopilotMode === "suggest" ? "SUGGEST" : "off"}</span>
         </button>
 
-        <button class="tb-btn" class:active={$chatOpen} data-title="Chat and stage messages" on:click={toggleChat}>
+        <button class="tb-btn" class:active={$chatOpen} data-action="chat" data-title="Chat and stage messages" on:click={toggleChat}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <path d="M5 6h18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H12l-5 4v-4H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" fill="#3a6ea5" stroke="#e8eaed" stroke-width="1.3" />

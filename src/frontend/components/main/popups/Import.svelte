@@ -222,7 +222,7 @@
             importFromClipboard()
             activePopup.set(null)
         }}
-        title="actions.paste [Ctrl+Alt+I]"
+        title="actions.paste [Ctrl+]]"
     >
         <Icon id="paste" size={1.2} white />
         {translateText("formats.clipboard")}
@@ -260,7 +260,7 @@
             importFromClipboard()
             activePopup.set(null)
         }}
-        title="actions.paste [Ctrl+Alt+I]"
+        title="actions.paste [Ctrl+]]"
     >
         <Icon id="paste" size={1.2} white />
         {translateText("formats.clipboard")}

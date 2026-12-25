@@ -9,6 +9,7 @@
     import Files from "./tabs/Files.svelte"
     import FilesButtons from "./tabs/FilesButtons.svelte"
     import General from "./tabs/General.svelte"
+    import KeyboardShortcuts from "./tabs/KeyboardShortcuts.svelte"
     import Other from "./tabs/Other.svelte"
     import OtherButtons from "./tabs/OtherButtons.svelte"
     import Outputs from "./tabs/Outputs.svelte"
@@ -40,6 +41,7 @@
         | "files"
         | "profiles"
         | "theme"
+        | "shortcuts"
 
     type InnerTab = "general" | "song" | "scripture" | "presentations" | "transitions" | "alerts"
 
@@ -93,7 +95,8 @@
                 { id: "listen", label: "Listen" },
                 { id: "share", label: "Share" },
                 { id: "ai", label: "AI" },
-                { id: "remote", label: "Remote" }
+                { id: "remote", label: "Remote" },
+                { id: "shortcuts", label: "Keyboard shortcuts" }
             ]
         }
     ]
@@ -251,6 +254,9 @@
                     {:else if innerTab === "song" || innerTab === "scripture" || innerTab === "presentations"}
                         <div class="mw-subbar"><StylesTabs /></div>
                     {/if}
+                {:else if activeRail === "shortcuts"}
+                    <div class="mw-section-head"><span>Keyboard shortcuts</span></div>
+                    <div class="mw-scroll"><KeyboardShortcuts /></div>
                 {:else if activeRail === "service_intervals"}
                     <!-- TODO(lane-7): persist service intervals in app store -->
                     <div class="mw-section-head"><span>Service Intervals — Service start and stop times</span></div>

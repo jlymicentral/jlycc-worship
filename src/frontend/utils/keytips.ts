@@ -1,16 +1,5 @@
 import { drawerTabs } from "../values/tabs"
 
-// Keys shown in button tooltips. Each one is bound in utils/shortcuts.ts (quickSearch: QuickSearch.svelte);
-// keytips.test.ts fails if a binding moves.
-export const KEYS = {
-    import: "Ctrl+I",
-    quickSearch: "Ctrl+G",
-    goLive: "Space",
-    newShow: "Ctrl+Shift+N",
-    autopilotOff: "F9",
-    muteMain: "Ctrl+M"
-}
-
 // "Label [Key]" is what TooltipManager highlights; works on translation keys too
 export const keyTip = (title: string, key?: string) => (key ? `${title} [${key}]` : title)
 

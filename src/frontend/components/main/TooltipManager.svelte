@@ -1,7 +1,8 @@
 <script lang="ts">
     import { onMount } from "svelte"
     import Tooltip from "./Tooltip.svelte"
-    import { os } from "../../stores"
+    import { os, special } from "../../stores"
+    import { currentKey, readKeymap, type ActionId } from "../../utils/keymap"
     import { keyLabel } from "../../utils/keytips"
 
     let visible = false
@@ -16,14 +17,19 @@
     const tooltipDelay = 700
     const autoHideDelay = 8000
 
-    function extractShortcuts(input: string) {
+    // `action` is the data-action of a button whose title names no key
+    function extractShortcuts(input: string, action: string | null) {
         if (typeof input !== "string") return []
-        const match = input.match(/^(.+?)\s*(?:\[(.*?)\])?$/s)
+        // the key may itself be "[" or "]"
+        const match = input.match(/^(.+?)\s*(?:\[((?:Ctrl\+)?.|.*?)\])?$/s)
         if (!match) return [{ text: input, isShortcut: false }]
 
         const result = [{ text: match[1], isShortcut: false }]
-        if (match[2]) {
-            const shortcut = keyLabel(match[2], $os.platform === "darwin")
+        const map = readKeymap($special.keymap)
+        const [key, note] = (match[2] || "").split(" = ")
+        const bound = action && action in map ? map[action as ActionId] : currentKey(key, map)
+        if (bound) {
+            const shortcut = keyLabel(bound, $os.platform === "darwin") + (note ? ` = ${note}` : "")
             result.push({ text: shortcut, isShortcut: true })
         }
         return result
@@ -77,7 +83,7 @@
 
         if (!visible && !timeout) {
             timeout = setTimeout(() => {
-                parsed = extractShortcuts(title)
+                parsed = extractShortcuts(title, target.getAttribute("data-action"))
 
                 tooltipStyle = ""
 

@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { KEYS, keyTip } from "../../../utils/keytips"
+    import { ACTIONS } from "../../../utils/keymap"
+    import { keyTip } from "../../../utils/keytips"
     import { onDestroy, onMount } from "svelte"
     import { fade } from "svelte/transition"
     import { Main } from "../../../../types/IPC/Main"
@@ -134,7 +135,7 @@
             {#if autoShow}Puts verses and song slides on the screen by itself.{:else if $autopilotMode === "suggest"}Only suggests. F7 shows it.{:else}Autopilot is off (F9). It does nothing.{/if}
             {#if $autopilotMode !== "off"}F9 turns it off. Any click or key pauses it for 30 seconds.{/if}
         </p>
-        {#if $autopilotMode !== "off"}<button data-title={keyTip("Turn Autopilot off", KEYS.autopilotOff)} on:click={() => setAutopilotMode("off")}>Turn Autopilot off</button>{/if}
+        {#if $autopilotMode !== "off"}<button data-title={keyTip("Turn Autopilot off", ACTIONS.autopilotOff.def)} on:click={() => setAutopilotMode("off")}>Turn Autopilot off</button>{/if}
         {#if $autopilotMode !== "off" && pausedLeft > 0}<p class="warn">Paused for {pausedLeft} s (you used the app).</p>{/if}
 
         <div class="row">

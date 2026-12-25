@@ -33,6 +33,7 @@ import { triggerPopupSubmit } from "./popup"
 import { send } from "./request"
 import { save } from "./save"
 import { isTypingTarget } from "./shortcutsHelper"
+import { comboOf, readKeymap, recordingShortcut, route } from "./keymap"
 
 const menus: TopViews[] = ["show", "edit", "stage", "draw", "settings"]
 
@@ -45,7 +46,8 @@ const ctrlKeys = {
     d: () => setTimeout(() => duplicate(get(selected))),
     x: () => cut(),
     e: () => activePopup.set("export"),
-    i: (e: KeyboardEvent) => (e.altKey ? importFromClipboard() : activePopup.set("import")),
+    i: () => activePopup.set("import"),
+    "]": () => importFromClipboard(),
     n: () => createNew(),
     h: () => (get(activeDrawerTab) === "scripture" ? "" : activePopup.set("history")),
     m: () =>
@@ -59,33 +61,31 @@ const ctrlKeys = {
     t: () => togglePanels(),
     y: () => redo(),
     z: () => undo(),
-    "?": () => activePopup.set("shortcuts")
+    k: () => activePopup.set("show"),
+    j: () => toggleTextEdit(),
+    ",": () => changeSlidesView(),
+    "`": () => menuClick("focus_mode"),
+    "[": () => (get(activePage) === "show" && get(activeShow) && (get(activeShow)?.type || "show") === "show" ? activePopup.set("next_timer") : ""),
+    // when the caret is inside a list view textbox, EditboxLines splits at the caret instead
+    "\\": () => (get(activePage) === "show" && !document.activeElement?.closest(".quickEdit") ? menuClick("cut_in_half", true, null, null, null, get(selected)) : null),
+    "/": () => activePopup.set("shortcuts")
 }
 
+// the usual second way to redo; Ctrl+Y is the shortcut shown
 const shiftCtrlKeys = {
-    d: () => (get(activePage) === "show" && get(activeShow) && (get(activeShow)?.type || "show") === "show" ? activePopup.set("next_timer") : ""),
-    // t: () => activePopup.set("translate"),
-    t: () => {
-        // toggle text edit
-        if (get(activeShow)?.type !== "show") return
-        if (get(activePage) === "edit" && get(editMode) === "text_edit") {
-            activePage.set("show")
-            editMode.set("default")
-            return
-        }
-        if (!get(activeEdit)?.showId) activeEdit.set({ slide: 0, items: [], showId: get(activeShow)?.id })
-        editMode.set("text_edit")
-        activePage.set("edit")
-    },
-    f: () => menuClick("focus_mode"),
-    n: () => activePopup.set("show"),
-    v: () => changeSlidesView(),
     z: () => redo()
 }
 
-const altKeys = {
-    // when the caret is inside a list view textbox, EditboxLines splits at the caret instead
-    Enter: () => (get(activePage) === "show" && !document.activeElement?.closest(".quickEdit") ? menuClick("cut_in_half", true, null, null, null, get(selected)) : null)
+function toggleTextEdit() {
+    if (get(activeShow)?.type !== "show") return
+    if (get(activePage) === "edit" && get(editMode) === "text_edit") {
+        activePage.set("show")
+        editMode.set("default")
+        return
+    }
+    if (!get(activeEdit)?.showId) activeEdit.set({ slide: 0, items: [], showId: get(activeShow)?.id })
+    editMode.set("text_edit")
+    activePage.set("edit")
 }
 
 export const disablePopupClose = ["initialize", "cloud_method"]
@@ -200,7 +200,7 @@ export function keydown(e: KeyboardEvent) {
         if (isFormattingKey(e) && isEditingText()) return
 
         // use default input shortcuts on supported devices
-        const exeption = ["e", "i", "n", "o", "s", "a", "x"]
+        const exeption = ["e", "i", "n", "o", "s", "a", "x", "k", "]"]
         const passthrough = get(os).platform === "darwin" ? [...exeption, "c", "v"] : exeption
 
         const activeElem = document.activeElement
@@ -239,14 +239,7 @@ export function keydown(e: KeyboardEvent) {
         return
     }
 
-    if (e.altKey) {
-        if (altKeys[e.key]) {
-            // if (document.activeElement?.classList.contains("edit") || document.activeElement?.tagName === "INPUT") return
-            e.preventDefault()
-            altKeys[e.key](e)
-        }
-        return
-    }
+    if (e.altKey) return
 
     // Enter to submit popup
     if (get(activePopup) && e.key === "Enter" && !e.repeat && triggerPopupSubmit(e)) {
@@ -332,9 +325,43 @@ export function isFormattingKey(e: KeyboardEvent): boolean {
     return formattingKeys.includes(key)
 }
 
+// Remapped keys: turned into the default key before any handler sees them
+const forwarded = new WeakSet<Event>()
+
+export function remapKeydown(e: KeyboardEvent) {
+    if (forwarded.has(e) || get(recordingShortcut) || get(activePopup) === "assign_shortcut") return
+
+    const ctrl = e.ctrlKey || e.metaKey
+    const combo = comboOf(ctrl ? getNormalizedKey(e) : e.key, ctrl, e.shiftKey, e.altKey)
+    if (!combo) return
+
+    const target = e.target as HTMLElement
+    const typing = isTypingTarget(target instanceof Element ? target : null)
+    const result = route(readKeymap(get(special).keymap), combo, typing)
+    if (result.do === "native") return
+
+    e.stopImmediatePropagation()
+    if (!typing) e.preventDefault()
+
+    if (result.do === "click") {
+        e.preventDefault()
+        if (!e.repeat && !get(activePopup) && !get(guideActive)) document.querySelector<HTMLElement>(`button[data-action="${result.id}"]`)?.click()
+    } else if (result.do === "send") {
+        const ctrlKey = result.combo.startsWith("Ctrl+")
+        const name = result.combo.replace("Ctrl+", "")
+        const key = name === "Space" ? " " : name.length === 1 ? name.toLowerCase() : name
+        // no `code`: the layout mapping must not change the key back
+        const copy = new KeyboardEvent("keydown", { key, code: name === "Space" ? "Space" : "", ctrlKey: ctrlKey && !e.metaKey, metaKey: ctrlKey && e.metaKey, repeat: e.repeat, bubbles: true, cancelable: true })
+        forwarded.add(copy)
+        ;(e.target || window).dispatchEvent(copy)
+    }
+}
+
 // Ignore shortcut triggers while an IME is composing (e.g. Enter to confirm candidate)
 export function initImeGuards() {
     window.addEventListener("keydown", (e) => (isComposing(e) ? e.stopImmediatePropagation() : null), true)
+    // after the IME guard, so composing keys never reach it
+    if (!isOutputWindow()) window.addEventListener("keydown", remapKeydown, true)
 }
 
 // IME candidate window check

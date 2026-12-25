@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { currentKey, readKeymap, type Keymap } from "../../utils/keymap"
     import { AudioPlayer } from "../../audio/audioPlayer"
     import { cameraManager } from "../../media/cameraManager"
     import { getLinkedItemStatus } from "../edit/scripts/itemHelpers"
@@ -545,11 +546,11 @@
     }
 
     let shortcut = ""
-    $: shortcut = getShortcuts(menu?.shortcuts)
-    function getShortcuts(shortcuts: string[] | undefined) {
+    $: shortcut = getShortcuts(menu?.shortcuts, readKeymap($special.keymap))
+    function getShortcuts(shortcuts: string[] | undefined, map: Keymap) {
         if (!shortcuts?.length) return ""
 
-        let s = shortcuts[0]
+        let s = currentKey(shortcuts[0], map)
         if ($os.platform === "darwin") s = s.replaceAll("Ctrl", "Cmd").replaceAll("Alt", "Option")
 
         return s

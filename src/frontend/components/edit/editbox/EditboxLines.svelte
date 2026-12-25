@@ -148,15 +148,15 @@
             return
         }
 
-        // WIP replace with exising altKeys cut_in_half shortcuts.ts
+        // WIP replace with exising cut_in_half shortcut in shortcuts.ts
 
-        if (e.key === "Enter" && (e.target?.closest(".item") || e.target?.closest(".quickEdit"))) {
+        if (e.key === "\\" && (e.ctrlKey || e.metaKey) && (e.target?.closest(".item") || e.target?.closest(".quickEdit"))) {
             // only the focused editbox instance should handle the split
             if (e.target !== textElem) return
             if (e.target.closest(".quickEdit") && Number(e.target.closest(".quickEdit").getAttribute("data-index")) !== editIndex) return
             if (!e.target.closest(".quickEdit") && !$activeEdit.items.includes(index)) return
 
-            if (!e.altKey) return
+            e.preventDefault()
 
             // split
             let sel = getSelectionRange()
