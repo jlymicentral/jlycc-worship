@@ -10,8 +10,19 @@
     $: hasDeviceKey = Boolean(String($special?.liveShareDeviceKey || "").trim())
     $: qrUrl = status.url ? makeQrDataUrl(status.url) : ""
 
+    // The panel floats beside the right column: inside it, its height would push the live controls out of view.
+    let toggle: HTMLButtonElement
+    let place = ""
+    function placePanel() {
+        if (!toggle) return
+        const r = toggle.getBoundingClientRect()
+        const side = r.left > 316 ? `right: ${window.innerWidth - r.left + 8}px;` : `left: ${r.right + 8}px;`
+        place = `${side} bottom: ${Math.max(8, window.innerHeight - r.bottom)}px;`
+    }
+
     async function handleToggleOpen() {
         open = !open
+        if (open) placePanel()
         if (open && !status.active && hasDeviceKey && !status.busy) {
             await startLiveShare()
         }
@@ -37,13 +48,15 @@
     }
 </script>
 
+<svelte:window on:resize={placePanel} />
+
 <div class="live-share">
-    <button type="button" class="toggle" class:active={status.active} aria-expanded={open} on:click={handleToggleOpen}>
+    <button bind:this={toggle} type="button" class="toggle" class:active={status.active} aria-expanded={open} on:click={handleToggleOpen}>
         {status.active ? "Sharing to musicians" : "Share to musicians"}
     </button>
 
     {#if open}
-        <div class="panel">
+        <div class="panel" style={place}>
             {#if status.error}
                 <div class="error">{status.error}</div>
             {/if}
@@ -107,6 +120,12 @@
         background: rgba(34, 197, 94, 0.16);
     }
     .panel {
+        position: fixed;
+        z-index: 200; /* above the floating slide toolbar (199) */
+        width: 300px;
+        max-height: calc(100vh - 16px);
+        overflow-y: auto;
+        box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
         display: flex;
         flex-direction: column;
         gap: 8px;

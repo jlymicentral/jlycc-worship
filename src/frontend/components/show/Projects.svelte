@@ -580,6 +580,7 @@
 
     .programmeBar {
         padding: 6px 8px;
+        padding-inline-end: 70px; /* the round "+" button floats over this corner */
         border-top: 1px solid var(--primary-lighter);
         background-color: var(--primary-darker);
         flex-shrink: 0;
