@@ -11,6 +11,7 @@
     import { clearBackground, clearOverlays, clearSlide, restoreOutput } from "./clear"
     import { previewSlide } from "./slidePreview"
     import { blackoutActive, failSafeActive, toggleBlackout, toggleFailSafe } from "./failSafe"
+    import LiveShareButton from "./LiveShareButton.svelte"
 
     export let goLive = true // the Songs tab has its own, in the song header
 
@@ -78,6 +79,7 @@
         <button type="button" class:active={$failSafeActive} data-title="Fail-safe logo [F8]" on:click={toggleFailSafe}>Fail-safe</button>
         <button type="button" class="clear" class:active={slideCleared && overlaysCleared && !allCleared} data-title="Clear Slide [F2]" disabled={$outLocked || (slideCleared && overlaysCleared)} on:click={handleClear}>Clear</button>
     </div>
+    <LiveShareButton />
 </div>
 
 <style>

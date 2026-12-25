@@ -26,9 +26,19 @@
     import { updateThemeValues } from "./utils/updateSettings"
     import { focusArea, logerror, mainClick, toggleRemoteStream } from "./utils/common"
     import { keydown } from "./utils/shortcuts"
+    import { onDestroy, onMount } from "svelte"
+    import { initLiveShareLifecycle } from "./utils/liveShareStore"
     import { startup } from "./utils/startup"
 
     startup()
+
+    let stopLiveShareLifecycle: (() => void) | null = null
+    onMount(() => {
+        if (!$currentWindow) stopLiveShareLifecycle = initLiveShareLifecycle()
+    })
+    onDestroy(() => {
+        stopLiveShareLifecycle?.()
+    })
 
     $: isWindows = !$currentWindow && $os.platform === "win32"
 
