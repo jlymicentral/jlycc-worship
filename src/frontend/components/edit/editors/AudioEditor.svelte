@@ -76,7 +76,7 @@
 
     .waveform-container :global(.wave-bar) {
         background-color: var(--secondary);
-        background: linear-gradient(0deg, #396dce 0%, #4f7fe0 100%);
+        background: var(--secondary);
 
         width: 2%;
         min-height: 5px;

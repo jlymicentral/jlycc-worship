@@ -9,6 +9,9 @@
     import Tipbar from "./components/main/Tipbar.svelte"
     import Top from "./components/main/Top.svelte"
     import NavTabs from "./components/main/NavTabs.svelte"
+    import Inspector from "./components/songs/Inspector.svelte"
+    import SongCenter from "./components/songs/SongCenter.svelte"
+    import SongList from "./components/songs/SongList.svelte"
     import LiveTransport from "./components/output/LiveTransport.svelte"
     import UpdateBanner from "./components/main/UpdateBanner.svelte"
     import Preview from "./components/output/preview/Preview.svelte"
@@ -18,10 +21,11 @@
     import StageLayouts from "./components/stage/StageLayouts.svelte"
     import Resizeable from "./components/system/Resizeable.svelte"
     import Timeline from "./components/timeline/Timeline.svelte"
-    import { activeEdit, activePage, activeProfile, activeProject, activeShow, activeStage, ai, currentWindow, editMode, focusMode, loaded, os, projectView, resized, showChangeProfileMenu, showsCache, special } from "./stores"
+    import { activeEdit, activePage, activeProfile, activeProject, activeShow, activeStage, ai, currentWindow, editMode, focusMode, loaded, os, mainView, projectView, resized, showChangeProfileMenu, showsCache, special } from "./stores"
     import { DEFAULT_WIDTH } from "./utils/common"
 
     $: page = $activePage
+    $: songsTab = page === "show" && $mainView === "songs" && !$focusMode
     $: isWindows = !$currentWindow && $os.platform === "win32"
 
     let previousId = ""
@@ -44,7 +48,9 @@
     <div class="row">
         <Resizeable id="leftPanel">
             <div class="left">
-                {#if page === "show"}
+                {#if songsTab}
+                    <SongList />
+                {:else if page === "show"}
                     {#key $activeProfile}
                         <Projects />
                     {/key}
@@ -61,7 +67,9 @@
         </Resizeable>
 
         <div class="center">
-            {#if page === "show"}
+            {#if songsTab}
+                <SongCenter />
+            {:else if page === "show"}
                 {#if $focusMode}
                     <LazyLoad component={() => import("./components/show/focus/FocusMode.svelte")} show={$focusMode} />
                 {:else}
@@ -83,7 +91,10 @@
                 <Preview />
                 <LiveTransport />
                 {#if page === "show"}
-                    <!-- EW8 layout: Live column owns 100% of rightPanel; ShowTools hidden in main grid -->
+                    <!-- Live column; ShowTools hidden in main grid -->
+                    {#if !$focusMode}
+                        <Inspector library={songsTab} />
+                    {/if}
                 {:else if page === "edit"}
                     {#if $activeEdit.type === "media" || $activeEdit.type === "camera"}
                         <LazyLoad component={() => import("./components/edit/MediaTools.svelte")} show={$activeEdit.type === "media" || $activeEdit.type === "camera"} />

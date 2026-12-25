@@ -375,7 +375,7 @@
         </div>
     </div>
 
-    <div class="content">
+    <div class="content" class:folded={height <= minHeight}>
         <Resizeable id="leftPanelDrawer">
             <div class="ew-left-pane">
                 <div class="ew-search-box">
@@ -391,7 +391,7 @@
         <Content id={$activeDrawerTab} bind:searchValue bind:firstMatch />
     </div>
 
-    <div class="ew-drawer-footer">
+    <div class="ew-drawer-footer" class:folded={height <= minHeight}>
         <span class="ew-footer-spacer" />
         <span class="ew-footer-count">{itemCountLabel}</span>
         <button type="button" class="ew-footer-toggle" title="Toggle list / grid view" on:click={toggleGridList}>
@@ -401,6 +401,11 @@
 </section>
 
 <style>
+    .content.folded,
+    .ew-drawer-footer.folded {
+        display: none;
+    }
+
     section {
         display: flex;
         flex-direction: column;
@@ -445,7 +450,7 @@
         padding: 0 14px;
         height: 100%;
         border: none;
-        border-right: 1px solid #262626;
+        border-right: 1px solid var(--primary-lighter);
         background: transparent;
         color: #bdbdbd;
         font-size: 12px;
@@ -461,7 +466,7 @@
         background-color: #4f4f4f;
         color: #ffffff;
         font-weight: 600;
-        box-shadow: inset 0 -2px 0 #3b82f6;
+        box-shadow: inset 0 -2px 0 var(--secondary);
     }
 
     .ew-tab-actions {
@@ -535,7 +540,7 @@
         flex-direction: column;
         flex: 1;
         min-height: 0;
-        background-color: #262626;
+        background-color: var(--primary-lighter);
         border-right: 1px solid var(--primary-darkest);
     }
     .ew-search-box {

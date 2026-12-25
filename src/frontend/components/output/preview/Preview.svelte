@@ -351,6 +351,12 @@
 </div>
 
 <style>
+    /* 0.8: the live screen and its controls come first, the list of its slides last */
+    #previewArea.ew-live .ew-live-slides {
+        order: 10;
+        min-height: 0; /* the list gives up its space before the controls do */
+    }
+
     .main {
         /* max-height: 50%; */
         flex: 1;
@@ -401,7 +407,7 @@
         max-height: 260px;
         overflow-y: auto;
         padding: 8px;
-        background-color: #242424;
+        background-color: var(--primary-darker);
     }
     .ew-live-grid {
         display: grid;

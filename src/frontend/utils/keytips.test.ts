@@ -17,7 +17,7 @@ describe("keys shown in tooltips", () => {
     it("every default key is handled", () => {
         const preview = block("previewShortcuts")
         for (const [id, action] of Object.entries(ACTIONS) as [ActionId, { def: string; click?: boolean }][]) {
-            if (action.click) expect(read("components/main/Top.svelte"), id).toContain(`data-action="${id}"`)
+            if (action.click) expect(read("components/main/Top.svelte") + read("components/output/LiveTransport.svelte"), id).toContain(`data-action="${id}"`)
             else if (action.def === "Space") expect(preview).toContain('" ": (')
             else if (action.def.startsWith("F")) expect(preview + block("keys"), id).toMatch(new RegExp(`\\b${action.def}:`))
             else if (id === "quickSearch") expect(read("components/quicksearch/QuickSearch.svelte")).toMatch(/key === "g"/)

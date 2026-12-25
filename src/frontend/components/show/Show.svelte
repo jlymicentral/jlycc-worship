@@ -4,7 +4,6 @@
     import Capture from "../drawer/live/Capture.svelte"
     import NdiStream from "../drawer/live/NDIStream.svelte"
     import { createGlobalTimerFromLocalTimer } from "../drawer/timers/timers"
-    import { getSlideText } from "../edit/scripts/textStyle"
     import { getLayoutRef } from "../helpers/show"
     import { updateOut } from "../helpers/showActions"
     import Icon from "../helpers/Icon.svelte"
@@ -76,7 +75,7 @@
     $: clampedPreviewIndex = previewCount > 0 ? Math.min(previewIndex, previewCount - 1) : 0
     $: activeSlideId = activeLayoutSlides[clampedPreviewIndex]?.id || previewRef[clampedPreviewIndex]?.id || ""
     $: previewSlideData = isShowItem && activeSlideId ? currentShow?.slides?.[activeSlideId] : null
-    $: previewSlideText = previewSlideData ? getSlideText(previewSlideData) : ""
+    $: previewSlideText = previewSlideData ? (previewSlideData.items || []).flatMap((item) => (item.lines || []).map((line) => (line.text || []).map((t) => t.value).join(""))).join("\n") : ""
     $: previewHeaderTitle = show ? `Preview - ${currentShow?.name || show.name || "Item"}` : "Preview"
 
     function previewPrev() {

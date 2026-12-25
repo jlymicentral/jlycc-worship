@@ -244,7 +244,7 @@
     .ew-sidebar {
         width: 220px;
         min-width: 180px;
-        background: #262626;
+        background: var(--primary);
         border-right: 1px solid var(--primary-darkest);
         display: flex;
         flex-direction: column;

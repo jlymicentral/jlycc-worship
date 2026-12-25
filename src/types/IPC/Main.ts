@@ -1,4 +1,4 @@
-import type { AiApp } from "../AiApp"
+import type { AiApp, AiSongResult } from "../AiApp"
 import type { DefaultBackground } from "../DefaultBackground"
 import type { AiCliStatus } from "../../electron/aiCliLogic"
 import type { Display } from "electron"
@@ -142,6 +142,7 @@ export enum Main {
     AI_CLI_CONNECT = "AI_CLI_CONNECT",
     AI_CLI_DISCONNECT = "AI_CLI_DISCONNECT",
     AI_CLI_DECLINE = "AI_CLI_DECLINE",
+    AI_FIND_SONG = "AI_FIND_SONG",
     API_TRIGGER = "API_TRIGGER",
     EMIT_OSC = "EMIT_OSC",
     CHAT_RESPONSE = "CHAT_RESPONSE",
@@ -291,6 +292,7 @@ export interface MainSendPayloads {
     [Main.AI_CLI_CONNECT]: { url: string; key: string; apiWasOff: boolean }
     [Main.AI_CLI_DISCONNECT]: undefined
     [Main.AI_CLI_DECLINE]: undefined
+    [Main.AI_FIND_SONG]: { query: string }
     [Main.API_TRIGGER]: { action: string; returnId: string; data: any }
     [Main.EMIT_OSC]: { signal: any; data: any }
     [Main.CHAT_RESPONSE]: ChatResponse
@@ -384,6 +386,7 @@ export interface MainReturnPayloads {
     [Main.AI_CLI_CONNECT]: Promise<boolean>
     [Main.AI_CLI_DISCONNECT]: Promise<{ ok: boolean; apiWasOff: boolean }>
     [Main.AI_CLI_DECLINE]: void
+    [Main.AI_FIND_SONG]: Promise<AiSongResult>
     [Main.CHECK_RAM_USAGE]: { total: number; free: number; performanceMode: boolean }
     ///
     // [Main.SAVE]: { closeWhenFinished: boolean; customTriggers: any } | Promise<void>

@@ -5,7 +5,7 @@
     import { newToast } from "../../utils/common"
     import { slide } from "svelte/transition"
     import { hasAlertsUpdate } from "../../../electron/updateLogic"
-    import { activeEdit, activePage, activePopup, activeProfile, activeProject, activeShow, cloudUsers, dictionary, disabledServers, outLocked, outputDisplay, outputs, profiles, projects, projectView, quickSearchActive, saved, settingsTab, showRecentlyUsedProjects, shows } from "../../stores"
+    import { activeEdit, activePage, activePopup, activeProfile, activeProject, activeShow, cloudUsers, dictionary, disabledServers, outLocked, outputDisplay, outputs, profiles, projects, projectView, quickSearchActive, saved, settingsTab, showRecentlyUsedProjects } from "../../stores"
     import { listenUpdateStatus, updateStatus } from "../../utils/updateStatus"
     import { getCloudUsers } from "../../utils/cloudSync"
     import { translateText } from "../../utils/language"
@@ -213,8 +213,8 @@
 
     <div class="tb-divider" />
 
-    <button class="tb-btn" data-title="Undo [Ctrl+Z]" on:click={() => undo()}><LineIcon id="undo" /></button>
-    <button class="tb-btn" data-title="Redo [Ctrl+Y]" on:click={() => redo()}><LineIcon id="redo" /></button>
+    <button class="tb-btn" data-title="Undo" on:click={() => undo()}><LineIcon id="undo" /></button>
+    <button class="tb-btn" data-title="Redo" on:click={() => redo()}><LineIcon id="redo" /></button>
     <button class="tb-btn" class:active={$outLocked} aria-pressed={$outLocked} data-title="Lock outputs" on:click={() => outLocked.set(!$outLocked)}><LineIcon id={$outLocked ? "lock" : "unlock"} /></button>
     <!-- class "menus": pressing these keeps the current selection -->
     <button class="tb-btn menus" data-title="Options for the item you clicked last (same as right-click)" on:click|stopPropagation={(e) => handleOptions(e.currentTarget)}><LineIcon id="options" /></button>

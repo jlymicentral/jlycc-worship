@@ -10,7 +10,8 @@ import { Main } from "../../types/IPC/Main"
 import { ToMain } from "../../types/IPC/ToMain"
 import type { ErrorLog, LyricSearchResult, OS } from "../../types/Main"
 import { aiApps } from "../utils/aiApps"
-import { AiCli, stableMcp } from "../utils/aiCli"
+import { AiCli, stableMcp, findClaude } from "../utils/aiCli"
+import { findSong } from "../utils/aiSong"
 import { completeLLM, fetchProviderModels } from "../ai/llm/llmProviders"
 import { setAiKey } from "../ai/setup/aiKeys"
 import { aiHandleLocalSetup, LocalModelManager } from "../ai/setup/LocalModelManager"
@@ -206,6 +207,7 @@ export const mainResponses: MainResponses = {
     [Main.AI_CLI_CONNECT]: ({ url, key, apiWasOff }) => aiCli().connect({ ...stableMcp(mcpScriptPath(), app.getPath("userData")), url, key }, apiWasOff),
     [Main.AI_CLI_DISCONNECT]: () => aiCli().disconnect(),
     [Main.AI_CLI_DECLINE]: () => aiCli().decline(),
+    [Main.AI_FIND_SONG]: ({ query }) => findSong(findClaude(), String(query || "")),
     [Main.API_TRIGGER]: (data) => apiReturnData(data),
     [Main.EMIT_OSC]: (data) => emitOSC(data),
     // CHAT
