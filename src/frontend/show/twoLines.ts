@@ -109,6 +109,12 @@ export function twoLineShow(input: Show, makeId: () => string = () => uid()) {
     }
 }
 
+/** A new show on the plain default gets the song look, so it must not start with another one. */
+export function takesSongLook(show: Show, categories: Categories) {
+    const template = show.settings?.template
+    return (!template || template === "default" || template === SONG_TEMPLATE) && isSongShow(show, categories, true)
+}
+
 /** A newly made or foreign-format imported show. quickLyrics: typed or pasted as a song, so no category needed. */
 export function prepareSongShow(input: Show, categories: Categories, quickLyrics = false): Show {
     if (input.locked || !isSongShow(input, categories, quickLyrics || undefined)) return input

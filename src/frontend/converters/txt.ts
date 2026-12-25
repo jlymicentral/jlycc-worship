@@ -10,7 +10,7 @@ import { checkName, getCustomMetadata, getLabelId } from "../components/helpers/
 import { _show } from "../components/helpers/shows"
 import { linesToTextboxes } from "../components/show/formatTextEditor"
 import { VIRTUAL_BREAK_CHAR } from "../show/slides"
-import { prepareSongShow } from "../show/twoLines"
+import { prepareSongShow, takesSongLook } from "../show/twoLines"
 import { activePopup, activeProject, activeShow, alertMessage, categories, dictionary, drawerTabsData, formatNewShow, groups, special, splitLines } from "../stores"
 import { translateText } from "../utils/language"
 import { setTempShows } from "./importHelpers"
@@ -142,7 +142,7 @@ export function convertText({ id = "", name = "", origin = "", category = null, 
     let show: Show = new ShowObj(false, category, layoutID)
     if (origin) show.origin = origin
     // , existingSlides
-    const { slides, layouts } = createSlides(labeled, noFormatting, autoGroups)
+    const { slides, layouts } = createSlides(labeled, noFormatting, autoGroups, takesSongLook(show, get(categories)))
 
     // if (onlySlides) return { slides, layouts }
 
@@ -423,7 +423,7 @@ function insertChordsIntoLyrics(chordLine: string, lyricLine: string): string {
 
 // TODO: this sometimes splits all slides up with no children (when adding [group])
 // , existingSlides = {}
-function createSlides(labeled: { type: string; text: string }[], noFormatting: boolean, autoGroups: boolean) {
+function createSlides(labeled: { type: string; text: string }[], noFormatting: boolean, autoGroups: boolean, songLook: boolean) {
     const slides: { [key: string]: Slide } = {}
     const layouts: SlideData[] = []
 
@@ -523,8 +523,10 @@ function createSlides(labeled: { type: string; text: string }[], noFormatting: b
             let items: Item[] = linesToItems(lines)
             if (!items.length) return
 
+            // the song look replaces the textbox placeholder style (prepareSongShow fills it in)
+            if (songLook) items.forEach((item) => item.lines?.forEach((line) => line.text?.[0] && (line.text[0].style = "")))
             // get active show
-            if (_show().get()) {
+            else if (_show().get()) {
                 const activeItems = clone(_show().slides().items().get()[0])
 
                 // replace values
