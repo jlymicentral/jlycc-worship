@@ -1,11 +1,21 @@
 import { io } from "socket.io-client"
-import { _get, _update } from "./stores"
+import { watchLink } from "../../common/util/link"
+import { _get, _set, _update, online } from "./stores"
 import { receiver, ReceiverKey } from "./receiver"
 
 const socket = io()
+const link = watchLink(socket, (value) => online.set(value))
 let id: string = ""
 
 export function initSocket() {
+    // signed out by the computer (new password, or the connection was restarted)
+    socket.on("disconnect", (reason) => {
+        if (reason !== "io server disconnect" || !_get("isConnected")) return
+
+        _set("isConnected", false)
+        setTimeout(() => socket.connect(), 1500)
+    })
+
     socket.on("connect", () => {
         id = socket.id || ""
         console.log("Connected with id:", id)
@@ -39,4 +49,4 @@ export function initSocket() {
     })
 }
 
-export const send = (channel: string, data: any = null) => socket.emit("REMOTE", { id, channel, data })
+export const send = (channel: string, data: any = null) => link.send("REMOTE", { id, channel, data })

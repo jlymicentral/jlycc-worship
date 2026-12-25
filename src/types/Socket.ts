@@ -22,6 +22,7 @@ type ClientChannels = "API" | "CONNECTION" | "DISCONNECT" | "ERROR" | "DATA" | "
 export interface ServerData {
     enabled?: boolean
     password?: string
+    pin?: string // Preacher view
 
     outputId?: string
     sendAudio?: boolean

@@ -8,11 +8,11 @@ export function viewCards(host: string, { disabled, data, ports }: Settings) {
         {
             id: "controller",
             name: "Preacher view",
-            help: "Scan on the preacher's tablet: current and next slide, Previous, Next, Clear.",
+            help: "Open in the tablet's web browser (the old Android app does not work with this version). Current and next slide, Previous, Next, Clear.",
             url: url("controller", 5512),
             on: disabled.controller === false,
-            password: "No password",
-            warning: "Anyone on this Wi-Fi can use it, and it moves whatever is live on screen."
+            password: data.controller?.pin ? `PIN: ${data.controller.pin}` : "",
+            warning: ""
         },
         {
             id: "remote",

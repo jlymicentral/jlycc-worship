@@ -1,4 +1,5 @@
 import { get } from "svelte/store"
+import { initPreacher, preacherHeld } from "./preacher"
 import { CONTROLLER, OUTPUT, REMOTE, STAGE } from "../../types/Channels"
 import { AudioPlayer } from "../audio/audioPlayer"
 import { midiInListen } from "../components/actions/midi"
@@ -75,6 +76,7 @@ import { send } from "./request"
 import { arrayToObject, eachConnection, filterObjectArray, sendData, timedout } from "./sendData"
 
 export function storeSubscriber() {
+    initPreacher()
     shows.subscribe(async (data) => {
         if (await hasNewerUpdate("LISTENER_SHOWS", 800)) return
 
@@ -412,6 +414,9 @@ export function storeSubscriber() {
     failSafeActive.subscribe(() => publishFailSafe((keys, data) => send(OUTPUT, keys, data)))
     blackoutActive.subscribe(() => {
         publishBlackout((keys, data) => send(OUTPUT, keys, data))
+        if (Object.keys(get(connections).CONTROLLER || {}).length) sendData(CONTROLLER, { channel: "GET_OUTPUT_ID" })
+    })
+    preacherHeld.subscribe(() => {
         if (Object.keys(get(connections).CONTROLLER || {}).length) sendData(CONTROLLER, { channel: "GET_OUTPUT_ID" })
     })
     stageMessage.subscribe(() => publishStageMessage((keys, data) => send(OUTPUT, keys, data)))

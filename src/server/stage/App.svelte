@@ -6,7 +6,8 @@
     import Slide from "./components/Slide.svelte"
     import TtsSettings from "./components/TtsSettings.svelte"
     import { openLayout, translate } from "./util/helpers"
-    import { initSocket } from "./util/socket"
+    import OfflineBar from "../common/util/OfflineBar.svelte"
+    import { initSocket, online } from "./util/socket"
     import { _set, dictionary, errors, layouts, output, passwordRequiredLayout, selectedLayout, stageLayout } from "./util/stores"
     import { getCurrentSlideText, speakText, stopSpeech } from "./util/tts"
 
@@ -112,6 +113,8 @@
         }
     }
 </script>
+
+{#if !$online}<OfflineBar />{/if}
 
 <svelte:window on:click={click} />
 

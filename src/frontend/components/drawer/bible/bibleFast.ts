@@ -99,6 +99,17 @@ export async function bibleFastStep(direction: 1 | -1, instant = false) {
     await show(next, bibleFastGoesLive(), instant)
 }
 
+// Preacher view: the verse before or after the one on screen, live; false at either end of the chapter
+export async function bibleFastStepLive(active: Parameters<typeof bibleFastSync>[0], direction: 1 | -1) {
+    if (!bibleFastSync(active) || !current) return false
+
+    const next = stepVerse(current, direction, await lastVerseOf(current))
+    if (next.verses[0] === current.verses[direction === 1 ? current.verses.length - 1 : 0]) return false
+
+    await show(next, true)
+    return true
+}
+
 // every verse of the installed Bibles, for matching quoted text; null when the set of Bibles has not changed
 export async function bibleFastAllVerses(known: string): Promise<{ ids: string; list: QuoteVerse[] } | null> {
     await ensureBundledBibles()

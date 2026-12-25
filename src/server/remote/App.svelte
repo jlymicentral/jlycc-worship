@@ -1,11 +1,12 @@
 <script lang="ts">
     import Center from "../common/components/Center.svelte"
+    import OfflineBar from "../common/util/OfflineBar.svelte"
     import Error from "../common/components/Error.svelte"
     import Auth from "./components/Auth.svelte"
     import Main from "./components/Main.svelte"
     import { translate } from "./util/helpers"
     import { initSocket } from "./util/socket"
-    import { dictionary, errors, isConnected, password } from "./util/stores"
+    import { dictionary, errors, isConnected, online, password } from "./util/stores"
 
     initSocket()
 
@@ -16,6 +17,7 @@
 <Error errors={$errors} />
 
 <div class="view-name">Operator view</div>
+{#if !$online}<OfflineBar />{/if}
 
 {#if $isConnected}
     <Main />

@@ -34,6 +34,16 @@ export class OutputHelper {
         })
     }
 
+    // Preacher view: step inside the show that is live, never on to another item
+    static stepWithinShow(outputId: string, next: boolean) {
+        const current: OutSlide | null = (get(outputs)[outputId]?.out?.slide as OutSlide) || null
+        const target = this.getSubsequent(outputId, current, next)
+        if (!target) return false
+
+        this.playSlide(outputId, target)
+        return true
+    }
+
     // play next slide or item in project
     // continue from outputted, or play active
     static advanceOutput(outputId: string, triggerKey: string = "", options: { slideLayers?: boolean; playNext?: boolean } = {}) {

@@ -7,11 +7,10 @@ import { Server, type Socket } from "socket.io"
 import type { Main, MainSendPayloads } from "../types/IPC/Main"
 import type { Message, ServerData } from "../types/Socket"
 import { getNowPlayingMediaPath } from "./audio/nowPlaying"
-import { CaptureHelper } from "./capture/CaptureHelper"
 import { publishPort, unpublishPorts } from "./data/bonjour"
 import { toApp } from "./index"
-import { OutputHelper } from "./output/OutputHelper"
 import { doesPathExist } from "./utils/files"
+import { createGate, secretOf, type GateSocket } from "./utils/serverAuth"
 
 type ServerName = "REMOTE" | "STAGE" | "CONTROLLER" | "OUTPUT_STREAM"
 interface ServerValues {
@@ -38,6 +37,12 @@ const ioServers: { [key in ServerName]?: Server } = {}
 // declared before createServers() below, which resets it when the STAGE server instance is (re)created
 const STAGE_STREAM_SUBSCRIPTION_TTL = 10000
 let stageStreamSubscribers: { [socketId: string]: number } = {} // socketId: expiry time
+
+// pages with a password or PIN only hear from the app once they are in
+const AUTHED_ROOM = "authed"
+const isGated = (id: ServerName) => id === "REMOTE" || id === "CONTROLLER"
+const gate = createGate()
+const TICK_MS = 2000
 
 createServers()
 function createServers() {
@@ -75,6 +80,10 @@ function createServerInstance(id: ServerName) {
 
     const io = new Server(server)
 
+    // the pages show "offline" without it, and send it back so late taps can be told apart
+    const tick = setInterval(() => io.emit("TICK", Date.now()), TICK_MS)
+    server.once("close", () => clearInterval(tick))
+
     servers[id] = {
         ...servers[id],
         port: serverPorts[id],
@@ -105,6 +114,7 @@ function registerIpcBridge(id: ServerName) {
         const io = ioServers[id]
         if (!io) return
         if (msg?.id) io.to(msg.id).emit(id, msg)
+        else if (isGated(id)) io.to(AUTHED_ROOM).emit(id, msg)
         else io.emit(id, msg)
     })
 }
@@ -148,7 +158,10 @@ export async function startServers({ ports, max, disabled, data }: MainSendPaylo
 export function updateServerData(data: { [key: string]: ServerData }) {
     const serverList = Object.keys(servers) as ServerName[]
     serverList.forEach((id: ServerName) => {
+        const before = secretOf(id, servers[id]!.data)
         servers[id]!.data = data[id.toLowerCase()] || {}
+        // a new password or PIN signs everyone out
+        if (secretOf(id, servers[id]!.data) !== before) ioServers[id]?.disconnectSockets(true)
     })
 }
 
@@ -183,7 +196,8 @@ export function toServer(id: ServerName, msg: any) {
         responded[msg.data.id] = false
     }
 
-    ioServers[id]?.emit(id, msg)
+    const io = ioServers[id]
+    if (io) (isGated(id) ? io.to(AUTHED_ROOM) : io).emit(id, msg)
 }
 
 export function getConnections(id: ServerName) {
@@ -208,8 +222,6 @@ export function toStageStreamSubscribers(msg: any) {
 
 // FUNCTIONS
 
-let controllerThumbAt: { [outputId: string]: number } = {}
-
 function initialize(id: ServerName, socket: Socket) {
     const name: string = getOS(socket.handshake.headers["user-agent"] || "")
     toApp(id, { channel: "CONNECTION", id: socket.id, data: { name } })
@@ -218,29 +230,25 @@ function initialize(id: ServerName, socket: Socket) {
     // reset with new connection
     if (id === "OUTPUT_STREAM") responded = {}
 
+    socket.emit("TICK", Date.now())
+    const door: GateSocket = { ip: socket.handshake.address, authed: false }
+    // an open remote (no password) hears everything from the start
+    if (id === "REMOTE" && !secretOf(id, servers[id]!.data)) socket.join(AUTHED_ROOM)
+
     // SEND DATA FROM CLIENT TO APP
     socket.on(id, async (msg: Message) => {
+        if (!msg || typeof msg !== "object") return
+
+        if (isGated(id)) {
+            const { forward, reply } = gate(id as "REMOTE" | "CONTROLLER", msg, door, secretOf(id, servers[id]!.data))
+            if (door.authed) socket.join(AUTHED_ROOM)
+            if (reply) socket.emit(id, reply)
+            if (!forward) return
+        }
+
         if (msg.channel === "STREAM_DONE") {
             responded[msg.data.id] = true
-        } else if (msg.channel === "OUTPUT_FRAME") {
-            const outputId = msg.data.outputId
-            const window = OutputHelper.getOutput(outputId)?.window
-            if (!window || window.isDestroyed()) return
-
-            const minInterval = msg.data.drawing ? 120 : 700
-            if (Date.now() - (controllerThumbAt[outputId] || 0) < minInterval) return
-            controllerThumbAt[outputId] = Date.now()
-
-            // the capture worker encodes the thumbnail; only an output it is not capturing is captured here
-            CaptureHelper.Transmitter.requestControllerThumbnail(outputId)
-            if (OutputHelper.Lifecycle.isOffMainActive(outputId)) return
-
-            const frame = await CaptureHelper.captureBase64Frame(window)
-            if (window.isDestroyed()) return
-
-            const bounds = window.getBounds()
-            toServer(id, { channel: "OUTPUT_FRAME", data: { frame, width: bounds.width, height: bounds.height } })
-        } else if (msg && typeof msg === "object") {
+        } else {
             if (id === "STAGE") updateStageStreamSubscription(socket.id, msg.channel)
             toApp(id, { ...msg, id: socket.id })
         }

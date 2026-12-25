@@ -43,7 +43,11 @@ export const receiver = {
     },
     ERROR: (data: any) => {
         const key = data?.key || ""
-        if (key === "wrongPass") {
+        if (key === "locked") {
+            setError("Too many wrong tries. Wait one minute.")
+            localStorage.removeItem("password")
+            _update("password", "required", true)
+        } else if (key === "wrongPass") {
             setError(translate("remote.wrong_password"))
             localStorage.removeItem("password")
             _update("password", "required", true)

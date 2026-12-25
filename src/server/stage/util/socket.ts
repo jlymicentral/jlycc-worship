@@ -1,8 +1,12 @@
 import { io } from "socket.io-client"
+import { writable } from "svelte/store"
 import { uid } from "uid"
+import { watchLink } from "../../common/util/link"
 import { receiver, type ReceiverKey } from "./receiver"
 
 const socket = io()
+export const online = writable(true)
+watchLink(socket, (value) => online.set(value))
 let id: string = ""
 
 export function initSocket() {
@@ -23,7 +27,7 @@ export function initSocket() {
     })
 }
 
-export const send = (channel: string, data: any = null) => socket.emit("STAGE", { id, channel, data })
+export const send = (channel: string, data: any = null) => (socket.connected ? socket.emit("STAGE", { id, channel, data }) : null)
 
 const requestChannels = ["get_dynamic_value"]
 

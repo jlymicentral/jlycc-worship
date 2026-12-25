@@ -176,6 +176,10 @@
             {/if}
         {/if}
 
+        {#if id === "controller" && $serverData?.controller?.pin}
+            <p style="padding-top: 10px;font-size: 0.9em;">PIN: <b>{$serverData.controller.pin}</b></p>
+        {/if}
+
         {#if id === "remote" && $serverData?.remote?.password}
             <p style="padding-top: 10px;font-size: 0.9em;"><T id="remote.password" />: <b>{$serverData.remote.password}</b></p>
         {:else if id === "companion" && $serverData?.companion?.password}

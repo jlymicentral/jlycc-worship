@@ -1,66 +1,17 @@
 import { get } from "svelte/store"
 import type { Item, Slide } from "../../types/Show"
-import { ensureDrawSettings } from "../components/draw/drawSettings"
 import { getItemText } from "../components/edit/scripts/textStyle"
-import { getFirstActiveOutput, getFirstOutput, getOutputResolution } from "../components/helpers/output"
-import { OutputHelper } from "../components/helpers/OutputHelper"
 import { _show } from "../components/helpers/shows"
-import { clearAll, clearSlide } from "../components/output/clear"
+import { getFirstActiveOutput, getFirstOutput } from "../components/helpers/output"
 import { blackoutActive } from "../components/output/failSafe"
-import { outputs, overlays, paintCache, serverData, showsCache, version } from "../stores"
-import { draw, drawSettings, drawTool } from "./../stores"
+import { outputs, overlays, serverData, showsCache, version } from "../stores"
+import { preacherAction, preacherBlock } from "./preacher"
 
-let justCleared: NodeJS.Timeout | null = null
+// the door (PIN, lockout, late taps) is checked in electron/servers.ts before anything arrives here
 export const receiveCONTROLLER = {
-    ACTION: ({ data }) => {
-        const actions = {
-            next: () => OutputHelper.advanceOutputs("next"),
-            previous: () => OutputHelper.advanceOutputs("previous"),
-            clear: () => {
-                if (justCleared) {
-                    clearTimeout(justCleared)
-                    justCleared = null
-                    clearAll()
-                    return
-                }
-
-                clearSlide()
-                justCleared = setTimeout(() => (justCleared = null), 2000)
-            },
-            clear_painting: () => clearPainting()
-        }
-
-        if (actions[data.id]) actions[data.id]()
-
-        if (data.id !== "clear" && justCleared) {
-            clearTimeout(justCleared)
-            justCleared = null
-        }
-    },
-    FOCUS: ({ data }) => {
-        if (!data.offset) {
-            draw.set(null)
-            if (data.tool !== undefined) drawTool.set(data.tool || "focus")
-            return
-        }
-
-        const outputId = getFirstActiveOutput()?.id || ""
-        const resolution = getOutputResolution(outputId, get(outputs), true)
-        data.offset.x *= resolution.width
-        data.offset.y *= resolution.height
-
-        const tool = data.tool || "focus"
-        ensureDrawSettings(tool)
-        const settings = get(drawSettings)[tool]
-        if (settings && (tool === "pointer" || tool === "focus")) {
-            data.offset.x -= settings.size / 2
-            data.offset.y -= settings.size / 2
-        }
-
-        draw.set(data.offset)
-        drawTool.set(tool)
-
-        if (tool === "paint") paintCache.set([{ x: 0, y: 0, size: 0, color: "#ffffff" }])
+    ACTION: async (msg: any) => {
+        const notice = await preacherAction(msg.data?.id)
+        return { id: msg.id, channel: "GET_OUTPUT_ID", data: { ...getControllerState(), notice } }
     },
     GET_OUTPUT_ID: () => {
         return { channel: "GET_OUTPUT_ID", data: getControllerState() }
@@ -148,24 +99,9 @@ export function getControllerState() {
         slideIndex,
         slideTotal,
         slideText,
-        nextSlideText
+        nextSlideText,
+        blocked: preacherBlock()
     }
-}
-
-function clearPainting() {
-    paintCache.set([])
-
-    drawSettings.update((a) => {
-        if (!a.paint) a.paint = { color: "#ffffff", size: 10, threed: false, dots: false, hold: true }
-        a.paint.clear = true
-        return a
-    })
-    setTimeout(() => {
-        drawSettings.update((a) => {
-            delete a.paint.clear
-            return a
-        })
-    }, 50)
 }
 
 // export async function sendBackgroundToController(outputId: string, updater = get(outputs)) {

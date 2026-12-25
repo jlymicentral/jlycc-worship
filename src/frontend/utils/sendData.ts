@@ -120,7 +120,7 @@ export async function sendData(id: Clients, msg: ClientMessage, check = false) {
         if (msg.data?.channel === "ERROR") msg = { ...msg, channel: "ERROR", data: msg.data?.data }
     } else if (id === CONTROLLER) {
         if (!receiveCONTROLLER[channel]) return console.info("UNKNOWN CHANNEL:", channel)
-        msg = receiveCONTROLLER[channel](msg)
+        msg = await receiveCONTROLLER[channel](msg)
     }
 
     // let ids: string[] = []

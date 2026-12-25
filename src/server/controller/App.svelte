@@ -1,6 +1,8 @@
 <script lang="ts">
     import { io } from "socket.io-client"
     import Icon from "../common/components/Icon.svelte"
+    import OfflineBar from "../common/util/OfflineBar.svelte"
+    import { watchLink } from "../common/util/link"
 
     interface ControllerState {
         outputId: string
@@ -15,6 +17,8 @@
         slideTotal: number
         slideText: string
         nextSlideText: string
+        blocked: string
+        notice?: string
     }
 
     const EMPTY_STATE: ControllerState = {
@@ -29,176 +33,104 @@
         slideIndex: -1,
         slideTotal: 0,
         slideText: "",
-        nextSlideText: ""
+        nextSlideText: "",
+        blocked: ""
     }
 
     let socket = io()
 
     let connected = false
+    let entered = false
+    let pin = ""
+    let pinError = ""
     let state: ControllerState = { ...EMPTY_STATE }
-    let outputId: string = ""
 
+    const link = watchLink(socket, (online) => (connected = online))
+
+    function sendPin(value: string) {
+        pinError = ""
+        pin = value
+        link.send("CONTROLLER", { channel: "PIN", data: value })
+    }
+
+    // after a Wi-Fi drop the controls stay up while the PIN is sent again
     socket.on("connect", () => {
-        connected = true
-        socket.emit("CONTROLLER", { channel: "GET_OUTPUT_ID" })
+        if (localStorage.pin) sendPin(localStorage.pin)
     })
 
-    socket.on("disconnect", () => {
-        connected = false
-    })
+    // signed out by the computer (new PIN, or the connection was restarted)
+    socket.on("disconnect", (reason) => {
+        if (reason !== "io server disconnect") return
 
-    socket.on("connect_error", () => {
-        connected = false
+        entered = false
+        setTimeout(() => socket.connect(), 1500)
     })
-
-    let aspectRatio = 16 / 9
-    let thumbnailBackground: string = ""
 
     socket.on("CONTROLLER", (msg) => {
-        if (msg.channel !== "OUTPUT_FRAME") console.log("MESSAGE:", msg)
         switch (msg.channel) {
-            case "OUTPUT_FRAME":
-                thumbnailBackground = msg.data.frame || ""
-                if (msg.data.width && msg.data.height) aspectRatio = msg.data.width / msg.data.height
-                frameReceived = true
+            case "PIN_OK":
+                entered = true
+                localStorage.pin = pin
+                socket.emit("CONTROLLER", { channel: "GET_OUTPUT_ID" })
+                break
+            case "ERROR":
+                entered = false
+                localStorage.removeItem("pin")
+                if (msg.data?.key === "locked") pinError = "Too many wrong tries. Wait one minute."
+                else if (msg.data?.key === "noPin") pinError = "The computer has no PIN yet. Ask the operator."
+                else if (msg.data?.key === "overLimit") pinError = "Too many devices are connected."
+                else pinError = "Wrong PIN."
                 break
             case "GET_OUTPUT_ID":
-                if (typeof msg.data === "string") {
-                    outputId = msg.data
-                } else if (msg.data && typeof msg.data === "object") {
-                    outputId = msg.data.outputId || ""
-                    state = { ...EMPTY_STATE, ...msg.data }
-                }
+                if (msg.data && typeof msg.data === "object") state = { ...EMPTY_STATE, ...msg.data }
                 break
         }
     })
 
     $: statusChips = [state.live && { id: "live", label: "Live" }, state.black && { id: "black", label: "Black" }, state.logo && { id: "logo", label: "Logo" }, state.cleared && { id: "cleared", label: "Cleared" }].filter(Boolean) as { id: string; label: string }[]
 
-    $: slideCounter = state.slideTotal > 0 && state.slideIndex >= 0 ? `Slide ${state.slideIndex + 1} / ${state.slideTotal}` : ""
-
-    let thumbnailInterval: any = null
-    let frameReceived = true
-    let lastFrameRequest = 0
-    $: {
-        if (thumbnailInterval) {
-            clearInterval(thumbnailInterval)
-            thumbnailInterval = null
-        }
-        if (draw) {
-            requestThumbnail()
-            thumbnailInterval = setInterval(requestThumbnail, mouseDown ? 150 : 800)
-        }
-    }
-
-    function requestThumbnail() {
-        if (!outputId || (!frameReceived && Date.now() - lastFrameRequest < 2000)) return
-        frameReceived = false
-        lastFrameRequest = Date.now()
-        socket.emit("CONTROLLER", { channel: "OUTPUT_FRAME", data: { outputId, drawing: mouseDown } })
-    }
+    $: slideCounter = state.slideTotal > 1 && state.slideIndex >= 0 && state.showTitle !== "Scripture" ? `Slide ${state.slideIndex + 1} / ${state.slideTotal}` : ""
 
     function sendAction(id: string) {
-        socket.emit("CONTROLLER", { channel: "ACTION", data: { id } })
-
-        if (justCleared) {
-            clearTimeout(justCleared)
-            justCleared = null
-        } else if (id === "clear") {
-            justCleared = setTimeout(() => (justCleared = null), 2000)
-        }
+        link.send("CONTROLLER", { channel: "ACTION", data: { id } })
     }
-
-    let justCleared: any = null
-
-    let draw = false
-    let mouseDown = false
-    function mousedown() {
-        mouseDown = true
-    }
-    function mouseup() {
-        if (!mouseDown) return
-        mouseDown = false
-
-        let data: any = { offset: null }
-        if (tool === "Zoom") data.tool = null
-
-        socket.emit("CONTROLLER", {
-            channel: "FOCUS",
-            data
-        })
-    }
-
-    let padElem: HTMLElement | undefined
-    function mousemove(e: any) {
-        if (!mouseDown || !padElem) return
-
-        var elemRect = padElem.getBoundingClientRect()
-        var x = (e.pageX ?? e.targetTouches[0].pageX) - elemRect.left
-        var y = (e.pageY ?? e.targetTouches[0].pageY) - elemRect.top
-
-        let offset = { x: x / elemRect.width, y: y / elemRect.height }
-        offset = {
-            x: Math.max(0, Math.min(offset.x, 1)),
-            y: Math.max(0, Math.min(offset.y, 1))
-        }
-
-        socket.emit("CONTROLLER", {
-            channel: "FOCUS",
-            data: { offset, tool: tool.toLowerCase() }
-        })
-    }
-
-    // swipe navigation on controller pad
-    let swipeStartX = 0
-    let swipeStartY = 0
-    let swipeHandled = false
 
     function onControllerTouchStart(e: TouchEvent) {
-        if (!e.touches.length) return
-        swipeStartX = e.touches[0].clientX
-        swipeStartY = e.touches[0].clientY
-        swipeHandled = false
+        touchStart = { x: e.touches[0].clientX, time: Date.now() }
     }
-
+    let touchStart: { x: number; time: number } | null = null
+    let swiped = false
     function onControllerTouchEnd(e: TouchEvent) {
-        if (!e.changedTouches.length) return
-        const dx = e.changedTouches[0].clientX - swipeStartX
-        const dy = e.changedTouches[0].clientY - swipeStartY
-        if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-            swipeHandled = true
-            sendAction(dx < 0 ? "next" : "previous")
-            setTimeout(() => (swipeHandled = false), 300)
-        }
+        if (!touchStart) return
+        const dx = e.changedTouches[0].clientX - touchStart.x
+        const dt = Date.now() - touchStart.time
+        touchStart = null
+
+        if (Math.abs(dx) < 60 || dt > 600) return
+        swiped = true
+        sendAction(dx < 0 ? "next" : "previous")
+        setTimeout(() => (swiped = false), 50)
     }
 
     function handleControlClick(id: string) {
-        if (swipeHandled) return
+        if (swiped) return
         sendAction(id)
     }
 
-    const tools: string[] = ["Focus", "Pointer", "Zoom", "Particles", "Paint"]
-    let tool = "Focus"
-    function changeTool(e: any) {
-        tool = e.target.value
-    }
-
-    // keyboard shortcuts
     function keydown(e: KeyboardEvent) {
-        // don't trigger shortcuts when typing in an input or textarea
-        if ((e.target as HTMLElement)?.closest("textarea, input, select")) return
+        if (!entered) return
 
-        if (e.key === " " || e.key.startsWith("Arrow") || e.key.startsWith("Page")) e.preventDefault()
-
-        if ([" ", "ArrowRight", "PageDown"].includes(e.key)) sendAction("next")
-        else if (["ArrowLeft", "PageUp"].includes(e.key)) sendAction("previous")
+        if (e.key === "ArrowRight") sendAction("next")
+        else if (e.key === "ArrowLeft") sendAction("previous")
         else if (e.key === "Escape") sendAction("clear")
     }
 
     let windowHeight: number = 0
 </script>
 
-<svelte:window bind:innerHeight={windowHeight} on:keydown={keydown} on:mouseup={mouseup} on:touchend={mouseup} on:mousemove={mousemove} on:touchmove={mousemove} />
+<svelte:window bind:innerHeight={windowHeight} on:keydown={keydown} />
+
+{#if !connected}<OfflineBar />{/if}
 
 <main class="shell" class:compact={windowHeight > 0 && windowHeight < 300}>
     {#if windowHeight === 0 || windowHeight >= 300}
@@ -216,6 +148,7 @@
             </div>
         </header>
 
+        {#if entered}
         <section class="now-showing" aria-label="Now showing">
             <div class="now-header">
                 <span class="now-kicker">Now showing</span>
@@ -242,36 +175,16 @@
             {:else}
                 <p class="empty-state">Nothing live - press Go Live on the computer</p>
             {/if}
+
+            {#if state.notice || state.blocked}
+                <p class="notice" role="status">{state.notice || state.blocked}</p>
+            {/if}
         </section>
+        {/if}
     {/if}
 
     <section class="stage">
-        {#if draw}
-            <div class="draw">
-                <select name="tools" aria-label="Drawing tool" value={tool} on:change={changeTool}>
-                    {#each tools as toolKey}
-                        <option value={toolKey}>{toolKey}</option>
-                    {/each}
-                </select>
-
-                <div bind:this={padElem} class="pad" style="--aspect-ratio: {thumbnailBackground ? aspectRatio : 1}; aspect-ratio: var(--aspect-ratio);" on:mousedown={mousedown} on:touchstart={mousedown}>
-                    {#if thumbnailBackground}
-                        <div class="thumbnail">
-                            <img src={thumbnailBackground} alt="" style="width: 100%;height: 100%;object-fit: fill;opacity: 0.5;" />
-                        </div>
-                    {/if}
-                </div>
-
-                <p class="draw-hint">Draw on the screen with your finger</p>
-
-                {#if tool === "Paint"}
-                    <button class="clear-paint" on:click={() => sendAction("clear_painting")} title="Clear painting" aria-label="Clear painting">
-                        <Icon id="clear" size={1.6} white />
-                        <span>Clear painting</span>
-                    </button>
-                {/if}
-            </div>
-        {:else}
+        {#if entered}
             <div class="controller" on:touchstart={onControllerTouchStart} on:touchend={onControllerTouchEnd}>
                 <button class="quart prev" on:click={() => handleControlClick("previous")} aria-label="Previous slide">
                     <span class="ctrl-inner">
@@ -285,35 +198,20 @@
                         <span class="ctrl-label">Next</span>
                     </span>
                 </button>
-                <button class="center" class:red={justCleared} on:click={() => handleControlClick("clear")} aria-label="Clear output">
+                <button class="center" on:click={() => handleControlClick("clear")} aria-label="Clear output">
                     <Icon id="clear" size={2.8} white />
                     <span class="ctrl-label">Clear</span>
                 </button>
             </div>
+        {:else}
+            <form class="pin" on:submit|preventDefault={(e) => sendPin(String(new FormData(e.currentTarget).get("pin") || "").trim())}>
+                <label for="pin">Enter the PIN shown on the computer (Views button)</label>
+                <input id="pin" name="pin" inputmode="numeric" autocomplete="off" maxlength="6" />
+                <button type="submit">Join</button>
+                {#if pinError}<p class="notice" role="alert">{pinError}</p>{/if}
+            </form>
         {/if}
     </section>
-
-    {#if windowHeight > 0 && windowHeight < 300}
-        <div class="toggle-single">
-            <button on:click={() => (draw = !draw)} title="Toggle draw mode" aria-label="Toggle draw mode">
-                <Icon id={draw ? "pad" : "draw"} size={2} white />
-            </button>
-        </div>
-    {:else}
-        <footer class="bottom">
-            <div class="toggles" role="tablist" aria-label="Controller mode">
-                <button role="tab" aria-selected={!draw} aria-label="Controls" on:click={() => (draw = false)} class="noright" class:active={!draw}>
-                    <Icon id="pad" size={1.6} white={draw === true} />
-                    <span>Controls</span>
-                </button>
-                <button role="tab" aria-selected={draw} aria-label="Draw" on:click={() => (draw = true)} class="noleft" class:active={draw}>
-                    <Icon id="draw" size={1.6} white={draw === false} />
-                    <span>Draw</span>
-                </button>
-            </div>
-            <p class="footer-hint">Tap right half or press Next to advance</p>
-        </footer>
-    {/if}
 </main>
 
 <style>
@@ -641,125 +539,33 @@
         gap: 2px;
     }
 
-    /* draw pad */
-    .draw {
-        width: 100%;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 10px;
-    }
-
-    select {
-        width: 100%;
-        max-width: 320px;
-        padding: 10px 12px;
-        color: var(--text);
-        background-color: var(--primary-darkest);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 8px;
-        text-align: center;
-        font-size: 0.9rem;
+    .notice {
         font-weight: 700;
-        text-transform: uppercase;
-    }
-
-    .pad {
-        height: min(50vw, 34vh, calc(88vw / var(--aspect-ratio, 1)));
-        border-radius: 8px;
-        background-color: var(--primary-darkest);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        touch-action: none;
-        align-self: center;
-        position: relative;
-    }
-
-    .thumbnail {
-        pointer-events: none;
-        position: absolute;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-    }
-
-    .draw-hint {
-        font-size: 0.82rem;
-        color: var(--text-muted);
+        color: #fbbf24;
         text-align: center;
     }
 
-    .clear-paint {
-        padding: 8px 16px;
-        gap: 8px;
-        color: var(--text);
-        font-size: 0.85rem;
-        font-weight: 600;
-    }
-
-    /* bottom tabs & footer */
-    .bottom {
+    .pin {
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 8px;
-    }
-
-    .toggles {
-        width: 100%;
-        display: flex;
-    }
-
-    .toggles button {
-        flex: 1;
-        padding: 12px 10px;
-        color: var(--text);
-        font-size: 0.85rem;
-        font-weight: 600;
-        border-radius: 8px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-        background-color: var(--primary-darker);
-    }
-
-    .toggles button.active {
-        background-color: var(--primary-darkest);
-        box-shadow: inset 0 -2px 0 var(--secondary);
-    }
-
-    .toggles .noleft {
-        border-top-left-radius: 0;
-        border-bottom-left-radius: 0;
-    }
-    .toggles .noright {
-        border-top-right-radius: 0;
-        border-bottom-right-radius: 0;
-    }
-
-    .footer-hint {
-        font-size: 0.76rem;
-        color: var(--text-muted);
+        gap: 14px;
         text-align: center;
     }
-
-    /* compact (< 300px height) */
-    .toggle-single {
-        position: absolute;
-        bottom: 10px;
-        left: 10px;
-        z-index: 10;
+    .pin input {
+        width: 9ch;
+        padding: 10px;
+        font-size: 2rem;
+        text-align: center;
+        color: var(--text);
+        background: var(--primary-darkest);
+        border: 1px solid var(--secondary);
+        border-radius: 8px;
     }
-    .toggle-single button {
-        width: 35px;
-        height: 35px;
-        padding: 5px;
-        border-radius: 5px;
-        background-color: var(--primary-darkest);
-        display: flex;
-        align-items: center;
-        justify-content: center;
+    .pin button {
+        padding: 12px 32px;
+        color: var(--text);
+        font-size: 1.1rem;
     }
 
     button {

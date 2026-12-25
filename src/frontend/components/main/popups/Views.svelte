@@ -4,8 +4,10 @@
     import { Main } from "../../../../types/IPC/Main"
     import { requestMain } from "../../../IPC/main"
     import { disabledServers, os, ports, serverData, special } from "../../../stores"
+    import { handOver, preacherHeld, revoke, setPin } from "../../../utils/preacher"
     import { restartServers } from "../../../utils/restartServers"
     import { viewCards } from "../../../utils/views"
+    import MaterialButton from "../../inputs/MaterialButton.svelte"
     import MaterialToggleSwitch from "../../inputs/MaterialToggleSwitch.svelte"
 
     let ip = ""
@@ -47,6 +49,13 @@
 
             <p><b>{card.password}</b></p>
             {#if card.warning}<p class="warning">{card.warning}</p>{/if}
+
+            {#if card.id === "controller"}
+                <p role="status">{$preacherHeld ? `Preacher can move: ${$preacherHeld.name}` : "Preacher cannot move anything."}</p>
+                <MaterialButton variant="outlined" on:click={handOver}>Hand over what is live</MaterialButton>
+                <MaterialButton variant="outlined" disabled={!$preacherHeld} on:click={revoke}>Revoke control</MaterialButton>
+                <MaterialButton variant="outlined" on:click={() => setPin()}>New PIN (signs tablets out)</MaterialButton>
+            {/if}
         </section>
     {/each}
 </div>
