@@ -36,8 +36,9 @@ export function createCategory(name: string, icon = "song", { isDefault, isArchi
     return id
 }
 
-export function setTempShows(tempShows: { id: string; show: Show }[], options: { suppressFinishedToast?: boolean; keepStyle?: boolean } = {}) {
-    tempShows = tempShows.map((a) => ({ ...a, show: prepareSongShow(a.show, get(categories), options.keepStyle) }))
+export function setTempShows(tempShows: { id: string; show: Show }[], options: { suppressFinishedToast?: boolean; asIs?: boolean } = {}) {
+    // asIs: the operator's own My Worship files stay as exported
+    if (!options.asIs) tempShows = tempShows.map((a) => ({ ...a, show: prepareSongShow(a.show, get(categories)) }))
 
     if (tempShows.length === 1) {
         const selectedIndex = get(activeShow)?.index === undefined ? undefined : get(activeShow)!.index! + 1
@@ -99,7 +100,7 @@ export async function importShow(files: { content: string; name?: string; extens
         tempShows.push({ id, show: { ...show, name: checkName(show.name, id) } })
     }
 
-    setTempShows(tempShows, { keepStyle: true })
+    setTempShows(tempShows, { asIs: true })
 }
 
 /// TEMPLATE ///

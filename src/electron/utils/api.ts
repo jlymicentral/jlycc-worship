@@ -80,11 +80,7 @@ export function isBlockedAction(data: any): boolean {
 }
 
 function resolveOpenApiPath(): string {
-    const candidates = [
-        path.resolve(__dirname, "../../public/openapi.json"),
-        path.resolve(__dirname, "../../../public/openapi.json"),
-        path.join(process.resourcesPath || "", "mcp", "openapi.json")
-    ]
+    const candidates = [path.resolve(__dirname, "../../public/openapi.json"), path.resolve(__dirname, "../../../public/openapi.json"), path.join(process.resourcesPath || "", "mcp", "openapi.json")]
     return candidates.find((p) => p && fs.existsSync(p)) || ""
 }
 
@@ -99,7 +95,10 @@ function getAuthToken(...sources: any[]): string | undefined {
             if (found) return found.toLowerCase().startsWith("bearer ") ? found.slice(7).trim() : found
         } else if (typeof src === "object") {
             const token = src.auth || src.password || src.token || src.key || src.apiKey || src.authKey || src.authorization || src["x-api-key"]
-            if (token) return String(token).replace(/^bearer\s+/i, "").trim()
+            if (token)
+                return String(token)
+                    .replace(/^bearer\s+/i, "")
+                    .trim()
         }
     }
 
@@ -186,7 +185,7 @@ function connected(socket: Socket) {
 
         socket.join(AUTH_ROOM)
 
-        const ai = aiName(socket.handshake.headers, parsedData, socket.handshake.auth)
+        const ai = aiName(socket.handshake.headers, socket.handshake.auth, parsedData)
         if (parsedData.isVariable) {
             const access = ai === null ? "" : aiApps.check(ai, "get_dynamic_value")
             if (typeof access !== "string") return safeEmit("data", { status: 403, error: access.refused })
@@ -356,7 +355,8 @@ function startOSC(PORT: number, bindHost = "127.0.0.1") {
         const returnData = await receivedData(payload, (a: string) => console.info(`OSC: ${a}`), aiName({}, payload))
         if (!returnData) return
 
-        const message = new OSC.Message(msg.address, returnData)
+        // osc-js only takes plain values (a refusal is an object)
+        const message = new OSC.Message(msg.address, typeof returnData === "object" ? JSON.stringify(returnData) : returnData)
         osc.send(message)
     }
     osc.on("/myworship/*", onOscMessage)

@@ -1,4 +1,6 @@
+import dgram from "dgram"
 import fs from "fs"
+import OSC from "osc-js"
 import os from "os"
 import path from "path"
 import { afterAll, describe, expect, it, vi } from "vitest"
@@ -78,6 +80,9 @@ describe("AI app rule", () => {
         expect(aiName({ "x-myworship-ai": "claude-ai" }, {})).toBe("claude-ai")
         expect(aiName({}, { aiClient: "  bot\u00e9\n " })).toBe("bot")
         expect(aiName({ "x-myworship-ai": "" }, {})).toBe("AI app")
+        // the name fixed at connect time wins over what a single message claims
+        const src = fs.readFileSync(path.join(__dirname, "api.ts"), "utf8")
+        expect(src).toContain("aiName(socket.handshake.headers, socket.handshake.auth, parsedData)")
     })
 })
 
@@ -102,6 +107,29 @@ describe("over REST", () => {
             ])
             expect(aiApps.list().map((a) => a.name)).toEqual(["first", "second"])
         } finally {
+            stopApiListener()
+        }
+    })
+})
+
+describe("over OSC", () => {
+    const port = 20000 + Math.floor(Math.random() * 20000)
+
+    it("answers a refused AI instead of throwing", async () => {
+        const replies: any[] = []
+        const send = vi.spyOn(OSC.prototype, "send").mockImplementation((packet: any) => replies.push(packet))
+        aiApps.check("first", "next_slide")
+        startWebSocketAndRest({ port, password: "pw" })
+        const client = dgram.createSocket("udp4")
+        try {
+            await new Promise((r) => setTimeout(r, 100))
+            const packet = new OSC.Message("/myworship/next_slide", JSON.stringify({ password: "pw", aiClient: "second" })).pack()
+            client.send(Buffer.from(packet), port, "127.0.0.1")
+            await vi.waitFor(() => expect(replies).toHaveLength(1))
+            expect(replies[0].args[0]).toContain("live control")
+        } finally {
+            client.close()
+            send.mockRestore()
             stopApiListener()
         }
     })

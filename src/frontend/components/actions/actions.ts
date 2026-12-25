@@ -13,7 +13,7 @@ import { getLayoutRef } from "../helpers/show"
 import { _show } from "../helpers/shows"
 import { actionData } from "./actionData"
 import type { API_toggle } from "./api"
-import { API_ACTIONS } from "./api"
+import { API_ACTIONS, guardAI } from "./api"
 import { sortByClosestMatch } from "./apiHelper"
 import { convertOldMidiToNewAction } from "./midi"
 
@@ -27,23 +27,23 @@ export function stopAllActionTimeouts() {
     runningActions.set([])
 }
 
-export function runActionId(id: string, source = "action") {
+export function runActionId(id: string, source = "action", aiRole?: "holder" | "setup") {
     const action = get(actions)[id]
     if (!action) return
 
-    runAction({ ...action, id }, { source })
+    runAction({ ...action, id }, { source, aiRole })
 }
 
-export function runActionByName(name: string, source = "action") {
+export function runActionByName(name: string, source = "action", aiRole?: "holder" | "setup") {
     if (name.includes("{")) name = getDynamicValue(name)
     const sortedActions = sortByClosestMatch(keysToID(get(actions)), name)
     if (!sortedActions.length) return
-    runAction(sortedActions[0], { source })
+    runAction(sortedActions[0], { source, aiRole })
 }
 
 const MAX_ACTION_HISTORY_ENTRIES = 200
 const loopPrevention = { actionId: "", count: 0, timeout: null as NodeJS.Timeout | null }
-export async function runAction(action, { midiIndex = -1, slideIndex = -1, outputIds = [] as string[], source = "action" } = {}, isCategoryAction = false) {
+export async function runAction(action, { midiIndex = -1, slideIndex = -1, outputIds = [] as string[], source = "action", aiRole = undefined as "holder" | "setup" | undefined } = {}, isCategoryAction = false) {
     // console.log(action)
     if (!action) return
     action = convertOldMidiToNewAction(action)
@@ -135,6 +135,14 @@ export async function runAction(action, { midiIndex = -1, slideIndex = -1, outpu
         if (actionId === "clear_slide" && !isCategoryAction) {
             // without this slide content might get "stuck", if cleared when transitioning
             await wait(10)
+        }
+
+        if (aiRole) {
+            // checked at this moment: an earlier step or a wait may have changed the screens
+            const allowed = guardAI({ ...triggerData, action: actionId }, aiRole)
+            if (!allowed) return console.warn("AI app: not allowed while this is on screen:", actionId)
+            // an action that runs another action stays guarded
+            if (actionId === "run_action" || actionId === "name_run_action") triggerData = { ...triggerData, aiRole }
         }
 
         await API_ACTIONS[actionId](triggerData, { source })

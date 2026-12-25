@@ -10,7 +10,7 @@ import { AudioPlaylist } from "../../audio/audioPlaylist"
 import { markItemsAsPlayed } from "../../converters/project"
 import { sendMain } from "../../IPC/main"
 import { get } from "svelte/store"
-import { outputs, shows, slideTimelineSpeedMultiplier } from "../../stores"
+import { activeProject, outLocked, outputs, shows, slideTimelineSpeedMultiplier } from "../../stores"
 import { failSafeActive } from "../output/failSafe"
 import { aiGuard } from "./aiGuard"
 import { getChatMessages, receiveChatMessage } from "../chat/chat"
@@ -241,6 +241,8 @@ export type API_rename = { id: string; name: string }
 
 // WIP use these for Stage/Remote..?
 // BC = Integrated to Bitfocus Companion.
+type AiRole = "holder" | "setup"
+
 export const API_ACTIONS = {
     // PROJECT
     id_select_project: (data: API_id) => selectProjectById(data.id),
@@ -417,8 +419,8 @@ export const API_ACTIONS = {
     toggle_log_song_usage: (data: API_toggle_specific) => toggleLogSongUsage(data),
 
     // ACTION
-    name_run_action: (data: API_strval) => runActionByName(data.value, "api"), // BC
-    run_action: (data: API_id) => runActionId(data.id, "api"), // BC
+    name_run_action: (data: API_strval & { aiRole?: AiRole }) => runActionByName(data.value, "api", data.aiRole), // BC
+    run_action: (data: API_id & { aiRole?: AiRole }) => runActionId(data.id, "api", data.aiRole), // BC
     toggle_action: (data: API_toggle) => toggleAction(data),
 
     // ADD
@@ -504,19 +506,32 @@ export const API_ACTIONS = {
 
 /// RECEIVER / SENDER ///
 
+export function guardAI(data: any, role: "holder" | "setup") {
+    const list = Object.entries(get(outputs))
+    return aiGuard(data, role, {
+        shows: get(shows),
+        liveShows: list.map(([, o]) => o.out?.slide?.id || ""),
+        failSafe: get(failSafeActive),
+        locked: get(outLocked),
+        lockedOutputs: list.filter(([, o]) => o.enabled && o.active === false).map(([id]) => id)
+    })
+}
+
 export async function triggerAction(data: API) {
     // Open Sound Control format
     if (data.action.startsWith("/")) data = oscToAPI(data)
 
     // set by the main process on commands from an AI app
-    const { aiRole, ...command } = data as API & { aiRole?: "holder" | "setup" }
+    const { aiRole, ...command } = data as API & { aiRole?: AiRole }
     data = command
     if (aiRole) {
-        const list = Object.values(get(outputs))
-        const screen = { shows: get(shows), liveShows: list.map((o) => o.out?.slide?.id || ""), failSafe: get(failSafeActive), locked: list.some((o) => o.active && o.out?.locked) }
-        data = aiGuard(data, aiRole, screen)
+        data = guardAI(data, aiRole)
         if (!data) return console.warn("AI app: not allowed while this is on screen:", command.action)
+        // saved actions are checked again step by step
+        if (data.action === "run_action" || data.action === "name_run_action") data = { ...data, aiRole } as API
     }
+    // setting up must not switch what the operator is looking at
+    const operatorProject = aiRole === "setup" ? get(activeProject) : undefined
 
     const id = data.action
 
@@ -528,6 +543,7 @@ export async function triggerAction(data: API) {
     const returnId = data.returnId
     delete data.returnId
     const returnData = await API_ACTIONS[id](data)
+    if (operatorProject !== undefined) activeProject.set(operatorProject)
     if (!returnId || returnData === undefined) return
 
     sendMain(Main.API_TRIGGER, { ...data, returnId, data: returnData })

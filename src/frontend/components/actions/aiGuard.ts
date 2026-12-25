@@ -5,13 +5,17 @@ interface Screen {
     shows: Record<string, { name?: string } | undefined>
     liveShows: string[]
     failSafe: boolean
-    locked: boolean
+    locked: boolean // global output lock
+    lockedOutputs: string[]
 }
 
 export function aiGuard(data: any, role: "holder" | "setup", screen: Screen): any {
     // the operator wins: an AI may cover or lock the screens, never undo it
     if (data.action === "trigger_failsafe" && screen.failSafe && data.active !== true) return null
-    if (data.action === "lock_output" && screen.locked && data.value !== true) return null
+    if (data.action === "lock_output" && data.value !== true) {
+        const locked = !data.outputId ? screen.locked : data.outputId === "all" ? screen.lockedOutputs.length > 0 : screen.lockedOutputs.includes(data.outputId)
+        if (locked) return null
+    }
     if (role === "holder") return data
 
     // setting up must not rewrite a song that is showing right now

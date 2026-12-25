@@ -171,7 +171,9 @@ export function twoLinesBackup({ content, done }: { content?: string; done?: str
         }
         if (content) {
             const filePath = path.join(folder, `two-lines_${new Date().toISOString().replace(/[:.]/g, "-")}.json`)
-            fs.writeFileSync(filePath, content, { encoding: "utf8", flag: "wx" })
+            // temp + rename, so a crash never leaves half a backup under the real name
+            fs.writeFileSync(filePath + ".tmp", content, "utf8")
+            fs.renameSync(filePath + ".tmp", filePath)
             return { path: filePath }
         }
         const latest = readFolder(folder).filter(isOwn).sort().pop()

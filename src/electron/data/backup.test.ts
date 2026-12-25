@@ -1,10 +1,11 @@
+import fs from "fs"
 import path from "path"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { Main } from "../../types/IPC/Main"
 import { ToMain } from "../../types/IPC/ToMain"
 import { sendMain, sendToMain } from "../IPC/main"
 import { deleteFile, deleteFolder, getFileStats, openInSystem, readFile, readFolder, selectFilesDialog, writeFile } from "../utils/files"
-import { deleteBackup, getBackups, pruneAutoBackups, restoreFiles, startBackup } from "./backup"
+import { deleteBackup, getBackups, pruneAutoBackups, restoreFiles, startBackup, twoLinesBackup } from "./backup"
 import { _store, setStore } from "./store"
 import { compressToZip, decompressZip } from "./zip"
 
@@ -54,7 +55,7 @@ vi.mock("./zip", () => ({
 }))
 
 vi.mock("fs", () => ({
-    default: { existsSync: vi.fn(() => true) },
+    default: { existsSync: vi.fn(() => true), writeFileSync: vi.fn(), renameSync: vi.fn(), readFileSync: vi.fn() },
     existsSync: vi.fn(() => true)
 }))
 
@@ -234,5 +235,14 @@ describe("backup.ts", () => {
             expect(sendMain).not.toHaveBeenCalledWith(Main.SHOWS, expect.anything())
             expect(sendToMain).toHaveBeenCalledWith(ToMain.RESTORE2, { finished: true })
         })
+    })
+})
+
+describe("2-line split backup", () => {
+    it("is written to a temp file and renamed into place", () => {
+        const result = twoLinesBackup({ content: "[]" })!
+        const temp = vi.mocked(fs.writeFileSync).mock.calls.at(-1)![0]
+        expect(temp).toBe(result.path + ".tmp")
+        expect(fs.renameSync).toHaveBeenLastCalledWith(temp, result.path)
     })
 })

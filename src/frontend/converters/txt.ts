@@ -176,7 +176,7 @@ export function convertText({ id = "", name = "", origin = "", category = null, 
 
     if (plainNotes) show.layouts[layoutID].notes = plainNotes
 
-    show = prepareSongShow(show, get(categories))
+    show = prepareSongShow(show, get(categories), true)
 
     const showId = id || uid()
     if (returnData) return { id: showId, show }

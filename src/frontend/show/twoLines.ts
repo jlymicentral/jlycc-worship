@@ -9,21 +9,27 @@ export const SONG_STYLE = "font-family: 'Montserrat';font-weight: bold;color: #F
 
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value))
 
-export function isSongShow(show: Show, categories: Categories) {
+const SONG_GROUP = /^(pre[-_ ]?)?(verse|chorus|bridge)/i
+
+/** unlabeled: what a show without a category is; by default a song only if it has a verse, chorus or bridge. */
+export function isSongShow(show: Show, categories: Categories, unlabeled?: boolean) {
     if (show.reference) return false
     const category = show.category
-    return !category || category === "song" || category === "songs" || categories[category]?.icon === "song"
+    if (category) return category === "song" || category === "songs" || categories[category]?.icon === "song"
+    return unlabeled ?? Object.values(show.slides || {}).some((slide) => SONG_GROUP.test(slide?.globalGroup || slide?.group || ""))
 }
 
 const isText = (item: Item) => (item.type || "text") === "text" && !!item.lines
 const hasContent = (line: Line) => !!line.chords?.length || !!line.text?.some((t) => t.value?.trim())
-const content = (item: Item) => (isText(item) ? item.lines!.filter(hasContent) : [])
-const lineCount = (slide: Slide) => Math.max(0, ...slide.items.map((item) => content(item).length))
+const itemsOf = (slide: Slide) => slide.items || []
+const content = (item: Item) => (item && isText(item) ? item.lines!.filter(hasContent) : [])
+const lineCount = (slide: Slide) => Math.max(0, ...itemsOf(slide).map((item) => content(item).length))
 
 // what two slides must share to have their lines joined
-const shape = (slide: Slide) => JSON.stringify([slide.settings || {}, slide.items.map((item) => (isText(item) ? { ...item, id: null, lines: null, autoFontSize: null } : item))])
+const shape = (slide: Slide) => JSON.stringify([slide.settings || {}, itemsOf(slide).map((item) => (isText(item) ? { ...item, id: null, lines: null, autoFontSize: null } : item))])
 
 export function twoLineShow(input: Show, makeId: () => string = () => uid()) {
+    if (input.locked) return { show: input, changed: false }
     const show: Show = copy(input)
     let changed = false
 
@@ -40,7 +46,7 @@ export function twoLineShow(input: Show, makeId: () => string = () => uid()) {
         ids.forEach((id, i) => {
             const slide = show.slides[id]
             const previous = i ? show.slides[ids[i - 1]] : null
-            const joins = !!previous && !previous.locked && !slide.locked && lineCount(previous) > 0 && lineCount(slide) > 0 && !slide.notes && !childData(id).length && !childData(ids[i - 1]).length && shape(previous) === shape(slide)
+            const joins = !!previous && !previous.locked && !slide.locked && lineCount(previous) > 0 && lineCount(slide) > 0 && !slide.notes && !previous.notes && !childData(id).length && !childData(ids[i - 1]).length && shape(previous) === shape(slide)
             if (joins) runs[runs.length - 1].push(id)
             else runs.push([id])
         })
@@ -58,14 +64,14 @@ export function twoLineShow(input: Show, makeId: () => string = () => uid()) {
         const slides = run.map((id) => show.slides[id])
         if (slides[0].locked) return run
 
-        const conforms = slides.every((slide, i) => slide.items.every((item) => !isText(item) || (item.lines!.length <= MAX && (i === slides.length - 1 || !content(item).length || content(item).length === MAX))))
+        const conforms = slides.every((slide, i) => itemsOf(slide).every((item) => !isText(item) || (item.lines!.length <= MAX && (i === slides.length - 1 || !content(item).length || content(item).length === MAX))))
         if (conforms) return run
 
-        const all = slides[0].items.map((_, i) => slides.flatMap((slide) => content(slide.items[i])))
+        const all = itemsOf(slides[0]).map((_, i) => slides.flatMap((slide) => content(itemsOf(slide)[i])))
         // a short box that repeats on every slide (a caption) stays on every slide
-        const fixed = slides[0].items.map((_, i) => {
-            const own = content(slides[0].items[i])
-            const same = slides.every((slide) => JSON.stringify(content(slide.items[i])) === JSON.stringify(own))
+        const fixed = itemsOf(slides[0]).map((_, i) => {
+            const own = content(itemsOf(slides[0])[i])
+            const same = slides.length > 1 && slides.every((slide) => JSON.stringify(content(itemsOf(slide)[i])) === JSON.stringify(own))
             const longest = Math.max(...all.map((lines, j) => (j === i ? 0 : lines.length)))
             return same && own.length <= MAX && longest > MAX ? own : null
         })
@@ -75,7 +81,7 @@ export function twoLineShow(input: Show, makeId: () => string = () => uid()) {
         for (let part = 0; part < count; part++) {
             const id = run[part] || makeId()
             const base = slides[Math.min(part, slides.length - 1)]
-            const items = slides[0].items.map((item, i) => {
+            const items = itemsOf(slides[0]).map((item, i) => {
                 if (!isText(item)) return copy(item)
                 let lines = fixed[i] || all[i].slice(part * MAX, (part + 1) * MAX)
                 if (!lines.length) lines = [{ align: item.lines![0]?.align || "", text: [{ value: "", style: item.lines![0]?.text?.[0]?.style || "" }] }]
@@ -103,13 +109,11 @@ export function twoLineShow(input: Show, makeId: () => string = () => uid()) {
     }
 }
 
-/** A newly created or imported show. keepStyle: the operator's own My Worship files, which are split but never restyled. */
-export function prepareSongShow(input: Show, categories: Categories, keepStyle = false): Show {
-    if (!isSongShow(input, categories)) return input
+/** A newly made or foreign-format imported show. quickLyrics: typed or pasted as a song, so no category needed. */
+export function prepareSongShow(input: Show, categories: Categories, quickLyrics = false): Show {
+    if (input.locked || !isSongShow(input, categories, quickLyrics || undefined)) return input
 
     const split = twoLineShow(input).show
-    if (keepStyle) return split
-
     const show = copy(split)
     const texts = Object.values(show.slides || {}).flatMap((slide) => (slide.items || []).filter(isText).flatMap((item) => item.lines!.flatMap((line) => line.text || [])))
     // only the plain default is replaced: a picked template, or styles without a template, stay

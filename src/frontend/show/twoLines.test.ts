@@ -60,14 +60,15 @@ describe("twoLineShow", () => {
 describe("songs only", () => {
     it("skips scripture and other categories", () => {
         const categories = { hymns: { name: "", icon: "song" }, ppt: { name: "", icon: "presentation" } } as any
-        expect(isSongShow({ category: null } as any, categories)).toBe(true)
+        expect(isSongShow({ category: null } as any, categories)).toBe(false)
+        expect(isSongShow({ category: null } as any, categories, true)).toBe(true)
         expect(isSongShow({ category: "hymns" } as any, categories)).toBe(true)
         expect(isSongShow({ category: "ppt" } as any, categories)).toBe(false)
         expect(isSongShow({ category: "song", reference: { type: "scripture" } } as any, categories)).toBe(false)
         expect(isSongShow({ category: "scripture" } as any, categories)).toBe(false)
     })
 
-    it("styles only new songs, never a picked template or the operator's own files", () => {
+    it("styles only new songs, never a picked template", () => {
         const s = slide("verse", ["1", "2", "3"])
         s.items[0].lines[1].text[0].style = "color: red;"
         const made = (template: string | null) => ({ ...show({ v: s }, ["v"]), settings: { template } })
@@ -77,11 +78,6 @@ describe("songs only", () => {
         expect(out.slides.v.items[0].lines![1].text[0].style).toBe("color: red;")
         expect(prepareSongShow(made("mine"), {}).settings.template).toBe("mine")
         expect(prepareSongShow(made(null), {}).settings.template).toBe(null)
-
-        const own = prepareSongShow(made("default"), {}, true)
-        expect(own.settings.template).toBe("default")
-        expect(own.slides.v.items[0].lines![0].text[0].style).toBe("")
-        expect(own.slides.v.children).toHaveLength(1)
     })
 })
 
@@ -97,5 +93,40 @@ describe("library action", () => {
         const undo = planUndo(current, backup)
         expect(undo.restore).toEqual([{ id: "a", show: library.a }])
         expect(undo.skipped).toBe(1)
+    })
+})
+
+describe("which shows are songs", () => {
+    const long = (group: string | null, extra: any = {}) => ({ ...show({ v: slide(group, ["1", "2", "3"], { globalGroup: group }) }, ["v"]), category: null, ...extra })
+
+    it("needs a verse, chorus or bridge when unlabeled, except for quick lyrics", () => {
+        expect(planTwoLines({ a: long("verse"), b: long("Chorus 2"), c: long("bridge"), sermon: long("intro"), locked: long("verse", { locked: true }) }, {}).map((a) => a.id)).toEqual(["a", "b", "c"])
+        expect(prepareSongShow(long("intro"), {}).slides.v.items[0].lines).toHaveLength(3)
+        expect(prepareSongShow(long("intro"), {}, true).slides.v.items[0].lines).toHaveLength(2)
+    })
+
+    it("never touches a locked show", () => {
+        const locked = long("verse", { locked: true })
+        expect(prepareSongShow(locked, {})).toBe(locked)
+        expect(twoLineShow(locked).changed).toBe(false)
+    })
+})
+
+describe("splitting edges", () => {
+    it("does not repeat a short translation box on a single slide", () => {
+        const s = slide("verse", [])
+        s.items = [box("1", "2", "3", "4"), box("a")]
+        const out = twoLineShow(show({ v: s }, ["v"]), id).show
+        expect(out.slides[out.slides.v.children![0]].items[1].lines![0].text[0].value).toBe("")
+    })
+
+    it("does not join lines onto a slide with notes", () => {
+        const out = twoLineShow(show({ v: slide("verse", ["1"], { notes: "n", children: ["w"] }), w: slide(null, ["2", "3"]) }, ["v"]), id).show
+        expect(texts(out, "v")).toEqual([["1"], ["2", "3"]])
+    })
+
+    it("survives a slide without items", () => {
+        const out = twoLineShow(show({ broken: { group: "intro" }, v: slide("verse", ["1", "2", "3"]) }, ["broken", "v"]), id).show
+        expect(texts(out, "v")).toEqual([["1", "2"], ["3"]])
     })
 })

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { aiGuard } from "./aiGuard"
 
-const screen = { shows: { a: { name: "Live Song" }, b: { name: "Other" } }, liveShows: ["a"], failSafe: false, locked: false }
+const screen = { shows: { a: { name: "Live Song" }, b: { name: "Other" } }, liveShows: ["a"], failSafe: false, locked: false, lockedOutputs: [] as string[] }
 
 describe("aiGuard", () => {
     it("lets a setup-only AI add songs but not rewrite the one on screen", () => {
@@ -26,5 +26,18 @@ describe("aiGuard", () => {
         expect(aiGuard({ action: "trigger_failsafe" }, "holder", screen)).not.toBeNull()
         expect(aiGuard({ action: "lock_output" }, "holder", covered)).toBeNull()
         expect(aiGuard({ action: "lock_output", value: true }, "holder", covered)).not.toBeNull()
+    })
+
+    it("never unlocks a globally locked or a single locked output", () => {
+        const global = { ...screen, locked: true }
+        const one = { ...screen, lockedOutputs: ["o1"] }
+        for (const role of ["holder", "setup"] as const) {
+            expect(aiGuard({ action: "lock_output", value: false }, role, global)).toBeNull()
+            expect(aiGuard({ action: "lock_output", outputId: "o1" }, role, one)).toBeNull()
+            expect(aiGuard({ action: "lock_output", outputId: "o1", value: false }, role, one)).toBeNull()
+            expect(aiGuard({ action: "lock_output", outputId: "all" }, role, one)).toBeNull()
+        }
+        expect(aiGuard({ action: "lock_output", outputId: "o2", value: false }, "holder", one)).not.toBeNull()
+        expect(aiGuard({ action: "lock_output", outputId: "o1", value: true }, "holder", one)).not.toBeNull()
     })
 })
