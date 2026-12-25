@@ -40,19 +40,23 @@ describe("web servers", () => {
     it.each([
         ["an idle connection", ""],
         ["a half-sent request", "GET / HTTP/1.1\r\n"]
-    ])("switches while a device holds %s", async (_name, sent) => {
-        await startServers(request(["remote", "stage"]))
-        await settle()
-        const held = await connect(ports.remote)
-        const dropped = new Promise((resolve) => held.once("close", resolve))
-        if (sent) held.write(sent)
-        await settle()
+    ])(
+        "switches while a device holds %s",
+        async (_name, sent) => {
+            await startServers(request(["remote", "stage"]))
+            await settle()
+            const held = await connect(ports.remote)
+            const dropped = new Promise((resolve) => held.once("close", resolve))
+            if (sent) held.write(sent)
+            await settle()
 
-        await startServers(request(["remote", "stage", "controller"]))
-        await settle()
-        expect(await up()).toEqual(["remote", "stage", "controller"])
-        await dropped
-    }, 3000)
+            await startServers(request(["remote", "stage", "controller"]))
+            await settle()
+            expect(await up()).toEqual(["remote", "stage", "controller"])
+            await dropped
+        },
+        3000
+    )
 
     it("ends in the last requested state when switches arrive during a restart", async () => {
         await startServers(request(["remote"]))
