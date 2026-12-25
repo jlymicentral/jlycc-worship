@@ -68,6 +68,7 @@ export interface ClickEvent {
         alt: boolean
         doubleClick: boolean
         target: EventTarget
+        pointer?: boolean
     }
 }
 

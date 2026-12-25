@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { autoFireEnabled } from "../../../utils/autoFire"
     import { updateReadyText } from "../../../../electron/updateLogic"
     import { Main } from "../../../../types/IPC/Main"
     import { sendMain } from "../../../IPC/main"
@@ -75,6 +76,7 @@
 <MaterialToggleSwitch label="settings.disable_labels" checked={$labelsDisabled} defaultValue={false} on:change={(e) => labelsDisabled.set(e.detail)} />
 <MaterialToggleSwitch label="settings.full_colors" checked={$fullColors} defaultValue={false} on:change={(e) => fullColors.set(e.detail)} />
 
+<MaterialToggleSwitch label="Auto Fire: a clicked song or Bible verse goes live at once" checked={autoFireEnabled($special)} defaultValue={true} on:change={(e) => updateSpecial(e.detail, "autoFire", true)} />
 <MaterialToggleSwitch label="Verse of the day" checked={$special.votd !== false} defaultValue={true} on:change={(e) => updateSpecial(e.detail, "votd", true)} />
 
 <!-- FAIL-SAFE LOGO (F8) -->

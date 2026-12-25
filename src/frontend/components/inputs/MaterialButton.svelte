@@ -40,7 +40,7 @@
             ;(document.activeElement as HTMLElement)?.blur()
         }
 
-        dispatch(double ? "dblclick" : "click", { ctrl, shift, alt, doubleClick, target })
+        dispatch(double ? "dblclick" : "click", { ctrl, shift, alt, doubleClick, target, pointer: e.detail > 0 })
     }
 
     function dblclick(e: any) {

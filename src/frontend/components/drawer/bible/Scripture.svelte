@@ -1,10 +1,11 @@
 <script lang="ts">
+    import { autoFireEnabled, autoFireVerse } from "../../../utils/autoFire"
     import JSONBible from "json-bible"
     import type { Verse } from "json-bible/lib/Bible"
     import type { VerseReference } from "json-bible/lib/reference"
     import { onMount } from "svelte"
     import { defaultBibleBookNames } from "../../../converters/bibleReference"
-    import { activeEdit, activeScripture, activeTriggerFunction, customScriptureBooks, notFound, openScripture, outLocked, outputs, resized, scriptureHistory, scriptureMode, scriptures, scriptureSettings, selected } from "../../../stores"
+    import { activeEdit, activeScripture, activeTriggerFunction, customScriptureBooks, notFound, openScripture, outLocked, outputs, resized, scriptureHistory, scriptureMode, scriptureSettings, scriptures, selected, special } from "../../../stores"
     import { escapeRegExp, wait } from "../../../utils/common"
     import { translateText } from "../../../utils/language"
     import { getNormalizedKey } from "../../../utils/shortcuts"
@@ -857,6 +858,16 @@
         contentSearchFieldActive = false
     }
 
+    /// AUTO FIRE ///
+
+    const autoFireSetting = () => ({ on: autoFireEnabled($special), locked: $outLocked })
+    const clickOf = (e: MouseEvent) => ({ ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, alt: e.altKey, pointer: e.detail > 0 })
+
+    function fireVerse(e: MouseEvent) {
+        // after the click has selected the verse
+        if (autoFireVerse(autoFireSetting(), clickOf(e))) setTimeout(playScripture)
+    }
+
     /// KEYBOARD SHORTCUTS ///
 
     function mouseup(e: any) {
@@ -1073,6 +1084,11 @@
                             data-book={match.book}
                             data-chapter={match.chapter}
                             data-verse={match.verse.number}
+                            on:click={(e) => {
+                                if (!autoFireVerse(autoFireSetting(), clickOf(e))) return
+                                openBook(match.book, [match.chapter], [[match.verse.number]])
+                                playWhenLoaded = true
+                            }}
                             on:dblclick={() => {
                                 openBook(match.book, [match.chapter], [[match.verse.number]])
                                 playWhenLoaded = true
@@ -1184,7 +1200,7 @@
                                     draggable="true"
                                     on:mousedown={(e) => openVerse(updateVersesSelection(e, content.id))}
                                     on:click={(e) => openVerse(updateVersesSelection(e, content.id, true))}
-                                    on:click={(e) => (isActiveInOutput && !e.ctrlKey && !e.metaKey ? playScripture() : false)}
+                                    on:click={(e) => (isActiveInOutput && !e.ctrlKey && !e.metaKey ? playScripture() : fireVerse(e))}
                                     on:dblclick={(e) => (isActiveInOutput && !e.ctrlKey && !e.metaKey ? false : playScripture())}
                                     role="none"
                                 >

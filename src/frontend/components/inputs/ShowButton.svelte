@@ -4,14 +4,15 @@
     import { activeEdit, activeFocus, activePage, activeProject, activeShow, categories, editingProjectTemplate, effects, focusMode, globalTags, media, notFound, outLocked, outputs, overlayCategories, overlays, playerVideos, playingAudio, projects, projectTemplates, refreshEditSlide, shows, showsCache, special, styles, textCache } from "../../stores"
     import { translateText } from "../../utils/language"
     import { getAccess } from "../../utils/profile"
+    import { autoFireEnabled, autoFireSong } from "../../utils/autoFire"
     import { customIconsColors } from "../../values/customIcons"
     import { history, historyAwait } from "../helpers/history"
     import Icon from "../helpers/Icon.svelte"
     import { encodeFilePath, getExtension, getFileName, getMedia, getMediaLayerType, getMediaStyle, getMediaType, getVideoDuration, mediaSize, removeExtension } from "../helpers/media"
-    import { findMatchingOut, getActiveOutputs, setOutput } from "../helpers/output"
+    import { findMatchingOut, getActiveOutputs, getFirstActiveOutput, setOutput } from "../helpers/output"
     import { loadShows } from "../helpers/setShow"
     import { checkName, getLayoutRef } from "../helpers/show"
-    import { playPdf, swichProjectItem, updateOut } from "../helpers/showActions"
+    import { playPdf, startShow, swichProjectItem, updateOut } from "../helpers/showActions"
     import T from "../helpers/T.svelte"
     import { joinTime, secondsToTime } from "../helpers/time"
     import { clearSlide } from "../output/clear"
@@ -101,7 +102,14 @@
     let editActive = false
     function click(e: ClickEvent) {
         const { ctrl, shift, target } = e.detail
-        if (editActive || ctrl || shift || isActive || target.closest("input")) return
+        if (editActive || ctrl || shift || target.closest("input")) return
+
+        // Auto Fire: songs in the service lineup only
+        const fire = isProject && type === "show" && autoFireSong({ on: autoFireEnabled($special), locked: $outLocked }, e.detail, { id, liveShowId: getFirstActiveOutput($outputs)?.out?.slide?.id || "", show: $shows[id], categories: $categories })
+        if (isActive) {
+            if (fire) startShow(id)
+            return
+        }
 
         // set active show
         let pos = index
@@ -118,6 +126,7 @@
                 let focusData: any = { id, index: pos ?? undefined, type }
                 if (type === "player") focusData.data = show.data
                 activeFocus.set(focusData)
+                if (fire) startShow(id)
                 return
             } else {
                 focusMode.set(false)
@@ -134,6 +143,7 @@
                     // preload show (so the layout can be changed)
                     await loadShows([id])
                     if ($showsCache[id]) swichProjectItem(pos, id)
+                    if (fire) startShow(id) // after the lineup's arrangement is set
                 })
             }
         }
