@@ -1,6 +1,8 @@
 import type { BrowserWindow, DesktopCapturerSource } from "electron"
+import { downloadBackground, listBackgrounds, type DefaultBackground } from "../data/defaultBackgrounds"
 import { app, desktopCapturer, screen, shell, systemPreferences } from "electron"
 import os from "os"
+import fs from "fs"
 import path from "path"
 import { getMainWindow, isProd, mainWindow, maximizeMain, setGlobalMenu } from ".."
 import type { MainResponses } from "../../types/IPC/Main"
@@ -62,6 +64,9 @@ function mcpScriptPath() {
     return candidates.find((p: string) => p && fsMod.existsSync(p)) || candidates[1]
 }
 const aiCli = () => new AiCli(app.getPath("userData"))
+
+const backgroundsFolder = () => path.join(getMediaSyncFolderPath(), "Default backgrounds")
+const backgroundManifest = (): DefaultBackground[] => JSON.parse(fs.readFileSync(path.join(app.getAppPath(), "public", "backgrounds", "manifest.json"), "utf8"))
 
 export const mainResponses: MainResponses = {
     // DEV
@@ -219,6 +224,26 @@ export const mainResponses: MainResponses = {
         const progress = { url: `bible:${bible.id}`, name: bible.name, total: bible.size }
         sendToMain(ToMain.MEDIA_DOWNLOAD_PROGRESS, { ...progress, progress: 0, status: "downloading" })
         const result = await downloadBible(bible, url, (bytes) => sendToMain(ToMain.MEDIA_DOWNLOAD_PROGRESS, { ...progress, progress: bytes, status: "downloading" }))
+        sendToMain(ToMain.MEDIA_DOWNLOAD_PROGRESS, { ...progress, progress: 0, status: result.error ? "error" : "complete" })
+        return result
+    },
+    [Main.BACKGROUNDS]: () => {
+        const folder = backgroundsFolder()
+        return { folder, items: listBackgrounds(backgroundManifest(), folder) }
+    },
+    [Main.BACKGROUND_DOWNLOAD]: async ({ id }) => {
+        // only files from the bundled list can be asked for
+        const item = backgroundManifest().find((a) => a.id === id)
+        if (!item) return { error: "Unknown background." }
+
+        const progress = { url: `background:${id}`, name: item.name, total: item.size }
+        sendToMain(ToMain.MEDIA_DOWNLOAD_PROGRESS, { ...progress, progress: 0, status: "downloading" })
+        let sentAt = 0
+        const result = await downloadBackground(item, backgroundsFolder(), (bytes) => {
+            if (Date.now() - sentAt < 200) return
+            sentAt = Date.now()
+            sendToMain(ToMain.MEDIA_DOWNLOAD_PROGRESS, { ...progress, progress: bytes, status: "downloading" })
+        })
         sendToMain(ToMain.MEDIA_DOWNLOAD_PROGRESS, { ...progress, progress: 0, status: result.error ? "error" : "complete" })
         return result
     },

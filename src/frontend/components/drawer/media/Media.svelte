@@ -654,6 +654,20 @@
 
     <MaterialZoom hidden columns={$mediaOptions.columns} defaultValue={5} on:change={(e) => mediaOptions.set({ ...$mediaOptions, columns: e.detail })} />
 {:else}
+    <div class="defaults">
+        <MaterialButton
+            variant="outlined"
+            small
+            on:click={() => {
+                popupData.set({})
+                activePopup.set("default_backgrounds")
+            }}
+        >
+            <Icon id="media" white />
+            Default backgrounds
+        </MaterialButton>
+    </div>
+
     {#if active !== "all" && active !== "favourites"}
         {#if rootPath !== path}
             <FloatingInputs side="left">
@@ -708,6 +722,12 @@
 {/if}
 
 <style>
+    .defaults {
+        display: flex;
+        justify-content: flex-start;
+        padding: 5px 8px;
+    }
+
     .tabs {
         display: flex;
         position: relative;

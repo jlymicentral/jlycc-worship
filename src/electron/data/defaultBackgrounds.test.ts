@@ -1,0 +1,77 @@
+import { createHash } from "crypto"
+import fs from "fs"
+import os from "os"
+import path from "path"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import manifest from "../../../public/backgrounds/manifest.json"
+import { downloadBackground, listBackgrounds, type DefaultBackground } from "./defaultBackgrounds"
+
+const data = Buffer.from("not really a video")
+const item: DefaultBackground = { id: "bg-001", name: "Clouds", drive: "abc_123", size: data.length, md5: createHash("md5").update(data).digest("hex"), author: "Someone", source: "https://youtu.be/x", license: "CC BY" }
+const answer = (body: Buffer | string, type = "video/mp4", status = 200) => vi.fn(async () => new Response(body as any, { status, headers: { "content-type": type } }))
+
+let folder = ""
+beforeEach(() => (folder = fs.mkdtempSync(path.join(os.tmpdir(), "bg-"))))
+afterEach(() => {
+    vi.unstubAllGlobals()
+    fs.rmSync(folder, { recursive: true, force: true })
+})
+
+describe("default backgrounds", () => {
+    it("ships 118 backgrounds, each with a thumbnail, checksum and credit", () => {
+        expect(manifest.length).toBe(118)
+        expect(new Set(manifest.map((a) => a.drive)).size).toBe(118)
+        for (const a of manifest) {
+            expect(a.id).toMatch(/^bg-\d{3}$/)
+            expect(a.md5).toMatch(/^[0-9a-f]{32}$/)
+            expect([a.author, a.source, a.license].every(Boolean)).toBe(true)
+            expect(fs.existsSync(path.join(__dirname, "../../../public/backgrounds", `${a.id}.jpg`))).toBe(true)
+        }
+    })
+
+    it("downloads by public link, past the large file page, and verifies it", async () => {
+        const fetcher = answer(data)
+        vi.stubGlobal("fetch", fetcher)
+        const seen: number[] = []
+        const result = await downloadBackground(item, folder, (bytes) => seen.push(bytes))
+        expect(result.path).toBe(path.join(folder, "bg-001.mp4"))
+        expect(fs.readFileSync(result.path!)).toEqual(data)
+        expect(seen.at(-1)).toBe(data.length)
+        const url = String((fetcher.mock.calls[0] as any)[0])
+        expect(url).toContain("id=abc_123")
+        expect(url).toContain("confirm=t")
+        expect(listBackgrounds([item], folder)[0].path).toBe(result.path)
+    })
+
+    it("leaves nothing behind when the download is wrong, refused or offline", async () => {
+        const cases: [any, RegExp][] = [
+            [answer(Buffer.from("x".repeat(data.length))), /damaged/],
+            [answer(Buffer.concat([data, data])), /damaged/],
+            [answer("<html>Quota exceeded</html>", "text/html; charset=utf-8"), /Google Drive/],
+            [answer("no", "text/plain", 404), /404/],
+            [vi.fn(async () => Promise.reject(new TypeError("fetch failed"))), /internet/]
+        ]
+        for (const [fetcher, message] of cases) {
+            vi.stubGlobal("fetch", fetcher)
+            expect((await downloadBackground(item, folder)).error).toMatch(message)
+            expect(fs.readdirSync(folder)).toEqual([])
+        }
+        expect(listBackgrounds([item], folder)[0].path).toBeUndefined()
+    })
+
+    it("runs one download when clicked twice", async () => {
+        const fetcher = answer(data)
+        vi.stubGlobal("fetch", fetcher)
+        const [a, b] = await Promise.all([downloadBackground(item, folder), downloadBackground(item, folder)])
+        expect(a).toEqual(b)
+        expect(fetcher).toHaveBeenCalledTimes(1)
+    })
+
+    it("does not download what is already there", async () => {
+        fs.writeFileSync(path.join(folder, "bg-001.mp4"), data)
+        const fetcher = answer(data)
+        vi.stubGlobal("fetch", fetcher)
+        expect((await downloadBackground(item, folder)).path).toBeDefined()
+        expect(fetcher).not.toHaveBeenCalled()
+    })
+})

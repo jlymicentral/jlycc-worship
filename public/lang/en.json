@@ -482,6 +482,7 @@
     "popup": {
         "not_now": "Not now",
         "views": "Preacher and Operator views",
+        "default_backgrounds": "Default backgrounds",
         "show": "New show",
         "select_show": "Select show",
         "select_template": "Select template",
