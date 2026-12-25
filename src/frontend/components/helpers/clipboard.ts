@@ -75,7 +75,7 @@ import { history } from "./history"
 import { deleteStore } from "./historyStores"
 import { getFileName, removeExtension } from "./media"
 import { updateActiveSceneOutputs } from "./output"
-import { select } from "./select"
+import { select, shiftAnchor } from "./select"
 import { loadShows } from "./setShow"
 import { checkName, getLayoutRef, removeTemplatesFromShow, updateShowsList } from "./show"
 import { _show } from "./shows"
@@ -100,6 +100,10 @@ export function copy(clip: Clipboard | null = null, getData = true, shouldDuplic
         copyData = { id: "stage_item", data: get(activeStage) }
     }
 
+    // a plain click puts a slide live without selecting it, so act on the one clicked last
+    const onShowPage = get(activePage) === "show"
+    if (!clip && onShowPage && (!copyData?.id || copyData.id === "item" || !copyActions[copyData.id])) copyData = lastClickedSlide() || copyData
+
     if (!copyData?.id || !copyActions[copyData.id]) {
         if (copyData?.id) console.info("No copy action:", copyData)
         return
@@ -121,6 +125,13 @@ export function copy(clip: Clipboard | null = null, getData = true, shouldDuplic
     console.info("CLIPBOARD:", get(clipboard))
 
     return copyObj
+}
+
+function lastClickedSlide(): Clipboard | null {
+    const anchor = shiftAnchor?.id === "slide" ? shiftAnchor.data : null
+    if (!anchor || anchor.showId !== get(activeShow)?.id || !getLayoutRef()[anchor.index]) return null
+
+    return { id: "slide", data: [clone(anchor)] }
 }
 
 // pasting text in editbox is it's own function

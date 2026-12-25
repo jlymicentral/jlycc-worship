@@ -34,6 +34,7 @@ describe("visible buttons", () => {
         ids.forEach((id) => {
             expect(menus, id).toMatch(new RegExp(`^    ${id}: \\{`, "m"))
             expect(clicks, id).toMatch(new RegExp(`^    ${id}: `, "m"))
+            expect(clicks, id).not.toMatch(new RegExp(`^    ${id}: \\(\\) => \\{\\},`, "m"))
         })
     })
 })
