@@ -1,7 +1,8 @@
 <script lang="ts">
     // Settings of the selected song. Only what the app already stores; title is renamed from the list's menu.
-    import { activePopup, activeShow, categories, shows, showsCache, templates } from "../../stores"
+    import { activePopup, activeShow, categories, showsCache, templates } from "../../stores"
     import { translateText } from "../../utils/language"
+    import { setSongDetail } from "../../utils/songDetails"
     import { history } from "../helpers/history"
 
     export let library = false // the Songs tab also edits the song's details
@@ -9,13 +10,7 @@
     $: id = !$activeShow?.type || $activeShow.type === "show" ? $activeShow?.id || "" : ""
     $: show = $showsCache[id]
 
-    function set(key: "meta" | "category" | "locked", value: any) {
-        const changed = { ...show, [key]: value, timestamps: { ...show.timestamps, modified: Date.now() } }
-        showsCache.update((a) => ({ ...a, [id]: changed }))
-        if (key !== "meta") shows.update((a) => ({ ...a, [id]: { ...a[id], [key]: value } }))
-    }
-
-    const meta = (key: string, e: Event) => set("meta", { ...show.meta, [key]: (e.target as HTMLInputElement).value })
+    const meta = (key: string, e: Event) => setSongDetail(id, "meta", { ...show.meta, [key]: (e.target as HTMLInputElement).value })
 
     const applyTemplate = (e: Event) => history({ id: "TEMPLATE", newData: { id: (e.target as HTMLSelectElement).value, data: { createItems: true } }, location: { page: "none", override: "show#" + id } })
 </script>
@@ -30,7 +25,7 @@
             <label>CCLI<input class="edit" value={show.meta?.CCLI || ""} disabled={show.locked} on:change={(e) => meta("CCLI", e)} /></label>
             <label>
                 Category
-                <select value={show.category || ""} disabled={show.locked} on:change={(e) => set("category", e.currentTarget.value || null)}>
+                <select value={show.category || ""} disabled={show.locked} on:change={(e) => setSongDetail(id, "category", e.currentTarget.value)}>
                     <option value="">None</option>
                     {#each Object.entries($categories) as [categoryId, c]}
                         <option value={categoryId}>{c.default ? translateText(c.name) : c.name}</option>
@@ -49,7 +44,7 @@
             </select>
         </label>
         <button type="button" on:click={() => activePopup.set("transition")}>Transition...</button>
-        <label class="row">Lock against edits<input type="checkbox" checked={!!show.locked} on:change={(e) => set("locked", e.currentTarget.checked)} /></label>
+        <label class="row">Lock against edits<input type="checkbox" checked={!!show.locked} on:change={(e) => setSongDetail(id, "locked", e.currentTarget.checked)} /></label>
         </div>
     </details>
 {/if}

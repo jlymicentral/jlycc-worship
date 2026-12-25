@@ -22,6 +22,7 @@
     import { listenStore, toggleListenPanel } from "../drawer/bible/listenStore"
     import EwExtrasModal from "./popups/EwExtrasModal.svelte"
     import LineIcon from "./LineIcon.svelte"
+    import { openNavTab } from "../../utils/nav"
 
     export let isWindows = false
 
@@ -67,7 +68,7 @@
     }
 
     function handleNew() {
-        activePage.set("show")
+        openNavTab("show", 0)
         if ($projects[$activeProject || ""]?.shows?.length === 0) {
             activeProject.set(null)
             projectView.set(true)
@@ -101,7 +102,7 @@
     }
 
     function openService() {
-        activePage.set("show")
+        openNavTab("show", 0)
         activeProject.set(null)
         projectView.set(true)
     }

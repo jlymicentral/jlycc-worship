@@ -97,6 +97,15 @@ function handleUpdate(obj, data, initializing) {
         })
     }
 
+    // the library list keeps its own copy of these, also after undo and redo
+    if (obj.location?.id === "show_detail" && key !== "meta") {
+        const value = get(showsCache)[id]?.[key]
+        shows.update((a) => {
+            if (a[id]) a[id] = { ...a[id], [key]: value }
+            return a
+        })
+    }
+
     if (obj.location?.id === "scene_key" || obj.location?.id === "scene") {
         updateActiveSceneOutputs(id)
     }

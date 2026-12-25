@@ -5,9 +5,7 @@
     import { splitLibrary, undoSplitLibrary } from "../../utils/twoLinesLibrary"
     import LineIcon from "../main/LineIcon.svelte"
     import SelectElem from "../system/SelectElem.svelte"
-    import { makingSong, songSearch } from "./songsView"
-
-    let category = "all"
+    import { makingSong, songCategory, songSearch } from "./songsView"
 
     // only categories that hold a song
     $: all = songList($shows, $categories)
@@ -18,7 +16,7 @@
             .filter((c) => c.count),
         { id: "locked", name: "Locked", count: all.filter((a) => a.locked).length }
     ].filter((c) => c.count || c.id === "all")
-    $: list = songList($shows, $categories, category, $songSearch)
+    $: list = songList($shows, $categories, $songCategory, $songSearch)
 </script>
 
 <div class="songs">
@@ -29,7 +27,7 @@
     <input class="edit" type="search" placeholder="Search title" aria-label="Search songs" bind:value={$songSearch} />
     <div class="chips">
         {#each chips as chip}
-            <button type="button" class:active={category === chip.id} on:click={() => (category = chip.id)}>{chip.name} ({chip.count})</button>
+            <button type="button" class:active={$songCategory === chip.id} on:click={() => songCategory.set(chip.id)}>{chip.name} ({chip.count})</button>
         {/each}
     </div>
 

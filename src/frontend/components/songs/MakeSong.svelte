@@ -5,28 +5,18 @@
     import { requestMain, sendMain } from "../../IPC/main"
     import { activeShow, categories, shows } from "../../stores"
     import { connectAiCli } from "../../utils/aiCli"
-    import { approveDraft, findOnWeb, type SongDraft } from "../../utils/aiSong"
+    import { approveDraft } from "../../utils/aiSong"
     import { songList } from "../../utils/songs"
-    import { makingSong } from "./songsView"
-
-    let tab: "create" | "ai" = "create"
-    let title = ""
-    let lyrics = ""
+    import { makeSong, makingSong, resetMakeSong, searchWeb } from "./songsView"
 
     function create() {
-        if (!lyrics.trim()) return
-        const made = convertText({ name: title.trim(), text: lyrics, category: "song" }) as { id: string }
+        if (!$makeSong.lyrics.trim()) return
+        const made = convertText({ name: $makeSong.title.trim(), text: $makeSong.lyrics, category: "song" }) as { id: string }
         done(made.id)
     }
 
     let connected: boolean | null = null
     let found = false
-    let query = ""
-    let matches: { id: string; name: string }[] = []
-    let searching = false
-    let error = ""
-    let draft: SongDraft | null = null
-
     async function checkConnection() {
         const status = await requestMain(Main.AI_CLI_STATUS)
         found = !!status?.found
@@ -41,23 +31,14 @@
 
     // the library first, the web only when the song is not there
     function search() {
-        if (!query.trim()) return
-        draft = null
-        error = ""
-        matches = songList($shows, $categories, "all", query)
+        const query = $makeSong.query.trim()
+        if (!query) return
+        const matches = songList($shows, $categories, "all", query)
+        $makeSong = { ...$makeSong, draft: null, error: "", matches }
         if (!matches.length) searchWeb()
     }
 
-    async function searchWeb() {
-        searching = true
-        matches = []
-        error = ""
-        const result = await findOnWeb(query.trim())
-        searching = false
-        draft = result.draft || null
-        error = result.error || ""
-    }
-
+    $: draft = $makeSong.draft
     $: preview = draft ? (Object.values(draft.show.layouts)[0]?.slides || []).flatMap((a) => [a.id, ...(draft!.show.slides[a.id]?.children || [])]).map((id) => draft!.show.slides[id]) : []
 
     function approve() {
@@ -69,6 +50,7 @@
     function done(id: string) {
         activeShow.set({ id, type: "show" })
         makingSong.set(false)
+        resetMakeSong()
     }
 </script>
 
@@ -77,17 +59,17 @@
         <b>Gumawa ng kanta</b>
         <span class="dim">2 lines per slide, Montserrat Bold</span>
         <div class="tabs">
-            <button type="button" class:active={tab === "create"} on:click={() => (tab = "create")}>Create</button>
-            <button type="button" class:active={tab === "ai"} on:click={() => (tab = "ai")}>Use AI</button>
+            <button type="button" class:active={$makeSong.tab === "create"} on:click={() => ($makeSong.tab = "create")}>Create</button>
+            <button type="button" class:active={$makeSong.tab === "ai"} on:click={() => ($makeSong.tab = "ai")}>Use AI</button>
             <button type="button" aria-label="Close" on:click={() => makingSong.set(false)}>×</button>
         </div>
     </header>
 
-    {#if tab === "create"}
+    {#if $makeSong.tab === "create"}
         <form on:submit|preventDefault={create}>
-            <input class="edit" placeholder="Song title" aria-label="Song title" bind:value={title} />
-            <textarea class="edit" rows="6" placeholder="Paste lyrics. Use [Verse] and [Chorus]; they are split to 2 lines." aria-label="Lyrics" bind:value={lyrics} />
-            <button type="submit" class="primary" disabled={!lyrics.trim()}>+ Create Song</button>
+            <input class="edit" placeholder="Song title" aria-label="Song title" bind:value={$makeSong.title} />
+            <textarea class="edit" rows="6" placeholder="Paste lyrics. Use [Verse] and [Chorus]; they are split to 2 lines." aria-label="Lyrics" bind:value={$makeSong.lyrics} />
+            <button type="submit" class="primary" disabled={!$makeSong.lyrics.trim()}>+ Create Song</button>
         </form>
     {:else if connected === false}
         <div class="help">
@@ -102,22 +84,22 @@
         </div>
     {:else}
         <form class="ask" on:submit|preventDefault={search}>
-            <input class="edit" placeholder="Song title (and singer)" aria-label="Song to find" bind:value={query} />
-            <button type="submit" class="primary" disabled={searching || !query.trim()}>Find song</button>
+            <input class="edit" placeholder="Song title (and singer)" aria-label="Song to find" bind:value={$makeSong.query} />
+            <button type="submit" class="primary" disabled={$makeSong.searching || !$makeSong.query.trim()}>Find song</button>
         </form>
 
-        {#if searching}
+        {#if $makeSong.searching}
             <p class="dim" role="status">Claude is searching the web. Nothing is saved yet.</p>
-        {:else if matches.length}
+        {:else if $makeSong.matches.length}
             <p>Already in your library:</p>
             <div class="matches">
-                {#each matches.slice(0, 8) as match}
+                {#each $makeSong.matches.slice(0, 8) as match}
                     <button type="button" on:click={() => done(match.id)}>{match.name}</button>
                 {/each}
                 <button type="button" on:click={searchWeb}>Search the web anyway</button>
             </div>
-        {:else if error}
-            <p class="error" role="alert">{error}</p>
+        {:else if $makeSong.error}
+            <p class="error" role="alert">{$makeSong.error}</p>
         {:else if draft}
             <p><b>{draft.name}</b> · Source: <a href={draft.source} on:click|preventDefault={() => sendMain(Main.URL, draft?.source || "")}>{draft.source}</a></p>
             <div class="slides">
@@ -134,7 +116,7 @@
             </div>
             <div class="matches">
                 <button type="button" class="primary" on:click={approve}>Approve and save</button>
-                <button type="button" on:click={() => (draft = null)}>Discard</button>
+                <button type="button" on:click={() => ($makeSong.draft = null)}>Discard</button>
                 <span class="dim">Check the words against the source before you approve.</span>
             </div>
         {/if}

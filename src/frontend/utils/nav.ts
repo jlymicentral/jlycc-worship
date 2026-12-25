@@ -7,6 +7,8 @@ const FOLDED = 40 // Drawer.svelte minHeight: only its own tab row shows
 
 export const activeNavTab = (page: string, view: NavTab): NavTab | "" => (page === "stage" ? "stage" : page === "show" ? view : "")
 
+let lastFull = 0
+
 export function openNavTab(tab: NavTab, fullHeight: number) {
     if (tab === "stage") return activePage.set("stage")
 
@@ -14,8 +16,11 @@ export function openNavTab(tab: NavTab, fullHeight: number) {
     mainView.set(tab)
     activePage.set("show")
     const { height, stored } = get(drawer)
+    // "stored" stays the height the operator chose, never the full one a tab set
+    const own = height > FOLDED && height !== lastFull ? height : stored
     if (tab === "scripture" || tab === "media") {
+        lastFull = fullHeight
         activeDrawerTab.set(tab)
-        drawer.set({ height: fullHeight, stored: null })
-    } else drawer.set({ height: FOLDED, stored: height > FOLDED ? height : stored })
+        drawer.set({ height: fullHeight, stored: own })
+    } else drawer.set({ height: FOLDED, stored: own })
 }

@@ -105,7 +105,7 @@
     }
 
     function closeDrawer() {
-        drawer.set({ height: minHeight, stored: height })
+        drawer.set({ height: minHeight, stored: $drawer.stored ?? height })
         drawerOpenedInEdit.set(false)
     }
 
@@ -151,7 +151,7 @@
     const removeWhitespace = (v: string) => v.trim().replace(/\s+/g, " ")
     $: searchValue = removeWhitespace(searchValue) + (searchValue.endsWith(" ") ? " " : "")
     function search() {
-        if (storeHeight === null && $drawer.height > minHeight) return
+        if ($drawer.height > minHeight) return
 
         click(null)
         // if ($activeDrawerTab === "shows") {

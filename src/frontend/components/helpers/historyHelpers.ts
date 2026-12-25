@@ -512,6 +512,9 @@ export const _updaters = {
         }
     },
 
+    // one detail of a show (author, category, lock): no "initialize", so false and "" stay as they are
+    show_detail: { store: showsCache, empty: "" },
+
     global_group: { store: groups },
 
     tag: {

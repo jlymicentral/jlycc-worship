@@ -45,13 +45,19 @@ export function addArgs({ command, script, url, key }: McpServer) {
 
 export const removeArgs = ["mcp", "remove", "--scope", "user", NAME]
 
-function run(cli: string, args: string[]) {
-    // a .cmd shim only starts through cmd.exe, where quotes keep everything literal except " and %
+// a .cmd shim only starts through cmd.exe, where quotes keep everything literal except " and %
+export function cliCommand(cli: string, args: string[]) {
     const shell = /\.(cmd|bat)$/i.test(cli)
-    if (shell && args.some((a) => /["%\r\n]/.test(a))) return Promise.resolve(false)
+    if (shell && [cli, ...args].some((a) => /["%\r\n]/.test(a))) return null
     const quote = (a: string) => (shell ? `"${a}"` : a)
+    return { file: quote(cli), args: args.map(quote), shell }
+}
+
+function run(cli: string, args: string[]) {
+    const command = cliCommand(cli, args)
+    if (!command) return Promise.resolve(false)
     return new Promise<boolean>((resolve) => {
-        execFile(quote(cli), args.map(quote), { shell, timeout: 30000, windowsHide: true }, (err) => resolve(!err))
+        execFile(command.file, command.args, { shell: command.shell, timeout: 30000, windowsHide: true }, (err) => resolve(!err))
     })
 }
 

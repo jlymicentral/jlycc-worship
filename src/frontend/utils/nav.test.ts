@@ -11,7 +11,7 @@ describe("primary tabs", () => {
         openNavTab("songs", 900)
         expect([get(stores.mainView), get(stores.activePage), get(stores.drawer)]).toEqual(["songs", "show", { height: 40, stored: 300 }])
         openNavTab("media", 900)
-        expect([get(stores.activeDrawerTab), get(stores.drawer)]).toEqual(["media", { height: 900, stored: null }])
+        expect([get(stores.activeDrawerTab), get(stores.drawer)]).toEqual(["media", { height: 900, stored: 300 }])
         openNavTab("scripture", 900)
         expect(get(stores.activeDrawerTab)).toBe("scripture")
         openNavTab("stage", 900)
@@ -25,5 +25,13 @@ describe("primary tabs", () => {
         expect(activeNavTab("stage", "songs")).toBe("stage")
         expect(activeNavTab("settings", "show")).toBe("")
         expect(activeNavTab("edit", "songs")).toBe("")
+    })
+
+    it("keeps the operator's own drawer height through a full-height tab", () => {
+        stores.drawer.set({ height: 420, stored: null })
+        openNavTab("scripture", 900)
+        openNavTab("media", 900)
+        openNavTab("show", 900)
+        expect(get(stores.drawer)).toEqual({ height: 40, stored: 420 })
     })
 })
