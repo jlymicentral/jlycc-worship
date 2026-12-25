@@ -14,7 +14,7 @@
     import SongList from "./components/songs/SongList.svelte"
     import SlidePreview from "./components/output/SlidePreview.svelte"
     import LiveTransport from "./components/output/LiveTransport.svelte"
-    import UpdateBanner from "./components/main/UpdateBanner.svelte"
+    import UpdateNotice from "./components/main/UpdateNotice.svelte"
     import Preview from "./components/output/preview/Preview.svelte"
     import SettingsTabs from "./components/settings/SettingsTabs.svelte"
     import Projects from "./components/show/Projects.svelte"
@@ -44,7 +44,7 @@
     {#if !$focusMode}
         <Top {isWindows} />
         <NavTabs />
-        <UpdateBanner />
+        <UpdateNotice />
     {/if}
     <div class="row">
         <Resizeable id="leftPanel">

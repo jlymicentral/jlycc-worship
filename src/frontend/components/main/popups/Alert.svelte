@@ -11,12 +11,10 @@
     import MaterialButton from "../../inputs/MaterialButton.svelte"
     import Loader from "../Loader.svelte"
 
-    const DEFAULT_UPDATE_NOTES = ["Automatic background updates (Windows & Linux AppImage)", "Neon My Worship wordmark and refreshed Splash buttons", "AI MCP setup pack export in Settings > Connection", "LAN IP QR code and layout reliability fixes"]
-
     listenUpdateStatus()
     $: showUpdateSection = hasAlertsUpdate($updateStatus)
     $: confirmAction = confirmUpdateAction({ mode: $updateStatus.url ? "notify" : "auto", outputLive: $outputLive, state: $updateStatus.state })
-    $: updateNotes = $updateStatus.notes?.length ? $updateStatus.notes : DEFAULT_UPDATE_NOTES
+    $: updateNotes = $updateStatus.notes || []
 
     function handleUpdateNow() {
         if (confirmAction === "open-url") {
@@ -26,8 +24,6 @@
         }
         if (confirmAction === "defer-live" || confirmAction === "none") return
         sendMain(Main.AUTO_UPDATE_ANSWERED)
-        autoUpdateConsent.set(true)
-        sendMain(Main.AUTO_UPDATE_CONSENT, true)
         sendMain(Main.AUTO_UPDATE_INSTALL_NOW)
         requested = true
     }

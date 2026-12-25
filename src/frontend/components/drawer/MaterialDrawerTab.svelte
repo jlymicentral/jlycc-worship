@@ -1,7 +1,7 @@
 <script lang="ts">
     import { createEventDispatcher } from "svelte"
     import type { SelectIds } from "../../../types/Main"
-    import { actions, activeActionTagFilter, activeDrawerTab, activePlaylist, activeTimerTagFilter, activeVariableTagFilter, audioPlaylists, drawerTabsData, outputs, selected, templates } from "../../stores"
+    import { actions, activeActionTagFilter, activeDrawerTab, activePlaylist, activeTimerTagFilter, activeVariableTagFilter, audioPlaylists, dictionary, drawerTabsData, outputs, selected, templates } from "../../stores"
     import { translateText } from "../../utils/language"
     import { customIconsColors } from "../../values/customIcons"
     import { getActionIcon } from "../actions/actions"
@@ -17,6 +17,8 @@
 
     $: id = category.id
     $: label = category.label
+    // the drawer can be painted before the language strings load: depend on $dictionary
+    $: name = translateText(label, $dictionary)
     $: icon = category.icon
     $: option = category.option
     $: action = category.action || ""
@@ -105,19 +107,19 @@
 
 <SelectElem style="width: 100%;" id={selectId} selectable={!noEdit || canDropTag} {draggable} borders="center" trigger="column" data={id}>
     <MaterialButton class={className} style="width: 100%;font-weight: normal;padding: 0.2em {boxedIcon ? 0.64 : 0.8}em;" {isActive} {showOutline} on:click={click} on:dblclick={dblclick} tab>
-        <div style="max-width: 85%;{boxedIcon ? 'gap: 9px;' : ''}" data-title={translateText(label)}>
+        <div style="max-width: 85%;{boxedIcon ? 'gap: 9px;' : ''}" data-title={name}>
             <Icon id={icon} size={isSubmenu ? 0.85 : 1} color={isSubmenu ? category.color : boxedIcon ? customIconsColors[icon] || "" : ""} white custom={customIcon} boxed={isSubmenu || boxedIcon} />
 
             {#if noEdit || isSubmenu}
                 <p style="margin: {isSubmenu ? 3 : 5}px;">
                     {#if label}
-                        {translateText(label)}
+                        {name}
                     {:else}
                         <span style="opacity: 0.5;font-style: italic;pointer-events: none;">{translateText("main.unnamed")}</span>
                     {/if}
                 </p>
             {:else}
-                <HiddenInput value={translateText(label)} id="category_{drawerId}_{id}" on:edit={rename} />
+                <HiddenInput value={name} id="category_{drawerId}_{id}" on:edit={rename} />
             {/if}
         </div>
 
@@ -144,7 +146,7 @@
             {/if}
 
             {#if count}
-                <span class="count" style={translateText(label).length > 25 ? "min-width: 10px;" : ""}>{count}</span>
+                <span class="count" style={name.length > 25 ? "min-width: 10px;" : ""}>{count}</span>
             {/if}
         </div>
 

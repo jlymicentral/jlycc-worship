@@ -43,9 +43,18 @@ export function updateActionKind(status: { state?: string; url?: string } | null
     return "none"
 }
 
+const ENTITIES: { [key: string]: string } = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " }
+
+// GitHub release notes arrive as HTML: the result is plain text, only ever rendered as text
+const toText = (html: string) =>
+    html
+        .replace(/<(?:br|\/p|\/li|\/h\d|\/div)\b[^>]*>/gi, "\n")
+        .replace(/<!--[\s\S]*?-->|<\/?[a-z][^>]*>/gi, "")
+        .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name) => ENTITIES[name])
+
 export function parseReleaseNotes(raw: unknown, maxLines = 5): string[] {
     const text = typeof raw === "string" ? raw : Array.isArray(raw) ? raw.map((x: any) => (typeof x === "string" ? x : x?.note || "")).join("\n") : ""
-    return text
+    return toText(text)
         .split(/\r?\n/)
         .map((l) =>
             l
