@@ -143,6 +143,10 @@ export function cancelInstallOnExit() {
     installAfterDownload = false
 }
 
+// Update Now is closing the app: nothing else may quit it first, or electron-updater's on-quit handler
+// installs silently and does not reopen the app
+export const isInstallPending = () => installOnExit
+
 // last step of exitApp: true when the installer was started (it quits the app itself)
 export async function quitAndInstallIfRequested() {
     if (!installOnExit) return false

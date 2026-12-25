@@ -19,6 +19,7 @@ import { isDraggableAreaVisible, isWithinDisplayBounds, mainWindowInitialize, op
 import { template } from "./utils/menuTemplate"
 import { spellcheck } from "./utils/spellcheck"
 import { loadingOptions, mainOptions } from "./utils/windowOptions"
+import { isInstallPending } from "./updater"
 
 // ----- STARTUP -----
 
@@ -362,7 +363,7 @@ export function setGlobalMenu(strings: Dictionary = {}) {
 // quit app when all windows have been closed
 app.on("window-all-closed", () => {
     cleanupBeforeQuit()
-    app.quit()
+    if (!isInstallPending()) app.quit() // exitApp quits through the installer
 })
 
 // close app completely on mac

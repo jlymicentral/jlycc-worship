@@ -120,8 +120,10 @@ describe("update prompt wiring", () => {
         expect(close).toHaveBeenCalledTimes(1)
         expect(mockAutoUpdater.quitAndInstall).not.toHaveBeenCalled() // the show is being saved
 
+        expect(updater.isInstallPending()).toBe(true) // closing windows must not quit the app before the installer call
         expect(await updater.quitAndInstallIfRequested()).toBe(true)
         expect(mockAutoUpdater.quitAndInstall).toHaveBeenCalledTimes(1)
+        expect(mockAutoUpdater.quitAndInstall).toHaveBeenCalledWith(false, true) // not silent, reopen the app
     })
 
     it("a kept-open app (quit question cancelled) does not install on a later close", async () => {

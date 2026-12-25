@@ -20,7 +20,7 @@ export async function askEasyWorship() {
     await waitForStore(guideActive, (active) => !active, 10 * 60 * 1000)
 
     const count = `${songs.length} song${songs.length === 1 ? "" : "s"}`
-    const yes = await askWhileIdle(`EasyWorship found: ${count}. Import?`, { yes: "Import", no: "Not now" })
+    const yes = await askWhileIdle(`EasyWorship found: ${count}. Import?`, { yes: "popup.import", no: "popup.not_now" })
     if (yes === null) return
     sendMain(Main.EASYWORSHIP_ASKED)
     if (yes) convertEasyWorship(data)

@@ -480,6 +480,7 @@
         "outro": "Outro"
     },
     "popup": {
+        "not_now": "Not now",
         "show": "New show",
         "select_show": "Select show",
         "select_template": "Select template",
