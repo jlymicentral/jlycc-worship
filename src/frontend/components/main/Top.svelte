@@ -423,8 +423,8 @@
         min-height: 54px;
         height: 54px;
         padding: 0 8px;
-        background: linear-gradient(180deg, #4b4d4f 0%, #3a3c3e 100%);
-        border-bottom: 1px solid #232426;
+        background: linear-gradient(180deg, var(--line) 0%, var(--primary-lighter) 100%);
+        border-bottom: 1px solid var(--primary-darkest);
         box-shadow: 0 1px 4px rgb(0 0 0 / 0.45);
         user-select: none;
     }
@@ -543,12 +543,12 @@
 
     .badge-dot.red {
         background-color: #ea4335;
-        box-shadow: 0 0 0 1px #232426;
+        box-shadow: 0 0 0 1px var(--primary-darkest);
     }
 
     .badge-dot.accent {
         background-color: var(--secondary);
-        box-shadow: 0 0 0 1px #232426;
+        box-shadow: 0 0 0 1px var(--primary-darkest);
     }
 
     .output-hitbox {

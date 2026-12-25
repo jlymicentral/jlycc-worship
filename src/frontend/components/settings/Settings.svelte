@@ -517,7 +517,7 @@
         position: absolute;
         top: 2px;
         right: 2px;
-        background: #424242;
+        background: var(--line);
         color: #fff;
         font-size: 8px;
         padding: 1px 4px;

@@ -153,15 +153,15 @@
         flex-direction: row-reverse;
     }
     .right.ew-live-col {
-        background-color: #2b2b2b;
-        border-inline-start: 2px solid #1e1e1e;
+        background-color: var(--primary);
+        border-inline-start: 2px solid var(--primary-darkest);
     }
     .center {
         position: relative;
 
         flex: 1;
-        background-color: #2b2b2b;
-        border-inline-start: 2px solid #1e1e1e;
+        background-color: var(--primary);
+        border-inline-start: 2px solid var(--primary-darkest);
         overflow: hidden;
 
         scroll-behavior: smooth;

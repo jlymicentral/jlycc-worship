@@ -144,7 +144,7 @@
     .ew-modal {
         width: min(1140px, 96vw);
         height: min(720px, 92vh);
-        background: #2b2b2b;
+        background: var(--primary);
         border: 1px solid #4a4a4a;
         border-radius: 6px;
         box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
@@ -157,7 +157,7 @@
         height: 30px;
         min-height: 30px;
         background: #383838;
-        border-bottom: 1px solid #1e1e1e;
+        border-bottom: 1px solid var(--primary-darkest);
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -178,8 +178,8 @@
         color: #ffffff;
     }
     .ew-toolbar {
-        background: #323232;
-        border-bottom: 1px solid #1e1e1e;
+        background: var(--primary-lighter);
+        border-bottom: 1px solid var(--primary-darkest);
         padding: 6px 10px;
         display: flex;
         align-items: center;
@@ -231,8 +231,8 @@
         cursor: pointer;
     }
     .ew-tool-btn:hover {
-        background: #424242;
-        border-color: #555555;
+        background: var(--line);
+        border-color: var(--line);
         color: #ffffff;
     }
     .ew-body {
@@ -245,14 +245,14 @@
         width: 220px;
         min-width: 180px;
         background: #262626;
-        border-right: 1px solid #1e1e1e;
+        border-right: 1px solid var(--primary-darkest);
         display: flex;
         flex-direction: column;
     }
     .ew-left-tabs {
         display: flex;
-        background: #333333;
-        border-bottom: 1px solid #1e1e1e;
+        background: var(--primary-lighter);
+        border-bottom: 1px solid var(--primary-darkest);
     }
     .ew-left-tabs button {
         border: none;
@@ -324,14 +324,14 @@
         position: relative;
         display: flex;
         flex-direction: column;
-        background: #2b2b2b;
+        background: var(--primary);
         overflow: hidden;
     }
     .ew-footer {
         height: 40px;
         min-height: 40px;
-        background: #323232;
-        border-top: 1px solid #1e1e1e;
+        background: var(--primary-lighter);
+        border-top: 1px solid var(--primary-darkest);
         padding: 0 12px;
         display: flex;
         align-items: center;

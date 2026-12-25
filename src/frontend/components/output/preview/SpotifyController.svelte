@@ -175,7 +175,7 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        background: var(--bg-1, #1e1e1e);
+        background: var(--bg-1, var(--primary-darkest));
         background-image: linear-gradient(180deg, var(--dynamic-bg, transparent) 0%, transparent 100%);
         border: 1px solid var(--border-1, #333);
         border-radius: 8px;

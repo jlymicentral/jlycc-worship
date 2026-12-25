@@ -131,7 +131,7 @@
     }
 
     .effect-card.bypassed {
-        border-left-color: #555555;
+        border-left-color: var(--line);
     }
 
     .effect-info {

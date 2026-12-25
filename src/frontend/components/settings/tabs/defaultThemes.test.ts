@@ -6,9 +6,9 @@ describe("Dark-only EW8 palette (lane 1)", () => {
     it("exposes only the dark EW8 default theme with no light or magenta themes", () => {
         expect(Object.keys(defaultThemes)).toEqual(["default"])
         expect(defaultThemes.default).toEqual(EW_DARK_THEME)
-        expect(EW_DARK_THEME.colors.primary).toBe("#2c2c2c")
-        expect(EW_DARK_THEME.colors["primary-darker"]).toBe("#202020")
-        expect(EW_DARK_THEME.colors.secondary).toBe("#396dce")
+        expect(EW_DARK_THEME.colors.primary).toBe("#151922")
+        expect(EW_DARK_THEME.colors["primary-darker"]).toBe("#101319")
+        expect(EW_DARK_THEME.colors.secondary).toBe("#e0a32e")
         expect(JSON.stringify(defaultThemes).toLowerCase()).not.toContain("f0008c")
     })
 

@@ -1,29 +1,24 @@
 import type { Themes } from "../../../../types/Settings"
 
-// Dark-only EW8-matched palette sampled via PIL from worship-reference/live-ew-main.png & live-settings-0.png:
-// - Pane bg (Schedule/Preview/Live/Sidebar): #2c2c2c
-// - Settings panel / raised surface:         #363636
-// - Library tree / inset surface:            #202020
-// - Deepest chrome / borders:                #181818
-// - Active blue selection highlight:         #396dce
-// - Primary light text:                      #e8e8e8
+// Dark-only palette of the 0.8 design: layered surfaces, one amber accent.
+// Live/danger colors and the rest of the tokens are in public/global.css.
 export const EW_DARK_THEME: Themes = {
     name: "default",
     default: true,
     font: {
-        family: "",
+        family: "'Atkinson Hyperlegible', 'Segoe UI', system-ui, sans-serif",
         size: "1em"
     },
     colors: {
-        primary: "#2c2c2c",
-        "primary-lighter": "#363636",
-        "primary-darker": "#202020",
-        "primary-darkest": "#181818",
-        text: "#e8e8e8",
-        textInvert: "#181818",
-        "secondary-text": "#ffffff",
-        secondary: "#396dce",
-        "secondary-opacity": "rgba(57, 109, 206, 0.45)",
+        primary: "#151922",
+        "primary-lighter": "#1b202b",
+        "primary-darker": "#101319",
+        "primary-darkest": "#0a0c10",
+        text: "#f2f4f8",
+        textInvert: "#111318",
+        "secondary-text": "#111318",
+        secondary: "#e0a32e",
+        "secondary-opacity": "rgba(224, 163, 46, 0.14)",
         hover: "rgb(255 255 255 / 0.06)",
         focus: "rgb(255 255 255 / 0.12)"
     }

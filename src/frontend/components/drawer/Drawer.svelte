@@ -420,9 +420,9 @@
         display: flex;
         align-items: stretch;
         justify-content: space-between;
-        background-color: #363636;
-        border-top: 2px solid #1e1e1e;
-        border-bottom: 1px solid #1e1e1e;
+        background-color: var(--primary-lighter);
+        border-top: 2px solid var(--primary-darkest);
+        border-bottom: 1px solid var(--primary-darkest);
         z-index: 5;
     }
     .top::after {
@@ -454,7 +454,7 @@
         white-space: nowrap;
     }
     .ew-tab:hover {
-        background-color: #424242;
+        background-color: var(--line);
         color: #f1f5f9;
     }
     .ew-tab.active {
@@ -502,7 +502,7 @@
         right: 0;
         margin-bottom: 4px;
         min-width: 140px;
-        background-color: #2b2b2b;
+        background-color: var(--primary);
         border: 1px solid #4a4a4a;
         border-radius: 4px;
         box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
@@ -536,7 +536,7 @@
         flex: 1;
         min-height: 0;
         background-color: #262626;
-        border-right: 1px solid #1e1e1e;
+        border-right: 1px solid var(--primary-darkest);
     }
     .ew-search-box {
         display: flex;
@@ -544,7 +544,7 @@
         gap: 6px;
         padding: 4px 6px;
         background-color: #1f1f1f;
-        border-bottom: 1px solid #333333;
+        border-bottom: 1px solid var(--primary-lighter);
         flex-shrink: 0;
     }
     .ew-search-input {
@@ -577,8 +577,8 @@
         align-items: center;
         justify-content: space-between;
         padding: 0 8px;
-        background-color: #323232;
-        border-top: 1px solid #1e1e1e;
+        background-color: var(--primary-lighter);
+        border-top: 1px solid var(--primary-darkest);
         color: #bdbdbd;
         font-size: 11px;
         flex-shrink: 0;
@@ -609,6 +609,6 @@
         flex: 1;
         min-height: 0;
         justify-content: space-between;
-        background-color: #2b2b2b;
+        background-color: var(--primary);
     }
 </style>
