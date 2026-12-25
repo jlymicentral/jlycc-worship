@@ -12,6 +12,7 @@
     import Inspector from "./components/songs/Inspector.svelte"
     import SongCenter from "./components/songs/SongCenter.svelte"
     import SongList from "./components/songs/SongList.svelte"
+    import SlidePreview from "./components/output/SlidePreview.svelte"
     import LiveTransport from "./components/output/LiveTransport.svelte"
     import UpdateBanner from "./components/main/UpdateBanner.svelte"
     import Preview from "./components/output/preview/Preview.svelte"
@@ -89,6 +90,9 @@
         <Resizeable id="rightPanel" let:width side="right" defaultWidth={420} maxWidth={760}>
             <div class="right" class:ew-live-col={page === "show" && !$focusMode} class:row={page !== "show" && width > DEFAULT_WIDTH * 1.8}>
                 <Preview />
+                {#if page === "show" && !songsTab && !$focusMode}
+                    <SlidePreview />
+                {/if}
                 <LiveTransport goLive={!songsTab} />
                 {#if page === "show"}
                     <!-- Live column; ShowTools hidden in main grid -->

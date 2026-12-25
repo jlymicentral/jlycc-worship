@@ -11,3 +11,11 @@ test("one Go Live and one live preview on Show and Songs, secondary settings fol
     assert.ok(read("components/songs/Inspector.svelte").includes("<details"), "settings are folded")
     assert.ok(read("components/output/preview/Preview.svelte").includes("aria-expanded={liveListOpen}"), "live slide list is folded")
 })
+
+test("a slide can be previewed without sending it, folded in the right column", () => {
+    assert.ok(read("MainLayout.svelte").includes("<SlidePreview />"), "preview panel in the right column")
+    const panel = read("components/output/SlidePreview.svelte")
+    assert.ok(panel.includes("<details"), "folded until asked for")
+    assert.ok(!/go live<|>\s*Go Live\s*</i.test(panel), "no second Go Live button")
+    assert.ok(read("components/show/Show.svelte").includes("slide: $previewSlide ?? 0"), "Edit opens on the previewed slide")
+})

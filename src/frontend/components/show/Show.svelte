@@ -8,6 +8,7 @@
     import HoverButton from "../inputs/HoverButton.svelte"
     import Splash from "../main/Splash.svelte"
     import Camera from "../output/Camera.svelte"
+    import { previewSlide } from "../output/slidePreview"
     import Layouts from "../slide/Layouts.svelte"
     import Resizeable from "../system/Resizeable.svelte"
     import Timeline from "../timeline/Timeline.svelte"
@@ -63,7 +64,7 @@
 
     function openEditor() {
         if (!isShowItem || !show?.id) return
-        activeEdit.set({ type: "show", slide: 0, items: [], showId: show.id })
+        activeEdit.set({ type: "show", slide: $previewSlide ?? 0, items: [], showId: show.id })
         activePage.set("edit")
     }
 </script>

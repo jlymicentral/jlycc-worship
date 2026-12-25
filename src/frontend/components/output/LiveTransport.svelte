@@ -1,13 +1,15 @@
 <script lang="ts">
     // Live controls of the right column (were in the top toolbar). Previous/next and layer clears are Preview's own.
-    import { activeShow, outLocked, outputCache, outputs } from "../../stores"
+    import { activeShow, outLocked, outputCache, outputs, showsCache } from "../../stores"
     import { ACTIONS } from "../../utils/keymap"
     import { keyTip } from "../../utils/keytips"
     import { goLiveAction } from "../../utils/goLive"
-    import { getFirstActiveOutput, isOutCleared } from "../helpers/output"
+    import { getFirstActiveOutput, isOutCleared, setOutput } from "../helpers/output"
     import { OutputHelper } from "../helpers/OutputHelper"
-    import { startShow } from "../helpers/showActions"
+    import { getLayoutRef } from "../helpers/show"
+    import { startShow, updateOut } from "../helpers/showActions"
     import { clearBackground, clearOverlays, clearSlide, restoreOutput } from "./clear"
+    import { previewSlide } from "./slidePreview"
     import { blackoutActive, failSafeActive, toggleBlackout, toggleFailSafe } from "./failSafe"
 
     export let goLive = true // the Songs tab has its own, in the song header
@@ -20,11 +22,23 @@
 
     function handleGoLive() {
         if ($outLocked) return
-        if (goLiveAction($activeShow, getFirstActiveOutput($outputs)?.out?.slide?.id || "", allCleared) === "start") {
+        const action = goLiveAction($activeShow, getFirstActiveOutput($outputs)?.out?.slide?.id || "", allCleared, $previewSlide)
+        if (action === "slide") {
+            sendSlide($activeShow!.id, $previewSlide!)
+            return
+        }
+        if (action === "start") {
             startShow($activeShow!.id)
             return
         }
         OutputHelper.advanceOutputs("next")
+    }
+
+    function sendSlide(id: string, index: number) {
+        const ref = getLayoutRef(id)
+        if (!ref[index]) return
+        updateOut("active", index, ref)
+        setOutput("slide", { id, layout: $showsCache[id]?.settings?.activeLayout, index, line: 0 })
     }
 
     function handleLogo() {
@@ -56,7 +70,7 @@
 
 <div class="transport">
     {#if goLive}
-        <button type="button" class="golive" data-title={keyTip("Go Live / Next Slide", ACTIONS.goLive.def)} disabled={$outLocked} on:click={handleGoLive}>&#9654; Go Live</button>
+        <button type="button" class="golive" data-title={keyTip("Go Live / Next Slide", ACTIONS.goLive.def)} disabled={$outLocked} on:click={handleGoLive}>&#9654; Go Live{$previewSlide === null ? "" : ` · slide ${$previewSlide + 1}`}</button>
     {/if}
     <div class="row">
         <button type="button" class:active={$blackoutActive} data-title="Black screens, press again to restore [F6]" aria-pressed={$blackoutActive} on:click={toggleBlackout}>Black</button>
