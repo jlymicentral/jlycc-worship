@@ -1442,6 +1442,7 @@
         "audio_fade_duration": "Audio fade duration",
         "audio_crossfade": "Audio crossfade",
         "playlist_volume": "Playlist volume",
+        "next_line": "Show next lyric line",
         "clear_style_background_on_text": "Clear style background when slide is active",
         "resolution": "Resolution",
         "aspect_ratio": "Aspect ratio",

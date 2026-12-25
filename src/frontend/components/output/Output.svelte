@@ -28,6 +28,7 @@
     import FailSafe from "./FailSafe.svelte"
     import { blackoutActive, failSafeActive, failSafeCovers } from "./failSafe"
     import RepaintTick from "./RepaintTick.svelte"
+    import { pickNextLine } from "./nextLine"
     import Window from "./Window.svelte"
 
     export let outputId = ""
@@ -332,6 +333,14 @@
 
     $: cropping = currentOutput?.cropping || currentStyle?.cropping
 
+    // next line for viewers: songs only (no scripture, PDF, PowerPoint or media)
+    $: nextLine = currentStyle?.nextLine && !isSlideClearing ? getNextLine(actualSlide, $showsCache, lines) : ""
+    function getNextLine(outSlide: any, shows: typeof $showsCache, partLines: typeof lines) {
+        const show = shows[outSlide?.id || ""]
+        if (!show || outSlide.type || show.reference?.type === "scripture") return ""
+        return pickNextLine({ layout: currentLayout, index: outSlide.index ?? -1, slides: show.slides, outputId, shownUntil: partLines[outSlide.id]?.end })
+    }
+
     // values
     // a composited layer is drawn under the captured page, so it goes transparent; a mirror never does
     $: opaqueBackground = styleTemplate?.settings?.backgroundColor || currentSlide?.settings?.color || currentStyle?.background || slide?.settings?.backgroundColor || "black"
@@ -480,6 +489,10 @@
         {/if}
     {/if}
 
+    {#if nextLine}
+        <p class="nextLine" style={actualSlide?.attributionString ? "bottom: 60px;" : ""}>{nextLine}</p>
+    {/if}
+
     <!-- draw -->
     {#if zoomActive}
         <Draw />
@@ -498,6 +511,24 @@
 </Zoomed>
 
 <style>
+    .nextLine {
+        position: absolute;
+        bottom: 30px;
+        left: 5%;
+        width: 90%;
+        /* above the slide's textboxes */
+        z-index: 10;
+
+        font-size: 48px;
+        text-align: center;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        color: white;
+        text-shadow: 0 0 8px black;
+        opacity: 0.6;
+    }
+
     .attributionString {
         position: absolute;
         bottom: 15px;

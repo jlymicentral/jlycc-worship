@@ -187,6 +187,8 @@
 
 <MaterialPopupButton label="settings.lines" disabled={!activeLayers.includes("slide")} value={maxLines} name={maxLines.toString()} popupId="max_lines" icon="lines" data={{ styleId }} on:change={(e) => updateStyle(e.detail, "lines")} allowEmpty />
 
+<MaterialToggleSwitch label="settings.next_line" disabled={!activeLayers.includes("slide")} checked={!!currentStyle.nextLine} defaultValue={false} on:change={(e) => updateStyle(e.detail, "nextLine")} />
+
 <InputRow>
     <!-- WIP doubleClick ?? -->
     <MaterialPopupButton label="settings.override_with_template" disabled={!activeLayers.includes("slide")} value={templateOverride} name={$templates[templateOverride]?.name} popupId="select_template" icon="templates" on:change={(e) => updateStyle(e.detail, "template")} allowEmpty />
