@@ -7,15 +7,19 @@ import { fileURLToPath } from "node:url"
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, "..")
 
-test("Top.svelte has all EW-style toolbar controls and no FreeShow/EasyWorship branding", () => {
+test("toolbar and live column keep every control, with no FreeShow/EasyWorship branding", () => {
     const top = fs.readFileSync(path.join(ROOT, "src/frontend/components/main/Top.svelte"), "utf8")
-    for (const label of ["New", "Open", "Save", "Web", "Remote", "Go Live", "Alerts", "Logo", "Black", "Clear", "Live"]) {
-        assert.ok(top.includes(`>${label}<`), `Missing toolbar button label: ${label}`)
-    }
+    const live = fs.readFileSync(path.join(ROOT, "src/frontend/components/output/LiveTransport.svelte"), "utf8")
+    for (const label of ["New", "Open", "Save", "Search", "Remote", "Views", "Listen"]) assert.ok(top.includes(`>${label}<`), `Missing toolbar button label: ${label}`)
+    for (const label of ["Black", "Logo", "Fail-safe", "Clear"]) assert.ok(live.includes(`>${label}<`), `Missing live control: ${label}`)
+    assert.ok(live.includes("Go Live") && top.includes("output_window_button"), "Go Live and the screen output switch must stay")
+    // keyboard shortcuts press these buttons
+    for (const action of ["newProject", "remote", "listen", "chat", "alerts"]) assert.ok(top.includes(`data-action="${action}"`), `Missing data-action ${action}`)
+    assert.ok(live.includes('data-action="logo"'))
     assert.ok(top.includes('activePopup.set("alert")'), "Alerts must open alert popup")
     assert.ok(top.includes('settingsTab.set("connection")'), "Remote must open Settings > Connection")
-    assert.ok(top.includes("on:click={toggleBlackout}"), "Black must toggle blackout")
-    assert.ok(top.includes("clearSlide()"), "Clear must call clearSlide")
+    assert.ok(live.includes("on:click={toggleBlackout}"), "Black must toggle blackout")
+    assert.ok(live.includes("clearSlide()"), "Clear must call clearSlide")
     assert.equal(/freeshow|easyworship/i.test(top), false, "No FreeShow/EasyWorship text in Top.svelte")
 })
 

@@ -8,6 +8,8 @@
     import ProfileChangerMenu from "./components/main/ProfileChangerMenu.svelte"
     import Tipbar from "./components/main/Tipbar.svelte"
     import Top from "./components/main/Top.svelte"
+    import NavTabs from "./components/main/NavTabs.svelte"
+    import LiveTransport from "./components/output/LiveTransport.svelte"
     import UpdateBanner from "./components/main/UpdateBanner.svelte"
     import Preview from "./components/output/preview/Preview.svelte"
     import SettingsTabs from "./components/settings/SettingsTabs.svelte"
@@ -36,6 +38,7 @@
 <div class="column">
     {#if !$focusMode}
         <Top {isWindows} />
+        <NavTabs />
         <UpdateBanner />
     {/if}
     <div class="row">
@@ -78,6 +81,7 @@
         <Resizeable id="rightPanel" let:width side="right" defaultWidth={420} maxWidth={760}>
             <div class="right" class:ew-live-col={page === "show" && !$focusMode} class:row={page !== "show" && width > DEFAULT_WIDTH * 1.8}>
                 <Preview />
+                <LiveTransport />
                 {#if page === "show"}
                     <!-- EW8 layout: Live column owns 100% of rightPanel; ShowTools hidden in main grid -->
                 {:else if page === "edit"}
