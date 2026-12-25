@@ -10,6 +10,7 @@ import { uid } from "uid"
 import type { ChatMessage, ChatResponse } from "../../types/Chat"
 import { ToMain } from "../../types/IPC/ToMain"
 import { requestToMain, sendToMain } from "../IPC/main"
+import { aiApps, aiName } from "./aiApps"
 import { waitUntilValueIsDefined } from "./helpers"
 
 const app = express()
@@ -185,7 +186,10 @@ function connected(socket: Socket) {
 
         socket.join(AUTH_ROOM)
 
+        const ai = aiName(socket.handshake.headers, parsedData, socket.handshake.auth)
         if (parsedData.isVariable) {
+            const access = ai === null ? "" : aiApps.check(ai, "get_dynamic_value")
+            if (typeof access !== "string") return safeEmit("data", { status: 403, error: access.refused })
             await sendVariables(Array.isArray(parsedData.keys) ? parsedData.keys : [])
             return
         }
@@ -196,7 +200,7 @@ function connected(socket: Socket) {
             return
         }
 
-        const returnData = await receivedData(parsedData, log, socket.id)
+        const returnData = await receivedData(parsedData, log, ai, socket.id)
         if (!returnData) return
 
         safeEmit("data", returnData)
@@ -302,14 +306,14 @@ function startRestListener(PORT: number, bindHost = "127.0.0.1") {
             return
         }
 
-        const returnData = await receivedData(data, (msg: string) => console.info(`REST: ${msg}`))
+        const returnData = await receivedData(data, (msg: string) => console.info(`REST: ${msg}`), aiName(req.headers, data))
         // 204 No Content if action returns empty data or does not exist
         if (!returnData) {
             res.status(204).send()
             return
         }
 
-        res.json(returnData)
+        res.status(returnData.refused ? 403 : 200).json(returnData)
     })
 }
 
@@ -349,7 +353,7 @@ function startOSC(PORT: number, bindHost = "127.0.0.1") {
             return
         }
 
-        const returnData = await receivedData(payload, (a: string) => console.info(`OSC: ${a}`))
+        const returnData = await receivedData(payload, (a: string) => console.info(`OSC: ${a}`), aiName({}, payload))
         if (!returnData) return
 
         const message = new OSC.Message(msg.address, returnData)
@@ -423,9 +427,18 @@ function convertToType(value: string) {
 
 // DATA
 
-async function receivedData(data: any = {}, log: (...msg: any[]) => void, socketId?: string): Promise<any> {
+async function receivedData(data: any = {}, log: (...msg: any[]) => void, ai: string | null = null, socketId?: string): Promise<any> {
     if (!data?.action) return log("Received message from client, but missing 'action' key.", true)
     log(`Received action ${String(data.action)}`)
+
+    // only the app itself may say what an AI is allowed to do
+    delete data.aiClient
+    delete data.aiRole
+    if (ai !== null) {
+        const access = aiApps.check(ai, data.action)
+        if (typeof access !== "string") return { status: 403, error: access.refused, refused: true }
+        data.aiRole = access
+    }
 
     if (data.action === "send_chat_message") return handleChatMessage(data, socketId)
 

@@ -5,6 +5,7 @@
     import { DEFAULT_BIBLES_URL } from "../../../../types/BibleCatalog"
     import { Main } from "../../../../types/IPC/Main"
     import { requestMain, sendMain } from "../../../IPC/main"
+    import type { AiApp } from "../../../../types/AiApp"
     import type { AiCliStatus } from "../../../../electron/aiCliLogic"
     import { restartServers } from "../../../utils/restartServers"
     import { connectAiCli, disconnectAiCli, generateApiPassword } from "../../../utils/aiCli"
@@ -33,6 +34,15 @@
     let aiCli: AiCliStatus = { found: false }
     const loadAiCli = async () => (aiCli = (await requestMain(Main.AI_CLI_STATUS)) || { found: false })
     onMount(loadAiCli)
+
+    // AI apps on the API: who is connected, who controls the screens
+    let aiApps: AiApp[] = []
+    const loadAiApps = async (change?: { name: string; enabled?: boolean; control?: boolean }) => (aiApps = (await requestMain(Main.AI_APPS, change)) || [])
+    onMount(() => {
+        loadAiApps()
+        const timer = setInterval(() => loadAiApps(), 3000)
+        return () => clearInterval(timer)
+    })
 
     // WIP reset in popups
     // function reset() {
@@ -421,6 +431,23 @@
             <MaterialButton variant="outlined" on:click={() => disconnectAiCli().then(loadAiCli)}>Disconnect</MaterialButton>
             <span style="font-size: 0.78em;opacity: 0.7;">Connected. Reconnect after you change the key or port.</span>
         {/if}
+    </div>
+{/if}
+
+{#if aiApps.length}
+    <Title label="AI apps" icon="connection" />
+    <div style="display: flex;flex-direction: column;gap: 6px;margin: 4px 0 12px;">
+        {#each aiApps as ai (ai.name)}
+            <div style="display: flex;gap: 10px;flex-wrap: wrap;align-items: center;">
+                <span style="min-width: 160px;font-weight: 600;">{ai.name}</span>
+                <span style="font-size: 0.78em;opacity: 0.7;min-width: 90px;">{!ai.enabled ? "Off" : ai.control ? "Live control" : "Setup only"}</span>
+                <MaterialButton variant="outlined" on:click={() => loadAiApps({ name: ai.name, enabled: !ai.enabled })}>{ai.enabled ? "Turn off" : "Turn on"}</MaterialButton>
+                {#if ai.enabled}
+                    <MaterialButton variant="outlined" on:click={() => loadAiApps({ name: ai.name, control: !ai.control })}>{ai.control ? "Take live control away" : "Give live control"}</MaterialButton>
+                {/if}
+            </div>
+        {/each}
+        <span style="font-size: 0.78em;opacity: 0.7;">Only one AI app can change the screens. Your own buttons always work.</span>
     </div>
 {/if}
 
