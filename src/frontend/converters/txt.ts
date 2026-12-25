@@ -10,7 +10,8 @@ import { checkName, getCustomMetadata, getLabelId } from "../components/helpers/
 import { _show } from "../components/helpers/shows"
 import { linesToTextboxes } from "../components/show/formatTextEditor"
 import { VIRTUAL_BREAK_CHAR } from "../show/slides"
-import { activePopup, activeProject, activeShow, alertMessage, dictionary, drawerTabsData, formatNewShow, groups, special, splitLines } from "../stores"
+import { prepareSongShow } from "../show/twoLines"
+import { activePopup, activeProject, activeShow, alertMessage, categories, dictionary, drawerTabsData, formatNewShow, groups, special, splitLines } from "../stores"
 import { translateText } from "../utils/language"
 import { setTempShows } from "./importHelpers"
 import { findPatterns } from "./txtAutoSections"
@@ -174,6 +175,8 @@ export function convertText({ id = "", name = "", origin = "", category = null, 
     }
 
     if (plainNotes) show.layouts[layoutID].notes = plainNotes
+
+    show = prepareSongShow(show, get(categories))
 
     const showId = id || uid()
     if (returnData) return { id: showId, show }

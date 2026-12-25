@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "My Worship REST API",
-    "version": "0.7.1",
+    "version": "0.7.5",
     "description": "Local/LAN REST API for controlling My Worship. Authenticate with Bearer token or x-api-key header when a password is configured."
   },
   "servers": [
@@ -2396,7 +2396,7 @@
       },
       "Action_create_show": {
         "type": "object",
-        "description": "Create a new show from plain text.",
+        "description": "Create a new show from plain text. Songs get 2 lines per slide. For a song: search get_shows first; if absent, search the web, show the source, and call this only after the operator approves the lyrics.",
         "properties": {
           "action": {
             "type": "string",
@@ -6038,7 +6038,7 @@
     },
     {
       "name": "create_show",
-      "description": "Create a new show from plain text.",
+      "description": "Create a new show from plain text. Songs get 2 lines per slide. For a song: search get_shows first; if absent, search the web, show the source, and call this only after the operator approves the lyrics.",
       "inputSchema": {
         "type": "object",
         "properties": {

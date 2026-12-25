@@ -158,6 +158,32 @@ export function deleteBackup(data: { path: string }) {
     removeBackup(targetPath)
 }
 
+// originals of the shows changed by "split to 2 lines": write with content, read the latest without, retire with done
+// ".json" files in the backups folder are not listed by getBackups() and never auto pruned
+export function twoLinesBackup({ content, done }: { content?: string; done?: string }) {
+    const folder = getDataFolderPath("backups")
+    const isOwn = (name: string) => name.startsWith("two-lines_") && name.endsWith(".json")
+
+    try {
+        if (done) {
+            if (path.dirname(path.resolve(done)) === path.resolve(folder) && isOwn(path.basename(done))) fs.renameSync(done, done + ".undone")
+            return null
+        }
+        if (content) {
+            const filePath = path.join(folder, `two-lines_${new Date().toISOString().replace(/[:.]/g, "-")}.json`)
+            fs.writeFileSync(filePath, content, { encoding: "utf8", flag: "wx" })
+            return { path: filePath }
+        }
+        const latest = readFolder(folder).filter(isOwn).sort().pop()
+        if (!latest) return null
+        const filePath = path.join(folder, latest)
+        return { path: filePath, content: fs.readFileSync(filePath, "utf8") }
+    } catch (err) {
+        console.error("Two line backup failed:", err)
+        return null
+    }
+}
+
 // backups can be zip files, or folders (old)
 function removeBackup(fullPath: string) {
     const stats = getFileStats(fullPath)

@@ -22,7 +22,7 @@ import { CaptureHelper } from "../capture/CaptureHelper"
 import { getS3PublicConfig, setS3Config } from "../cloud/S3SyncManager"
 import { canSync, getSyncTeams, hasTeamData, markAsNewSync, restoreCloudBackup, syncData } from "../cloud/syncManager"
 import { ContentProviderRegistry } from "../contentProviders/ContentProviderRegistry"
-import { deleteBackup, getBackups, restoreFiles } from "../data/backup"
+import { deleteBackup, twoLinesBackup, getBackups, restoreFiles } from "../data/backup"
 import { downloadBible, getBibleCatalog, installBundledBibles } from "../data/bibleCatalog"
 import { getLocalIPs } from "../data/bonjour"
 import { checkIfMediaDownloaded, downloadLessonsMedia, downloadMedia } from "../data/downloadMedia"
@@ -105,6 +105,7 @@ export const mainResponses: MainResponses = {
     [Main.SAVE]: (a) => save(a),
     [Main.BACKUPS]: () => getBackups(),
     [Main.DELETE_BACKUP]: (data) => deleteBackup(data),
+    [Main.TWO_LINES_BACKUP]: (data) => twoLinesBackup(data),
     [Main.IMPORT]: (data) => startImport(data),
     [Main.IMPORT_FILES]: (data) => importFiles(data),
     [Main.BIBLE]: (data) => loadScripture(data),

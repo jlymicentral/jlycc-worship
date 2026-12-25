@@ -7,6 +7,7 @@ import { keysToID } from "../components/helpers/array"
 import { history } from "../components/helpers/history"
 import { getExtension, getFileName, getMediaType, removeExtension } from "../components/helpers/media"
 import { checkName } from "../components/helpers/show"
+import { prepareSongShow } from "../show/twoLines"
 import { sendMain } from "../IPC/main"
 import { actions as actionsStores, actionTags, activePage, activePopup, activeProject, activeShow, alertMessage, categories as categoriesStore, editingProjectTemplate, effects as effectsStores, focusMode, folders, globalTags, media as mediaStores, mediaTags, overlays as overlayStores, projects, projectTemplates, projectView, recentFiles, variables as variablesStore, variableTags } from "../stores"
 import { newToast } from "../utils/common"
@@ -106,7 +107,7 @@ export function importProject(files: { content: string; path?: string; name?: st
         const newShows: { id: string; show: Show }[] = []
         Object.entries(shows).forEach(([id, show]: any) => {
             if (!show) return
-            newShows.push({ id, show: { ...show, name: checkName(show.name, id) } })
+            newShows.push({ id, show: prepareSongShow({ ...show, name: checkName(show.name, id) }, get(categoriesStore), true) })
         })
 
         history({ id: "SHOWS", newData: { data: newShows, projectImport: true } })

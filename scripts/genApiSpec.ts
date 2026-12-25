@@ -28,10 +28,10 @@ const DESCRIPTIONS: Record<string, string> = {
     set_bible: "Choose the active Bible translation by id or name.",
     set_stage_message: "Show a short message on the stage screens. Empty text clears it. Uses the auto-clear and flash settings.",
     trigger_failsafe: "Cover the audience outputs with the fail-safe logo (active true/false, or no value to toggle).",
-    show_bible: "Show a Bible reference such as \"John 3:16\", \"1 Cor 13:4-7\" or \"Juan 3:16\" (live = false opens it as preview only).",
+    show_bible: 'Show a Bible reference such as "John 3:16", "1 Cor 13:4-7" or "Juan 3:16" (live = false opens it as preview only).',
     get_songs: "List or search songs by name (query, limit).",
     add_song_to_service: "Add a song (by name) to an existing service (project, by name).",
-    make_service: "Create a service (project) and add songs by name in order: items = [\"Amazing Grace\", ...].",
+    make_service: 'Create a service (project) and add songs by name in order: items = ["Amazing Grace", ...].',
     next_slide: "Advance all active outputs to the next slide.",
     previous_slide: "Move all active outputs to the previous slide.",
     random_slide: "Jump to a random slide in the active show.",
@@ -80,7 +80,7 @@ const DESCRIPTIONS: Record<string, string> = {
     start_timer: "Start a timer.",
     pause_timers: "Pause all timers.",
     stop_timers: "Stop all timers.",
-    create_show: "Create a new show from plain text.",
+    create_show: "Create a new show from plain text. Songs get 2 lines per slide. For a song: search get_shows first; if absent, search the web, show the source, and call this only after the operator approves the lyrics.",
     create_project: "Create a new project."
 }
 

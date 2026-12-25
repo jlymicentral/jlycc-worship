@@ -69,6 +69,7 @@ export enum Main {
     SAVE = "SAVE",
     BACKUPS = "BACKUPS",
     DELETE_BACKUP = "DELETE_BACKUP",
+    TWO_LINES_BACKUP = "TWO_LINES_BACKUP",
     ///////////////////
     SPELLCHECK = "SPELLCHECK",
     ////
@@ -241,6 +242,7 @@ export interface MainSendPayloads {
     [Main.SAVE]: SaveData
     ////////////
     [Main.DELETE_BACKUP]: { path: string }
+    [Main.TWO_LINES_BACKUP]: { content?: string; done?: string }
     [Main.SPELLCHECK]: { addToDictionary?: string; fixSpelling?: string }
     [Main.URL]: string
     [Main.AUTO_UPDATE_ENABLED]: boolean
@@ -382,6 +384,7 @@ export interface MainReturnPayloads {
     ///
     // [Main.SAVE]: { closeWhenFinished: boolean; customTriggers: any } | Promise<void>
     [Main.BACKUPS]: { path: string; name: string; date: number; size: number }[]
+    [Main.TWO_LINES_BACKUP]: { path: string; content?: string } | null
     [Main.SHOWS]: TrimmedShows
     // STORES
     [Main.SYNCED_SETTINGS]: { [key in SaveListSyncedSettings]: any }

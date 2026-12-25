@@ -7,6 +7,7 @@ import { history } from "../components/helpers/history"
 import { convertOldShowValues } from "../components/helpers/setShow"
 import { checkName } from "../components/helpers/show"
 import { actionTags, activeDrawerTab, activePopup, activeProject, activeRename, activeShow, alertMessage, categories, drawerTabsData, shows } from "../stores"
+import { prepareSongShow } from "../show/twoLines"
 import { newToast } from "../utils/common"
 import { convertText } from "./txt"
 
@@ -35,7 +36,9 @@ export function createCategory(name: string, icon = "song", { isDefault, isArchi
     return id
 }
 
-export function setTempShows(tempShows: { id: string; show: Show }[], options: { suppressFinishedToast?: boolean } = {}) {
+export function setTempShows(tempShows: { id: string; show: Show }[], options: { suppressFinishedToast?: boolean; keepStyle?: boolean } = {}) {
+    tempShows = tempShows.map((a) => ({ ...a, show: prepareSongShow(a.show, get(categories), options.keepStyle) }))
+
     if (tempShows.length === 1) {
         const selectedIndex = get(activeShow)?.index === undefined ? undefined : get(activeShow)!.index! + 1
         history({ id: "UPDATE", newData: { data: tempShows[0].show, remember: { project: get(activeProject), index: selectedIndex } }, oldData: { id: tempShows[0].id }, location: { page: "show", id: "show" } })
@@ -96,7 +99,7 @@ export async function importShow(files: { content: string; name?: string; extens
         tempShows.push({ id, show: { ...show, name: checkName(show.name, id) } })
     }
 
-    setTempShows(tempShows)
+    setTempShows(tempShows, { keepStyle: true })
 }
 
 /// TEMPLATE ///

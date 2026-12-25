@@ -7,6 +7,7 @@ import { setShow } from "../components/helpers/setShow"
 import { activePopup, audioFolders, deletedDefaults, effects, folders, mediaFolders, outputs, overlays, projects, serverData, shows, templates, variables } from "../stores"
 import { stageShows, templateCategories } from "./../stores"
 import { translateText } from "./language"
+import { SONG_STYLE, SONG_TEMPLATE } from "../show/twoLines"
 import { save } from "./save"
 
 export function createData(paths: MainFilePaths) {
@@ -592,6 +593,14 @@ function getDefaultTemplates() {
     }
 
     // lyrics
+    // default for newly made and imported songs (show/twoLines.ts)
+    a[SONG_TEMPLATE] = {
+        isDefault: true,
+        name: "Song (Montserrat Bold)",
+        color: null,
+        category: "song",
+        items: [{ style: DEFAULT_ITEM_STYLE, align: "", lines: [{ align: "text-align: center;", text: [{ value: translateText("example.default"), style: SONG_STYLE + "font-size: 100px;" }] }] }]
+    }
     a.big = {
         isDefault: true,
         name: translateText("example.big"),

@@ -8,9 +8,20 @@ function paramList(schema) {
     return names.map((n) => `\`${n}\` (${props[n]?.type || "any"}${required.has(n) ? ", required" : ""})`).join(", ")
 }
 
+const SONG_STEPS = [
+    '## Making a song ("Gumawa ng kanta")',
+    "",
+    "1. Search the library first: call `get_shows` and match the title. If the song is there, use it and stop.",
+    "2. If it is not there, search the web yourself and show the operator the source link with the lyrics you found.",
+    "3. Wait for the operator to review and approve. Never call `create_show` before approval.",
+    "4. Never invent or complete lyrics or chords from memory. My Worship ships no lyrics.",
+    "5. Call `create_show` with `[Verse]` and `[Chorus]` headers. My Worship puts 2 lines on each slide.",
+    ""
+]
+
 export function buildSkillMarkdown(spec) {
     const actions = Array.isArray(spec?.["x-myworship-actions"]) ? spec["x-myworship-actions"] : []
-    const lines = ["# My Worship control skill", "", "Use the `my-worship` MCP server to control My Worship presentation software.", "Call `list_actions` to search the tools. Each tool below runs one My Worship action.", "", "## Tools", "", "- `list_actions`: List all available actions and their descriptions. Params: `filter` (string)"]
+    const lines = ["# My Worship control skill", "", "Use the `my-worship` MCP server to control My Worship presentation software.", "Call `list_actions` to search the tools. Each tool below runs one My Worship action.", "", ...SONG_STEPS, "## Tools", "", "- `list_actions`: List all available actions and their descriptions. Params: `filter` (string)"]
     for (const a of actions) {
         if (!a?.name) continue
         const description = String(a.description || "")
