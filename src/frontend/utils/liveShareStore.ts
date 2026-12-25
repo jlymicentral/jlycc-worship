@@ -2,8 +2,10 @@ import { get, writable } from "svelte/store"
 import { getFirstActiveOutput } from "../components/helpers/output"
 import { _show } from "../components/helpers/shows"
 import { blackoutActive, failSafeActive } from "../components/output/failSafe"
-import { outputs, showsCache, special } from "../stores"
+import { activeProject, activeShow, outputs, projects, showsCache, special } from "../stores"
 import { DEFAULT_LIVE_SHARE_BASE_URL, createLiveShareClient, type LiveSlideInput } from "./liveShare"
+import { activeProgramme, readActiveLiveProgramme } from "./programmeStore"
+import { getShowTransposedForProject } from "./singerKeyStore"
 
 export interface LiveShareStatus {
     active: boolean
@@ -42,23 +44,33 @@ function getClient() {
 function readLiveInput(): LiveSlideInput {
     const blank = Boolean(get(blackoutActive) || get(failSafeActive))
     const outSlide = getFirstActiveOutput(get(outputs))?.out?.slide
+    const programme = readActiveLiveProgramme(outSlide?.id || null)
+
     if (blank || !outSlide?.id) {
-        return { show: null, layoutRef: [], index: -1, blank: true }
+        return { show: null, layoutRef: [], index: 0, blank: true, programme }
     }
     const showRef = _show(outSlide.id)
     const show = showRef.get()
     const layoutRef = showRef.layouts([outSlide.layout]).ref()[0] || []
     const index = outSlide.index ?? -1
     if (!show || index < 0 || index >= layoutRef.length) {
-        return { show: null, layoutRef: [], index: -1, blank: true }
+        return { show: null, layoutRef: [], index: 0, blank: true, programme }
     }
-    return { show, layoutRef, index, blank: false }
+
+    // Apply singer-key transposition (never mutates stored show) and forward sounding key.
+    const activeIdx = get(activeShow)?.id === outSlide.id ? get(activeShow)?.index : undefined
+    const transposed = getShowTransposedForProject(show, outSlide.id, activeIdx)
+    const transposedShow = transposed.semitones !== 0 ? { ...show, slides: transposed.slides } : show
+    const key = transposed.key || show.meta?.key || ""
+
+    return { show: transposedShow, layoutRef, index, blank: false, key, programme }
 }
 
 function snapshotKey(input: LiveSlideInput): string {
-    if (input.blank || !input.show) return "BLANK"
+    const progKey = input.programme ? `${input.programme.current}/${input.programme.items.length}` : ""
+    if (input.blank || !input.show) return `BLANK|${progKey}`
     const slideId = input.layoutRef[input.index]?.id || ""
-    return `${input.show.name}|${input.show.meta?.key || ""}|${input.index}|${slideId}|${input.layoutRef.length}`
+    return `${input.show.name}|${input.key || ""}|${input.index}|${slideId}|${input.layoutRef.length}|${progKey}`
 }
 
 export function pushCurrentLiveState(force = false): void {
@@ -115,7 +127,12 @@ export function initLiveShareLifecycle(): () => void {
         outputs.subscribe(() => pushCurrentLiveState()),
         blackoutActive.subscribe(() => pushCurrentLiveState()),
         failSafeActive.subscribe(() => pushCurrentLiveState()),
-        showsCache.subscribe(() => pushCurrentLiveState())
+        showsCache.subscribe(() => pushCurrentLiveState()),
+        projects.subscribe(() => pushCurrentLiveState()),
+        activeProject.subscribe(() => pushCurrentLiveState()),
+        activeShow.subscribe(() => pushCurrentLiveState()),
+        special.subscribe(() => pushCurrentLiveState()),
+        activeProgramme.subscribe(() => pushCurrentLiveState())
     ]
 
     const onBeforeUnload = () => {

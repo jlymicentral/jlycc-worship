@@ -41,7 +41,7 @@ function startMockServer(validDeviceKey: string) {
         if (req.method === "GET") {
             if (!session) return send(404, { error: "Unknown session" })
             if (session.ended) return send(410, { error: "Session ended" })
-            return send(200, session.state || { seq: 0, title: "", slides: [], index: -1, blank: true })
+            return send(200, session.state || { seq: 0, title: "", slides: [], index: 0, blank: true })
         }
 
         if (!session) return send(404, { error: "Unknown session" })
@@ -198,7 +198,7 @@ describe("liveShare contract client", () => {
             seq: 4,
             title: "",
             slides: [],
-            index: -1,
+            index: 0,
             blank: true
         })
     })

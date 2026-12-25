@@ -1,4 +1,5 @@
 import type { Show } from "../../types/Show"
+import type { LiveProgrammeState } from "./programme"
 
 export const DEFAULT_LIVE_SHARE_BASE_URL = "https://app.jlycc.org"
 export const MAX_LIVE_PAYLOAD_BYTES = 65536
@@ -26,6 +27,7 @@ export interface LiveState {
     slides: LiveSlide[]
     index: number
     blank: boolean
+    programme?: LiveProgrammeState
 }
 
 export interface LiveSession {
@@ -40,6 +42,10 @@ export interface LiveSlideInput {
     layoutRef: { id: string }[]
     index: number
     blank: boolean
+    /** Optional singer-key override (takes precedence over show.meta.key). */
+    key?: string
+    /** Optional active service programme and current item index. */
+    programme?: LiveProgrammeState
 }
 
 export interface LiveShareClientOptions {
@@ -58,9 +64,17 @@ function trimBaseUrl(url: string): string {
     return (url || DEFAULT_LIVE_SHARE_BASE_URL).replace(/\/+$/, "")
 }
 
-export function buildLiveState({ seq, show, layoutRef, index, blank }: LiveSlideInput & { seq: number }): LiveState {
+export function buildLiveState({ seq, show, layoutRef, index, blank, key: keyOverride, programme }: LiveSlideInput & { seq: number }): LiveState {
     if (blank || !show || !layoutRef.length || index < 0 || index >= layoutRef.length) {
-        return { seq, title: "", slides: [], index: -1, blank: true }
+        const blankState: LiveState = {
+            seq,
+            title: "",
+            slides: [],
+            index: 0,
+            blank: true,
+            ...(programme ? { programme } : {})
+        }
+        return fitPayload(blankState)
     }
 
     const rawSlides = show.slides || {}
@@ -78,14 +92,15 @@ export function buildLiveState({ seq, show, layoutRef, index, blank }: LiveSlide
         return { label, lines }
     })
 
-    const key = show.meta?.key?.trim() || ""
+    const key = (keyOverride ?? show.meta?.key ?? "").trim()
     const state: LiveState = {
         seq,
         title: show.name || "",
         ...(key ? { key } : {}),
         slides,
         index,
-        blank: false
+        blank: false,
+        ...(programme ? { programme } : {})
     }
 
     return fitPayload(state)

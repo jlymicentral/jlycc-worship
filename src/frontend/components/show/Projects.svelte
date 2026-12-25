@@ -23,9 +23,11 @@
     import Autoscroll from "../system/Autoscroll.svelte"
     import DropArea from "../system/DropArea.svelte"
     import { getRecentlyUsedProjects, isProjectLinked, openProject } from "./project"
+    import OpenProgrammeModal from "./OpenProgrammeModal.svelte"
     import ProjectContentList from "./ProjectContentList.svelte"
     import ProjectList from "./ProjectList.svelte"
 
+    let programmeModalOpen = false
     let tree: Tree[] = []
 
     if (Object.keys($projects).length) deleteDuplicatedProjects()
@@ -554,7 +556,16 @@
     {:else}
         <ProjectContentList {tree} {recentlyUsedList} on:scrollElem={(e) => (contentScrollElem = e.detail)} />
     {/if}
+
+    <div class="programmeBar">
+        <button type="button" class="programmeBtn" title="Open an upcoming programme as the service lineup" on:click={() => (programmeModalOpen = true)}>
+            <Icon id="document" size={0.9} white />
+            <span>Open programme</span>
+        </button>
+    </div>
 </div>
+
+<OpenProgrammeModal bind:open={programmeModalOpen} />
 
 <style>
     .main {
@@ -565,6 +576,33 @@
         flex-direction: column;
         flex: 1;
         overflow-y: auto;
+    }
+
+    .programmeBar {
+        padding: 6px 8px;
+        border-top: 1px solid var(--primary-lighter);
+        background-color: var(--primary-darker);
+        flex-shrink: 0;
+    }
+
+    .programmeBtn {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 6px 10px;
+        border-radius: 6px;
+        border: 1px solid var(--primary-lighter);
+        background-color: var(--primary-darkest);
+        color: var(--text);
+        font-size: 0.85em;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .programmeBtn:hover {
+        background-color: var(--hover);
     }
 
     .tabs {
