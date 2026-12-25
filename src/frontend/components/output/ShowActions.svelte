@@ -56,6 +56,8 @@
     // PLAY OR REFRESH
     $: shouldRefresh = !!(overlayActive || slideActive || websiteActive) // || audioActive || mediaActive
     $: shouldPlay = !!(currentOverlay || currentShow || currentWebsite) // || currentAudio || currentMedia
+    // on Show and Songs the Go Live button starts songs
+    $: hidePlay = $activePage === "show" && !!currentShow && !currentOverlay && !currentWebsite
 
     function playCurrent(e: any) {
         if (currentOverlay) {
@@ -109,7 +111,7 @@
         <MaterialButton title="preview._update [Ctrl+R]" disabled={$outLocked} on:click={() => refreshOut()}>
             <Icon id="refresh" size={1.1} />
         </MaterialButton>
-    {:else}
+    {:else if !hidePlay}
         <MaterialButton title="preview._start [Space]" disabled={$outLocked || !shouldPlay || ($activePage === "edit" && ($activeEdit.type === "template" || $activeEdit.type === "effect"))} on:click={playCurrent}>
             <Icon id="play" size={1.2} white />
         </MaterialButton>

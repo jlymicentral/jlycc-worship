@@ -253,7 +253,7 @@
     $: liveHeaderTitle = liveShowData?.name ? `Live - ${liveShowData.name}` : "Live"
     $: liveSlides = ref.map((r: any, idx: number) => {
         const slideObj = r?.temp ? { items: r.items } : liveShowData?.slides?.[r?.id]
-        const text = slideObj ? getSlideText(slideObj) : ""
+        const text = (slideObj?.items || []).flatMap((item: any) => (item.lines || []).map((line: any) => (line.text || []).map((t: any) => t.value).join(""))).join("\n")
         const label = slideObj?.group || `Slide ${idx + 1}`
         return { index: idx, label, text }
     })
@@ -267,6 +267,8 @@
         updateOut("active", index, ref)
         setOutput("slide", { id: outSlide.id, layout: outSlide.layout || liveShowData?.settings?.activeLayout, index, line: 0 })
     }
+
+    let liveListOpen = false
 </script>
 
 <svelte:window on:keydown={keydown} />
@@ -276,28 +278,33 @@
         <div class="ew-col-header">
             <span class="ew-col-title">{liveHeaderTitle}</span>
         </div>
-        <div class="ew-live-slides">
-            {#if liveSlides.length > 0}
-                <div class="ew-live-grid">
-                    {#each liveSlides as s (s.index)}
-                        <button
-                            type="button"
-                            class="ew-live-tile"
-                            class:active={outSlide?.index === s.index}
-                            disabled={$outLocked}
-                            title={`${s.index + 1}. ${s.label}`}
-                            on:click={() => jumpLiveSlide(s.index)}
-                        >
-                            <span class="ew-tile-num">{s.index + 1}</span>
-                            <span class="ew-tile-text">{s.text || "(Empty)"}</span>
-                            <span class="ew-tile-lbl">{s.label}</span>
-                        </button>
-                    {/each}
-                </div>
-            {:else}
-                <div class="ew-live-empty">Double-click a schedule item or press Go Live</div>
-            {/if}
-        </div>
+        <button type="button" class="ew-live-toggle" aria-expanded={liveListOpen} on:click={() => (liveListOpen = !liveListOpen)}>
+            {liveListOpen ? "▾" : "▸"} Live slides ({liveSlides.length})
+        </button>
+        {#if liveListOpen}
+            <div class="ew-live-slides">
+                {#if liveSlides.length > 0}
+                    <div class="ew-live-grid">
+                        {#each liveSlides as s (s.index)}
+                            <button
+                                type="button"
+                                class="ew-live-tile"
+                                class:active={outSlide?.index === s.index}
+                                disabled={$outLocked}
+                                title={`${s.index + 1}. ${s.label}`}
+                                on:click={() => jumpLiveSlide(s.index)}
+                            >
+                                <span class="ew-tile-num">{s.index + 1}</span>
+                                <span class="ew-tile-text">{s.text || "(Empty)"}</span>
+                                <span class="ew-tile-lbl">{s.label}</span>
+                            </button>
+                        {/each}
+                    </div>
+                {:else}
+                    <div class="ew-live-empty">Double-click a schedule item or press Go Live</div>
+                {/if}
+            </div>
+        {/if}
         <div class="ew-sub-header">Live Output</div>
     {/if}
     {#if enablePreview}
@@ -351,9 +358,23 @@
 </div>
 
 <style>
+    .ew-live-toggle {
+        order: 10;
+        flex-shrink: 0;
+        padding: 5px 10px;
+        border: none;
+        border-top: 1px solid var(--line);
+        background: var(--primary-darker);
+        color: var(--text-muted);
+        font: inherit;
+        font-size: 12px;
+        text-align: start;
+        cursor: pointer;
+    }
+
     /* 0.8: the live screen and its controls come first, the list of its slides last */
     #previewArea.ew-live .ew-live-slides {
-        order: 10;
+        order: 11;
         min-height: 0; /* the list gives up its space before the controls do */
     }
 
@@ -430,11 +451,11 @@
         cursor: pointer;
     }
     .ew-live-tile:hover:not(:disabled) {
-        border-color: #60a5fa;
+        border-color: var(--secondary);
     }
     .ew-live-tile.active {
-        border: 2px solid #3b82f6;
-        box-shadow: 0 0 0 1px #2563eb;
+        border: 2px solid var(--secondary);
+        box-shadow: 0 0 0 1px var(--secondary);
     }
     .ew-tile-num {
         position: absolute;
@@ -445,6 +466,7 @@
         font-weight: 700;
     }
     .ew-tile-text {
+        white-space: pre-line;
         font-size: 10px;
         line-height: 1.25;
         display: -webkit-box;
@@ -470,8 +492,8 @@
         white-space: nowrap;
     }
     .ew-live-tile.active .ew-tile-lbl {
-        background-color: #2563eb;
-        color: #ffffff;
+        background-color: var(--secondary);
+        color: var(--textInvert);
     }
     .ew-live-empty {
         height: 100%;

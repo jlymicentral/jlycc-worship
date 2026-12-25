@@ -21,9 +21,10 @@
 </script>
 
 {#if show}
-    <section aria-label="Selected song settings">
-        <h3>{library ? "Selected song" : "Selected item"} <span>{show.name}</span></h3>
+    <details aria-label="Selected song settings">
+        <summary>{library ? "Song settings" : "Item settings"} <span>{show.name}</span></summary>
 
+        <div class="body">
         {#if library}
             <label>Author<input class="edit" value={show.meta?.author || ""} disabled={show.locked} on:change={(e) => meta("author", e)} /></label>
             <label>CCLI<input class="edit" value={show.meta?.CCLI || ""} disabled={show.locked} on:change={(e) => meta("CCLI", e)} /></label>
@@ -49,37 +50,47 @@
         </label>
         <button type="button" on:click={() => activePopup.set("transition")}>Transition...</button>
         <label class="row">Lock against edits<input type="checkbox" checked={!!show.locked} on:change={(e) => set("locked", e.currentTarget.checked)} /></label>
-    </section>
+        </div>
+    </details>
 {/if}
 
 <style>
-    section {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        padding: 10px 12px;
-        max-height: 36%;
-        overflow-y: auto;
-        flex-shrink: 1;
-        min-height: 80px;
+    details {
+        flex-shrink: 0;
         border-top: 1px solid var(--line);
         background: var(--primary);
         font-size: 13px;
     }
-    h3 {
+    summary {
         display: flex;
-        justify-content: space-between;
         gap: 8px;
-        margin: 0;
+        padding: 8px 12px;
+        cursor: pointer;
         font-size: 11px;
+        font-weight: bold;
         text-transform: uppercase;
         color: var(--text-muted);
     }
-    h3 span {
+    summary::before {
+        content: "\25B8";
+    }
+    details[open] summary::before {
+        content: "\25BE";
+    }
+    summary span {
+        margin-inline-start: auto;
         color: var(--secondary);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+    }
+    .body {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 0 12px 10px;
+        max-height: max(110px, calc(100vh - 660px)); /* never pushes the live controls out */
+        overflow-y: auto;
     }
     label {
         display: flex;

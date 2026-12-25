@@ -3,11 +3,14 @@
     import { activeShow, outLocked, outputCache, outputs } from "../../stores"
     import { ACTIONS } from "../../utils/keymap"
     import { keyTip } from "../../utils/keytips"
-    import { isOutCleared } from "../helpers/output"
+    import { goLiveAction } from "../../utils/goLive"
+    import { getFirstActiveOutput, isOutCleared } from "../helpers/output"
     import { OutputHelper } from "../helpers/OutputHelper"
     import { startShow } from "../helpers/showActions"
     import { clearBackground, clearOverlays, clearSlide, restoreOutput } from "./clear"
     import { blackoutActive, failSafeActive, toggleBlackout, toggleFailSafe } from "./failSafe"
+
+    export let goLive = true // the Songs tab has its own, in the song header
 
     $: allCleared = isOutCleared(null, $outputs)
     $: slideCleared = isOutCleared("slide", $outputs)
@@ -17,8 +20,8 @@
 
     function handleGoLive() {
         if ($outLocked) return
-        if ($activeShow?.id && ($activeShow.type || "show") === "show" && allCleared) {
-            startShow($activeShow.id)
+        if (goLiveAction($activeShow, getFirstActiveOutput($outputs)?.out?.slide?.id || "", allCleared) === "start") {
+            startShow($activeShow!.id)
             return
         }
         OutputHelper.advanceOutputs("next")
@@ -52,7 +55,9 @@
 </script>
 
 <div class="transport">
-    <button type="button" class="golive" data-title={keyTip("Go Live / Next Slide", ACTIONS.goLive.def)} disabled={$outLocked} on:click={handleGoLive}>&#9654; Go Live</button>
+    {#if goLive}
+        <button type="button" class="golive" data-title={keyTip("Go Live / Next Slide", ACTIONS.goLive.def)} disabled={$outLocked} on:click={handleGoLive}>&#9654; Go Live</button>
+    {/if}
     <div class="row">
         <button type="button" class:active={$blackoutActive} data-title="Black screens, press again to restore [F6]" aria-pressed={$blackoutActive} on:click={toggleBlackout}>Black</button>
         <button type="button" class:active={logoActive} data-action="logo" data-title="Logo" disabled={$outLocked} on:click={handleLogo}>Logo</button>

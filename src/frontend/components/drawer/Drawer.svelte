@@ -425,9 +425,9 @@
         display: flex;
         align-items: stretch;
         justify-content: space-between;
-        background-color: var(--primary-lighter);
-        border-top: 2px solid var(--primary-darkest);
-        border-bottom: 1px solid var(--primary-darkest);
+        background-color: var(--primary-darker);
+        border-top: 1px solid var(--line);
+        border-bottom: 1px solid var(--line);
         z-index: 5;
     }
     .top::after {
@@ -450,23 +450,21 @@
         padding: 0 14px;
         height: 100%;
         border: none;
-        border-right: 1px solid var(--primary-lighter);
+        border-bottom: 2px solid transparent;
         background: transparent;
-        color: #bdbdbd;
+        color: var(--text-muted);
+        font: inherit;
         font-size: 12px;
-        font-weight: 500;
+        font-weight: bold;
         cursor: pointer;
         white-space: nowrap;
     }
     .ew-tab:hover {
-        background-color: var(--line);
-        color: #f1f5f9;
+        color: var(--text);
     }
     .ew-tab.active {
-        background-color: #4f4f4f;
-        color: #ffffff;
-        font-weight: 600;
-        box-shadow: inset 0 -2px 0 var(--secondary);
+        color: var(--text);
+        border-bottom-color: var(--secondary);
     }
 
     .ew-tab-actions {
@@ -483,7 +481,7 @@
         border: 1px solid transparent;
         border-radius: 3px;
         background: transparent;
-        color: #d4d4d4;
+        color: var(--text-muted);
         font-size: 11px;
         font-weight: 600;
         display: inline-flex;
@@ -494,9 +492,9 @@
     .ew-tab-icon:hover,
     .ew-tab-more:hover,
     .ew-tab-more.active {
-        background-color: #4a4a4a;
-        border-color: #5c5c5c;
-        color: #ffffff;
+        background-color: var(--hover);
+        border-color: var(--line);
+        color: var(--text);
     }
     .ew-more-wrap {
         position: relative;
@@ -508,8 +506,8 @@
         margin-bottom: 4px;
         min-width: 140px;
         background-color: var(--primary);
-        border: 1px solid #4a4a4a;
-        border-radius: 4px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
         box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
         display: flex;
         flex-direction: column;
@@ -531,8 +529,8 @@
     }
     .ew-more-menu button:hover,
     .ew-more-menu button.active {
-        background-color: #3b82f6;
-        color: #ffffff;
+        background-color: var(--secondary-opacity);
+        color: var(--text);
     }
 
     .ew-left-pane {
@@ -582,9 +580,9 @@
         align-items: center;
         justify-content: space-between;
         padding: 0 8px;
-        background-color: var(--primary-lighter);
-        border-top: 1px solid var(--primary-darkest);
-        color: #bdbdbd;
+        background-color: var(--primary-darker);
+        border-top: 1px solid var(--line);
+        color: var(--text-muted);
         font-size: 11px;
         flex-shrink: 0;
     }

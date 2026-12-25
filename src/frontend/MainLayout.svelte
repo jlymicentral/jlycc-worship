@@ -89,7 +89,7 @@
         <Resizeable id="rightPanel" let:width side="right" defaultWidth={420} maxWidth={760}>
             <div class="right" class:ew-live-col={page === "show" && !$focusMode} class:row={page !== "show" && width > DEFAULT_WIDTH * 1.8}>
                 <Preview />
-                <LiveTransport />
+                <LiveTransport goLive={!songsTab} />
                 {#if page === "show"}
                     <!-- Live column; ShowTools hidden in main grid -->
                     {#if !$focusMode}
