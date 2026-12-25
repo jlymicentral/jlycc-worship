@@ -15,6 +15,7 @@ import { chatMessages, receiveChatMessage } from "../components/chat/chat"
 import { translateText } from "./language"
 import { send } from "./request"
 import { arrayToObject, filterObjectArray, sendData, setConnectedState } from "./sendData"
+import { getShowTransposedForProject } from "./singerKeyStore"
 
 // WIP loading different paths, might cause returned base64 to be different than it should if previous thumbnail finishes after
 export async function sendBackgroundToStage(outputId, updater = get(outputs), returnPath = false) {
@@ -139,7 +140,11 @@ export const receiveSTAGE = {
         const outSlideId = output.out.slide?.id
         if (outSlideId && outSlideId !== "temp") {
             const show = get(showsCache)[outSlideId] || _show(outSlideId).get()
-            if (show) send(STAGE, ["SHOW_DATA"], { id: outSlideId, show })
+            if (show) {
+                const payload = getShowTransposedForProject(show, outSlideId)
+                const stageShow = { ...show, slides: payload.slides, meta: { ...show.meta, key: payload.key } }
+                send(STAGE, ["SHOW_DATA"], { id: outSlideId, show: stageShow, key: payload.key })
+            }
         }
 
         sendBackgroundToStage(outputId)
@@ -174,7 +179,9 @@ export const receiveSTAGE = {
             })
         })
 
-        return { id: outSlideId, show }
+        const payload = getShowTransposedForProject(show, outSlideId)
+        const stageShow = { ...show, slides: payload.slides, meta: { ...show.meta, key: payload.key } }
+        return { id: outSlideId, show: stageShow, key: payload.key }
     },
 
     REQUEST_PROGRESS: (data: any) => {

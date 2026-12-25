@@ -1,7 +1,9 @@
 <script lang="ts">
     import type { Item, Line, OutSlide } from "../../../../types/Show"
     import type { StageItem } from "../../../../types/Stage"
-    import { showsCache } from "../../../stores"
+    import { activeProject, projects, showsCache, special } from "../../../stores"
+    import { prefersFlatsForKey } from "../../../utils/chordTranspose"
+    import { getTransposedShowPayload, transposeSlideChords } from "../../../utils/singerKey"
     import { getItemText } from "../../edit/scripts/textStyle"
     import { clone } from "../../helpers/array"
     import { getLayoutRef } from "../../helpers/show"
@@ -32,7 +34,10 @@
     $: customOffset = getStageTextLayoutOffset(showRef, slideOffset, slideIndex)
 
     $: slideId = (customOffset !== null || slideIndex !== null) && showRef ? showRef[(customOffset ?? slideIndex)!]?.id || null : null
-    $: slide = currentSlide?.id === "temp" ? getTempSlides(slideOffset) : currentSlide && slideId ? $showsCache[currentSlide?.id]?.slides?.[slideId] : null
+    $: rawSlide = currentSlide?.id === "temp" ? getTempSlides(slideOffset) : currentSlide && slideId ? $showsCache[currentSlide?.id]?.slides?.[slideId] : null
+    $: activeLineupRef = currentSlide?.id && currentSlide.id !== "temp" && $activeProject ? $projects[$activeProject]?.shows?.find((a) => a.id === currentSlide.id) : undefined
+    $: stageKeyPayload = currentSlide?.id && currentSlide.id !== "temp" ? getTransposedShowPayload($showsCache[currentSlide.id], { showId: currentSlide.id, singer: activeLineupRef?.singer, targetKey: activeLineupRef?.key, singerKeyMap: $special.singerKeys }) : null
+    $: slide = rawSlide && stageKeyPayload?.semitones ? transposeSlideChords(rawSlide, stageKeyPayload.semitones, !prefersFlatsForKey(stageKeyPayload.key)) : rawSlide
     $: slideBackgroundColor = (slide as any)?.settings?.color || currentSlide?.settings?.color || "transparent"
 
     function getTempSlides(slideOffset: number) {
