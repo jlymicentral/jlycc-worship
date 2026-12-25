@@ -119,40 +119,57 @@ function registerIpcBridge(id: ServerName) {
     })
 }
 
-let isStarting = false
-export async function startServers({ ports, max, disabled, data }: MainSendPayloads[Main.SERVER_DATA]) {
-    if (isStarting) return
-    isStarting = true
+// the newest on/off request that still has to be applied; a newer one replaces it
+let wanted: MainSendPayloads[Main.SERVER_DATA] | null = null
+let starting: Promise<void> | null = null
 
-    await closeServers()
+export function startServers(request: MainSendPayloads[Main.SERVER_DATA]) {
+    wanted = request
+    if (!starting) starting = applyWanted().finally(() => (starting = null))
+    return starting
+}
 
+async function applyWanted() {
+    while (wanted) {
+        await stopListening()
+        // read after the wait: a later switch or a stop may have replaced the request
+        const request = wanted as MainSendPayloads[Main.SERVER_DATA] | null
+        if (!request) return
+        wanted = null
+        await listen(request)
+    }
+}
+
+// resolves once every enabled server listens or has failed, so the next request can close it
+function listen({ ports, max, disabled, data }: MainSendPayloads[Main.SERVER_DATA]) {
     const serverList = Object.keys(servers) as ServerName[]
-    serverList.forEach((id: ServerName) => {
-        if (!servers[id] || disabled[id.toLowerCase()] !== false) return
+    return Promise.all(
+        serverList.map((id) => {
+            if (!servers[id] || disabled[id.toLowerCase()] !== false) return
 
-        // recreate a fresh, listenable instance (the previous http.Server may have been closed)
-        createServerInstance(id)
+            // recreate a fresh, listenable instance (the previous http.Server may have been closed)
+            createServerInstance(id)
 
-        servers[id]!.max = max
-        if (ports[id.toLowerCase()]) servers[id]!.port = ports[id.toLowerCase()]
+            servers[id]!.max = max
+            if (ports[id.toLowerCase()]) servers[id]!.port = ports[id.toLowerCase()]
 
-        servers[id]!.data = data[id.toLowerCase()] || {}
+            servers[id]!.data = data[id.toLowerCase()] || {}
 
-        servers[id]!.server.listen(servers[id]!.port, onStarted)
-        servers[id]!.server.once("error", (err: Error) => {
-            if ((err as any).code === "EADDRINUSE") {
-                servers[id]!.server.close()
-                console.error(`${id} server port ${servers[id]!.port} already in use`)
-            }
+            return new Promise<void>((resolve) => {
+                const { server, port } = servers[id]!
+                server.once("error", (err: Error) => {
+                    if ((err as any).code === "EADDRINUSE") console.error(`${id} server port ${port} already in use`)
+                    server.close()
+                    resolve()
+                })
+                server.listen(port, () => {
+                    console.info(id + " on: " + port.toString())
+                    publishPort(id, port)
+                    resolve()
+                })
+            })
         })
-
-        function onStarted() {
-            console.info(id + " on: " + servers[id]!.port.toString())
-            publishPort(id, servers[id]!.port)
-        }
-    })
-
-    isStarting = false
+    )
 }
 
 export function updateServerData(data: { [key: string]: ServerData }) {
@@ -170,6 +187,11 @@ export function getServerData(id: ServerName) {
 }
 
 export function closeServers() {
+    wanted = null
+    return stopListening()
+}
+
+function stopListening() {
     unpublishPorts()
 
     const serverList = Object.keys(servers) as ServerName[]
@@ -183,6 +205,8 @@ export function closeServers() {
 
                     entry.connections = {}
                     entry.io.close(() => resolve())
+                    // close() waits for every open connection: one idle phone would hold all the servers down
+                    entry.server.closeAllConnections()
                 })
         )
     )
