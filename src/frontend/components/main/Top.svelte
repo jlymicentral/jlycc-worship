@@ -176,7 +176,7 @@
 <div class="top toolbar" class:drag={!isWindows}>
     <!-- LEFT GROUP: New, Open, Save, Web | Remote -->
     <div class="group left">
-        <button class="tb-btn" title="New Project" on:click={handleNew}>
+        <button class="tb-btn" data-title="New Project" on:click={handleNew}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <path d="M7 4h10l5 5v15a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z" fill="#e8eaed" stroke="#5f6368" stroke-width="1.2" />
@@ -188,7 +188,7 @@
             <span class="tb-label">New</span>
         </button>
 
-        <button class="tb-btn" title={keyTip("Open / Import", KEYS.import)} on:click={handleOpen}>
+        <button class="tb-btn" data-title={keyTip("Open / Import", KEYS.import)} on:click={handleOpen}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h5.2l2 2.2H22a1.5 1.5 0 0 1 1.5 1.5v1.8H6.5L4 19.5z" fill="#8ab4f8" stroke="#4285f4" stroke-width="1" />
@@ -198,7 +198,7 @@
             <span class="tb-label">Open</span>
         </button>
 
-        <button class="tb-btn" class:unsaved-btn={!$saved} title="Save [Ctrl+S]" on:click={handleSave}>
+        <button class="tb-btn" class:unsaved-btn={!$saved} data-title="Save [Ctrl+S]" on:click={handleSave}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <rect x="4" y="4" width="20" height="20" rx="2.5" fill="#6d737a" stroke="#3c4043" stroke-width="1.2" />
@@ -213,7 +213,7 @@
             <span class="tb-label">Save</span>
         </button>
 
-        <button class="tb-btn" title={keyTip("Web / Quick Search", KEYS.quickSearch)} on:click={handleWeb}>
+        <button class="tb-btn" data-title={keyTip("Web / Quick Search", KEYS.quickSearch)} on:click={handleWeb}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <circle cx="14" cy="14" r="10" fill="#2b7a5b" stroke="#81c995" stroke-width="1.2" />
@@ -226,7 +226,7 @@
 
         <div class="tb-divider" />
 
-        <button class="tb-btn" title="Remote Settings" disabled={settingsDisabled} on:click={handleRemote}>
+        <button class="tb-btn" data-title="Remote Settings" disabled={settingsDisabled} on:click={handleRemote}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <path d="M7.5 18.5a8.5 8.5 0 0 1 0-10M20.5 8.5a8.5 8.5 0 0 1 0 10" fill="none" stroke={remoteEnabled ? "#81c995" : "#9aa0a6"} stroke-width="1.6" stroke-linecap="round" />
@@ -237,7 +237,7 @@
             </span>
             <span class="tb-label">Remote</span>
         </button>
-        <button class="tb-btn" class:active={$listenStore.panelOpen} title="Listen (Bible verse detection)" on:click={() => toggleListenPanel()}>
+        <button class="tb-btn" class:active={$listenStore.panelOpen} data-title="Listen (Bible verse detection)" on:click={() => toggleListenPanel()}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <rect x="10.5" y="4" width="7" height="12" rx="3.5" fill={$listenStore.panelOpen ? "#22c55e" : "#bdc1c6"} />
@@ -253,7 +253,7 @@
 
     <!-- RIGHT GROUP: Go Live, Alerts | Logo, Black, Clear | Live -->
     <div class="group right">
-        <button class="tb-btn" title={keyTip("Go Live / Next Slide", KEYS.goLive)} disabled={$outLocked} on:click={handleGoLive}>
+        <button class="tb-btn" data-title={keyTip("Go Live / Next Slide", KEYS.goLive)} disabled={$outLocked} on:click={handleGoLive}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <rect x="3" y="5" width="22" height="17" rx="3" fill="#46a049" stroke="#2e7d32" stroke-width="1.2" />
@@ -263,7 +263,7 @@
             <span class="tb-label">Go Live</span>
         </button>
 
-        <button class="tb-btn" title={hasUpdateBadge ? `Alerts — Update v${$updateStatus.version} available` : "Alerts"} on:click={handleAlerts}>
+        <button class="tb-btn" data-title={hasUpdateBadge ? `Alerts — Update v${$updateStatus.version} available` : "Alerts"} on:click={handleAlerts}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <rect x="3" y="5" width="22" height="17" rx="3" fill="#2c7be5" stroke="#1a56b0" stroke-width="1.2" />
@@ -277,7 +277,7 @@
 
         <div class="tb-divider" />
 
-        <button class="tb-btn" class:active={logoActive} title="Logo" disabled={$outLocked} on:click={handleLogo}>
+        <button class="tb-btn" class:active={logoActive} data-title="Logo" disabled={$outLocked} on:click={handleLogo}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <rect x="3" y="5" width="22" height="17" rx="2" fill="#3a6ea5" stroke="#e8eaed" stroke-width="1.3" />
@@ -288,7 +288,7 @@
             <span class="tb-label">Logo</span>
         </button>
 
-        <button class="tb-btn" class:active={$blackoutActive} title="Black screens, press again to restore [F6]" aria-pressed={$blackoutActive} on:click={toggleBlackout}>
+        <button class="tb-btn" class:active={$blackoutActive} data-title="Black screens, press again to restore [F6]" aria-pressed={$blackoutActive} on:click={toggleBlackout}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <rect x="3" y="5" width="22" height="17" rx="2" fill="#18191b" stroke="#e8eaed" stroke-width="1.3" />
@@ -298,7 +298,7 @@
             <span class="tb-label">Black</span>
         </button>
 
-        <button class="tb-btn" class:active={slideCleared && overlaysCleared && !allCleared} title="Clear Slide [F2]" disabled={$outLocked || (slideCleared && overlaysCleared)} on:click={handleClear}>
+        <button class="tb-btn" class:active={slideCleared && overlaysCleared && !allCleared} data-title="Clear Slide [F2]" disabled={$outLocked || (slideCleared && overlaysCleared)} on:click={handleClear}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <rect x="3" y="5" width="22" height="17" rx="2" fill="#5f6368" stroke="#e8eaed" stroke-width="1.3" />
@@ -308,7 +308,7 @@
             <span class="tb-label">Clear</span>
         </button>
 
-        <button class="tb-btn" class:active={$failSafeActive} title="Fail-safe logo [F8]" on:click={toggleFailSafe}>
+        <button class="tb-btn" class:active={$failSafeActive} data-title="Fail-safe logo [F8]" on:click={toggleFailSafe}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <path d="M14 3L5 6.5v6.5c0 5.2 3.6 9.6 9 11 5.4-1.4 9-5.8 9-11V6.5z" fill="#3a6ea5" stroke="#e8eaed" stroke-width="1.3" />
@@ -318,7 +318,7 @@
             <span class="tb-label">Fail-safe</span>
         </button>
 
-        <button class="tb-btn ap {$autopilotMode}" data-autopilot title="Autopilot: {$autopilotMode} [F9 = off]" on:click={() => autopilotPanelOpen.update((a) => !a)}>
+        <button class="tb-btn ap {$autopilotMode}" data-autopilot data-title="Autopilot: {$autopilotMode} [F9 = off]" on:click={() => autopilotPanelOpen.update((a) => !a)}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <path d="M14 3l3 7 7 .8-5.3 4.8 1.6 7.2L14 19l-6.3 3.8 1.6-7.2L4 10.8 11 10z" fill="currentColor" stroke="#e8eaed" stroke-width="1.2" />
@@ -327,7 +327,7 @@
             <span class="tb-label">Autopilot {$autopilotMode === "auto" ? "ON" : $autopilotMode === "suggest" ? "SUGGEST" : "off"}</span>
         </button>
 
-        <button class="tb-btn" class:active={$chatOpen} title="Chat and stage messages" on:click={toggleChat}>
+        <button class="tb-btn" class:active={$chatOpen} data-title="Chat and stage messages" on:click={toggleChat}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <path d="M5 6h18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H12l-5 4v-4H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" fill="#3a6ea5" stroke="#e8eaed" stroke-width="1.3" />
@@ -344,7 +344,7 @@
             id="output_window_button"
             class="tb-btn live-btn context #output display {$outputDisplay ? 'on' : 'off'}"
             class:live-on={$outputDisplay}
-            title={translateText(`menu.${$outputDisplay ? (confirm ? "again_confirm" : "_title_display_stop") : "_title_display"} [Ctrl+O]`, $dictionary)}
+            data-title={translateText(`menu.${$outputDisplay ? (confirm ? "again_confirm" : "_title_display_stop") : "_title_display"} [Ctrl+O]`, $dictionary)}
             on:click={toggleOutput}
             disabled={noPhysicalOutputWindows}
         >

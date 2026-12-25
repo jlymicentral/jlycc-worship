@@ -44,7 +44,15 @@
     }
 
     .shortcut {
+        display: block;
+        width: fit-content;
+        margin-top: 4px;
+        padding: 0 5px;
+        border: 1px solid var(--primary-lighter);
+        border-radius: 3px;
+        background: rgba(255, 255, 255, 0.08);
         color: var(--accent);
+        font-size: 0.85em;
         font-weight: bold;
         text-transform: uppercase;
     }

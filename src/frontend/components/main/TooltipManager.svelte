@@ -2,6 +2,7 @@
     import { onMount } from "svelte"
     import Tooltip from "./Tooltip.svelte"
     import { os } from "../../stores"
+    import { keyLabel } from "../../utils/keytips"
 
     let visible = false
     let tooltipX = 0
@@ -22,9 +23,8 @@
 
         const result = [{ text: match[1], isShortcut: false }]
         if (match[2]) {
-            const ctrl = $os.platform === "darwin" ? "Cmd" : "Ctrl"
-            const shortcut = match[2].replace("Ctrl", ctrl).replaceAll("+", " + ")
-            result.push({ text: `\n${shortcut}`, isShortcut: true })
+            const shortcut = keyLabel(match[2], $os.platform === "darwin")
+            result.push({ text: shortcut, isShortcut: true })
         }
         return result
     }

@@ -123,7 +123,7 @@
     <div class="panel" data-autopilot transition:fade={{ duration: 80 }}>
         <div class="head">
             <b>Autopilot</b>
-            <button class="x" title="Close [Esc]" on:click={() => autopilotPanelOpen.set(false)}>×</button>
+            <button class="x" data-title="Close [Esc]" on:click={() => autopilotPanelOpen.set(false)}>×</button>
         </div>
 
         <button class="toggle" class:autoOn={autoShow} role="switch" aria-checked={autoShow} on:click={() => setAutopilotMode(autoShow ? "suggest" : "auto")}>
@@ -134,7 +134,7 @@
             {#if autoShow}Puts verses and song slides on the screen by itself.{:else if $autopilotMode === "suggest"}Only suggests. F7 shows it.{:else}Autopilot is off (F9). It does nothing.{/if}
             {#if $autopilotMode !== "off"}F9 turns it off. Any click or key pauses it for 30 seconds.{/if}
         </p>
-        {#if $autopilotMode !== "off"}<button title={keyTip("Turn Autopilot off", KEYS.autopilotOff)} on:click={() => setAutopilotMode("off")}>Turn Autopilot off</button>{/if}
+        {#if $autopilotMode !== "off"}<button data-title={keyTip("Turn Autopilot off", KEYS.autopilotOff)} on:click={() => setAutopilotMode("off")}>Turn Autopilot off</button>{/if}
         {#if $autopilotMode !== "off" && pausedLeft > 0}<p class="warn">Paused for {pausedLeft} s (you used the app).</p>{/if}
 
         <div class="row">

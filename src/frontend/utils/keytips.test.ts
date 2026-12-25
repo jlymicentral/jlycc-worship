@@ -2,7 +2,7 @@ import fs from "fs"
 import path from "path"
 import { describe, expect, it } from "vitest"
 import { drawerTabs } from "../values/tabs"
-import { drawerTabKey, keyTip, KEYS } from "./keytips"
+import { drawerTabKey, keyLabel, keyTip, KEYS } from "./keytips"
 
 const read = (file: string) => fs.readFileSync(path.join("src/frontend", file), "utf8")
 const shortcuts = read("utils/shortcuts.ts")
@@ -20,6 +20,11 @@ describe("keys shown in tooltips", () => {
         }
         for (const [action, [source, binding]] of Object.entries(bound)) expect(source, action).toMatch(binding)
         expect(Object.keys(bound)).toEqual(Object.keys(KEYS))
+    })
+
+    it("writes Ctrl as a caret and leaves other keys alone", () => {
+        expect(["Ctrl+C", "Ctrl+Shift+N", "F6", "Esc", "Alt+Enter"].map((k) => keyLabel(k))).toEqual(["^C", "^Shift+N", "F6", "Esc", "Alt+Enter"])
+        expect(keyLabel("Ctrl+C", true)).toBe("Cmd + C")
     })
 
     it("library tabs follow the Ctrl+number handler", () => {
