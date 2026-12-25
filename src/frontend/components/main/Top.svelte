@@ -238,6 +238,15 @@
             </span>
             <span class="tb-label">Remote</span>
         </button>
+        <button class="tb-btn" data-title="Preacher and Operator views for phone or tablet" on:click={() => activePopup.set("views")}>
+            <span class="tb-icon" aria-hidden="true">
+                <svg viewBox="0 0 28 28" width="24" height="24">
+                    <rect x="3" y="5" width="15" height="19" rx="2" fill="#3a6ea5" stroke="#e8eaed" stroke-width="1.3" />
+                    <rect x="16" y="10" width="9" height="14" rx="1.5" fill="#2b7a5b" stroke="#e8eaed" stroke-width="1.3" />
+                </svg>
+            </span>
+            <span class="tb-label">Views</span>
+        </button>
         <button class="tb-btn" class:active={$listenStore.panelOpen} data-action="listen" data-title="Listen (Bible verse detection)" on:click={() => toggleListenPanel()}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">

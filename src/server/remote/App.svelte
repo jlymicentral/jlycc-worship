@@ -15,6 +15,8 @@
 
 <Error errors={$errors} />
 
+<div class="view-name">Operator view</div>
+
 {#if $isConnected}
     <Main />
 {:else if $password.required}
@@ -108,6 +110,15 @@
         * {
             scrollbar-width: thin;
             scrollbar-color: rgb(255 255 255 / 0.3) rgb(255 255 255 / 0.05);
+        }
+
+        .view-name {
+            flex: none;
+            padding: 3px 0;
+            text-align: center;
+            font-size: 0.8em;
+            font-weight: 600;
+            background-color: var(--primary-darkest);
         }
 
         h1 {

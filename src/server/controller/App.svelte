@@ -204,7 +204,8 @@
     {#if windowHeight === 0 || windowHeight >= 300}
         <header class="topbar">
             <div class="brand">
-                <span class="app-name">{state.appName || "My Worship"}</span>
+                <span class="app-name">Preacher view</span>
+                <span class="app-version">{state.appName || "My Worship"}</span>
                 {#if state.appVersion}
                     <span class="app-version">v{state.appVersion}</span>
                 {/if}
@@ -780,6 +781,38 @@
 
     button.red {
         background-color: #4d0d15;
+    }
+
+    /* preacher's tablet: readable from the pulpit, big buttons */
+    @media (min-width: 700px) and (min-height: 700px) {
+        .shell {
+            max-width: 1000px;
+        }
+        .app-name {
+            font-size: 1.3rem;
+        }
+        .show-title,
+        .slide-counter {
+            font-size: 1.4rem;
+        }
+        .slide-text {
+            font-size: 2rem;
+            -webkit-line-clamp: 5;
+        }
+        .next-line {
+            font-size: 1.4rem;
+            white-space: normal;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+        }
+        .controller {
+            height: min(70vw, 46vh, 560px);
+            width: min(70vw, 46vh, 560px);
+        }
+        .ctrl-label {
+            font-size: 1.2rem;
+        }
     }
 
     @media (max-height: 680px) {

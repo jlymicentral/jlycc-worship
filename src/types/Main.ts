@@ -477,6 +477,7 @@ export type Popups =
     | "custom_action"
     | "slide_midi"
     | "connect"
+    | "views"
     | "cloud_sync"
     | "cloud_update"
     | "cloud_method"

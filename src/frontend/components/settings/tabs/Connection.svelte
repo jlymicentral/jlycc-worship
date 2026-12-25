@@ -6,8 +6,9 @@
     import { Main } from "../../../../types/IPC/Main"
     import { requestMain, sendMain } from "../../../IPC/main"
     import type { AiCliStatus } from "../../../../electron/aiCliLogic"
+    import { restartServers } from "../../../utils/restartServers"
     import { connectAiCli, disconnectAiCli, generateApiPassword } from "../../../utils/aiCli"
-    import { activePopup, activeTriggerFunction, connections, disabledServers, maxConnections, obsData, outputs, popupData, ports, serverData, special } from "../../../stores"
+    import { activePopup, activeTriggerFunction, connections, disabledServers, obsData, outputs, popupData, ports, serverData, special } from "../../../stores"
     import Icon from "../../helpers/Icon.svelte"
     import { checkWindowCapture } from "../../helpers/output"
     import InputRow from "../../input/InputRow.svelte"
@@ -230,16 +231,12 @@
         }
     }
 
-    function restart() {
-        sendMain(Main.START, { ports: $ports, max: $maxConnections, disabled: $disabledServers, data: $serverData })
-    }
-
     // restart servers on toggle on/off
     let initial = true
     $: {
         $disabledServers
         if (initial) initial = false
-        else restart()
+        else restartServers()
     }
 
     $: if ($activeTriggerFunction.includes("open_connection_") && ip !== "localhost") openConnection()

@@ -481,6 +481,7 @@
     },
     "popup": {
         "not_now": "Not now",
+        "views": "Preacher and Operator views",
         "show": "New show",
         "select_show": "Select show",
         "select_template": "Select template",

@@ -31,6 +31,7 @@ import ColorGradient from "../components/main/popups/ColorGradient.svelte"
 import Conditions from "../components/main/popups/Conditions.svelte"
 import Confirm from "../components/main/popups/Confirm.svelte"
 import Connect from "../components/main/popups/Connect.svelte"
+import Views from "../components/main/popups/Views.svelte"
 import CreateCollection from "../components/main/popups/CreateCollection.svelte"
 import CreatePlayer from "../components/main/popups/CreatePlayer.svelte"
 import CreateShow from "../components/main/popups/createShow/CreateShow.svelte"
@@ -175,6 +176,7 @@ export const popups: { [key in Popups]: ComponentType } = {
     custom_action: CustomAction,
     slide_midi: SlideMidi,
     connect: Connect,
+    views: Views,
     cloud_sync: CloudSync,
     cloud_update: CloudUpdate,
     cloud_method: CloudMethod,
