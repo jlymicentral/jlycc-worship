@@ -34,7 +34,7 @@
 
 <div class="main">
     <div class="text" style="text-align: center;font-size: 0.9em;opacity: 0.9;">
-        My Worship is free and open-source software (GPL-3.0). Use it as much as you like: no subscription, no account, no fees. Credits are in the LICENSE and NOTICE files.
+        My Worship is a free and open-source project to help churches, for the glory of God. Credits are in the LICENSE and NOTICE files.
     </div>
 
     <div class="gpl-links" style="display: flex;justify-content: center;gap: 18px;margin-top: 8px;font-size: 0.9em;">
