@@ -90,7 +90,8 @@ import {
     toggleOutputEnabled,
     variables
 } from "../../stores"
-import { escapeRegExp, hideDisplay, isOutputWindow, newToast, triggerFunction, wait } from "../../utils/common"
+import { escapeRegExp, hideDisplay, isOutputWindow, newToast, togglePanels, triggerFunction, wait } from "../../utils/common"
+import { importFromClipboard } from "../../converters/importHelpers"
 import { setExampleEffects, setExampleOverlays, setExampleTemplates } from "../../utils/createData"
 import { translateText } from "../../utils/language"
 import { confirmCustom } from "../../utils/popup"
@@ -2212,6 +2213,9 @@ const clickActions = {
         activePopup.set("find_replace")
         // format("find_replace", obj)
     },
+    import_clipboard: () => importFromClipboard(),
+    toggle_panels: () => togglePanels(),
+    find_replace: () => activePopup.set("find_replace"),
     cut_in_half: (obj: ObjData) => {
         if (obj.sel?.id === "slide") {
             if (!Array.isArray(obj.sel?.data) || !obj.sel.data.length) return

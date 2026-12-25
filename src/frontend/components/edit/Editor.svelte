@@ -1,7 +1,7 @@
 <script lang="ts">
     import { onMount } from "svelte"
     import type { TabsObj } from "../../../types/Tabs"
-    import { activeEdit, activePage, activePopup, activeShow, cloudUsers, drawer, drawerOpenedInEdit, editMode, focusMode, refreshEditSlide, showsCache, slideNotesActive, special, templates } from "../../stores"
+    import { activeEdit, activePage, activePopup, activeShow, cloudUsers, drawer, drawerOpenedInEdit, editMode, focusMode, popupData, refreshEditSlide, selected, showsCache, slideNotesActive, special, templates } from "../../stores"
     import { isActiveShowInUseByCloudUser } from "../../utils/cloudSync"
     import { getAccess } from "../../utils/profile"
     import Icon from "../helpers/Icon.svelte"
@@ -23,6 +23,8 @@
     import { history } from "../helpers/history"
     import EwEditorModal from "./EwEditorModal.svelte"
     import ItemAddMenu from "./ItemAddMenu.svelte"
+    import { addItem } from "./scripts/itemHelpers"
+    import { translateText } from "../../utils/language"
     import { getSlideChords } from "./scripts/chords"
     import { getSlideText } from "./scripts/textStyle"
 
@@ -104,8 +106,19 @@
     }
 
     function handleEwTool(e: CustomEvent<string>) {
-        if (e.detail === "text") editMode.set("text_edit")
-        else if (e.detail === "format") editMode.set("default")
+        const template = $activeEdit.type === "template"
+        if (e.detail === "text") {
+            if (template) addItem("text", null, {}, translateText("example.text"))
+            else editMode.set("text_edit")
+        } else if (e.detail === "media") {
+            editMode.set("default")
+            addItem("media")
+        } else if (e.detail === "animate") {
+            // the selected boxes' transition, else the slide's (a theme: the general one)
+            if ($activeEdit.items.length) popupData.set({ action: "transition" })
+            else if (!template) selected.set({ id: "slide", data: [{ index: $activeEdit.slide }] })
+            activePopup.set("transition")
+        }
     }
 
     function handleEwLeftTab(e: CustomEvent<"words" | "slides">) {
@@ -155,7 +168,6 @@
                 on:tool={handleEwTool}
                 on:leftTab={handleEwLeftTab}
                 on:selectSection={handleEwSelectSection}
-                on:apply={() => {}}
                 on:ok={closeEwModal}
                 on:cancel={cancelEwModal}
             >
@@ -204,7 +216,6 @@
                 on:tool={handleEwTool}
                 on:leftTab={handleEwLeftTab}
                 on:selectSection={handleEwSelectSection}
-                on:apply={() => {}}
                 on:ok={closeEwModal}
                 on:cancel={cancelEwModal}
             >

@@ -22,16 +22,10 @@
 
     const dispatch = createEventDispatcher()
 
-    const toolbarCenter = [
+    const tools = [
         { id: "text", label: "Text", icon: "text" },
-        { id: "scripture", label: "Scripture", icon: "scripture" },
-        { id: "shape", label: "Shape", icon: "square" },
-        { id: "media", label: "Media", icon: "image" }
-    ]
-    const toolbarRight = [
-        { id: "format", label: "Format", icon: "options" },
-        { id: "animate", label: "Animate", icon: "transition" },
-        { id: "presentation", label: "Presentation", icon: "presentation" }
+        { id: "media", label: "Media", icon: "image" },
+        { id: "animate", label: "Animate", icon: "transition" }
     ]
 </script>
 
@@ -73,16 +67,7 @@
             </div>
 
             <div class="ew-tool-group">
-                {#each toolbarCenter as btn}
-                    <button type="button" class="ew-tool-btn" title={btn.label} on:click={() => dispatch("tool", btn.id)}>
-                        <Icon id={btn.icon} size={1.15} white />
-                        <span>{btn.label}</span>
-                    </button>
-                {/each}
-            </div>
-
-            <div class="ew-tool-group ew-tool-right">
-                {#each toolbarRight as btn}
+                {#each tools as btn}
                     <button type="button" class="ew-tool-btn" title={btn.label} on:click={() => dispatch("tool", btn.id)}>
                         <Icon id={btn.icon} size={1.15} white />
                         <span>{btn.label}</span>
@@ -138,7 +123,6 @@
             </div>
 
             <div class="ew-actions">
-                <button type="button" class="ew-btn" on:click={() => dispatch("apply")}>Apply</button>
                 <button type="button" class="ew-btn ew-btn-ok" on:click={() => dispatch("ok")}>OK</button>
                 <button type="button" class="ew-btn" on:click={() => dispatch("cancel")}>Cancel</button>
             </div>
@@ -231,11 +215,6 @@
         display: flex;
         align-items: center;
         gap: 4px;
-    }
-    .ew-tool-right {
-        margin-left: auto;
-        border-left: 1px solid #444444;
-        padding-left: 10px;
     }
     .ew-tool-btn {
         min-width: 54px;

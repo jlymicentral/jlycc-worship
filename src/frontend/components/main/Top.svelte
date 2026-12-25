@@ -1,6 +1,8 @@
 <script lang="ts">
     import { ACTIONS } from "../../utils/keymap"
     import { keyTip } from "../../utils/keytips"
+    import { menuTarget, openMenuFor, rememberMenuTarget } from "../../utils/buttonMenu"
+    import { newToast } from "../../utils/common"
     import { slide } from "svelte/transition"
     import { hasAlertsUpdate } from "../../../electron/updateLogic"
     import { activeEdit, activePage, activePopup, activeProfile, activeProject, activeShow, cloudUsers, dictionary, disabledServers, outLocked, outputCache, outputDisplay, outputs, profiles, projects, projectView, quickSearchActive, saved, settingsTab, showRecentlyUsedProjects, shows } from "../../stores"
@@ -94,6 +96,12 @@
         quickSearchActive.set(true)
     }
 
+    function handleOptions(button: Element) {
+        const target = menuTarget()
+        if (target) openMenuFor(target, button)
+        else newToast("Click a show, slide or other item first, then press Options.")
+    }
+
     function handleRemote() {
         if (settingsDisabled) return
         settingsTab.set("connection")
@@ -174,6 +182,8 @@
     </div>
 {/if}
 
+<svelte:window on:mousedown|capture={rememberMenuTarget} />
+
 <div class="top toolbar" class:drag={!isWindows}>
     <!-- LEFT GROUP: New, Open, Save, Web | Remote -->
     <div class="group left">
@@ -246,6 +256,26 @@
                 </svg>
             </span>
             <span class="tb-label">Views</span>
+        </button>
+
+        <div class="tb-divider" />
+
+        <!-- class "menus": pressing these keeps the current selection -->
+        <button class="tb-btn menus" data-title="Options for the item you clicked last (same as right-click)" on:click|stopPropagation={(e) => handleOptions(e.currentTarget)}>
+            <span class="tb-icon" aria-hidden="true">
+                <svg viewBox="0 0 28 28" width="24" height="24">
+                    <path d="M6 8h16M6 14h16M6 20h10" stroke="#e8eaed" stroke-width="2.2" stroke-linecap="round" />
+                </svg>
+            </span>
+            <span class="tb-label">Options</span>
+        </button>
+        <button class="tb-btn menus context #more_app" data-title="More: import, export, history, help and view" on:click|stopPropagation={(e) => openMenuFor(e.currentTarget, e.currentTarget)}>
+            <span class="tb-icon" aria-hidden="true">
+                <svg viewBox="0 0 28 28" width="24" height="24">
+                    <circle cx="6" cy="14" r="2.6" fill="#e8eaed" /><circle cx="14" cy="14" r="2.6" fill="#e8eaed" /><circle cx="22" cy="14" r="2.6" fill="#e8eaed" />
+                </svg>
+            </span>
+            <span class="tb-label">More</span>
         </button>
         <button class="tb-btn" class:active={$listenStore.panelOpen} data-action="listen" data-title="Listen (Bible verse detection)" on:click={() => toggleListenPanel()}>
             <span class="tb-icon" aria-hidden="true">
