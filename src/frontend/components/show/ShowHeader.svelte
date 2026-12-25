@@ -6,6 +6,9 @@
     import { activePopup, activeProject, activeShow, autoOpenedTimeline, editingProjectTemplate, focusMode, openToolsTab, outputs, projects, projectTemplates, selected, showNotesActive, shows, showsCache, special, styles, templates } from "../../stores"
     import { translateText } from "../../utils/language"
     import { getAccess } from "../../utils/profile"
+    import { recallSingerKey } from "../../utils/singerKey"
+    import { setLineupKey, setLineupSinger } from "../../utils/singerKeyStore"
+    import { keys as chordKeys } from "../edit/values/chords"
     import { clone, keysToID, sortByName } from "../helpers/array"
     import { duplicate } from "../helpers/clipboard"
     import { history } from "../helpers/history"
@@ -164,6 +167,23 @@
     $: showTemplateId = currentShow?.settings?.template || ""
     $: showTemplateIcon = !!(showTemplateId && $templates[showTemplateId])
     $: enableShowTemplate = showTemplateIcon && (!referenceType || referenceType === "scripture" || open)
+
+    // SINGER / SOUNDING KEY (per service lineup item)
+    $: lineupIndex = !isTemplate && projectId && project?.shows ? (projectIndex !== undefined && project.shows[projectIndex]?.id === showId ? projectIndex : $activeShow?.index !== undefined && project.shows[$activeShow.index]?.id === showId ? $activeShow.index : project.shows.findIndex((s) => s.id === showId)) : -1
+    $: lineupItem = !isTemplate && projectId && lineupIndex >= 0 ? project?.shows?.[lineupIndex] : undefined
+    $: originalKey = (currentShow?.meta?.key || "").trim()
+    $: recalledKey = lineupItem?.singer ? recallSingerKey($special.singerKeys, lineupItem.singer, showId) : ""
+    $: activeKey = (lineupItem?.key || "").trim() || recalledKey || originalKey
+    $: keyOptions = [{ value: "", label: originalKey ? `Orig (${originalKey})` : "Key" }, ...chordKeys.map((k) => ({ value: k, label: k }))]
+    $: if (originalKey && !chordKeys.includes(originalKey)) keyOptions = [{ value: "", label: `Orig (${originalKey})` }, { value: originalKey, label: originalKey }, ...chordKeys.map((k) => ({ value: k, label: k }))]
+    function updateSinger(e: Event) {
+        if (!projectId || lineupIndex < 0) return
+        setLineupSinger(projectId, lineupIndex, showId, (e.currentTarget as HTMLInputElement).value)
+    }
+    function updateKey(e: CustomEvent<string>) {
+        if (!projectId || lineupIndex < 0) return
+        setLineupKey(projectId, lineupIndex, showId, e.detail)
+    }
 </script>
 
 <svelte:window on:mousedown={mousedown} />
@@ -206,6 +226,15 @@
 
     {#if !$focusMode}
         <div class="right">
+            {#if lineupItem && !hasReference}
+                <div class="singer-key-controls" title={originalKey ? `Original key: ${originalKey}` : "Set song key in Metadata"}>
+                    <input type="text" class="singer-input" placeholder="Singer" value={lineupItem.singer || ""} on:change={updateSinger} />
+                    <MaterialDropdown label="Key" options={keyOptions} value={lineupItem.key || recalledKey || ""} on:change={updateKey} inline />
+                    {#if originalKey && activeKey && activeKey !== originalKey}
+                        <span class="key-badge">{originalKey}→{activeKey}</span>
+                    {/if}
+                </div>
+            {/if}
             <!-- template icon -->
             {#if enableStylePreview}
                 <MaterialButton style="width: 32px;height: 100%;padding: 0.3em 0.5em;" title="formats.template: <b>{$templates[outputStyleTemplate]?.name || ''}</b>" on:click={() => activePopup.set("template_info")}>
@@ -308,6 +337,30 @@
     .header.shadow {
         background-color: rgb(0 0 10 / 0.12);
         box-shadow: 0 2px 4px rgb(0 0 10 / 0.3);
+    }
+
+    .singer-key-controls {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-right: 6px;
+        font-size: 0.8em;
+        font-weight: normal;
+    }
+    .singer-input {
+        width: 96px;
+        background: var(--primary-darkest);
+        color: var(--text);
+        border: 1px solid var(--primary-lighter);
+        border-radius: 4px;
+        padding: 2px 6px;
+        font-size: 0.9em;
+    }
+    .key-badge {
+        opacity: 0.85;
+        font-size: 0.85em;
+        white-space: nowrap;
+        color: var(--secondary);
     }
 
     .header.focusMode:not(.shadow) {

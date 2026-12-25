@@ -48,7 +48,37 @@ function transposeChord(chord: string, step: number, preferSharps = true): strin
     return scale[newIndex] + rest
 }
 
-function transposeFullChord(chord: string, step: number, preferSharps = true): string {
+const FLAT_KEYS = new Set(["F", "Bb", "Eb", "Ab", "Db", "Gb", "Dm", "Gm", "Cm", "Fm", "Bbm", "Ebm"])
+
+export function keyToSemitone(key: string): number {
+    const match = (key || "").trim().match(/^([A-G][b#♭♯]?)(?:m|min|maj)?$/i)
+    if (!match) return -1
+    let root = match[1].charAt(0).toUpperCase() + match[1].slice(1).replace(/♭/g, "b").replace(/♯/g, "#")
+    let i = SHARP_SCALE.indexOf(root)
+    if (i === -1) i = FLAT_SCALE.indexOf(root)
+    if (i === -1 && ENHARMONIC[root]) {
+        root = ENHARMONIC[root]
+        i = SHARP_SCALE.indexOf(root)
+        if (i === -1) i = FLAT_SCALE.indexOf(root)
+    }
+    return i
+}
+
+export function getKeySemitoneStep(fromKey: string, toKey: string): number {
+    const from = keyToSemitone(fromKey)
+    const to = keyToSemitone(toKey)
+    if (from === -1 || to === -1) return 0
+    const raw = (to - from + 12) % 12
+    // Shortest signed interval in [-6, +6]
+    return raw > 6 ? raw - 12 : raw
+}
+
+export function prefersFlatsForKey(key: string): boolean {
+    const normalized = (key || "").trim().replace(/♭/g, "b").replace(/♯/g, "#")
+    return FLAT_KEYS.has(normalized)
+}
+
+export function transposeFullChord(chord: string, step: number, preferSharps = true): string {
     // Handles slash chords and chords with bass notes
     // e.g., Bm7/E, C#/G#, etc.
     if (chord.includes("/")) {

@@ -3,7 +3,9 @@
     import type { MediaStyle } from "../../../types/Main"
     import type { Item, Media, Show, Slide, SlideData } from "../../../types/Show"
     import { removeTagsAndContent } from "../../show/slides"
-    import { activeEdit, activePage, activeShow, activeTimers, editMode, effects, focusMode, fullColors, groups, isOptimizedMode, media, outputs, overlays, playerVideos, refreshListBoxes, refreshSlideThumbnails, slideDeleteHighlight, slideNotesActive, slidesOptions, slideTimers, special, styles } from "../../stores"
+    import { activeEdit, activePage, activeProject, activeShow, activeTimers, editMode, effects, focusMode, fullColors, groups, isOptimizedMode, media, outputs, overlays, playerVideos, projects, refreshListBoxes, refreshSlideThumbnails, slideDeleteHighlight, slideNotesActive, slidesOptions, slideTimers, special, styles } from "../../stores"
+    import { prefersFlatsForKey } from "../../utils/chordTranspose"
+    import { getTransposedShowPayload, transposeItemChords } from "../../utils/singerKey"
     import { wait } from "../../utils/common"
     import { translateText } from "../../utils/language"
     import { getAccess } from "../../utils/profile"
@@ -346,7 +348,10 @@
 
                     <!-- text content -->
                     {#if slide.items}
-                        {#each itemsList as item, i}
+                        {@const lineupRef = $activeProject ? $projects[$activeProject]?.shows?.find((a) => a.id === showId) : undefined}
+                        {@const transposedMeta = lineupRef && (lineupRef.key || lineupRef.singer) ? getTransposedShowPayload(show, { showId, singer: lineupRef.singer, targetKey: lineupRef.key, singerKeyMap: $special.singerKeys }) : null}
+                        {#each itemsList as rawItem, i}
+                            {@const item = transposedMeta?.semitones ? transposeItemChords(rawItem, transposedMeta.semitones, !prefersFlatsForKey(transposedMeta.key)) : rawItem}
                             {#if item && shouldItemBeShown(item, (item.type || "text") === "text" ? [] : itemsList, { outputId, id: showId, slideIndex: index }, conditionsUpdater, true) && (viewMode !== "lyrics" || item.type === undefined || ["text", "events", "list"].includes(item.type))}
                                 <!-- && (!item.clickReveal || output?.clickRevealed) -->
                                 <!-- filter={layoutSlide.filterEnabled?.includes("foreground") ? layoutSlide.filter : ""} -->

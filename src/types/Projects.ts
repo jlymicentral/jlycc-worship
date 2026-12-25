@@ -35,6 +35,8 @@ export interface ProjectShowRef extends ShowRef {
     providerItemId?: string // the content provider item this was imported from
     providerHash?: string // hash of the cloud provider item when last synced
     played?: boolean
+    singer?: string // assigned singer for this service lineup item
+    key?: string // sounding key override for this service lineup item
 }
 
 export interface ShowRef {
