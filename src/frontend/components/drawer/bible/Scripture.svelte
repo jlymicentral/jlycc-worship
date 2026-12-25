@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { autoFireEnabled, autoFireVerse } from "../../../utils/autoFire"
+    import { autoFireEnabled, autoFireVerse, createPlayRequest } from "../../../utils/autoFire"
     import JSONBible from "json-bible"
     import type { Verse } from "json-bible/lib/Bible"
     import type { VerseReference } from "json-bible/lib/reference"
@@ -403,7 +403,7 @@
         return true
     }
 
-    let playWhenLoaded = false
+    const playRequest = createPlayRequest()
     async function openVerse(verseNumbers?: (number | string)[][]) {
         verseNumbers = verseNumbers?.length ? verseNumbers : activeReference.verses.length ? activeReference.verses : [[1]]
         activeReference.verses = verseNumbers
@@ -432,8 +432,7 @@
             })
         }
 
-        if (playWhenLoaded) setTimeout(playScripture)
-        playWhenLoaded = false
+        if (playRequest.take(navigationId)) setTimeout(playScripture)
     }
 
     // update active reference
@@ -459,13 +458,12 @@
 
         resetContentSearch()
 
-        if ($openScripture.play) playWhenLoaded = true
-
         let verses = $openScripture.verses
         if (!Array.isArray(verses)) verses = [[1]]
         if (!Array.isArray(verses[0])) verses = [verses]
 
-        openBook(Number($openScripture.book), [$openScripture.chapter], verses)
+        const loaded = openBook(Number($openScripture.book), [$openScripture.chapter], verses)
+        if ($openScripture.play) playRequest.ask(navigationId, loaded)
 
         openScripture.set(null)
     }
@@ -484,7 +482,7 @@
         const isOpen = targetTabId === activeScriptureId
         // if (isOpen) {
         //     openBook(item.book, [item.chapter], [item.verse])
-        //     playWhenLoaded = true
+        //     playRequest.ask(navigationId, loaded)
         //     return
         // }
 
@@ -863,6 +861,11 @@
     const autoFireSetting = () => ({ on: autoFireEnabled($special), locked: $outLocked })
     const clickOf = (e: MouseEvent) => ({ ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, alt: e.altKey, pointer: e.detail > 0 })
 
+    function playMatch(match: { book: number | string; chapter: number | string; verse: { number: number | string } }) {
+        const loaded = openBook(match.book, [match.chapter], [[match.verse.number]])
+        playRequest.ask(navigationId, loaded)
+    }
+
     function fireVerse(e: MouseEvent) {
         // after the click has selected the verse
         if (autoFireVerse(autoFireSetting(), clickOf(e))) setTimeout(playScripture)
@@ -1085,14 +1088,9 @@
                             data-chapter={match.chapter}
                             data-verse={match.verse.number}
                             on:click={(e) => {
-                                if (!autoFireVerse(autoFireSetting(), clickOf(e))) return
-                                openBook(match.book, [match.chapter], [[match.verse.number]])
-                                playWhenLoaded = true
+                                if (autoFireVerse(autoFireSetting(), clickOf(e))) playMatch(match)
                             }}
-                            on:dblclick={() => {
-                                openBook(match.book, [match.chapter], [[match.verse.number]])
-                                playWhenLoaded = true
-                            }}
+                            on:dblclick={() => playMatch(match)}
                             data-title={formatBibleText(match.verse.text)}
                             role="none"
                         >

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { autoFireEnabled, autoFireSong, autoFireVerse } from "./autoFire"
+import { autoFireEnabled, autoFireSong, autoFireVerse, createPlayRequest, stillWanted } from "./autoFire"
 
 const click = { ctrl: false, shift: false, alt: false, pointer: true }
 const categories: any = { song: { icon: "song" }, presentation: { icon: "presentation" }, scripture: { icon: "scripture" } }
@@ -44,5 +44,45 @@ describe("the Auto Fire switch", () => {
         expect(autoFireEnabled({})).toBe(true)
         expect(autoFireEnabled({ autoFire: true })).toBe(true)
         expect(autoFireEnabled({ autoFire: false })).toBe(false)
+    })
+})
+
+describe("Auto Fire never sends by accident", () => {
+    const setting = { on: true, locked: false }
+
+    it("does not fire while a project template is being edited", () => {
+        expect(autoFireSong(setting, click, { ...song, template: true })).toBe(false)
+    })
+
+    it("drops a song whose load finished after a lock, another click or the template editor", () => {
+        const now = { locked: false, template: false, selected: { id: "a", index: 2 } }
+        expect(stillWanted("a", 2, now)).toBe(true)
+        expect(stillWanted("a", null, now)).toBe(true)
+        expect(stillWanted("a", 2, { ...now, locked: true })).toBe(false)
+        expect(stillWanted("a", 2, { ...now, template: true })).toBe(false)
+        expect(stillWanted("a", 2, { ...now, selected: { id: "b", index: 3 } })).toBe(false)
+        expect(stillWanted("a", 2, { ...now, selected: { id: "a", index: 5 } })).toBe(false) // same song, other place in the lineup
+        expect(stillWanted("a", 2, { ...now, selected: null })).toBe(false)
+    })
+
+    it("plays a verse only for the navigation that asked, and only if it loaded", async () => {
+        const request = createPlayRequest()
+        request.ask(1, Promise.resolve(true))
+        expect(request.take(1)).toBe(true)
+        expect(request.take(1)).toBe(false) // once
+
+        request.ask(2, Promise.resolve(true))
+        expect(request.take(3)).toBe(false) // the operator browsed elsewhere meanwhile
+        expect(request.take(2)).toBe(false)
+
+        request.ask(4, Promise.resolve(false))
+        await Promise.resolve()
+        expect(request.take(4)).toBe(false)
+
+        const slow = Promise.resolve(false)
+        request.ask(5, slow)
+        request.ask(6, Promise.resolve(true))
+        await slow
+        expect(request.take(6)).toBe(true) // an older failure does not cancel the newer request
     })
 })

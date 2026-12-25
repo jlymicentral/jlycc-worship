@@ -4,7 +4,7 @@
     import { activeEdit, activeFocus, activePage, activeProject, activeShow, categories, editingProjectTemplate, effects, focusMode, globalTags, media, notFound, outLocked, outputs, overlayCategories, overlays, playerVideos, playingAudio, projects, projectTemplates, refreshEditSlide, shows, showsCache, special, styles, textCache } from "../../stores"
     import { translateText } from "../../utils/language"
     import { getAccess } from "../../utils/profile"
-    import { autoFireEnabled, autoFireSong } from "../../utils/autoFire"
+    import { autoFireEnabled, autoFireSong, stillWanted } from "../../utils/autoFire"
     import { customIconsColors } from "../../values/customIcons"
     import { history, historyAwait } from "../helpers/history"
     import Icon from "../helpers/Icon.svelte"
@@ -105,9 +105,9 @@
         if (editActive || ctrl || shift || target.closest("input")) return
 
         // Auto Fire: songs in the service lineup only
-        const fire = isProject && type === "show" && autoFireSong({ on: autoFireEnabled($special), locked: $outLocked }, e.detail, { id, liveShowId: getFirstActiveOutput($outputs)?.out?.slide?.id || "", show: $shows[id], categories: $categories })
+        const fire = isProject && type === "show" && autoFireSong({ on: autoFireEnabled($special), locked: $outLocked }, e.detail, { id, liveShowId: getFirstActiveOutput($outputs)?.out?.slide?.id || "", show: $shows[id], categories: $categories, template: !!$editingProjectTemplate })
         if (isActive) {
-            if (fire) startShow(id)
+            if (fire) fireSong(index)
             return
         }
 
@@ -126,7 +126,7 @@
                 let focusData: any = { id, index: pos ?? undefined, type }
                 if (type === "player") focusData.data = show.data
                 activeFocus.set(focusData)
-                if (fire) startShow(id)
+                if (fire) fireSong(pos)
                 return
             } else {
                 focusMode.set(false)
@@ -143,7 +143,7 @@
                     // preload show (so the layout can be changed)
                     await loadShows([id])
                     if ($showsCache[id]) swichProjectItem(pos, id)
-                    if (fire) startShow(id) // after the lineup's arrangement is set
+                    if (fire) fireSong(pos) // after the lineup's arrangement is set
                 })
             }
         }
@@ -154,6 +154,11 @@
         else if ($activeEdit.id) activeEdit.set({ type: "show", slide: 0, items: [], showId: $activeShow?.id })
 
         if ($activePage === "edit") refreshEditSlide.set(true)
+    }
+
+    async function fireSong(pos: number | null) {
+        await loadShows([id])
+        if (stillWanted(id, pos, { locked: $outLocked, template: !!$editingProjectTemplate, selected: $focusMode ? $activeFocus : $activeShow })) startShow(id)
     }
 
     async function doubleClick(e: ClickEvent) {

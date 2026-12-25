@@ -554,7 +554,8 @@ export async function startShow(showId: string) {
     if (!showId) return
 
     await loadShows([showId])
-    if (!get(showsCache)[showId]) return
+    // the lock may have been set while the show was loading
+    if (get(outLocked) || !get(showsCache)[showId]) return
     const activeLayout = get(showsCache)[showId].settings?.activeLayout || ""
 
     // slideClick() - Slides.svelte
