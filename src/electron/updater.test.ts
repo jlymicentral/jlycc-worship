@@ -124,6 +124,16 @@ describe("update prompt wiring", () => {
         expect(mockAutoUpdater.quitAndInstall).toHaveBeenCalledTimes(1)
     })
 
+    it("a kept-open app (quit question cancelled) does not install on a later close", async () => {
+        const updater = await load()
+        mockAutoUpdater.emit("update-available", info)
+        mockAutoUpdater.emit("update-downloaded", info)
+        await updater.installUpdateNow(vi.fn())
+        updater.cancelInstallOnExit()
+        expect(await updater.quitAndInstallIfRequested()).toBe(false)
+        expect(mockAutoUpdater.quitAndInstall).not.toHaveBeenCalled()
+    })
+
     it("no install while live, or after the output went live, or after Later", async () => {
         const close = vi.fn()
         const updater = await load()

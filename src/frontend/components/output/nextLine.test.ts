@@ -20,6 +20,13 @@ describe("pickNextLine", () => {
         expect(next(-1)).toBe("")
     })
 
+    it("a second language textbox is not more lines of the first", () => {
+        const two = { a: { items: [...slide("one", "two").items, ...slide("isa", "dalawa").items] }, b: slide("after") } as any
+        const at = (shownUntil: number) => pickNextLine({ layout: [{ id: "a" }, { id: "b" }] as any, index: 0, slides: two, shownUntil })
+        expect(at(1)).toBe("two")
+        expect(at(2)).toBe("after")
+    })
+
     it("stays inside the slide while a max-lines output still has lines of it left", () => {
         expect(next(0, { shownUntil: 1 })).toBe("verse two")
         expect(next(0, { shownUntil: 2 })).toBe("Chorus line")

@@ -29,14 +29,14 @@ export async function connectAiCli() {
 
     const url = `http://127.0.0.1:${(Number(get(ports).companion) || 5505) + 1}`
     const key = String((get(serverData).companion as any)?.password || "").trim()
-    const ok = await requestMain(Main.AI_CLI_CONNECT, { url, key, apiWasOff: wasOff })
+    const ok = await requestMain(Main.AI_CLI_CONNECT, { url, key, apiWasOff: wasOff }, undefined, 70000) // main allows 30 s for each CLI call
     if (!ok && wasOff) setApi(false)
     newToast(ok ? "Claude Code connected. Start a new Claude Code session to use it." : "Could not connect Claude Code.")
     return !!ok
 }
 
 export async function disconnectAiCli() {
-    const result = await requestMain(Main.AI_CLI_DISCONNECT)
+    const result = await requestMain(Main.AI_CLI_DISCONNECT, undefined, undefined, 35000)
     if (!result?.ok) return newToast("Could not disconnect Claude Code.")
     if (result.apiWasOff) setApi(false)
     newToast("Claude Code disconnected.")

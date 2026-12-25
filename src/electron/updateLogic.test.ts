@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { confirmUpdateAction, hasAlertsUpdate, isNewerVersion, parseReleaseNotes, shouldAutoInstallOnQuit, updateActionKind, updateLiveHintText, updateMode, updatePromptDecision, updateReadyText } from "./updateLogic"
+import { confirmUpdateAction, hasAlertsUpdate, isNewerVersion, isStreaming, parseReleaseNotes, shouldAutoInstallOnQuit, updateActionKind, updateLiveHintText, updateMode, updatePromptDecision, updateReadyText } from "./updateLogic"
 
 describe("isNewerVersion", () => {
     it("is true only for a strictly newer x.y.z tag", () => {
@@ -22,6 +22,14 @@ describe("isNewerVersion", () => {
         expect(isNewerVersion(undefined, "0.5.2")).toBe(false)
         expect(isNewerVersion("v1.2", "0.5.2")).toBe(false)
         expect(isNewerVersion("v9.9.9", "garbage")).toBe(false)
+    })
+})
+
+describe("isStreaming", () => {
+    it("is true when any output streams", () => {
+        expect(isStreaming({ a: {}, b: { rtmpData: { streaming: true } } })).toBe(true)
+        expect(isStreaming({ a: { webrtcData: { streaming: true } } })).toBe(true)
+        expect(isStreaming({ a: { rtmpData: { streaming: false } } })).toBe(false)
     })
 })
 

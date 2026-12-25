@@ -14,11 +14,11 @@ export async function askWhileIdle(prompt: string, labels: { yes?: string; no?: 
         if (get(activePopup) === "confirm") activePopup.set(null)
     })
 
-    popupData.set({ prompt, ...labels })
+    popupData.set({ prompt, ...labels, explicitNo: true })
     const answer = waitForPopupData("confirm")
-    const yes = !!(await answer)
+    const yes = await answer // undefined = dismissed or replaced by another popup
     stop()
 
-    if (interrupted || (yes && get(outputLive))) return null
-    return yes
+    if (interrupted || yes === undefined || (yes && get(outputLive))) return null
+    return !!yes
 }

@@ -16,6 +16,8 @@
     const no = $popupData.no || "main.no"
 
     function close() {
+        // a question that must tell "No" apart from being dismissed gets an explicit false
+        if ($popupData.explicitNo) return popupData.set({ ...$popupData, id: "confirm", value: false })
         popupData.set({})
         activePopup.set(null)
     }

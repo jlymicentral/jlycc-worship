@@ -26,6 +26,10 @@ export function readSqliteCopy(filePath: string) {
         for (const suffix of ["-wal", "-journal"]) if (fs.existsSync(filePath + suffix)) fs.copyFileSync(filePath + suffix, copy + suffix)
         return readSqliteTables(copy, false)
     } finally {
-        fs.rmSync(dir, { recursive: true, force: true })
+        try {
+            fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
+        } catch {
+            // antivirus may hold the copy for a moment: the read is still good
+        }
     }
 }

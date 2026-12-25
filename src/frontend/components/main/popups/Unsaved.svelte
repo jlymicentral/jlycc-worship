@@ -1,13 +1,27 @@
 <script lang="ts">
+    import { onDestroy } from "svelte"
+    import { Main } from "../../../../types/IPC/Main"
+    import { sendMain } from "../../../IPC/main"
     import { activePopup, saved } from "../../../stores"
     import { closeApp, save, saveComplete } from "../../../utils/save"
     import T from "../../helpers/T.svelte"
     import MaterialButton from "../../inputs/MaterialButton.svelte"
 
+    // any way of leaving this question without quitting also takes back a pending "Update Now"
+    let quitting = false
+    onDestroy(() => {
+        if (!quitting) sendMain(Main.AUTO_UPDATE_CANCEL_INSTALL)
+    })
+
+    function quit(run: () => unknown) {
+        quitting = true
+        run()
+    }
+
     const actions = {
         n: () => activePopup.set(null),
-        q: () => closeApp(),
-        y: () => ($saved ? saveComplete({ closeWhenFinished: true }) : save(true))
+        q: () => quit(closeApp),
+        y: () => quit(() => ($saved ? saveComplete({ closeWhenFinished: true }) : save(true)))
     }
 
     function keydown(e: KeyboardEvent) {
@@ -28,16 +42,16 @@
         <span>N</span>
     </MaterialButton>
     {#if $saved}
-        <MaterialButton variant="contained" style="margin-top: 8px;width: 100%;" on:click={() => saveComplete({ closeWhenFinished: true })}>
+        <MaterialButton variant="contained" style="margin-top: 8px;width: 100%;" on:click={() => quit(() => saveComplete({ closeWhenFinished: true }))}>
             <T id="main.quit" />
             <span>Y</span>
         </MaterialButton>
     {:else}
-        <MaterialButton variant="outlined" style="width: 100%;" on:click={closeApp}>
+        <MaterialButton variant="outlined" style="width: 100%;" on:click={() => quit(closeApp)}>
             <div style="opacity: 0.7;"><T id="popup.quit" /></div>
             <span>Q</span>
         </MaterialButton>
-        <MaterialButton variant="contained" style="margin-top: 8px;width: 100%;" on:click={() => save(true)}>
+        <MaterialButton variant="contained" style="margin-top: 8px;width: 100%;" on:click={() => quit(() => save(true))}>
             <T id="popup.save_quit" />
             <span>Y</span>
         </MaterialButton>

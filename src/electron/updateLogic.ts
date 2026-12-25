@@ -26,6 +26,11 @@ export function updateMode({ isPackaged, platform, enabled, appImage }: { isPack
     return "skip"
 }
 
+// streaming counts as live even with the output windows closed and cleared
+export function isStreaming(outputs: { [key: string]: any }): boolean {
+    return Object.values(outputs || {}).some((o) => !!o?.rtmpData?.streaming || !!o?.webrtcData?.streaming)
+}
+
 export function hasAlertsUpdate(status: { state?: string } | null | undefined): boolean {
     return status?.state === "available" || status?.state === "downloaded"
 }

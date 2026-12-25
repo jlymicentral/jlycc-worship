@@ -133,9 +133,14 @@ export async function installUpdateNow(close: () => void) {
 }
 
 function startInstall() {
-    // shortcut: if the user cancels the save question, their next close still installs and restarts
     installOnExit = true
     closeForInstall()
+}
+
+// the user kept the app open at the quit question: a later, normal close must not install and restart
+export function cancelInstallOnExit() {
+    installOnExit = false
+    installAfterDownload = false
 }
 
 // last step of exitApp: true when the installer was started (it quits the app itself)

@@ -78,6 +78,7 @@ export enum Main {
     AUTO_UPDATE_LIVE = "AUTO_UPDATE_LIVE",
     AUTO_UPDATE_ANSWERED = "AUTO_UPDATE_ANSWERED",
     AUTO_UPDATE_INSTALL_NOW = "AUTO_UPDATE_INSTALL_NOW",
+    AUTO_UPDATE_CANCEL_INSTALL = "AUTO_UPDATE_CANCEL_INSTALL",
     URL = "URL",
     LANGUAGE = "LANGUAGE",
     GET_PATHS = "GET_PATHS",
@@ -242,6 +243,7 @@ export interface MainSendPayloads {
     [Main.AUTO_UPDATE_LIVE]: boolean
     [Main.AUTO_UPDATE_ANSWERED]: undefined
     [Main.AUTO_UPDATE_INSTALL_NOW]: undefined
+    [Main.AUTO_UPDATE_CANCEL_INSTALL]: undefined
     [Main.LANGUAGE]: { lang: string; strings: Dictionary }
     [Main.UPDATE_DATA_PATH]: { newPath: string; oldPath: string }
     [Main.LOG_ERROR]: ErrorLog

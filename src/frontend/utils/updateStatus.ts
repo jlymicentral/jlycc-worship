@@ -1,4 +1,5 @@
 import { derived, get, writable } from "svelte/store"
+import { isStreaming } from "../../electron/updateLogic"
 import { Main } from "../../types/IPC/Main"
 import { ToMain, type UpdateStatus } from "../../types/IPC/ToMain"
 import { isOutCleared } from "../components/helpers/output"
@@ -9,7 +10,7 @@ export const updateStatus = writable<UpdateStatus>({ state: "idle" })
 export const updateConfirmOpen = writable<boolean>(false)
 
 // an open output window counts as live even while cleared (e.g. between two songs)
-export const outputLive = derived([outputs, outputDisplay], ([$outputs, $outputDisplay]) => $outputDisplay || !isOutCleared(null, $outputs))
+export const outputLive = derived([outputs, outputDisplay], ([$outputs, $outputDisplay]) => $outputDisplay || isStreaming($outputs) || !isOutCleared(null, $outputs))
 
 let dialogWaiting = false
 function openDialog() {
