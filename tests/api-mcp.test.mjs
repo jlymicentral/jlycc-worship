@@ -300,3 +300,29 @@ test("import_songs_from_text keeps songs out of the open service unless addToSer
     assert.match(setup, /addToProject: !!data\.addToService/)
     assert.match(fs.readFileSync(path.join(ROOT, "src/frontend/converters/txt.ts"), "utf8"), /remember: addToProject \?/)
 })
+
+test("the MCP server says which AI app it is on every call, so the app can apply its AI rule", async () => {
+    const seen = []
+    const mockServer = http.createServer((req, res) => {
+        seen.push(req.headers["x-myworship-ai"])
+        req.resume()
+        res.writeHead(403, { "Content-Type": "application/json" })
+        res.end(JSON.stringify({ error: "no live control" }))
+    })
+    await new Promise((resolve) => mockServer.listen(0, "127.0.0.1", resolve))
+    try {
+        const { messages } = await runMcpSession(
+            [
+                { jsonrpc: "2.0", id: 1, method: "initialize", params: { clientInfo: { name: "claude-ai \u00e9" } } },
+                { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "next_slide", arguments: {} } }
+            ],
+            { MYWORSHIP_URL: `http://127.0.0.1:${mockServer.address().port}` }
+        )
+        assert.deepEqual(seen, ["claude-ai"])
+        const reply = messages.find((m) => m.id === 2)
+        assert.equal(reply.result.isError, true)
+        assert.match(reply.result.content[0].text, /no live control/)
+    } finally {
+        await new Promise((resolve) => mockServer.close(resolve))
+    }
+})

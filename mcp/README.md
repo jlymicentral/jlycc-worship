@@ -70,6 +70,15 @@ The server also exposes every other My Worship API action (next slide, start sho
 
 Ask the assistant: "Import our songs from EasyWorship, then make a service called Sunday with Amazing Grace and How Great Is Our God."
 
+## Two or more AI apps
+
+Only one AI app has live control (changes the screens). The others can only set up: read, import songs, make services.
+The first AI app that asks for something live gets it; after that the operator decides in Settings > Connection > AI apps,
+where each app also has an off switch. No AI can lift the fail-safe cover or unlock an output.
+
+The app knows an AI by the `x-myworship-ai` header this server sends (`aiClient` in a WebSocket or OSC message).
+All clients share one password, so an AI that calls the API itself without that header is treated like Companion.
+
 ## Safety
 
 - The API only listens on this computer unless you turn on LAN access, which needs a password.

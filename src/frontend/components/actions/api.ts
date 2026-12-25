@@ -9,7 +9,10 @@ import { AudioPlayer } from "../../audio/audioPlayer"
 import { AudioPlaylist } from "../../audio/audioPlaylist"
 import { markItemsAsPlayed } from "../../converters/project"
 import { sendMain } from "../../IPC/main"
-import { slideTimelineSpeedMultiplier } from "../../stores"
+import { get } from "svelte/store"
+import { outputs, shows, slideTimelineSpeedMultiplier } from "../../stores"
+import { failSafeActive } from "../output/failSafe"
+import { aiGuard } from "./aiGuard"
 import { getChatMessages, receiveChatMessage } from "../chat/chat"
 import { transposeText } from "../../utils/chordTranspose"
 import { triggerFunction } from "../../utils/common"
@@ -504,6 +507,16 @@ export const API_ACTIONS = {
 export async function triggerAction(data: API) {
     // Open Sound Control format
     if (data.action.startsWith("/")) data = oscToAPI(data)
+
+    // set by the main process on commands from an AI app
+    const { aiRole, ...command } = data as API & { aiRole?: "holder" | "setup" }
+    data = command
+    if (aiRole) {
+        const list = Object.values(get(outputs))
+        const screen = { shows: get(shows), liveShows: list.map((o) => o.out?.slide?.id || ""), failSafe: get(failSafeActive), locked: list.some((o) => o.active && o.out?.locked) }
+        data = aiGuard(data, aiRole, screen)
+        if (!data) return console.warn("AI app: not allowed while this is on screen:", command.action)
+    }
 
     const id = data.action
 

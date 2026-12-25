@@ -9,6 +9,7 @@ import type { MainResponses } from "../../types/IPC/Main"
 import { Main } from "../../types/IPC/Main"
 import { ToMain } from "../../types/IPC/ToMain"
 import type { ErrorLog, LyricSearchResult, OS } from "../../types/Main"
+import { aiApps } from "../utils/aiApps"
 import { AiCli, stableMcp } from "../utils/aiCli"
 import { completeLLM, fetchProviderModels } from "../ai/llm/llmProviders"
 import { setAiKey } from "../ai/setup/aiKeys"
@@ -64,6 +65,14 @@ function mcpScriptPath() {
     return candidates.find((p: string) => p && fsMod.existsSync(p)) || candidates[1]
 }
 const aiCli = () => new AiCli(app.getPath("userData"))
+
+function startApi(data: Parameters<typeof startWebSocketAndRest>[0]) {
+    const userData = app.getPath("userData")
+    aiApps.open(userData)
+    // an AppImage keeps a copy of the MCP server: an old one would not say it is an AI
+    if (process.env.APPIMAGE && fs.existsSync(path.join(userData, "mcp"))) stableMcp(mcpScriptPath(), userData)
+    return startWebSocketAndRest(data)
+}
 
 const backgroundsFolder = () => path.join(getMediaSyncFolderPath(), "Default backgrounds")
 const backgroundManifest = (): DefaultBackground[] => JSON.parse(fs.readFileSync(path.join(app.getAppPath(), "public", "backgrounds", "manifest.json"), "utf8"))
@@ -180,11 +189,17 @@ export const mainResponses: MainResponses = {
     [Main.STOP]: () => lazy.servers().closeServers(),
     [Main.SERVER_DATA]: (data) => lazy.servers().updateServerData(data),
     // WebSocket / REST / OSC
-    [Main.WEBSOCKET_START]: (data) => startWebSocketAndRest(data),
+    [Main.WEBSOCKET_START]: (data) => startApi(data),
     [Main.WEBSOCKET_STOP]: () => stopApiListener(),
     [Main.MCP_PATH]: () => mcpScriptPath(),
     [Main.EASYWORSHIP_CHECK]: () => lazy.importer().checkEasyWorship(),
     [Main.EASYWORSHIP_ASKED]: () => lazy.importer().setEasyWorshipAsked(),
+    // AI apps on the API: the operator's list and switches
+    [Main.AI_APPS]: (data) => {
+        aiApps.open(app.getPath("userData"))
+        if (data) aiApps.set(data.name, data)
+        return aiApps.list()
+    },
     // AI CLI (Claude Code)
     [Main.AI_CLI_STATUS]: () => aiCli().status(),
     [Main.AI_CLI_CONNECT]: ({ url, key, apiWasOff }) => aiCli().connect({ ...stableMcp(mcpScriptPath(), app.getPath("userData")), url, key }, apiWasOff),

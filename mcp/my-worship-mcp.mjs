@@ -77,8 +77,11 @@ async function replayFile(file) {
     return { lines: lines.length, actions: found.length, timeline: found }
 }
 
+// My Worship lets only one AI app control the screens, so each call says who is asking
+let appName = "AI app"
+
 async function callRestAction(action, args = {}) {
-    const headers = { "Content-Type": "application/json" }
+    const headers = { "Content-Type": "application/json", "x-myworship-ai": appName }
     if (API_KEY) {
         headers.Authorization = `Bearer ${API_KEY}`
         headers["x-api-key"] = API_KEY
@@ -123,6 +126,7 @@ async function handleRequest(msg) {
 
     try {
         if (method === "initialize") {
+            appName = String(params?.clientInfo?.name || "").replace(/[^\x20-\x7e]/g, "").trim() || appName
             send({
                 jsonrpc: "2.0",
                 id,

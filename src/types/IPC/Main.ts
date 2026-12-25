@@ -1,3 +1,4 @@
+import type { AiApp } from "../AiApp"
 import type { DefaultBackground } from "../DefaultBackground"
 import type { AiCliStatus } from "../../electron/aiCliLogic"
 import type { Display } from "electron"
@@ -135,6 +136,7 @@ export enum Main {
     MCP_PATH = "MCP_PATH",
     EASYWORSHIP_CHECK = "EASYWORSHIP_CHECK",
     EASYWORSHIP_ASKED = "EASYWORSHIP_ASKED",
+    AI_APPS = "AI_APPS",
     AI_CLI_STATUS = "AI_CLI_STATUS",
     AI_CLI_CONNECT = "AI_CLI_CONNECT",
     AI_CLI_DISCONNECT = "AI_CLI_DISCONNECT",
@@ -282,6 +284,7 @@ export interface MainSendPayloads {
     [Main.MCP_PATH]: undefined
     [Main.EASYWORSHIP_CHECK]: undefined
     [Main.EASYWORSHIP_ASKED]: undefined
+    [Main.AI_APPS]: { name: string; enabled?: boolean; control?: boolean } | undefined
     [Main.AI_CLI_STATUS]: undefined
     [Main.AI_CLI_CONNECT]: { url: string; key: string; apiWasOff: boolean }
     [Main.AI_CLI_DISCONNECT]: undefined
@@ -374,6 +377,7 @@ export interface MainReturnPayloads {
     [Main.MCP_PATH]: string
     [Main.EASYWORSHIP_CHECK]: { content: { [table: string]: any[] } }[] | null
     [Main.EASYWORSHIP_ASKED]: void
+    [Main.AI_APPS]: AiApp[]
     [Main.AI_CLI_STATUS]: AiCliStatus
     [Main.AI_CLI_CONNECT]: Promise<boolean>
     [Main.AI_CLI_DISCONNECT]: Promise<{ ok: boolean; apiWasOff: boolean }>
