@@ -1,9 +1,9 @@
 <script lang="ts">
-    import qrcode from "qrcode-generator"
     import { onMount } from "svelte"
     import { Main } from "../../../../types/IPC/Main"
     import { requestMain, sendMain } from "../../../IPC/main"
-    import { outputs } from "../../../stores"
+    import { outputs, special } from "../../../stores"
+    import { makeQrDataUrl } from "../../../utils/qr"
     import { getTextLines } from "../../edit/scripts/textStyle"
     import { getFirstActiveOutput } from "../../helpers/output"
     import { _show } from "../../helpers/shows"
@@ -48,6 +48,21 @@
     let lastCreatedUrl = ""
     let lastCreatedQr = ""
     let copiedKey = ""
+    let liveKeySaved = false
+
+    $: liveDeviceKey = String($special?.liveShareDeviceKey || "")
+
+    function updateLiveDeviceKey(e: Event) {
+        const value = (e.target as HTMLInputElement).value
+        special.update((a) => ({ ...a, liveShareDeviceKey: value }))
+        liveKeySaved = true
+        setTimeout(() => (liveKeySaved = false), 1500)
+    }
+
+    function clearLiveDeviceKey() {
+        special.update((a) => ({ ...a, liveShareDeviceKey: "" }))
+        liveKeySaved = false
+    }
 
     async function refreshStatus() {
         try {
@@ -127,14 +142,6 @@
         }
     }
 
-    function makeQrDataUrl(text: string): string {
-        if (!text) return ""
-        const qr = qrcode(0, "M")
-        qr.addData(text)
-        qr.make()
-        return qr.createDataURL(5, 6)
-    }
-
     async function generateLink() {
         busy = true
         errorMsg = ""
@@ -185,6 +192,20 @@
 </script>
 
 <div class="share-panel">
+    <div class="share-card">
+        <div class="share-card-title">Musician Live Link</div>
+        <div class="share-sub">Paste the device key from app.jlycc.org/live. Used when you click Share to musicians.</div>
+        <div class="share-copy-row">
+            <input type="password" value={liveDeviceKey} placeholder="Device key" aria-label="Musician live share device key" on:input={updateLiveDeviceKey} />
+            {#if liveDeviceKey}
+                <button type="button" class="share-btn" on:click={clearLiveDeviceKey}>Clear</button>
+            {/if}
+        </div>
+        {#if liveKeySaved}
+            <div class="share-sub">Saved</div>
+        {/if}
+    </div>
+
     <div class="share-row header-row">
         <div>
             <div class="share-title">Presenter Share Server</div>

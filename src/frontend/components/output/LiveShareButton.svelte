@@ -1,0 +1,165 @@
+<script lang="ts">
+    import { liveShareStatus, startLiveShare, stopLiveShare } from "../../utils/liveShareStore"
+    import { makeQrDataUrl } from "../../utils/qr"
+    import { special } from "../../stores"
+
+    let open = false
+    let copied = false
+
+    $: status = $liveShareStatus
+    $: hasDeviceKey = Boolean(String($special?.liveShareDeviceKey || "").trim())
+    $: qrUrl = status.url ? makeQrDataUrl(status.url) : ""
+
+    async function handleToggleOpen() {
+        open = !open
+        if (open && !status.active && hasDeviceKey && !status.busy) {
+            await startLiveShare()
+        }
+    }
+
+    async function handleStart() {
+        await startLiveShare()
+    }
+
+    async function handleStop() {
+        await stopLiveShare()
+    }
+
+    async function handleCopy() {
+        if (!status.url) return
+        try {
+            await navigator.clipboard.writeText(status.url)
+            copied = true
+            setTimeout(() => (copied = false), 1500)
+        } catch {
+            // Clipboard failure must not interrupt presenting.
+        }
+    }
+</script>
+
+<div class="live-share">
+    <button type="button" class="toggle" class:active={status.active} aria-expanded={open} on:click={handleToggleOpen}>
+        {status.active ? "Sharing to musicians" : "Share to musicians"}
+    </button>
+
+    {#if open}
+        <div class="panel">
+            {#if status.error}
+                <div class="error">{status.error}</div>
+            {/if}
+
+            {#if status.active && status.url}
+                <div class="copy-row">
+                    <input type="text" readonly value={status.url} aria-label="Musician live link" />
+                    <button type="button" on:click={handleCopy}>{copied ? "Copied" : "Copy"}</button>
+                </div>
+                {#if qrUrl}
+                    <div class="qr-wrap">
+                        <img src={qrUrl} alt="Musician live link QR code" />
+                    </div>
+                {/if}
+                <div class="actions">
+                    <button type="button" class="stop" on:click={handleStop}>Stop sharing</button>
+                </div>
+            {:else if !hasDeviceKey}
+                <div class="hint">Add your device key in Settings &rarr; Share to start sharing.</div>
+            {:else}
+                <div class="actions">
+                    <button type="button" class="start" disabled={status.busy} on:click={handleStart}>
+                        {status.busy ? "Starting..." : "Start sharing"}
+                    </button>
+                </div>
+            {/if}
+        </div>
+    {/if}
+</div>
+
+<style>
+    .live-share {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+    button {
+        height: 32px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--primary-lighter);
+        color: var(--text);
+        font: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        padding: 0 10px;
+        cursor: pointer;
+    }
+    button:hover:not(:disabled) {
+        border-color: var(--line-strong);
+    }
+    button:disabled {
+        opacity: 0.5;
+        cursor: default;
+    }
+    .toggle {
+        width: 100%;
+    }
+    .toggle.active {
+        border-color: var(--live);
+        background: rgba(34, 197, 94, 0.16);
+    }
+    .panel {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 8px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--primary-darker);
+        font-size: 12px;
+    }
+    .copy-row {
+        display: flex;
+        gap: 6px;
+    }
+    .copy-row input {
+        flex: 1;
+        min-width: 0;
+        background: var(--primary-darkest);
+        color: var(--text);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 4px 8px;
+        font-size: 11px;
+    }
+    .qr-wrap {
+        display: flex;
+        justify-content: center;
+    }
+    .qr-wrap img {
+        width: 128px;
+        height: 128px;
+        border-radius: 4px;
+        background: #fff;
+        padding: 4px;
+    }
+    .actions {
+        display: flex;
+        justify-content: flex-end;
+    }
+    .start {
+        border-color: var(--live);
+    }
+    .stop {
+        border-color: var(--danger);
+        background: var(--danger-soft);
+    }
+    .error {
+        color: #fecaca;
+        background: rgba(239, 68, 68, 0.16);
+        border: 1px solid rgba(239, 68, 68, 0.5);
+        border-radius: var(--radius);
+        padding: 6px 8px;
+    }
+    .hint {
+        color: var(--text-muted);
+    }
+</style>
