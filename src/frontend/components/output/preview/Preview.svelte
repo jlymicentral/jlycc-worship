@@ -358,10 +358,15 @@
 </div>
 
 <style>
-    /* a wide panel must not make the monitor so tall that the controls under it are cut off */
+    /* A wide panel must not make the monitor so tall that the controls under it are cut off: the
+       controls keep their height and the monitor gets what is left (590px = everything else in the
+       window, including the Share button and the Windows menu bar). */
+    #previewArea.ew-live > .section {
+        flex-shrink: 0;
+    }
     #previewArea.ew-live .top {
         width: 100%;
-        max-width: max(200px, calc((100vh - 520px) * 16 / 9));
+        max-width: max(200px, calc((100vh - 590px) * 16 / 9));
         margin-inline: auto;
     }
 
