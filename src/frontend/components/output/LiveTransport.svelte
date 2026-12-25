@@ -91,11 +91,12 @@
     }
     .row {
         display: grid;
-        grid-template-columns: repeat(4, 1fr);
+        grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); /* two rows when narrow */
         gap: 6px;
     }
     button {
         height: 34px;
+        white-space: nowrap;
         border: 1px solid var(--line);
         border-radius: var(--radius);
         background: var(--primary-lighter);

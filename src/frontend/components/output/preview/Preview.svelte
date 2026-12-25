@@ -358,6 +358,13 @@
 </div>
 
 <style>
+    /* a wide panel must not make the monitor so tall that the controls under it are cut off */
+    #previewArea.ew-live .top {
+        width: 100%;
+        max-width: max(200px, calc((100vh - 520px) * 16 / 9));
+        margin-inline: auto;
+    }
+
     .ew-live-toggle {
         order: 10;
         flex-shrink: 0;

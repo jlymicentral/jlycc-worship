@@ -89,11 +89,14 @@
 
         <Resizeable id="rightPanel" let:width side="right" defaultWidth={420} maxWidth={760}>
             <div class="right" class:ew-live-col={page === "show" && !$focusMode} class:row={page !== "show" && width > DEFAULT_WIDTH * 1.8}>
-                <Preview />
-                {#if page === "show" && !songsTab && !$focusMode}
-                    <SlidePreview />
-                {/if}
-                <LiveTransport goLive={!songsTab} />
+                <!-- one column beside the tools when the panel is wide -->
+                <div class="live">
+                    <Preview />
+                    {#if page === "show" && !songsTab && !$focusMode}
+                        <SlidePreview />
+                    {/if}
+                    <LiveTransport goLive={!songsTab} />
+                </div>
                 {#if page === "show"}
                     <!-- Live column; ShowTools hidden in main grid -->
                     {#if !$focusMode}
@@ -171,6 +174,20 @@
     .right.row {
         flex-direction: row-reverse;
     }
+    .live {
+        display: contents;
+    }
+    .right.row .live {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-width: 0;
+        overflow-y: auto;
+    }
+    /* long option names wrap, they are never cut off */
+    .right :global(.label-text) {
+        white-space: normal;
+    }
     .right.ew-live-col {
         background-color: var(--primary);
         border-inline-start: 2px solid var(--primary-darkest);
@@ -204,6 +221,7 @@
         border: none;
         border-inline-end: 2px solid var(--primary-lighter);
         min-width: 50%;
+        position: relative; /* its floating buttons must not land on the live controls */
     }
 
     .right.row :global(.textfield .picker) {
