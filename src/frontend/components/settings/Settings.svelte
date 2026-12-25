@@ -116,6 +116,7 @@
         lastSyncedStoreTab = tab
         if (tab === "connection") activeRail = "remote"
         else if (tab === "ai") activeRail = "ai"
+        else if (tab === "share") activeRail = "share"
         else if (tab === "display_settings") {
             activeRail = "main_output"
             innerTab = "general"

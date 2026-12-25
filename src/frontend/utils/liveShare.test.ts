@@ -225,6 +225,12 @@ describe("liveShare contract client", () => {
         expect(state.slides[state.index]?.label).toBe("Verse 11")
     })
 
+    it("keeps a valid index even when a blank state is too large to send whole", () => {
+        const programme = { items: [{ title: "X".repeat(MAX_LIVE_PAYLOAD_BYTES) }], current: 0 } as any
+        const state = buildLiveState({ seq: 9, show: null, layoutRef: [], index: 0, blank: true, programme })
+        expect(state).toEqual({ seq: 9, title: "", slides: [], index: 0, blank: true })
+    })
+
     it("starts, pushes state, handles blank, and stops against mock server", async () => {
         const mock = await startMockServer("dk_valid_123")
         closeServer = mock.close

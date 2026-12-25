@@ -138,7 +138,7 @@ function fitPayload(state: LiveState): LiveState {
 
     // Last resort: drop chords/truncate lines on the single active slide if it alone exceeds 64KB.
     const active = fitted.slides[fitted.index]
-    if (!active) return { seq: state.seq, title: "", slides: [], index: -1, blank: true }
+    if (!active) return { seq: state.seq, title: "", slides: [], index: 0, blank: true }
     const noChords: LiveSlide = { label: active.label, lines: active.lines.map((l) => ({ text: l.text, chords: [] })) }
     return { ...fitted, slides: [noChords], index: 0 }
 }

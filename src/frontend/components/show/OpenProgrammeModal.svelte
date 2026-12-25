@@ -1,5 +1,4 @@
 <script lang="ts">
-    import { onMount } from "svelte"
     import { activePage, settingsTab } from "../../stores"
     import { loadUpcomingProgrammes, openProgrammeAsService } from "../../utils/programmeStore"
     import type { MissingProgrammeSong, RemoteProgramme } from "../../utils/programme"
@@ -7,12 +6,14 @@
     export let open = false
 
     let loading = false
+    let hasLoaded = false // one automatic load per opening; an empty list is an answer too
     let error = ""
     let programmes: RemoteProgramme[] = []
     let loadedTitle = ""
     let missingSongs: MissingProgrammeSong[] = []
 
     async function refresh() {
+        hasLoaded = true
         loading = true
         error = ""
         loadedTitle = ""
@@ -27,13 +28,8 @@
         programmes = res.programmes
     }
 
-    onMount(() => {
-        if (open) void refresh()
-    })
-
-    $: if (open && !loading && !programmes.length && !error && !loadedTitle) {
-        void refresh()
-    }
+    $: if (!open) hasLoaded = false
+    else if (!hasLoaded) void refresh()
 
     function pick(prog: RemoteProgramme) {
         const result = openProgrammeAsService(prog)
@@ -53,7 +49,7 @@
 
     function openShareSettings() {
         close()
-        settingsTab.set("connection")
+        settingsTab.set("share")
         activePage.set("settings")
     }
 </script>
