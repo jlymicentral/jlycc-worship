@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { KEYS, keyTip } from "../../utils/keytips"
     import { slide } from "svelte/transition"
     import { hasAlertsUpdate } from "../../../electron/updateLogic"
     import { activeEdit, activePage, activePopup, activeProfile, activeProject, activeShow, cloudUsers, dictionary, disabledServers, outLocked, outputCache, outputDisplay, outputs, profiles, projects, projectView, quickSearchActive, saved, settingsTab, showRecentlyUsedProjects, shows } from "../../stores"
@@ -187,7 +188,7 @@
             <span class="tb-label">New</span>
         </button>
 
-        <button class="tb-btn" title="Open / Import" on:click={handleOpen}>
+        <button class="tb-btn" title={keyTip("Open / Import", KEYS.import)} on:click={handleOpen}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h5.2l2 2.2H22a1.5 1.5 0 0 1 1.5 1.5v1.8H6.5L4 19.5z" fill="#8ab4f8" stroke="#4285f4" stroke-width="1" />
@@ -212,7 +213,7 @@
             <span class="tb-label">Save</span>
         </button>
 
-        <button class="tb-btn" title="Web / Quick Search" on:click={handleWeb}>
+        <button class="tb-btn" title={keyTip("Web / Quick Search", KEYS.quickSearch)} on:click={handleWeb}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <circle cx="14" cy="14" r="10" fill="#2b7a5b" stroke="#81c995" stroke-width="1.2" />
@@ -252,7 +253,7 @@
 
     <!-- RIGHT GROUP: Go Live, Alerts | Logo, Black, Clear | Live -->
     <div class="group right">
-        <button class="tb-btn" title="Go Live / Next Slide" disabled={$outLocked} on:click={handleGoLive}>
+        <button class="tb-btn" title={keyTip("Go Live / Next Slide", KEYS.goLive)} disabled={$outLocked} on:click={handleGoLive}>
             <span class="tb-icon" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="24" height="24">
                     <rect x="3" y="5" width="22" height="17" rx="3" fill="#46a049" stroke="#2e7d32" stroke-width="1.2" />

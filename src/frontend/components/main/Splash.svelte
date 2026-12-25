@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { KEYS, keyTip } from "../../utils/keytips"
     import { activePopup, activeProject, projects, projectView, quickSearchActive, showRecentlyUsedProjects, special, version } from "../../stores"
     import { history } from "../helpers/history"
     import Icon from "../helpers/Icon.svelte"
@@ -57,7 +58,7 @@
     {/if}
 
     <span class="buttons">
-        <MaterialButton icon="search" title="main.quick_search" on:click={() => quickSearchActive.set(true)}>
+        <MaterialButton icon="search" title={keyTip("main.quick_search", KEYS.quickSearch)} on:click={() => quickSearchActive.set(true)}>
             <T id="main.quick_search" />
         </MaterialButton>
         <MaterialButton icon="project" title="tooltip.project" on:click={createProject}>
@@ -65,7 +66,7 @@
         </MaterialButton>
         <MaterialButton
             icon="add"
-            title="tooltip.show"
+            title={keyTip("tooltip.show", KEYS.newShow)}
             on:click={(e) => {
                 if (e.detail.ctrl) {
                     history({ id: "UPDATE", newData: { remember: { project: $activeProject } }, location: { page: "show", id: "show" } })

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { KEYS, keyTip } from "../../../utils/keytips"
     import { toggleChannelRecording } from "../../../audio/audioChannelRecorder"
     import { AudioPlayer } from "../../../audio/audioPlayer"
     import { dbToGain, gainToDb, gainToSlider, MAX_DB, MIN_DB, sliderToGain } from "../../../audio/dBUtils"
@@ -64,7 +65,7 @@
             <span style="position: absolute;right: 0;bottom: 5px;transform: translateX(-5px);pointer-events: none;color: var(--color);font-weight: bold;font-size: 0.7em;">dB</span>
         </div>
 
-        <MaterialButton variant="outlined" style="padding: 8px;" icon={muted ? "muted" : "volume"} title="actions.{muted ? 'unmute' : 'mute'}" red={muted} on:click={() => updateData("isMuted", !muted)} />
+        <MaterialButton variant="outlined" style="padding: 8px;" icon={muted ? "muted" : "volume"} title={keyTip(`actions.${muted ? "unmute" : "mute"}`, channelId === "main" ? KEYS.muteMain : undefined)} red={muted} on:click={() => updateData("isMuted", !muted)} />
 
         <MaterialButton variant="outlined" style="padding: 8px;" icon={isRecording ? "stop" : "record"} title="actions.{isRecording ? 'stop_recording' : 'start_recording'}" red={isRecording} on:click={() => toggleChannelRecording(channelId, label)} />
 

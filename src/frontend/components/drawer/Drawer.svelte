@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { drawerTabKey, keyTip } from "../../utils/keytips"
     import { onDestroy } from "svelte"
     import type { DrawerTabIds } from "../../../types/Tabs"
     import { activeDrawerTab, activeEdit, activeFocus, activePage, activePopup, activeProject, activeShow, activeTriggerFunction, categories, dictionary, drawer, drawerOpenedInEdit, drawerTabsData, focusMode, labelsDisabled, media, mediaOptions, os, previousShow, projects, quickTextCache, scriptureSettings, selected, shows, showsCache, templates } from "../../stores"
@@ -341,6 +342,7 @@
                 <button
                     type="button"
                     id={tab.id}
+                    title={keyTip(tab.label, tab.subTab ? undefined : drawerTabKey(tab.drawerTab))}
                     class="ew-tab"
                     class:active={activePrimaryId === tab.id}
                     on:click={() => openEwTab(tab)}
@@ -362,7 +364,7 @@
                 {#if moreOpen}
                     <div class="ew-more-menu" role="menu">
                         {#each ewMoreTabs as mt}
-                            <button type="button" role="menuitem" class:active={activeTab === mt.id} on:click={() => openMoreTab(mt.id)}>
+                            <button type="button" role="menuitem" title={keyTip(mt.label, drawerTabKey(mt.id))} class:active={activeTab === mt.id} on:click={() => openMoreTab(mt.id)}>
                                 <Icon id={mt.icon} size={0.9} white />
                                 <span>{mt.label}</span>
                             </button>
