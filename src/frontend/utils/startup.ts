@@ -214,6 +214,8 @@ async function getStoredData() {
     // LOAD SHOWS FROM FOLDER
     sendMain(Main.SHOWS)
 
+    // the saved ones replace the store on arrival: missing defaults added earlier would be lost
+    await waitForStore(loadedState, (s) => s.includes("templates") && s.includes("overlays"), 8000)
     getDefaultElements()
 
     // load these (larger cache) stores after the main window is already visible
