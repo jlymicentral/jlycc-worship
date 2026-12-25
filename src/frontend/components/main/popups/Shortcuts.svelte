@@ -91,7 +91,7 @@
 
     // rows that follow the user's keys (text formatting keys are fixed)
     $: map = readKeymap($special.keymap)
-    function bound(id: string, shortcut: string) {
+    function bound(id, shortcut) {
         if (id.startsWith("edit._title")) return shortcut
         const combo = shortcut.replace(`${ctrl} + `, "Ctrl+").replace(/.$/, (c) => c.toUpperCase())
         const now = currentKey(combo, map)
