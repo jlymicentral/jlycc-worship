@@ -320,20 +320,15 @@
 
 <!-- <Resizeable id="drawer" side="bottom" minWidth={50}> -->
 <section class="drawer" style="height: {height}px">
+    {#if $activePage !== "show"}
     <div
         class="top context #drawer_top"
         on:mousedown={mousedown}
         on:click={click}
         on:keydown={() => {
             // does not work and prevents search input keys
-            // if (e.key === "Enter" || e.key === " ") {
-            //     e.preventDefault()
-            //     click(e)
-            // }
         }}
     >
-        <!-- role="button"
-        tabindex="0" -->
         <span class="tabs ew-tabs">
             {#each ewPrimaryTabs as tab}
                 <button
@@ -356,7 +351,6 @@
             </button>
             <div class="ew-more-wrap">
                 <button type="button" class="ew-tab-more" class:active={moreOpen} title="More library tools (Audio, Overlays, Calendar, Functions)" on:click={(e) => {
-                    // the menu opens upwards, unless the drawer is so tall that it would leave the window
                     moreBelow = e.currentTarget.getBoundingClientRect().top < ewMoreTabs.length * 30 + 20
                     moreOpen = !moreOpen
                 }}>
@@ -375,6 +369,7 @@
             </div>
         </div>
     </div>
+    {/if}
 
     <div class="content" class:folded={height <= minHeight}>
         <Resizeable id="leftPanelDrawer">
@@ -384,6 +379,27 @@
                     <input bind:this={searchElem} class="ew-search-input search edit drawer_search" type="text" placeholder="Search" bind:value={searchValue} on:input={search} on:keydown={searchKeydown} use:selectTextOnFocus />
                     {#if searchValue.length}
                         <button type="button" class="ew-search-clear" title="Clear search" on:click={() => { searchValue = ""; searchElem?.focus() }}>×</button>
+                    {/if}
+                    {#if $activePage === "show"}
+                        <button type="button" class="ew-tab-icon" title="Add new item" on:click={quickAddActive}>
+                            <Icon id="add" size={0.9} white />
+                        </button>
+                        <div class="ew-more-wrap">
+                            <button type="button" class="ew-tab-more" class:active={moreOpen} title="More library tools" on:click={(e) => {
+                                moreBelow = true
+                                moreOpen = !moreOpen
+                            }}>⋯</button>
+                            {#if moreOpen}
+                                <div class="ew-more-menu below" role="menu">
+                                    {#each ewMoreTabs as mt}
+                                        <button type="button" role="menuitem" class:active={activeTab === mt.id} on:click={() => openMoreTab(mt.id)}>
+                                            <Icon id={mt.icon} size={0.9} white />
+                                            <span>{mt.label}</span>
+                                        </button>
+                                    {/each}
+                                </div>
+                            {/if}
+                        </div>
                     {/if}
                 </div>
                 <Navigation id={$activeDrawerTab} />

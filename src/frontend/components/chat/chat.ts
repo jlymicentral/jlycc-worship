@@ -42,14 +42,22 @@ function normalizeOptions(options?: string[]): string[] | undefined {
     return cleaned.length ? cleaned : undefined
 }
 
+const MAX_CHAT_LEN = 300
+const MAX_SENDER_LEN = 32
+// eslint-disable-next-line no-control-regex
+const CTRL_RE = /[\u0000-\u001F\u007F]/g
+
+export const sanitizeChatText = (raw: unknown): string => String(raw ?? "").replace(CTRL_RE, " ").trim().slice(0, MAX_CHAT_LEN)
+export const sanitizeSenderName = (raw: unknown): string => String(raw ?? "").replace(CTRL_RE, "").trim().slice(0, MAX_SENDER_LEN) || "Team"
+
 export function receiveChatMessage(data: ChatPayload): ChatMessage | null {
-    const text = String(data?.text ?? "").trim()
+    const text = sanitizeChatText(data?.text)
     if (!text) return null
 
     const isOpen = get(chatOpen)
     const msg: ChatMessage = {
         id: data.id || uid(8),
-        sender: (data.sender || "External").trim(),
+        sender: sanitizeSenderName(data.sender || "External"),
         direction: "incoming",
         text,
         timestamp: Date.now(),
@@ -118,13 +126,13 @@ export function respondToChatMessage(messageId: string, value: string) {
     })
 }
 
-export function sendOutgoingChatMessage(text: string, sender = "My Worship", metadata?: ChatMessage["metadata"]): ChatMessage | null {
-    const trimmed = text.trim()
+export function sendOutgoingChatMessage(text: string, sender = "Operator", metadata?: ChatMessage["metadata"], toStage = true): ChatMessage | null {
+    const trimmed = sanitizeChatText(text)
     if (!trimmed) return null
 
     const msg: ChatMessage = {
         id: uid(8),
-        sender,
+        sender: sanitizeSenderName(sender),
         direction: "outgoing",
         text: trimmed,
         timestamp: Date.now(),
@@ -133,7 +141,7 @@ export function sendOutgoingChatMessage(text: string, sender = "My Worship", met
     }
 
     chatMessages.update((list) => [...list, msg])
-    stageMessage.set({ messageId: msg.id, text: msg.text, flash: !!msg.metadata?.flash })
+    if (toStage) stageMessage.set({ messageId: msg.id, text: msg.text, flash: !!msg.metadata?.flash })
     syncChatToStage()
 
     sendMain(Main.CHAT_MESSAGE, {

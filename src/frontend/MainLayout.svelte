@@ -1,6 +1,6 @@
 <script lang="ts">
     import AiFloating from "./ai/components/floating/AiFloating.svelte"
-    import CommandChatbox from "./ai/components/CommandChatbox.svelte"
+    import LiveChatDock from "./components/chat/LiveChatDock.svelte"
     import { Main } from "../types/IPC/Main"
     import { requestMain } from "./IPC/main"
     import { customActionActivation } from "./components/actions/actions"
@@ -129,7 +129,7 @@
                     {/if}
                     <LiveTransport goLive={!songsTab} />
                     {#if !$focusMode}
-                        <CommandChatbox />
+                        <LiveChatDock />
                     {/if}
                 </div>
                 {/if}

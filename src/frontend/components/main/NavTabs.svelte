@@ -22,9 +22,9 @@
         openNavTab(tab, fullH())
     }
 
-    function openMoreDrawer(drawerTab: "templates" | "overlays" | "calendar" | "functions" | "audio") {
+    function openMoreDrawer(drawerTab: "shows" | "templates" | "overlays" | "calendar" | "functions" | "audio", subTab?: string) {
         moreOpen = false
-        openDrawerView(drawerTab, fullH())
+        openDrawerView(drawerTab, fullH(), subTab)
     }
 
     function handleNewProject() {
@@ -68,6 +68,7 @@
         </button>
         {#if moreOpen}
             <div class="more-menu" role="menu">
+                <button type="button" role="menuitem" on:click={() => openMoreDrawer("shows", "presentation")}>Presentations</button>
                 <button type="button" role="menuitem" on:click={() => openMoreDrawer("templates")}>Themes</button>
                 <button type="button" role="menuitem" on:click={() => openMoreDrawer("overlays")}>Overlays</button>
                 <button type="button" role="menuitem" on:click={() => openMoreDrawer("calendar")}>Calendar</button>
