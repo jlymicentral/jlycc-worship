@@ -1,4 +1,4 @@
-// "Gumawa ng kanta > Use AI". The search can only read the web (electron/utils/aiSong.ts);
+// "New song > Use AI". The search can only read the web (electron/utils/aiSong.ts);
 // this is the single place its result is saved, and only from the operator's Approve button.
 import { Main } from "../../types/IPC/Main"
 import type { Show } from "../../types/Show"

@@ -21,6 +21,7 @@
     import ListenPanel from "../drawer/bible/ListenPanel.svelte"
     import { listenStore, toggleListenPanel } from "../drawer/bible/listenStore"
     import EwExtrasModal from "./popups/EwExtrasModal.svelte"
+    import HelpGuide from "./HelpGuide.svelte"
     import LineIcon from "./LineIcon.svelte"
     import { openNavTab } from "../../utils/nav"
 
@@ -214,6 +215,7 @@
 
     <div class="tb-divider" />
 
+    <HelpGuide />
     <button class="tb-btn" data-title="Undo" on:click={() => undo()}><LineIcon id="undo" /></button>
     <button class="tb-btn" data-title="Redo" on:click={() => redo()}><LineIcon id="redo" /></button>
     <button class="tb-btn" class:active={$outLocked} aria-pressed={$outLocked} data-title="Lock outputs" on:click={() => outLocked.set(!$outLocked)}><LineIcon id={$outLocked ? "lock" : "unlock"} /></button>

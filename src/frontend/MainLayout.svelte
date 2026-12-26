@@ -24,11 +24,17 @@
     import Resizeable from "./components/system/Resizeable.svelte"
     import Timeline from "./components/timeline/Timeline.svelte"
     import { activeEdit, activePage, activeProfile, activeProject, activeShow, activeStage, ai, currentWindow, editMode, focusMode, loaded, os, mainView, projectView, resized, showChangeProfileMenu, showsCache, special } from "./stores"
+    import { onMount } from "svelte"
+    import { nameIconButtons } from "./utils/ariaLabels"
     import { DEFAULT_WIDTH } from "./utils/common"
 
     $: page = $activePage
     $: songsTab = page === "show" && $mainView === "songs" && !$focusMode
     $: isWindows = !$currentWindow && $os.platform === "win32"
+    // Scripture and Media open the library full height: the live column stays beside it
+    $: library = page === "show" && !$focusMode && ($mainView === "scripture" || $mainView === "media")
+
+    onMount(() => nameIconButtons(document.body))
 
     let previousId = ""
     $: if ($activeShow?.id !== previousId) showOpened()
@@ -41,7 +47,7 @@
     }
 </script>
 
-<div class="column">
+<div class="column" class:library>
     {#if !$focusMode}
         <Top {isWindows} />
         <NavTabs />
@@ -130,6 +136,7 @@
         </Resizeable>
     </div>
 
+    <div class="bottom">
     {#if page === "show" && $special.projectTimelineActive && $activeProject && !$projectView}
         <Resizeable id="project_timeline" side="bottom" maxWidth={DEFAULT_WIDTH} minWidth={40}>
             {#key $activeProject}
@@ -141,6 +148,7 @@
     {#if $loaded && (page === "show" || page === "edit")}
         <LazyLoad component={() => import("./components/drawer/Drawer.svelte")} show={$loaded && (page === "show" || page === "edit")} />
     {/if}
+    </div>
 
     {#if $showChangeProfileMenu && $activeProfile !== null}
         <ProfileChangerMenu />
@@ -172,6 +180,36 @@
     .row {
         flex: 1;
         overflow: hidden;
+    }
+
+    .bottom {
+        display: flex;
+        flex-direction: column;
+    }
+    .column.library {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        grid-template-rows: auto auto minmax(0, 1fr) auto;
+    }
+    .column.library > :global(*) {
+        grid-column: 1 / -1;
+        min-width: 0;
+    }
+    .column.library > .row {
+        display: contents;
+    }
+    .column.library > .row > :global(*) {
+        grid-row: 3;
+        min-height: 0;
+    }
+    .column.library > .row > :global(:last-child) {
+        grid-column: 3;
+        grid-row: 3 / 5;
+        display: flex;
+    }
+    .column.library > .bottom {
+        grid-column: 1 / 3;
+        grid-row: 4;
     }
 
     .right.row {

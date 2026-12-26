@@ -13,7 +13,7 @@
     $: s = $updateStatus
     $: action = confirmUpdateAction({ mode: s.url ? "notify" : "auto", outputLive: $outputLive, state: s.state })
 
-    // "Update Now" is for this update only: it does not turn on "Install updates automatically"
+    // "Update" is for this update only: it does not turn on "Install updates automatically"
     let requested = false
     $: if (!$updateNotice) requested = false
     $: downloading = requested && s.progress !== undefined && s.state !== "downloaded"
@@ -31,17 +31,28 @@
 </script>
 
 {#if $updateNotice && hasAlertsUpdate(s) && !$outputLive}
-    <aside class="update-notice" role="status">
-        <strong>Update available v{s.version}</strong>
+    <aside class="update-notice" aria-label="Update available">
+        <header>
+            <strong role="status">Update available v{s.version}</strong>
+            <button type="button" class="close" aria-label="Close" data-title="Close" on:click={dismissUpdateNotice}>×</button>
+        </header>
         {#if s.state === "downloaded" && $autoUpdateConsent}
             <p>{updateReadyText(s.version, true)}</p>
         {/if}
-        {#each (s.notes || []).slice(0, 3) as note}
-            <p class="note">{note}</p>
-        {/each}
+        {#if s.notes?.length}
+            <b>What's new</b>
+            <ul>
+                {#each s.notes.slice(0, 5) as note}
+                    <li>{note}</li>
+                {/each}
+            </ul>
+        {/if}
+        {#if downloading}
+            <progress max="100" value={s.progress} aria-label="Download progress" />
+        {/if}
         <div class="buttons">
             <MaterialButton variant="contained" disabled={action === "none" || action === "defer-live" || downloading} on:click={update}>
-                {downloading ? `Downloading... ${s.progress}%` : action === "open-url" ? "Download" : "Update Now"}
+                {downloading ? `Downloading... ${s.progress}%` : action === "open-url" ? "Download" : "Update"}
             </MaterialButton>
             <MaterialButton variant="outlined" on:click={dismissUpdateNotice}>Later</MaterialButton>
         </div>
@@ -53,8 +64,10 @@
         position: fixed;
         left: 8px;
         bottom: 36px;
-        z-index: 90;
-        width: 260px;
+        z-index: 201; /* above the floating add button (199) and programme window (200) */
+        width: 280px;
+        max-height: calc(100vh - 120px);
+        overflow-y: auto;
         display: flex;
         flex-direction: column;
         gap: 6px;
@@ -71,12 +84,38 @@
         white-space: initial;
         overflow-wrap: anywhere;
     }
-    .note {
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-        opacity: 0.8;
+    header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+    }
+    .close {
+        width: 24px;
+        height: 24px;
+        flex-shrink: 0;
+        border: none;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--text);
+        font-size: 18px;
+        cursor: pointer;
+    }
+    .close:hover {
+        background: var(--hover);
+    }
+    ul {
+        margin: 0;
+        padding-inline-start: 18px;
+    }
+    li {
+        white-space: initial;
+        overflow-wrap: anywhere;
+    }
+    progress {
+        width: 100%;
+        height: 6px;
+        accent-color: var(--secondary);
     }
     .buttons {
         display: flex;

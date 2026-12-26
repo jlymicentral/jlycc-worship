@@ -159,7 +159,22 @@
     const vertical = preview
 </script>
 
-<div class="background" class:preview class:vertical on:click={openAudioMix} role="none">
+<div
+    class="background"
+    class:preview
+    class:vertical
+    role={preview ? "button" : "none"}
+    tabindex={preview ? 0 : undefined}
+    aria-label={preview ? "Open audio mixer" : undefined}
+    data-title={preview ? "Open audio mixer" : undefined}
+    on:click={openAudioMix}
+    on:keydown={(e) => {
+        if (!preview || (e.key !== "Enter" && e.key !== " ")) return
+        e.preventDefault()
+        e.stopPropagation() // Space would also start the show
+        openAudioMix()
+    }}
+>
     <div class="main" class:vertical>
         {#each channelIndices as i}
             {#if i > 0 && !preview}

@@ -1,0 +1,4 @@
+- New Help button: short guides for every feature, works offline
+- Scripture and Media keep Go Live, Black and Clear on screen
+- Auto Fire can be turned on or off from the live panel
+- Cleaner update card that never blocks your service

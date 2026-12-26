@@ -8,6 +8,9 @@ publish:
     owner: jlymicentral
     repo: jlycc-worship
     releaseType: release
+# plain text in latest.yml: without it installed apps show the GitHub page's HTML. Update for every release.
+releaseInfo:
+    releaseNotesFile: config/building/release-notes.md
 electronLanguages:
     - en-US
 

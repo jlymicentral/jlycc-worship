@@ -47,8 +47,8 @@
             <Slides showId={id} />
             <Layouts />
         {:else if !$makingSong}
-            <p>Pick a song on the left, or press "Gumawa ng kanta".</p>
-            <button type="button" class="make" on:click={() => makingSong.set(true)}><LineIcon id="new" /> Gumawa ng kanta</button>
+            <p>Pick a song on the left, or press "New song".</p>
+            <button type="button" class="make" on:click={() => makingSong.set(true)}><LineIcon id="new" /> New song</button>
         {/if}
     </div>
 </div>

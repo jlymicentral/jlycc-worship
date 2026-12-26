@@ -22,7 +22,7 @@
 <div class="songs">
     <div class="head">
         <span>Songs <b>{all.length}</b></span>
-        <button type="button" class="primary" on:click={() => makingSong.set(true)}>+ Gumawa ng kanta</button>
+        <button type="button" class="primary" on:click={() => makingSong.set(true)}>+ New song</button>
     </div>
     <input class="edit" type="search" placeholder="Search title" aria-label="Search songs" bind:value={$songSearch} />
     <div class="chips">

@@ -115,7 +115,7 @@
     {#if !sceneCleared}
         <span class="group" style="border-bottom: 1px solid var(--primary-darker);">
             <div class="combinedButton">
-                <MaterialButton style="padding: 0.3em 0.8em;" disabled={$outLocked} title={$outLocked ? "" : "clear.scene"} on:click={() => clear("scene")} red>
+                <MaterialButton style="padding: 0.3em 0.8em;" disabled={$outLocked} title="clear.scene" on:click={() => clear("scene")} red>
                     <Icon id="scene" size={1.1} white />
                     <T id="clear.scene" />
                 </MaterialButton>
@@ -141,7 +141,7 @@
     <span class="group">
         {#if outputContent?.type !== "pdf" && outputContent?.type !== "ppt"}
             <div class="combinedButton">
-                <MaterialButton style="padding: 0.3em 0.6em;{styleBackground ? 'opacity: 0.5;cursor: default;' : ''}" disabled={($outLocked || backgroundCleared) && !styleBackground} title={$outLocked || backgroundCleared ? "" : "clear.background [F1]"} on:click={() => clear("background")} red>
+                <MaterialButton style="padding: 0.3em 0.6em;{styleBackground ? 'opacity: 0.5;cursor: default;' : ''}" disabled={($outLocked || backgroundCleared) && !styleBackground} title="clear.background [F1]" on:click={() => clear("background")} red>
                     <Icon id="image" size={1.2} white />
                 </MaterialButton>
                 {#if !allCleared}
@@ -172,7 +172,7 @@
         {/if}
 
         <div class="combinedButton">
-            <MaterialButton style="padding: 0.3em 0.6em;{lockedOverlay ? 'opacity: 0.5;cursor: default;' : ''}" disabled={$outLocked || (overlayCleared && effectsCleared)} title={lockedOverlay ? "" : "clear.overlays [F3]"} on:click={() => clear("overlays")} red>
+            <MaterialButton style="padding: 0.3em 0.6em;{lockedOverlay ? 'opacity: 0.5;cursor: default;' : ''}" disabled={$outLocked || (overlayCleared && effectsCleared)} title="clear.overlays [F3]" on:click={() => clear("overlays")} red>
                 <Icon id="overlays" size={1.2} white />
             </MaterialButton>
             {#if !allCleared}

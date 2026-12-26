@@ -54,9 +54,9 @@
     }
 </script>
 
-<section aria-label="Gumawa ng kanta">
+<section aria-label="New song">
     <header>
-        <b>Gumawa ng kanta</b>
+        <b>New song</b>
         <span class="dim">2 lines per slide, Montserrat Bold</span>
         <div class="tabs">
             <button type="button" class:active={$makeSong.tab === "create"} on:click={() => ($makeSong.tab = "create")}>Create</button>

@@ -58,11 +58,13 @@ export function parseReleaseNotes(raw: unknown, maxLines = 5): string[] {
         .split(/\r?\n/)
         .map((l) =>
             l
+                .replace(/\s+by @\S+(\s+in\s+\S+)?\s*$/i, "")
+                .replace(/https?:\/\/\S+/g, "")
                 .replace(/^\s*(?:[-*•]+|\d+\.)\s*/, "")
                 .replace(/^#+\s*/, "")
                 .trim()
         )
-        .filter((l) => l.length > 0 && !/^full changelog:/i.test(l))
+        .filter((l) => l.length > 0 && !/^(full changelog\b|what's changed$|new contributors$)/i.test(l))
         .slice(0, maxLines)
 }
 
