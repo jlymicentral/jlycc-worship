@@ -9,6 +9,7 @@
     import { viewCards } from "../../../utils/views"
     import MaterialButton from "../../inputs/MaterialButton.svelte"
     import MaterialToggleSwitch from "../../inputs/MaterialToggleSwitch.svelte"
+    import WebLink from "./WebLink.svelte"
 
     let ip = ""
     onMount(async () => {
@@ -36,6 +37,7 @@
         <section aria-label={card.name}>
             <h3>{card.name}</h3>
             <p>{card.help}</p>
+            <h4>Local network (works without internet)</h4>
             <MaterialToggleSwitch label={card.on ? "On" : "Off"} checked={card.on} on:change={(e) => toggle(card.id, e.detail)} />
 
             {#if !card.on}
@@ -49,6 +51,7 @@
 
             <p><b>{card.password}</b></p>
             {#if card.warning}<p class="warning">{card.warning}</p>{/if}
+            <WebLink id={card.id === "controller" ? "controller" : "remote"} />
 
             {#if card.id === "controller"}
                 <p role="status">{$preacherHeld ? `Preacher can move: ${$preacherHeld.name}` : "Preacher cannot move anything."}</p>

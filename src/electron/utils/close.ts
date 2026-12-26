@@ -43,6 +43,7 @@ export async function exitApp() {
 
     unsetPlayingAudio()
 
+    require("../webRemote").stopWebRemote()
     require("../servers").closeServers()
     stopApiListener()
 

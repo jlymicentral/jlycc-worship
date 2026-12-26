@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { io } from "socket.io-client"
+    import { openSocket } from "../common/util/openSocket"
     import Icon from "../common/components/Icon.svelte"
     import OfflineBar from "../common/util/OfflineBar.svelte"
     import { watchLink } from "../common/util/link"
@@ -37,7 +37,7 @@
         blocked: ""
     }
 
-    let socket = io()
+    let socket = openSocket()
 
     let connected = false
     let entered = false

@@ -14,6 +14,12 @@
     import MaterialNumberInput from "../../inputs/MaterialNumberInput.svelte"
     import MaterialTextInput from "../../inputs/MaterialTextInput.svelte"
     import MaterialToggleSwitch from "../../inputs/MaterialToggleSwitch.svelte"
+    import WebLink from "./WebLink.svelte"
+
+    const WEB_REASON: { [key: string]: string } = {
+        output_stream: "Not available on the web: live video frames are too heavy to send through the relay.",
+        companion: "Not available on the web: this is a control API for software on your network, not a phone page."
+    }
 
     let id: keyof typeof defaultPorts = "stage"
     let ip = "localhost"
@@ -157,6 +163,7 @@
                 <Icon id="launch" white />
             </Link>
         {:else}
+            <h4>Local network (works without internet)</h4>
             <p><T id="settings.connect" />:</p>
             <Link {url}>
                 {url}
@@ -184,6 +191,14 @@
             <p style="padding-top: 10px;font-size: 0.9em;"><T id="remote.password" />: <b>{$serverData.remote.password}</b></p>
         {:else if id === "companion" && $serverData?.companion?.password}
             <p style="padding-top: 10px;font-size: 0.9em;"><T id="remote.password" />: <b>{$serverData.companion.password}</b></p>
+        {/if}
+
+        <hr />
+        {#if id === "remote" || id === "stage" || id === "controller"}
+            {#key id}<WebLink {id} />{/key}
+        {:else}
+            <h4>Web</h4>
+            <p>{WEB_REASON[id]}</p>
         {/if}
     </div>
 {/if}
