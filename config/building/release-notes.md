@@ -1,5 +1,5 @@
-- Listen can now hear Bible references in English and Spanish, and this is the new default
-- The output screen is now 1920 x 822 by default. Please check any slides with large fonts before service
-- New My Worship logo
-- The floating AI button is now hidden. Turn it on in Settings > AI
-- Phone pages (Operator, Preacher and Stage) can be opened over the web. It is off until you turn it on
+- AI is optional. A new command chat box works without signing in for next, back, black, clear, verses, songs and countdown
+- Optional free AI sign-in: click Get free key for Google AI Studio, create an API key, paste it and click Test. OpenRouter can be added as a backup. Free AI services may use your text to improve their models
+- Team chat: click Share to team and your team joins by phone with a 6-digit code. Phones can only chat unless you allow slide control
+- New layout: one top bar, one row of tabs with a More menu, and the Team and AI chat box under Live
+- Fixes: verse requests go live from any page, the countdown has a timer bar and Stop button, and stage screen messages stay visible to the operator
