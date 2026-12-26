@@ -2,6 +2,7 @@ import { derived, get, writable } from "svelte/store"
 import { uid } from "uid"
 import { STAGE } from "../../../types/Channels"
 import type { ChatMessage, ChatPayload } from "../../../types/Chat"
+import type { TeamChatMember } from "../../../types/WebRemote"
 import { Main } from "../../../types/IPC/Main"
 import { sendMain } from "../../IPC/main"
 import { connections, special } from "../../stores"
@@ -11,6 +12,8 @@ import { autoClearMs, createAutoClear } from "./quickMessageTimer"
 export const chatMessages = writable<ChatMessage[]>([])
 export const chatOpen = writable<boolean>(false)
 export const chatToast = writable<ChatMessage | null>(null)
+export const teamMembers = writable<TeamChatMember[]>([])
+export const teamAccessActive = writable<boolean>(false)
 // the operator message on the stage screen; chat history is kept when it is cleared
 // no `id` key: the main process reads data.id as "send to this output only"
 export interface StageMessage {
@@ -26,7 +29,7 @@ export function publishStageMessage(sendTo: (keys: string[], data: StageMessage 
 export const unreadChatCount = derived(chatMessages, (list) => list.filter((m) => !m.read && m.direction === "incoming").length)
 
 function syncChatToStage() {
-    if (Object.keys(get(connections).STAGE || {}).length > 0) {
+    if (Object.keys(get(connections).STAGE || {}).length > 0 || get(teamAccessActive)) {
         send(STAGE, ["CHAT"], get(chatMessages))
         send(STAGE, ["STAGE_MESSAGE"], get(stageMessage))
     }

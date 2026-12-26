@@ -1,13 +1,13 @@
 <script lang="ts">
     import { onDestroy } from "svelte"
-    import type { WebRemoteStatus } from "../../../types/WebRemote"
+    import type { TeamChatStatus, WebRemoteStatus } from "../../../types/WebRemote"
     import { Main } from "../../../types/IPC/Main"
-    import { requestMain, sendMain } from "../../IPC/main"
-    import { os, ports, serverData, special } from "../../stores"
+    import { requestMain } from "../../IPC/main"
+    import { os, ports, special } from "../../stores"
     import { makeQrDataUrl } from "../../utils/qr"
-    import { generateSixDigitCode } from "../../ai/command/commandParser"
+    import { reportFailure } from "../../ai/failureStore"
     import CommandChatbox from "../../ai/components/CommandChatbox.svelte"
-    import { chatMessages, clearStageMessage, sendOutgoingChatMessage, sendQuickMessage, stageMessage } from "./chat"
+    import { chatMessages, clearStageMessage, sendOutgoingChatMessage, sendQuickMessage, stageMessage, teamAccessActive, teamMembers } from "./chat"
 
     let activeTab: "team" | "ai" = "team"
     let draft = ""
@@ -19,17 +19,27 @@
     let webStatus: WebRemoteStatus | null = null
     let localIp = ""
     let teamCode = ""
-    let prevStagePass: string | null = null
+    let activePort = 0
     let poll: ReturnType<typeof setInterval> | null = null
 
     const QUICK_MESSAGES = ["Repeat chorus", "Mic up", "Ready"]
 
-    $: localPort = $ports?.stage || 5511
+    $: localPort = activePort || $ports?.stage || 5511
     $: localHost = $special?.connectionHostname ? `${$os.name.toLowerCase()}${$os.platform === "win32" ? ".local" : ""}` : localIp
-    $: localUrl = localHost && localHost !== "localhost" ? `http://${localHost}:${localPort}` : ""
+    $: localUrl = localHost ? `http://${localHost}:${localPort}/team` : ""
     $: localQr = localUrl ? makeQrDataUrl(localUrl) : ""
     $: webQr = webStatus?.url ? makeQrDataUrl(webStatus.url) : ""
-    $: displayCode = webStatus?.pin && /^\d{6}$/.test(webStatus.pin) ? webStatus.pin : teamCode
+    $: displayCode = teamCode || (webStatus?.pin && /^\d{6}$/.test(webStatus.pin) ? webStatus.pin : "")
+
+    function applyStatus(st: TeamChatStatus | null | undefined) {
+        if (!st) return
+        teamCode = st.code || teamCode
+        activePort = st.localPort || activePort
+        webStatus = st.web || null
+        if (st.web?.error) reportFailure("web_remote", "Team web chat error", st.web.error)
+        teamMembers.set(st.members || [])
+        teamAccessActive.set(Boolean(st.active))
+    }
 
     function formatTime(ts: number): string {
         const d = new Date(ts)
@@ -48,25 +58,16 @@
         showAddress = false
         if (!localIp) {
             const ips = (await requestMain(Main.IP)) || []
-            localIp = ips.find((a: string) => a !== "localhost") || "localhost"
+            localIp = ips.find((a: string) => a !== "localhost") || "127.0.0.1"
         }
-        // Reuse stage web remote (chat-only, never exposes slide control)
-        const st = await requestMain(Main.WEB_REMOTE, { id: "stage", on: true, data: $serverData?.stage || {} })
-        if (st) webStatus = st
-
-        const pin = st?.pin && /^\d{6}$/.test(st.pin) ? st.pin : generateSixDigitCode()
-        teamCode = pin
-
-        if (prevStagePass === null) prevStagePass = $serverData?.stage?.password || ""
-        const nextStage = { ...($serverData?.stage || {}), password: pin }
-        serverData.update((d) => ({ ...d, stage: nextStage }))
-        sendMain(Main.SERVER_DATA, { ...$serverData, stage: nextStage })
+        const st = await requestMain(Main.TEAM_CHAT, { action: "start", port: $ports?.stage || 5511 })
+        applyStatus(st)
 
         if (!poll) {
             poll = setInterval(async () => {
                 if (!shareOpen) return
-                const s = await requestMain(Main.WEB_REMOTE, { id: "stage" })
-                if (s) webStatus = s
+                const s = await requestMain(Main.TEAM_CHAT, { action: "status" })
+                applyStatus(s)
             }, 1500)
         }
     }
@@ -76,17 +77,18 @@
             clearInterval(poll)
             poll = null
         }
-        await requestMain(Main.WEB_REMOTE, { id: "stage", on: false })
-        if (prevStagePass !== null) {
-            const restored = { ...($serverData?.stage || {}), password: prevStagePass }
-            serverData.update((d) => ({ ...d, stage: restored }))
-            sendMain(Main.SERVER_DATA, { ...$serverData, stage: restored })
-            prevStagePass = null
-        }
+        const st = await requestMain(Main.TEAM_CHAT, { action: "end" })
+        applyStatus(st)
         webStatus = null
         teamCode = ""
+        activePort = 0
         shareOpen = false
         showAddress = false
+    }
+
+    async function toggleSlideGrant(clientId: string, allow: boolean) {
+        const st = await requestMain(Main.TEAM_CHAT, { action: "grant", clientId, allow })
+        applyStatus(st)
     }
 
     onDestroy(() => {
@@ -110,31 +112,51 @@
             <div class="team-access" data-testid="team-chat-access">
                 <div class="code-line">
                     <span>6-digit code:</span>
-                    <strong class="code">{displayCode || "------"}</strong>
+                    <strong class="code" data-testid="team-code">{displayCode || "------"}</strong>
                     <button type="button" class="end-btn" on:click={endTeamAccess}>End access</button>
                 </div>
                 <div class="qr-pair">
-                    <div class="qr-box">
+                    <div class="qr-box" data-testid="team-web-box" data-url={webStatus?.url || ""}>
                         <span class="qr-lbl">Web (chat-only)</span>
                         {#if webStatus?.connected && webQr}
                             <img src={webQr} alt="Web team chat QR" />
+                            {#if showAddress}<span class="addr" data-testid="team-web-url">{webStatus.url}</span>{/if}
                         {:else}
                             <span class="qr-msg">{webStatus?.error || "Connecting..."}</span>
                         {/if}
                     </div>
-                    <div class="qr-box">
+                    <div class="qr-box" data-testid="team-local-box" data-url={localUrl}>
                         <span class="qr-lbl">Local network</span>
                         {#if localQr}
                             <img src={localQr} alt="Local network team chat QR" />
                             <button type="button" class="addr-btn" on:click={() => (showAddress = !showAddress)}>
                                 {showAddress ? "Hide address" : "Show address"}
                             </button>
-                            {#if showAddress}<span class="addr">{localUrl}</span>{/if}
+                            {#if showAddress}<span class="addr" data-testid="team-local-url">{localUrl}</span>{/if}
                         {:else}
                             <span class="qr-msg">No LAN IP</span>
                         {/if}
                     </div>
                 </div>
+                {#if $teamMembers.length > 0}
+                    <div class="member-list" data-testid="team-members">
+                        {#each $teamMembers as m (m.id)}
+                            <div class="member-row" data-member={m.name}>
+                                <span class="member-name">{m.name}</span>
+                                <button
+                                    type="button"
+                                    class="grant-btn"
+                                    class:granted={m.canControlSlides}
+                                    aria-pressed={m.canControlSlides}
+                                    data-testid="grant-slides-btn"
+                                    on:click={() => toggleSlideGrant(m.id, !m.canControlSlides)}
+                                >
+                                    {m.canControlSlides ? "Slides: ON" : "Slides: OFF"}
+                                </button>
+                            </div>
+                        {/each}
+                    </div>
+                {/if}
             </div>
         {/if}
 
@@ -225,6 +247,11 @@
     .qr-lbl { font-size: 10.5px; font-weight: 600; }
     .qr-box img { width: 88px; height: 88px; background: #fff; padding: 3px; border-radius: 4px; }
     .qr-msg, .addr { font-size: 10px; opacity: 0.8; word-break: break-all; white-space: normal; }
+    .member-list { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--line, #2a2e37); padding-top: 5px; }
+    .member-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; }
+    .member-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+    .grant-btn { font-size: 10px; padding: 2px 7px; border-radius: 4px; border: 1px solid var(--line, #2a2e37); background: var(--primary); color: var(--text-muted); cursor: pointer; }
+    .grant-btn.granted { border-color: #2f9e44; background: rgba(47, 158, 68, 0.18); color: #b2f2bb; }
     .team-feed {
         max-height: 92px;
         overflow-y: auto;

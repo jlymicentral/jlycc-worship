@@ -35,6 +35,15 @@ function copyServerFiles(id) {
             console.warn(`Failed to copy ${src} to ${targetDest}:`, err.message)
         }
     })
+
+    if (id === "stage") {
+        const teamDest = resolve(root, "build/electron/team")
+        if (!existsSync(teamDest)) mkdirSync(teamDest, { recursive: true })
+        for (const name of ["index.html", "team.js"]) {
+            const src = resolve(root, `src/server/team/${name}`)
+            if (existsSync(src)) copyFileSync(src, resolve(teamDest, name))
+        }
+    }
 }
 
 // Plugin to copy server files after build

@@ -22,7 +22,9 @@ export const ALLOWED: { [page in WebPage]: Set<string> } = {
     ]),
     // the door in serverAuth.ts narrows this further
     controller: new Set(["PIN", "GET_OUTPUT_ID", "ACTION"]),
-    stage: new Set(["LAYOUTS", "LAYOUT", "REQUEST_PROGRESS", "SHOW_DATA", "CHAT_SEND", "RUN_ACTION", ...api("get_dynamic_value get_thumbnail")])
+    stage: new Set(["LAYOUTS", "LAYOUT", "REQUEST_PROGRESS", "SHOW_DATA", "CHAT_SEND", "RUN_ACTION", ...api("get_dynamic_value get_thumbnail")]),
+    // Team chat phone page: gated by teamChatGate.ts in servers.ts (chat-only; slide control only by operator grant)
+    team: new Set(["TEAM_JOIN", "TEAM_MSG", "TEAM_SLIDE"])
 }
 
 interface Phone extends WebPhone {
@@ -62,11 +64,12 @@ export function stopWebRemote() {
     ;(Object.keys(links) as WebPage[]).forEach(stop)
 }
 
-// a new room, secret and PIN every time
+// a new room, secret and PIN every time (team reuses its freshly generated 6-digit session code)
 function start(page: WebPage, data: ServerData) {
-    setServerData(page, data)
+    if (page !== "team") setServerData(page, data)
     const hostKey = random(32)
     const link: Link = { hostKey, room: roomOf(hostKey), secret: random(18), pin: String(randomInt(1000000)).padStart(6, "0"), ws: null, connected: false, error: "", phones: new Map(), timers: [] }
+    if (page === "team" && typeof (data as any)?.pin === "string" && /^\d{6}$/.test((data as any).pin)) link.pin = (data as any).pin
     links[page] = link
 
     link.timers.push(setInterval(() => link.phones.forEach((phone) => phone.emit("TICK", Date.now())), TICK_MS))
@@ -145,6 +148,7 @@ function join(page: WebPage, link: Link, phoneId: number, ua: string) {
     const handlers: { [event: string]: (data?: any) => void } = {}
     let open = true
 
+    const serverId = page === "team" ? "STAGE" : (page.toUpperCase() as "REMOTE" | "STAGE" | "CONTROLLER")
     const phone: Phone = {
         id: `web-${page}-${++count}`,
         // one bucket for the whole web path: reconnecting does not reset a password or PIN lockout
@@ -161,7 +165,7 @@ function join(page: WebPage, link: Link, phoneId: number, ua: string) {
             phone.gone()
         },
         receive: (event: string, data: any) => {
-            if (event === page.toUpperCase() && ALLOWED[page].has(String(data?.channel))) handlers[event]?.(data)
+            if (event === serverId && ALLOWED[page].has(String(data?.channel))) handlers[event]?.(data)
         },
         gone: () => {
             if (!open) return
@@ -171,5 +175,5 @@ function join(page: WebPage, link: Link, phoneId: number, ua: string) {
     }
 
     link.phones.set(phoneId, phone)
-    if (!addWebPhone(page.toUpperCase() as Uppercase<WebPage>, phone)) phone.disconnect()
+    if (!addWebPhone(serverId, phone)) phone.disconnect()
 }

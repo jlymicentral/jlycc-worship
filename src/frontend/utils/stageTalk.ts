@@ -2,6 +2,7 @@ import { get } from "svelte/store"
 import { STAGE } from "../../types/Channels"
 import type { OutSlide } from "../../types/Show"
 import { runAction } from "../components/actions/actions"
+import { API_ACTIONS } from "../components/actions/api"
 import { clone, keysToID } from "../components/helpers/array"
 import { getBase64Path } from "../components/helpers/media"
 import { checkWindowCapture, getFirstOutput } from "../components/helpers/output"
@@ -11,7 +12,7 @@ import { _show } from "../components/helpers/shows"
 import { getCustomStageLabel } from "../components/stage/stage"
 import { actions, activeProject, activeShow, events, groups, media, metronome, metronomeTimer, outputs, projects, showsCache, stageShows, timeFormat, timers, variables } from "../stores"
 import { connections } from "./../stores"
-import { chatMessages, receiveChatMessage, stageMessage } from "../components/chat/chat"
+import { chatMessages, receiveChatMessage, stageMessage, teamMembers } from "../components/chat/chat"
 import { translateText } from "./language"
 import { send } from "./request"
 import { arrayToObject, filterObjectArray, sendData, setConnectedState } from "./sendData"
@@ -122,6 +123,15 @@ export const receiveSTAGE = {
     CHAT_SEND: (data: { text?: string; sender?: string; options?: any[] }) => {
         if (!data?.text) return
         receiveChatMessage({ ...data, sender: data.sender || "Stage" })
+    },
+
+    TEAM_MEMBERS: (data: any) => {
+        if (Array.isArray(data)) teamMembers.set(data)
+    },
+
+    TEAM_SLIDE: (data: { action?: string }) => {
+        if (data?.action === "next") API_ACTIONS.next_slide?.()
+        else if (data?.action === "previous") API_ACTIONS.previous_slide?.()
     },
 
     OUT: (data: any, connectionId: string = "") => {

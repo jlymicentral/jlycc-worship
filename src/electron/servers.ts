@@ -1,3 +1,4 @@
+import { randomInt } from "crypto"
 import { ipcMain, type IpcMainEvent } from "electron"
 import type { Response } from "express"
 import express from "express"
@@ -6,9 +7,11 @@ import { join } from "path"
 import { Server, type Socket } from "socket.io"
 import type { Main, MainSendPayloads } from "../types/IPC/Main"
 import type { Message, ServerData } from "../types/Socket"
+import type { TeamChatMember, TeamChatRequest, TeamChatStatus } from "../types/WebRemote"
 import { getNowPlayingMediaPath } from "./audio/nowPlaying"
 import { publishPort, unpublishPorts } from "./data/bonjour"
 import { toApp } from "./index"
+import { createTeamChatGate } from "./teamChatGate"
 import { doesPathExist } from "./utils/files"
 import { createGate, secretOf, type GateSocket } from "./utils/serverAuth"
 
@@ -44,6 +47,16 @@ const isGated = (id: ServerName) => id === "REMOTE" || id === "CONTROLLER"
 const gate = createGate()
 const TICK_MS = 2000
 
+// Team Chat gate (LAN /team + Web relay /remote/team share one session code and gate)
+const TEAM_AUTHED_ROOM = "team_authed"
+const teamGate = createTeamChatGate()
+const teamSockets = new Map<string, Socket | WebPhone>()
+let teamSessionCode = ""
+let lastStageChat: any[] = []
+
+const isTeamSocket = (socket: Socket | WebPhone): boolean => socket.id.startsWith("web-team-") || (socket.handshake as any)?.query?.mode === "team"
+const serializeTeamMembers = (): TeamChatMember[] => teamGate.getMembers().map((m) => ({ id: m.id, name: m.name, canControlSlides: m.canControlSlides }))
+
 // a phone on the web path (webRemote.ts): shaped like a socket.io socket, but in no socket.io server
 export type WebPhone = Pick<Socket, "id"> & {
     handshake: { address: string; headers: { "user-agent"?: string } }
@@ -70,9 +83,27 @@ export function setServerData(id: "remote" | "stage" | "controller", data: Serve
 // to one phone, to the signed in ones, or to everyone: LAN and web alike
 function emitTo(id: ServerName, msg: any, to?: string, room?: string) {
     const io = ioServers[id]
-    if (io) (to ? io.to(to) : room ? io.to(room) : io).emit(id, msg)
+    if (io) {
+        if (id === "STAGE" && !to && !room) {
+            io.sockets.sockets.forEach((s) => {
+                if (isTeamSocket(s)) {
+                    if (msg?.channel === "CHAT" && s.rooms.has(TEAM_AUTHED_ROOM)) s.emit(id, msg)
+                } else {
+                    s.emit(id, msg)
+                }
+            })
+        } else {
+            ;(to ? io.to(to) : room ? io.to(room) : io).emit(id, msg)
+        }
+    }
     webPhones[id].forEach((phone) => {
-        if ((!to || phone.id === to) && (!room || phone.rooms.has(room))) phone.emit(id, msg)
+        if (to && phone.id !== to) return
+        if (room && !phone.rooms.has(room)) return
+        if (id === "STAGE" && !to && isTeamSocket(phone)) {
+            if (msg?.channel === "CHAT" && phone.rooms.has(TEAM_AUTHED_ROOM)) phone.emit(id, msg)
+            return
+        }
+        phone.emit(id, msg)
     })
 }
 
@@ -99,6 +130,10 @@ function createServerInstance(id: ServerName) {
             if (doesPathExist(filePath)) res.sendFile(filePath)
             else res.status(404).end()
         })
+
+        // Team Chat phone page (chat-only, gated by teamChatGate.ts)
+        app.get("/team", (_req, res: Response) => res.sendFile(join(__dirname, "team", "index.html")))
+        app.use("/team", express.static(join(__dirname, "team")))
 
         // app.get('/show/:showId/:slideId', handleShowSlideHtmlRequest);
         // Serve media files
@@ -143,6 +178,7 @@ function createServerInstance(id: ServerName) {
 function registerIpcBridge(id: ServerName) {
     // SEND DATA FROM APP TO CLIENT (uses the current io instance via ioServers, so it survives server recreation)
     ipcMain.on(id, (_e: IpcMainEvent, msg: Message) => {
+        if (id === "STAGE" && msg?.channel === "CHAT" && Array.isArray(msg.data)) lastStageChat = msg.data
         if (msg?.id) emitTo(id, msg, msg.id)
         else emitTo(id, msg, undefined, isGated(id) ? AUTHED_ROOM : undefined)
     })
@@ -259,6 +295,82 @@ export function getConnections(id: ServerName) {
     return Object.keys(servers[id]?.connections || {}).length
 }
 
+async function ensureStageListening(preferredPort?: number): Promise<number> {
+    const entry = servers.STAGE
+    if (entry?.server?.listening) return entry.port
+
+    createServerInstance("STAGE")
+    const targetPort = preferredPort && preferredPort > 0 ? preferredPort : servers.STAGE!.port
+    servers.STAGE!.port = targetPort
+
+    await new Promise<void>((resolve) => {
+        const { server, port } = servers.STAGE!
+        server.once("error", (err: Error) => {
+            if ((err as any).code === "EADDRINUSE") console.error(`STAGE server port ${port} already in use`)
+            server.close()
+            resolve()
+        })
+        server.listen(port, () => {
+            console.info("STAGE on: " + port.toString())
+            publishPort("STAGE", port)
+            resolve()
+        })
+    })
+    return servers.STAGE!.port
+}
+
+export async function teamChatControl(req: TeamChatRequest): Promise<TeamChatStatus> {
+    const { webRemote } = require("./webRemote") as typeof import("./webRemote")
+
+    if (req.action === "start") {
+        const code = req.code && /^\d{6}$/.test(req.code) ? req.code : String(randomInt(1000000)).padStart(6, "0")
+        teamGate.startSession(code)
+        teamSessionCode = code
+        const localPort = await ensureStageListening(req.port)
+        const web = webRemote({ id: "team", on: true, data: { pin: code } as any })
+        toApp("STAGE", { channel: "TEAM_MEMBERS", data: serializeTeamMembers() })
+        return { active: true, code, localPort, members: serializeTeamMembers(), web }
+    }
+
+    if (req.action === "end") {
+        const kicked = teamGate.endSession()
+        teamSessionCode = ""
+        for (const clientId of kicked) {
+            const s = teamSockets.get(clientId)
+            if (s) {
+                s.emit("STAGE", { channel: "TEAM_KICKED", data: { reason: "ended" } })
+                s.disconnect()
+            }
+            teamSockets.delete(clientId)
+        }
+        // Also disconnect any unauthenticated team sockets still sitting on the join screen
+        for (const [clientId, s] of [...teamSockets.entries()]) {
+            s.emit("STAGE", { channel: "TEAM_KICKED", data: { reason: "ended" } })
+            s.disconnect()
+            teamSockets.delete(clientId)
+        }
+        const web = webRemote({ id: "team", on: false })
+        toApp("STAGE", { channel: "TEAM_MEMBERS", data: [] })
+        return { active: false, code: "", localPort: servers.STAGE?.port || serverPorts.STAGE, members: [], web }
+    }
+
+    if (req.action === "grant" && req.clientId) {
+        const allow = Boolean(req.allow)
+        if (teamGate.grantSlideControl(req.clientId, allow)) {
+            teamSockets.get(req.clientId)?.emit("STAGE", { channel: "TEAM_PERMS", data: { canControlSlides: allow } })
+            toApp("STAGE", { channel: "TEAM_MEMBERS", data: serializeTeamMembers() })
+        }
+    }
+
+    return {
+        active: teamGate.isActive(),
+        code: teamSessionCode,
+        localPort: servers.STAGE?.port || serverPorts.STAGE,
+        members: serializeTeamMembers(),
+        web: webRemote({ id: "team" })
+    }
+}
+
 // Stage Stream
 function updateStageStreamSubscription(socketId: string, channel: string) {
     if (channel === "STREAM_SUBSCRIBE") stageStreamSubscribers[socketId] = Date.now() + STAGE_STREAM_SUBSCRIPTION_TTL
@@ -294,6 +406,43 @@ function initialize(id: ServerName, socket: Socket | WebPhone) {
     socket.on(id, async (msg: Message) => {
         if (!msg || typeof msg !== "object") return
 
+        if (id === "STAGE" && (isTeamSocket(socket) || String(msg.channel || "").startsWith("TEAM_"))) {
+            if (msg.channel === "TEAM_JOIN") {
+                const bucket = socket.handshake.address || "local"
+                const res = teamGate.join(socket.id, bucket, String(msg.data?.code ?? ""), String(msg.data?.name ?? ""))
+                if (!res.ok) {
+                    socket.emit("STAGE", { channel: "TEAM_JOIN_RESULT", data: { ok: false, reason: res.reason } })
+                    return
+                }
+                socket.join(TEAM_AUTHED_ROOM)
+                teamSockets.set(socket.id, socket)
+                socket.emit("STAGE", { channel: "TEAM_JOIN_RESULT", data: { ok: true, member: { id: res.member.id, name: res.member.name, canControlSlides: res.member.canControlSlides } } })
+                socket.emit("STAGE", { channel: "CHAT", data: lastStageChat })
+                toApp("STAGE", { channel: "TEAM_MEMBERS", data: serializeTeamMembers() })
+                return
+            }
+            if (msg.channel === "TEAM_MSG") {
+                const res = teamGate.acceptMessage(socket.id, msg.data?.text)
+                if (!res.ok) {
+                    socket.emit("STAGE", { channel: "TEAM_ERROR", data: { reason: res.reason } })
+                    return
+                }
+                toApp("STAGE", { channel: "CHAT_SEND", id: socket.id, data: { sender: res.sender, text: res.text } })
+                return
+            }
+            if (msg.channel === "TEAM_SLIDE") {
+                if (!teamGate.canRunSlideCommand(socket.id)) {
+                    socket.emit("STAGE", { channel: "TEAM_ERROR", data: { reason: "forbidden" } })
+                    return
+                }
+                const action = msg.data?.action === "previous" ? "previous" : msg.data?.action === "next" ? "next" : ""
+                if (action) toApp("STAGE", { channel: "TEAM_SLIDE", id: socket.id, data: { action } })
+                return
+            }
+            // Team clients are strictly limited to TEAM_JOIN, TEAM_MSG, TEAM_SLIDE
+            return
+        }
+
         if (isGated(id)) {
             const { forward, reply } = gate(id as "REMOTE" | "CONTROLLER", msg, door, secretOf(id, servers[id]!.data))
             if (door.authed) socket.join(AUTHED_ROOM)
@@ -315,6 +464,10 @@ function initialize(id: ServerName, socket: Socket | WebPhone) {
 
 function disconnect(id: ServerName, socket: Socket | WebPhone) {
     webPhones[id].delete(socket as WebPhone)
+    if (id === "STAGE" && (teamSockets.delete(socket.id) || isTeamSocket(socket))) {
+        teamGate.leave(socket.id)
+        toApp("STAGE", { channel: "TEAM_MEMBERS", data: serializeTeamMembers() })
+    }
     toApp(id, { channel: "DISCONNECT", id: socket.id })
     delete servers[id]!.connections[socket.id]
     if (id === "STAGE") delete stageStreamSubscribers[socket.id]

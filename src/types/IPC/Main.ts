@@ -1,4 +1,4 @@
-import type { WebPage, WebRemoteStatus } from "../WebRemote"
+import type { TeamChatRequest, TeamChatStatus, WebPage, WebRemoteStatus } from "../WebRemote"
 import type { AiApp, AiSongResult } from "../AiApp"
 import type { DefaultBackground } from "../DefaultBackground"
 import type { AiCliStatus } from "../../electron/aiCliLogic"
@@ -134,6 +134,7 @@ export enum Main {
     STOP = "STOP",
     SERVER_DATA = "SERVER_DATA",
     WEB_REMOTE = "WEB_REMOTE",
+    TEAM_CHAT = "TEAM_CHAT",
     WEBSOCKET_START = "WEBSOCKET_START",
     WEBSOCKET_STOP = "WEBSOCKET_STOP",
     MCP_PATH = "MCP_PATH",
@@ -288,6 +289,7 @@ export interface MainSendPayloads {
     [Main.START]: { ports: { [key: string]: number }; max: number; disabled: { [key: string]: boolean }; data: { [key: string]: ServerData } }
     [Main.SERVER_DATA]: { [key: string]: any }
     [Main.WEB_REMOTE]: { id: WebPage; on?: boolean; data?: ServerData }
+    [Main.TEAM_CHAT]: TeamChatRequest
     [Main.WEBSOCKET_START]: { port?: number; password?: string; allowLan?: boolean }
     [Main.MCP_PATH]: undefined
     [Main.EASYWORSHIP_CHECK]: undefined
@@ -386,6 +388,7 @@ export interface MainReturnPayloads {
     [Main.GET_DEVICE_NAME]: string
     [Main.IP]: string[]
     [Main.WEB_REMOTE]: WebRemoteStatus
+    [Main.TEAM_CHAT]: Promise<TeamChatStatus>
     [Main.MCP_PATH]: string
     [Main.EASYWORSHIP_CHECK]: { content: { [table: string]: any[] } }[] | null
     [Main.EASYWORSHIP_ASKED]: void

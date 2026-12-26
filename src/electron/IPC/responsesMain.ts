@@ -194,6 +194,7 @@ export const mainResponses: MainResponses = {
     [Main.STOP]: () => lazy.servers().closeServers(),
     [Main.SERVER_DATA]: (data) => lazy.servers().updateServerData(data),
     [Main.WEB_REMOTE]: (data) => lazy.webRemote().webRemote(data),
+    [Main.TEAM_CHAT]: (data) => lazy.servers().teamChatControl(data),
     // WebSocket / REST / OSC
     [Main.WEBSOCKET_START]: (data) => startApi(data),
     [Main.WEBSOCKET_STOP]: () => stopApiListener(),
