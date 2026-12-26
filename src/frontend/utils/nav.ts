@@ -1,8 +1,9 @@
-// The five primary tabs, mapped onto what the app already has: pages and the library drawer.
+// The primary tabs + More drawer views, mapped onto what the app already has: pages and the library drawer.
 import { get } from "svelte/store"
+import type { DrawerTabIds } from "../../types/Tabs"
 import { activeDrawerTab, activePage, drawer, focusMode, mainView } from "../stores"
 
-export type NavTab = "show" | "songs" | "scripture" | "media" | "stage"
+export type NavTab = "show" | "songs" | "scripture" | "media" | "stage" | "more_drawer"
 const FOLDED = 40 // Drawer.svelte minHeight: only its own tab row shows
 
 export const activeNavTab = (page: string, view: NavTab): NavTab | "" => (page === "stage" ? "stage" : page === "show" ? view : "")
@@ -23,4 +24,15 @@ export function openNavTab(tab: NavTab, fullHeight: number) {
         activeDrawerTab.set(tab)
         drawer.set({ height: fullHeight, stored: own })
     } else drawer.set({ height: FOLDED, stored: own })
+}
+
+export function openDrawerView(drawerTab: DrawerTabIds, fullHeight: number) {
+    focusMode.set(false)
+    mainView.set("more_drawer")
+    activePage.set("show")
+    const { height, stored } = get(drawer)
+    const own = height > FOLDED && height !== lastFull ? height : stored
+    lastFull = fullHeight
+    activeDrawerTab.set(drawerTab)
+    drawer.set({ height: fullHeight, stored: own })
 }

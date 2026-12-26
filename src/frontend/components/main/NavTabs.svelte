@@ -1,9 +1,12 @@
 <script lang="ts">
-    import { activePage, mainView, os } from "../../stores"
-    import { activeNavTab, openNavTab, type NavTab } from "../../utils/nav"
+    import { activePage, activePopup, activeProject, mainView, os, projects, projectView, quickSearchActive, showRecentlyUsedProjects, special } from "../../stores"
+    import { activeNavTab, openDrawerView, openNavTab, type NavTab } from "../../utils/nav"
+    import { menuTarget, openMenuFor } from "../../utils/buttonMenu"
+    import { newToast } from "../../utils/common"
+    import { history } from "../helpers/history"
     import LineIcon from "./LineIcon.svelte"
 
-    const tabs: { id: NavTab; label: string }[] = [
+    const tabs: { id: Exclude<NavTab, "more_drawer">; label: string }[] = [
         { id: "show", label: "Show" },
         { id: "songs", label: "Songs" },
         { id: "scripture", label: "Scripture" },
@@ -11,10 +14,44 @@
         { id: "stage", label: "Stage layouts" }
     ]
 
+    let moreOpen = false
     $: active = activeNavTab($activePage, $mainView)
-    // toolbar + this row (+ the Windows menu bar)
-    const open = (tab: NavTab) => openNavTab(tab, window.innerHeight - 90 - ($os.platform === "win32" ? 25 : 0))
+    const fullH = () => window.innerHeight - 92 - ($os.platform === "win32" ? 25 : 0)
+    const open = (tab: Exclude<NavTab, "more_drawer">) => {
+        moreOpen = false
+        openNavTab(tab, fullH())
+    }
+
+    function openMoreDrawer(drawerTab: "templates" | "overlays" | "calendar" | "functions" | "audio") {
+        moreOpen = false
+        openDrawerView(drawerTab, fullH())
+    }
+
+    function handleNewProject() {
+        moreOpen = false
+        openNavTab("show", 0)
+        if ($projects[$activeProject || ""]?.shows?.length === 0) {
+            activeProject.set(null)
+            projectView.set(true)
+        }
+        history({ id: "UPDATE", location: { page: "show", id: "project" } })
+        showRecentlyUsedProjects.set(false)
+    }
+
+    function handleOptions(btn: Element) {
+        moreOpen = false
+        const target = menuTarget()
+        if (target) openMenuFor(target, btn)
+        else newToast("Click a show, slide or other item first, then press Options.")
+    }
 </script>
+
+<svelte:window
+    on:click={() => (moreOpen = false)}
+    on:keydown={(e) => {
+        if (e.key === "Escape") moreOpen = false
+    }}
+/>
 
 <nav aria-label="Main">
     {#each tabs as tab}
@@ -23,39 +60,116 @@
             {tab.label}
         </button>
     {/each}
+
+    <div class="more-wrap" role="none" on:click|stopPropagation>
+        <button type="button" class="more-trigger" class:active={active === "more_drawer" || $activePage === "edit" || $activePage === "draw"} aria-expanded={moreOpen} on:click={() => (moreOpen = !moreOpen)}>
+            <LineIcon id="more" />
+            More
+        </button>
+        {#if moreOpen}
+            <div class="more-menu" role="menu">
+                <button type="button" role="menuitem" on:click={() => openMoreDrawer("templates")}>Themes</button>
+                <button type="button" role="menuitem" on:click={() => openMoreDrawer("overlays")}>Overlays</button>
+                <button type="button" role="menuitem" on:click={() => openMoreDrawer("calendar")}>Calendar</button>
+                <button type="button" role="menuitem" on:click={() => openMoreDrawer("functions")}>Functions (Timers · Actions · Variables)</button>
+                <button type="button" role="menuitem" on:click={() => openMoreDrawer("audio")}>Audio</button>
+                <button type="button" role="menuitem" on:click={() => { moreOpen = false; activePopup.set("reports") }}>Reports</button>
+                <button type="button" role="menuitem" on:click={() => { moreOpen = false; activePopup.set("views") }}>Views</button>
+                <div class="sep" />
+                <button type="button" role="menuitem" on:click={() => { moreOpen = false; activePage.set("edit") }}>Edit slide</button>
+                <button type="button" role="menuitem" on:click={() => { moreOpen = false; activePage.set("draw") }}>Draw</button>
+                <div class="sep" />
+                <button type="button" role="menuitem" data-action="newProject" on:click={handleNewProject}>New project</button>
+                <button type="button" role="menuitem" on:click={() => { moreOpen = false; activePopup.set("import") }}>Open / Import</button>
+                <button type="button" role="menuitem" on:click={() => { moreOpen = false; quickSearchActive.set(true) }}>Quick Search</button>
+                <button type="button" role="menuitem" class="menus" on:click={(e) => handleOptions(e.currentTarget)}>Options</button>
+                <button type="button" role="menuitem" on:click={() => { moreOpen = false; special.update((a) => ({ ...a, programmeWindow: { ...a.programmeWindow, open: !a.programmeWindow?.open } })) }}>Programme window</button>
+            </div>
+        {/if}
+    </div>
 </nav>
 
 <style>
     nav {
+        position: relative;
         display: flex;
         justify-content: center;
-        gap: 18px;
-        min-height: 40px;
-        background: var(--primary-darker);
-        border-bottom: 1px solid var(--line);
+        gap: 14px;
+        min-height: 42px;
+        background: var(--primary-darkest, #0c0d10);
+        border-bottom: 1px solid var(--line, #2a2e37);
+        z-index: 25;
     }
-    button {
+    nav > button,
+    .more-trigger {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 7px;
+        height: 42px;
         padding: 0 14px;
         border: none;
         border-bottom: 2px solid transparent;
         background: transparent;
         color: var(--text-muted);
         font: inherit;
-        font-weight: bold;
-        font-size: 14px;
+        font-weight: 600;
+        font-size: 13.5px;
         cursor: pointer;
+        white-space: nowrap;
     }
-    button:hover {
+    nav > button:hover,
+    .more-trigger:hover {
         color: var(--text);
     }
-    button.active {
+    nav > button.active,
+    .more-trigger.active {
         color: var(--text);
-        border-bottom-color: var(--secondary);
+        border-bottom-color: var(--secondary, #e04a32);
     }
-    button.active :global(svg) {
-        color: var(--secondary);
+    nav > button.active :global(svg),
+    .more-trigger.active :global(svg) {
+        color: var(--secondary, #e04a32);
+    }
+    .more-wrap {
+        position: relative;
+        display: flex;
+        align-items: stretch;
+    }
+    .more-menu {
+        position: absolute;
+        top: calc(100% + 4px);
+        right: 0;
+        min-width: 240px;
+        background: var(--primary-darker, #14161b);
+        border: 1px solid var(--line-strong, #3b404d);
+        border-radius: 8px;
+        padding: 6px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        z-index: 80;
+    }
+    .more-menu button {
+        width: 100%;
+        height: 30px;
+        padding: 0 10px;
+        border: none;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--text);
+        text-align: left;
+        font: inherit;
+        font-size: 12.5px;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+    .more-menu button:hover {
+        background: var(--primary-lighter, #252934);
+    }
+    .sep {
+        height: 1px;
+        background: var(--line, #2a2e37);
+        margin: 4px 2px;
     }
 </style>

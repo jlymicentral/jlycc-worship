@@ -23,6 +23,7 @@
     import ProgrammeWindow from "./components/show/ProgrammeWindow.svelte"
     import Projects from "./components/show/Projects.svelte"
     import Show from "./components/show/Show.svelte"
+    import ShowMediaStrip from "./components/show/ShowMediaStrip.svelte"
     import StageLayouts from "./components/stage/StageLayouts.svelte"
     import Resizeable from "./components/system/Resizeable.svelte"
     import Timeline from "./components/timeline/Timeline.svelte"
@@ -36,8 +37,8 @@
     $: page = $activePage
     $: songsTab = page === "show" && $mainView === "songs" && !$focusMode
     $: isWindows = !$currentWindow && $os.platform === "win32"
-    // Scripture and Media open the library full height: the live column stays beside it
-    $: library = page === "show" && !$focusMode && ($mainView === "scripture" || $mainView === "media")
+    // Scripture, Media, and More library views open the library full height: the live column stays beside it
+    $: library = page === "show" && !$focusMode && ($mainView === "scripture" || $mainView === "media" || $mainView === "more_drawer")
 
     onMount(() => nameIconButtons(document.body))
 
@@ -99,7 +100,12 @@
                 {#if $focusMode}
                     <LazyLoad component={() => import("./components/show/focus/FocusMode.svelte")} show={$focusMode} />
                 {:else}
-                    <Show />
+                    <div class="show-stack">
+                        <div class="show-main"><Show /></div>
+                        {#if $mainView === "show"}
+                            <ShowMediaStrip />
+                        {/if}
+                    </div>
                 {/if}
             {:else if page === "edit"}
                 <LazyLoad component={() => import("./components/edit/Editor.svelte")} show={page === "edit"} />
@@ -113,8 +119,9 @@
         </div>
 
         <Resizeable id="rightPanel" let:width side="right" defaultWidth={420} maxWidth={760}>
-            <div class="right" class:ew-live-col={page === "show" && !$focusMode} class:row={page !== "show" && width > DEFAULT_WIDTH * 1.8}>
-                <!-- one column beside the tools when the panel is wide -->
+            <div class="right" class:ew-live-col={page === "show" && !$focusMode} class:row={page !== "show" && page !== "stage" && width > DEFAULT_WIDTH * 1.8}>
+                <!-- one column beside the tools when the panel is wide; Stage layouts uses dedicated 3-column layout -->
+                {#if page !== "stage"}
                 <div class="live">
                     <Preview />
                     {#if page === "show" && !songsTab && !$focusMode}
@@ -125,6 +132,7 @@
                         <CommandChatbox />
                     {/if}
                 </div>
+                {/if}
                 {#if page === "show"}
                     <!-- Live column; ShowTools hidden in main grid -->
                     {#if !$focusMode}
@@ -166,8 +174,9 @@
         </Resizeable>
     {/if}
 
-    {#if $loaded && (page === "show" || page === "edit")}
-        <LazyLoad component={() => import("./components/drawer/Drawer.svelte")} show={$loaded && (page === "show" || page === "edit")} />
+    <!-- Delete duplicated bottom drawer on Show/Songs; keep it for full-height library tabs and closed-by-default in Edit -->
+    {#if $loaded && (library || page === "edit")}
+        <LazyLoad component={() => import("./components/drawer/Drawer.svelte")} show={$loaded && (library || page === "edit")} />
     {/if}
     </div>
 
@@ -263,6 +272,19 @@
         overflow: hidden;
 
         scroll-behavior: smooth;
+    }
+    .show-stack {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        min-height: 0;
+    }
+    .show-main {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
     }
 
     .left,

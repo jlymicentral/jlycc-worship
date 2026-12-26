@@ -7,7 +7,9 @@ const body = (source, name) => source.slice(source.indexOf(`function ${name}(`),
 
 test("Service and New go to the Show tab, not just the show page", () => {
     const top = read("components/main/Top.svelte")
-    for (const name of ["openService", "handleNew"]) assert.ok(body(top, name).includes('openNavTab("show"'), name)
+    const nav = read("components/main/NavTabs.svelte")
+    assert.ok(body(top, "openService").includes('openNavTab("show"'), "openService")
+    assert.ok(body(nav, "handleNewProject").includes('openNavTab("show"'), "handleNewProject")
 })
 
 test("Gumawa ng kanta keeps nothing in the component that a tab switch would lose", () => {

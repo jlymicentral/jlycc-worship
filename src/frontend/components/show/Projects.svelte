@@ -552,19 +552,7 @@
     {:else}
         <ProjectContentList {tree} {recentlyUsedList} on:scrollElem={(e) => (contentScrollElem = e.detail)} />
     {/if}
-
-    <div class="programmeBar">
-        <button type="button" class="programmeBtn" title="Open an upcoming programme as the service lineup" on:click={() => (programmeModalOpen = true)}>
-            <Icon id="document" size={0.9} white />
-            <span>Open programme</span>
-        </button>
-        <button type="button" class="programmeBtn toggle" title="Floating programme: the full service order, now and next" aria-pressed={!!$special.programmeWindow?.open} on:click={() => special.update((a) => ({ ...a, programmeWindow: { ...a.programmeWindow, open: !a.programmeWindow?.open } }))}>
-            <span>Programme</span>
-        </button>
-    </div>
 </div>
-
-<OpenProgrammeModal bind:open={programmeModalOpen} />
 
 <style>
     .main {
