@@ -310,6 +310,104 @@ test("Check for Updates answers, and a new output does not point at an Unnamed s
 })
 
 // last: on 0.9.5 this destroys the service list for everything after it
+// ---- rows the 0.9.5 report marked NOT TESTED ----
+const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isSymbolicLink() ? [] : e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]))
+const closeSettings = async () => {
+    const ok = w.locator(".mw-settings-backdrop button", { hasText: /^\s*OK\s*$/ })
+    if (await ok.count()) await ok.first().click()
+    await sleep(700)
+}
+const settingsFiles = async () => {
+    await w.locator(".top button[data-title='Settings']").click()
+    const m = w.locator(".mw-settings-backdrop")
+    await m.getByText("Advanced", { exact: true }).first().click()
+    await sleep(500)
+    await m.getByText("Files", { exact: true }).first().click()
+    await sleep(800)
+    return m
+}
+
+test("export: the open service and all songs are written to disk", async () => {
+    for (const choice of ["Current project", "All shows"]) {
+        const started = Date.now() - 1000
+        await w.keyboard.press("Control+e")
+        await sleep(900)
+        await w.locator(".popup button", { hasText: choice }).first().click()
+        await sleep(900)
+        const format = w.locator(".popup button", { hasText: /^\s*(Project|Text|TXT)\s*$/ })
+        if (await format.count()) await format.first().click()
+        await sleep(900)
+        const go = w.locator(".popup button", { hasText: /^\s*Export(\s*\d+)?\s*$/ })
+        if (await go.count()) await go.last().click()
+        await sleep(4000)
+        assert.ok(walk(P).some((f) => /\.(project|show|txt)$/i.test(f) && /export/i.test(f) && fs.statSync(f).mtimeMs > started), choice + ": no file written")
+        await esc()
+    }
+})
+
+test("2-line split and Undo change a four-line slide and put it back", async () => {
+    // a .show file is imported as it is, so the slide keeps its four lines
+    const text = (value) => ({ align: "", text: [{ value, style: "" }] })
+    const items = [{ type: "text", style: "top:0px;left:0px;width:1920px;height:1080px;", align: "", lines: ["Line one", "Line two", "Line three", "Line four"].map(text) }]
+    const four = { name: "zz Four", category: "song", settings: { activeLayout: "a", template: null }, timestamps: { created: 1, modified: 1, used: null }, meta: {}, media: {}, slides: { v: { group: "Verse", color: "", settings: {}, notes: "", items } }, layouts: { a: { name: "", notes: "", slides: [{ id: "v" }] } } }
+    await importFile("Show", file("four.show", JSON.stringify(["zzfour", four])))
+    const slides = async () => (await openSong("zz Four"), w.locator(".center .slides").first().innerText())
+    const whole = await slides()
+    await button("2-line split").click()
+    await sleep(1500)
+    await w.locator(".popup button, .ew-backdrop button", { hasText: /^\s*(Yes|OK|Continue|Confirm)\s*$/ }).first().click().catch(() => {})
+    await sleep(5000)
+    const split = await slides()
+    assert.notEqual(split, whole, "split changed nothing")
+    await button("Undo split").click()
+    await sleep(1500)
+    await w.locator(".popup button, .ew-backdrop button", { hasText: /^\s*(Yes|OK|Continue|Confirm)\s*$/ }).first().click().catch(() => {})
+    await sleep(5000)
+    assert.equal(await slides(), whole, "undo did not restore the slide")
+})
+
+test("Tab in the Bible reference box moves to the next translation", async () => {
+    await w.keyboard.press("Control+b")
+    const box = w.locator(".bibleFast")
+    await box.locator("input").first().fill("john 3:16")
+    await sleep(1500)
+    const first = await box.innerText()
+    await box.locator("input").first().press("Tab")
+    await sleep(1500)
+    assert.notEqual(await box.innerText(), first)
+    await esc()
+})
+
+test("backup everything, delete a song, restore brings it back", async () => {
+    await newSong("zz Restore Me", "[Verse]\nKeep this one\nplease")
+    await w.keyboard.press("Control+s")
+    await sleep(2000)
+    let m = await settingsFiles()
+    await m.getByText("Backup everything").click()
+    await sleep(6000)
+    await closeSettings()
+    await openSong("zz Restore Me")
+    await w.locator(".songs button.row", { hasText: "zz Restore Me" }).click({ button: "right" })
+    await sleep(600)
+    await w.locator(".contextMenu").getByText("Delete", { exact: true }).click()
+    await sleep(800)
+    await w.locator(".popup button, .ew-backdrop button", { hasText: /^\s*Delete/ }).last().click()
+    await w.keyboard.press("Control+s")
+    await sleep(2000)
+    assert.equal(await w.locator(".songs button.row", { hasText: "zz Restore Me" }).count(), 0, "not deleted")
+    m = await settingsFiles()
+    await m.getByText("Restore", { exact: true }).click()
+    await sleep(2000)
+    await w.locator(".popup button", { hasText: /\d{4}-\d\d-\d\d/ }).first().click()
+    await sleep(800)
+    await w.locator(".popup button", { hasText: /^\s*(Yes|OK|Continue|Confirm)\s*$/ }).last().click() // restore asks first
+    await sleep(8000)
+    await esc()
+    await closeSettings()
+    await tab("songs")
+    assert.equal(await w.locator(".songs button.row", { hasText: "zz Restore Me" }).count(), 1, "not restored")
+})
+
 test("#1 + Add to Service keeps every item of the service", async () => {
     for (const title of ["zz Amazing", "zz Chord Song"]) {
         await openSong(title).catch(() => openSong("zz Amazing"))
