@@ -23,6 +23,8 @@
     $: logContent = state.kind === "log" ? getTroubleshootingContent(state.topic) : null
 </script>
 
+<svelte:window on:keydown={(e) => e.key === "Escape" && state.kind !== "none" && closeEwModal()} />
+
 {#if state.kind !== "none"}
     <div class="ew-backdrop" role="presentation" on:click|self={closeEwModal}>
         <div class="ew-modal" role="dialog" aria-modal="true" aria-label={state.kind === "getting_started" ? "Getting Started" : logContent ? logContent.title : state.title}>

@@ -286,6 +286,13 @@ test("Check for Updates answers, and a new output does not point at an Unnamed s
     await settings.locator("button", { hasText: /^\s*OK\s*$/ }).click()
 })
 
+test("Escape closes the troubleshooting log window", async () => {
+    await menu("General Troubleshooting Log")
+    await w.locator(".ew-backdrop").waitFor({ timeout: 5000 })
+    await w.keyboard.press("Escape")
+    await w.locator(".ew-backdrop").waitFor({ state: "detached", timeout: 5000 })
+})
+
 // last: on 0.9.5 this destroys the service list for everything after it
 test("#1 + Add to Service keeps every item of the service", async () => {
     for (const title of ["zz Amazing", "zz Chord Song"]) {
