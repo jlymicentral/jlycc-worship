@@ -35,9 +35,7 @@ export function template(_strings: Dictionary = {}): any[] {
                 submenu: [
                     { label: "New Schedule", click: () => mc("new_schedule") },
                     { label: "New Song...", click: () => mc("new_song") },
-                    { label: "New Presentation...", click: () => mc("new_presentation") },
-                    // TODO(lane-4): SongSelect import flow
-                    { label: "New Song from SongSelect...", enabled: false }
+                    { label: "New Presentation...", click: () => mc("new_presentation") }
                 ]
             },
             { label: "Open Schedule", click: () => mc("import_more") },
@@ -90,12 +88,10 @@ export function template(_strings: Dictionary = {}): any[] {
     const liveMenu = {
         label: "Live",
         submenu: [
-            // TODO(lane-2): decoupled Preview -> Go Live
-            { label: "Go Live", enabled: false },
+            { label: "Go Live", click: () => mc("live_go") },
             { label: "Go Back", click: () => mc("live_go_back") },
             { type: "separator" },
-            // TODO(lane-2): dedicated Logo layer toggle
-            { label: "Show Logo on Live Output", enabled: false },
+            { label: "Show Logo on Live Output", click: () => mc("live_logo") },
             { label: "Black on Live Output", click: () => mc("live_black") },
             { label: "Clear Text on Live Output", click: () => mc("live_clear_text") },
             { type: "separator" },
@@ -106,8 +102,6 @@ export function template(_strings: Dictionary = {}): any[] {
     const profilesMenu = {
         label: "Profiles",
         submenu: [
-            // TODO(lane-6): dynamic profile quick-switch list
-            { label: "Default", type: "checkbox", checked: true, enabled: false },
             { label: "Profiles Manager...", click: () => mc("open_profiles") },
             { label: "Add/Remove Demo Data...", click: () => mc("toggle_demo_data") },
             {
@@ -154,9 +148,7 @@ export function template(_strings: Dictionary = {}): any[] {
                 ]
             },
             { type: "separator" },
-            // TODO(lane-6): offline update / helper dialogs (no network calls)
-            { label: "Check for Updates...", enabled: false },
-            { label: "Background Helper", enabled: false },
+            { label: "Check for Updates...", click: () => mc("check_updates") },
             { type: "separator" },
             { label: "Source code", click: () => shell.openExternal("https://github.com/jlymicentral/jlycc-worship") },
             { label: "License: GPL-3.0", click: () => shell.openExternal("https://github.com/jlymicentral/jlycc-worship/blob/main/LICENSE") },

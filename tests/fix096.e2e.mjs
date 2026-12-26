@@ -256,6 +256,24 @@ test("#5 a stage message appears on the default stage layout", async () => {
     assert.ok(shown.some((text) => text.includes("Wrap up")), "no output window shows the message")
 })
 
+test("the native menu has no permanently dead items, and Logo and Go Live work from it", async () => {
+    const dead = await app.evaluate(({ Menu }) => {
+        const walk = (menu) => menu.items.flatMap((item) => [...(item.label && !item.enabled && !item.role ? [item.label] : []), ...(item.submenu ? walk(item.submenu) : [])])
+        return walk(Menu.getApplicationMenu())
+    })
+    assert.deepEqual(dead, [])
+    await goLive("zz Amazing")
+    await menu("Show Logo on Live Output")
+    await sleep(1500)
+    assert.match(await w.locator("button[data-action='logo']").getAttribute("class"), /active/)
+    await menu("Show Logo on Live Output")
+    await w.keyboard.press("F1")
+    await sleep(800)
+    await tab("show")
+    await menu("Go Live")
+    assert.match(await outputText(), /Amazing grace|I once was lost/)
+})
+
 // last: on 0.9.5 this destroys the service list for everything after it
 test("#1 + Add to Service keeps every item of the service", async () => {
     for (const title of ["zz Amazing", "zz Chord Song"]) {

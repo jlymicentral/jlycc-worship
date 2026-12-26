@@ -1,3 +1,5 @@
+import { OutputHelper } from "../helpers/OutputHelper"
+import { toggleLogo } from "../output/failSafe"
 import { readRecentSchedules, rememberSchedule } from "../../utils/recentSchedules"
 import { get } from "svelte/store"
 import { uid } from "uid"
@@ -15,82 +17,7 @@ import { ewModalStore, viewLayoutMode } from "../main/popups/EwExtrasModal.svelt
 import { rebuildSearchIndex } from "../../utils/ewExtrasCore"
 import { cameraManager } from "../../media/cameraManager"
 import { changeSlideGroups, mergeSlides, mergeTextboxes, splitItemInTwo, VIRTUAL_BREAK_CHAR } from "../../show/slides"
-import {
-    $,
-    actions,
-    activeActionTagFilter,
-    activeAudioEffects,
-    activeDrawerTab,
-    activeEdit,
-    activeFocus,
-    activeMediaTagFilter,
-    activePage,
-    activePlayerTagFilter,
-    activePopup,
-    activeRecording,
-    activeRename,
-    activeShow,
-    activeStage,
-    activeStyle,
-    activeTagFilter,
-    activeTimers,
-    activeTimerTagFilter,
-    activeVariableTagFilter,
-    audioChannelsData,
-    audioFolders,
-    categories,
-    colorbars,
-    currentOutputSettings,
-    drawer,
-    drawerTabsData,
-    editingProjectTemplate,
-    editMode,
-    effects,
-    effectsLibrary,
-    eventEdit,
-    events,
-    focusMode,
-    forceClock,
-    guideActive,
-    interactions,
-    livePrepare,
-    media,
-    mediaFolders,
-    mediaOptions,
-    openedInteractionId,
-    openScripture,
-    outLocked,
-    outputs,
-    overlayCategories,
-    overlays,
-    playerVideos,
-    popupData,
-    previousShow,
-    profiles,
-    projects,
-    projectTemplates,
-    projectView,
-    quickSearchActive,
-    refreshEditSlide,
-    scenes,
-    scriptures,
-    selected,
-    settingsTab,
-    showRecentlyUsedProjects,
-    shows,
-    showsCache,
-    slidesOptions,
-    sorted,
-    special,
-    stageShows,
-    styles,
-    templateCategories,
-    templates,
-    themes,
-    timers,
-    toggleOutputEnabled,
-    variables
-} from "../../stores"
+import { $, actions, activeActionTagFilter, activeAudioEffects, activeDrawerTab, activeEdit, activeFocus, activeMediaTagFilter, activePage, activePlayerTagFilter, activePopup, activeRecording, activeRename, activeShow, activeStage, activeStyle, activeTagFilter, activeTimerTagFilter, activeTimers, activeVariableTagFilter, audioChannelsData, audioFolders, categories, colorbars, currentOutputSettings, drawer, drawerTabsData, editMode, editingProjectTemplate, effects, effectsLibrary, eventEdit, events, focusMode, forceClock, guideActive, interactions, livePrepare, media, mediaFolders, mediaOptions, openScripture, openedInteractionId, outLocked, outputs, overlayCategories, overlays, playerVideos, popupData, previousShow, profiles, projectTemplates, projectView, projects, quickSearchActive, refreshEditSlide, scenes, scriptures, selected, settingsTab, showRecentlyUsedProjects, shows, showsCache, slidesOptions, sorted, special, stageShows, styles, templateCategories, templates, themes, timers, toggleOutputEnabled, variables } from "../../stores"
 import { escapeRegExp, hideDisplay, isOutputWindow, newToast, togglePanels, triggerFunction, wait } from "../../utils/common"
 import { importFromClipboard } from "../../converters/importHelpers"
 import { setExampleEffects, setExampleOverlays, setExampleTemplates } from "../../utils/createData"
@@ -178,6 +105,20 @@ const clickActions = {
         activePopup.set("reports")
     },
     save: () => save(),
+    live_go: () => {
+        // the same button the operator presses; the Songs tab has its own
+        const button = document.querySelector<HTMLButtonElement>(".transport button.golive, .center button.golive")
+        if (button) button.click()
+        else OutputHelper.advanceOutputs("next")
+    },
+    live_logo: () => {
+        if (!get(outLocked)) toggleLogo()
+    },
+    check_updates: () => {
+        settingsTab.set("general")
+        activePage.set("settings")
+        sendMain(Main.AUTO_UPDATE)
+    },
     open_recent: () => {
         try {
             const list = readRecentSchedules()
