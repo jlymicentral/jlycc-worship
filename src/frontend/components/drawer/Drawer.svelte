@@ -2,7 +2,7 @@
     import { drawerTabKey, keyTip } from "../../utils/keytips"
     import { onDestroy } from "svelte"
     import type { DrawerTabIds } from "../../../types/Tabs"
-    import { activeDrawerTab, activeEdit, activeFocus, activePage, activePopup, activeProject, activeShow, activeTriggerFunction, categories, dictionary, drawer, drawerOpenedInEdit, drawerTabsData, focusMode, labelsDisabled, media, mediaOptions, os, previousShow, projects, quickTextCache, scriptureSettings, selected, shows, showsCache, templates } from "../../stores"
+    import { activeDrawerTab, activeEdit, activeFocus, activePage, activePopup, activeProject, activeShow, activeTriggerFunction, categories, dictionary, drawer, drawerOpenedInEdit, drawerTabsData, focusMode, labelsDisabled, mediaOptions, mediaShownCount, os, previousShow, projects, quickTextCache, scriptureSettings, selected, shows, showsCache, templates } from "../../stores"
     import { DEFAULT_DRAWER_HEIGHT, DEFAULT_WIDTH, MENU_BAR_HEIGHT } from "../../utils/common"
     import { startResizing, stopResizing } from "../../utils/cursor"
     import { translateText } from "../../utils/language"
@@ -286,7 +286,7 @@
             return `${n} ${n === 1 ? "theme" : "themes"}`
         }
         if (activePrimaryId === "media") {
-            const n = Object.keys($media).length
+            const n = $mediaShownCount
             return `${n} ${n === 1 ? "media item" : "media items"}`
         }
         if (activePrimaryId === "scriptures") return "Scriptures"
@@ -304,6 +304,7 @@
         else moreOpen = true
     }
 
+    let moreBelow = false
     let searchActive = false
     $: if (searchActive) {
         setTimeout(() => {
@@ -358,11 +359,15 @@
                 <Icon id="add" size={1.0} white />
             </button>
             <div class="ew-more-wrap">
-                <button type="button" class="ew-tab-more" class:active={moreOpen} title="More library tools (Audio, Overlays, Calendar, Functions)" on:click={() => (moreOpen = !moreOpen)}>
+                <button type="button" class="ew-tab-more" class:active={moreOpen} title="More library tools (Audio, Overlays, Calendar, Functions)" on:click={(e) => {
+                    // the menu opens upwards, unless the drawer is so tall that it would leave the window
+                    moreBelow = e.currentTarget.getBoundingClientRect().top < ewMoreTabs.length * 30 + 20
+                    moreOpen = !moreOpen
+                }}>
                     More ▾
                 </button>
                 {#if moreOpen}
-                    <div class="ew-more-menu" role="menu">
+                    <div class="ew-more-menu" class:below={moreBelow} role="menu">
                         {#each ewMoreTabs as mt}
                             <button type="button" role="menuitem" data-title={keyTip(mt.label, drawerTabKey(mt.id))} class:active={activeTab === mt.id} on:click={() => openMoreTab(mt.id)}>
                                 <Icon id={mt.icon} size={0.9} white />
@@ -513,6 +518,10 @@
         flex-direction: column;
         padding: 4px;
         z-index: 50;
+    }
+    .ew-more-menu.below {
+        bottom: auto;
+        top: 100%;
     }
     .ew-more-menu button {
         border: none;

@@ -310,6 +310,12 @@ export function getSlideText(slide: Slide | null) {
     return slide.items.reduce((value, item) => (value += getItemText(item)), "")
 }
 
+// one line of text for slide lists, with a space between the slide's lines
+export function slidePreview(slide: Slide) {
+    const lines = (slide.items || []).flatMap((item) => item.lines || [])
+    return lines.map((line) => (line.text || []).map((part) => part.value).join("")).join(" ").replace(/\s+/g, " ").trim().slice(0, 48)
+}
+
 // get text of item.text...
 export function getItemText(item: Item | null): string {
     let text = ""

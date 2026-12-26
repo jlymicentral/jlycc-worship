@@ -2,7 +2,7 @@
     import { getStyleResolution } from "../../common/util/getStyleResolution"
     import { clone } from "../../common/util/helpers"
     import { getSlideTextItems, shouldItemBeShown } from "../util/itemHelpers"
-    import { output, stageLayout } from "../util/stores"
+    import { output, stageLayout, stageMessage } from "../util/stores"
     import Stagebox from "./Stagebox.svelte"
     import Zoomed from "./Zoomed.svelte"
 
@@ -40,6 +40,9 @@
         }
     })
 
+    // a layout without a Chat item still has to show the operator's message
+    $: hasChat = Object.values($stageLayout?.items || {}).some((a) => a?.type === "chat")
+
     let layoutMounted = false
     setContext("layoutMounted", () => layoutMounted)
     $: if ($stageLayout || resizeKey) {
@@ -69,10 +72,35 @@
             <!-- {/key} -->
         {/if}
     </div>
+    {#if $stageMessage && !hasChat}
+        <div class="operatorMessage" class:flash={$stageMessage.flash}>{$stageMessage.text}</div>
+    {/if}
 </div>
 
 <style>
+    .operatorMessage {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        z-index: 200;
+        padding: 1.5vh 2vw;
+        background: #000d;
+        color: #ffd24a;
+        font-size: 5vh;
+        font-weight: 700;
+        text-align: center;
+    }
+    .operatorMessage.flash {
+        animation: operatorFlash 1s steps(2, start) 6;
+    }
+    @keyframes operatorFlash {
+        to {
+            color: transparent;
+        }
+    }
     .main {
+        position: relative;
         display: flex;
         flex-direction: column;
         height: 100%;

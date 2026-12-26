@@ -7,7 +7,7 @@ import { MIN_DB } from "../audio/dBUtils"
 import { runAction } from "../components/actions/actions"
 import { getDynamicValue } from "../components/edit/scripts/itemHelpers"
 import { clone } from "../components/helpers/array"
-import { blackoutActive, failSafeActive, isHeldCoverKey } from "../components/output/failSafe"
+import { blackoutActive, failSafeActive, logoActive, isHeldCoverKey } from "../components/output/failSafe"
 import { stageMessage, type StageMessage } from "../components/chat/chat"
 import { receiveMainGlobal } from "../IPC/main"
 import {
@@ -276,6 +276,7 @@ export const receiveOUTPUTasOUTPUT: any = {
 
     COLORBARS: (a: any) => colorbars.set(a),
     FAIL_SAFE: (a: boolean) => failSafeActive.set(a),
+    LOGO: (a: boolean) => logoActive.set(a),
     BLACKOUT: (a: boolean) => blackoutActive.set(a),
     STAGE_MESSAGE: (a: StageMessage | null) => stageMessage.set(a),
     LIVE_PREPARE: (a: any) => livePrepare.set(a)

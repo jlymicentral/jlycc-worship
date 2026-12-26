@@ -1,4 +1,8 @@
 <script lang="ts">
+    import { checkSpeechModel, speechModel } from "../drawer/bible/speechModel"
+    import { autopilotLabel } from "../drawer/bible/autopilotLabel"
+    import { onMount } from "svelte"
+    onMount(() => void checkSpeechModel())
     import { ACTIONS } from "../../utils/keymap"
     import { keyTip } from "../../utils/keytips"
     import { menuTarget, openMenuFor, rememberMenuTarget } from "../../utils/buttonMenu"
@@ -202,7 +206,7 @@
     <button class="tb-btn" class:active={$listenStore.panelOpen} data-action="listen" data-title="Listen (Bible verse detection)" on:click={() => toggleListenPanel()}><LineIcon id="listen" /><span class="tb-label">Listen</span></button>
     <button class="tb-btn ap {$autopilotMode}" data-autopilot data-title="Autopilot: {$autopilotMode} [F9 = off]" on:click={() => autopilotPanelOpen.update((a) => !a)}>
         <LineIcon id="autopilot" />
-        <span class="tb-label">Autopilot {$autopilotMode === "auto" ? "ON" : $autopilotMode === "suggest" ? "SUGGEST" : "off"}</span>
+        <span class="tb-label">{autopilotLabel($autopilotMode, $speechModel.ready)}</span>
     </button>
     <button class="tb-btn" class:active={$chatOpen} data-action="chat" data-title="Chat and stage messages" on:click={toggleChat}>
         <LineIcon id="chat" />

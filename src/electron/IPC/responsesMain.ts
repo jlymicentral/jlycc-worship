@@ -25,6 +25,7 @@ import { getS3PublicConfig, setS3Config } from "../cloud/S3SyncManager"
 import { canSync, getSyncTeams, hasTeamData, markAsNewSync, restoreCloudBackup, syncData } from "../cloud/syncManager"
 import { ContentProviderRegistry } from "../contentProviders/ContentProviderRegistry"
 import { deleteBackup, twoLinesBackup, getBackups, restoreFiles } from "../data/backup"
+import { loadProjects } from "../data/projectRecovery"
 import { downloadBible, getBibleCatalog, installBundledBibles } from "../data/bibleCatalog"
 import { getLocalIPs } from "../data/bonjour"
 import { checkIfMediaDownloaded, downloadLessonsMedia, downloadMedia } from "../data/downloadMedia"
@@ -94,7 +95,7 @@ export const mainResponses: MainResponses = {
     [Main.SETTINGS]: () => getStore("SETTINGS"),
     [Main.SYNCED_SETTINGS]: () => getStore("SYNCED_SETTINGS"),
     [Main.STAGE]: () => getStore("STAGE"),
-    [Main.PROJECTS]: () => getStore("PROJECTS"),
+    [Main.PROJECTS]: () => loadProjects() as any, // awaited by the IPC handler
     [Main.OVERLAYS]: () => getStore("OVERLAYS"),
     [Main.TEMPLATES]: () => getStore("TEMPLATES"),
     [Main.EVENTS]: () => getStore("EVENTS"),

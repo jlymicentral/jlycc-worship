@@ -270,9 +270,6 @@
                                 <tr><td colspan="3" class="mw-muted">No service intervals configured yet.</td></tr>
                             </tbody>
                         </table>
-                        <div class="mw-table-actions">
-                            <button class="mw-btn" disabled>Add Service Interval</button>
-                        </div>
                     </div>
                 {:else if activeRail === "slide_labels"}
                     <!-- TODO(lane-7): bind slide labels & shortcuts to group templates -->
@@ -292,9 +289,6 @@
                                 {/each}
                             </tbody>
                         </table>
-                        <div class="mw-table-actions">
-                            <button class="mw-btn" disabled>Add Label</button>
-                        </div>
                     </div>
                 {:else if activeRail === "advanced"}
                     <div class="mw-inner-tabs">

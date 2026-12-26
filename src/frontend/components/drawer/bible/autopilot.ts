@@ -1,5 +1,5 @@
 import { get, writable } from "svelte/store"
-import { blackoutActive, failSafeActive } from "../../output/failSafe"
+import { blackoutActive, failSafeActive, logoActive } from "../../output/failSafe"
 import { clearAll } from "../../output/clear"
 import { selectSlideByIndex } from "../../actions/apiHelper"
 import { loadShows } from "../../helpers/setShow"
@@ -179,7 +179,7 @@ async function perform(e: LiveEvent) {
 }
 
 // nothing may change behind a fail-safe logo or a Black screen
-const screensBlocked = () => (get(failSafeActive) ? "fail-safe is on" : get(blackoutActive) ? "Black is on" : "")
+const screensBlocked = () => (get(failSafeActive) ? "fail-safe is on" : get(logoActive) ? "Logo is on" : get(blackoutActive) ? "Black is on" : "")
 
 // verse and clear from one transcript line run one after the other, never in parallel
 let queue: Promise<unknown> = Promise.resolve()

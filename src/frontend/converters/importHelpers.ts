@@ -6,10 +6,17 @@ import type { Category } from "../../types/Tabs"
 import { history } from "../components/helpers/history"
 import { convertOldShowValues } from "../components/helpers/setShow"
 import { checkName } from "../components/helpers/show"
-import { actionTags, activeDrawerTab, activePopup, activeProject, activeRename, activeShow, alertMessage, categories, drawerTabsData, shows } from "../stores"
+import { actionTags, activeDrawerTab, activePage, activePopup, activeProject, activeRename, activeShow, alertMessage, categories, drawerTabsData, mainView, shows } from "../stores"
 import { prepareSongShow } from "../show/twoLines"
 import { newToast } from "../utils/common"
 import { convertText } from "./txt"
+
+/** Where a text import goes: songs when imported on the Songs tab, else the selected library category. */
+export function importCategory(): string | null {
+    if (get(activePage) === "show" && get(mainView) === "songs") return "song"
+    const selected = get(drawerTabsData).shows?.activeSubTab || ""
+    return ["", "all", "unlabeled"].includes(selected) ? null : selected
+}
 
 export function createCategory(name: string, icon = "song", { isDefault, isArchive }: { isDefault?: boolean; isArchive?: boolean } = {}) {
     // return selected category if it is empty

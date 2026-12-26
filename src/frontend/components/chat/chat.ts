@@ -28,6 +28,7 @@ export const unreadChatCount = derived(chatMessages, (list) => list.filter((m) =
 function syncChatToStage() {
     if (Object.keys(get(connections).STAGE || {}).length > 0) {
         send(STAGE, ["CHAT"], get(chatMessages))
+        send(STAGE, ["STAGE_MESSAGE"], get(stageMessage))
     }
 }
 
@@ -184,6 +185,7 @@ export function clearQuickMessage() {
 export function clearStageMessage() {
     clearQuickMessage()
     stageMessage.set(null)
+    syncChatToStage()
 }
 
 export function toggleChat() {

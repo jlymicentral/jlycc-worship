@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { activeEdit, activePage, activeProject, activeShow, outLocked, shows, showsCache } from "../../stores"
+    import { activeEdit, activePage, activeProject, activeShow, outLocked, projects, shows, showsCache } from "../../stores"
     import { newToast } from "../../utils/common"
     import { history } from "../helpers/history"
     import { startShow } from "../helpers/showActions"
@@ -15,7 +15,7 @@
 
     function addToService() {
         if (!$activeProject) return newToast("Choose a service first (top bar).")
-        history({ id: "UPDATE", newData: { key: "shows", data: { id } }, oldData: { id: $activeProject }, location: { page: "show", id: "project_ref" } })
+        history({ id: "UPDATE", newData: { key: "shows", data: [...($projects[$activeProject]?.shows || []), { id }] }, oldData: { id: $activeProject }, location: { page: "show", id: "project_ref" } })
         newToast(`Added to the service: ${song?.name}`)
     }
 

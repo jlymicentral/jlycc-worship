@@ -29,7 +29,7 @@ export function accessibleName(button: Named): string | null {
     button.getAttribute("data-autolabel") === null
   )
     return null;
-  return tip;
+  return tip.replace(/<[^>]*>/g, "");
 }
 
 export function nameIconButtons(root: HTMLElement) {

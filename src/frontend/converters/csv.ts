@@ -7,7 +7,7 @@ import { clone } from "../components/helpers/array"
 import { setQuickAccessMetadata } from "../components/helpers/setShow"
 import { checkName } from "../components/helpers/show"
 import { activePopup, alertMessage, drawerTabsData } from "../stores"
-import { setTempShows } from "./importHelpers"
+import { importCategory, setTempShows } from "./importHelpers"
 
 const DEFAULT_SLIDE = { group: "", color: "", globalGroup: "verse", settings: {}, notes: "", items: [] }
 
@@ -47,7 +47,7 @@ export function convertCSV(data: any) {
 
 function createShow({ slides, name }) {
     const layoutID: string = uid()
-    let category = get(drawerTabsData).shows?.activeSubTab
+    const category = importCategory()
     if (category === "all" || category === "unlabeled") category = null
     let show = new ShowObj(false, category, layoutID)
 

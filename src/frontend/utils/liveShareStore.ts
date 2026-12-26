@@ -1,7 +1,7 @@
 import { get, writable } from "svelte/store"
 import { getFirstActiveOutput } from "../components/helpers/output"
 import { _show } from "../components/helpers/shows"
-import { blackoutActive, failSafeActive } from "../components/output/failSafe"
+import { blackoutActive, failSafeActive, logoActive } from "../components/output/failSafe"
 import { activeProject, activeShow, outputs, projects, showsCache, special } from "../stores"
 import { DEFAULT_LIVE_SHARE_BASE_URL, createLiveShareClient, type LiveSlideInput } from "./liveShare"
 import { activeProgramme, readActiveLiveProgramme } from "./programmeStore"
@@ -42,7 +42,7 @@ function getClient() {
 }
 
 function readLiveInput(): LiveSlideInput {
-    const blank = Boolean(get(blackoutActive) || get(failSafeActive))
+    const blank = Boolean(get(blackoutActive) || get(failSafeActive) || get(logoActive))
     const outSlide = getFirstActiveOutput(get(outputs))?.out?.slide
     const programme = readActiveLiveProgramme(outSlide?.id || null)
 
@@ -127,6 +127,7 @@ export function initLiveShareLifecycle(): () => void {
         outputs.subscribe(() => pushCurrentLiveState()),
         blackoutActive.subscribe(() => pushCurrentLiveState()),
         failSafeActive.subscribe(() => pushCurrentLiveState()),
+        logoActive.subscribe(() => pushCurrentLiveState()),
         showsCache.subscribe(() => pushCurrentLiveState()),
         projects.subscribe(() => pushCurrentLiveState()),
         activeProject.subscribe(() => pushCurrentLiveState()),

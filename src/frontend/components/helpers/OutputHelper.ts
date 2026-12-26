@@ -14,6 +14,7 @@ import { loadShows } from "./setShow"
 import { checkActionTrigger, getFewestOutputLines, getItemWithMostLines, playPdf, updateOut } from "./showActions"
 import { _show } from "./shows"
 import { runActionId } from "../actions/actions"
+import { bibleFastStepLive } from "../drawer/bible/bibleFast"
 
 type Options = { isSpace: boolean; slideLayers: boolean; playNext: boolean }
 
@@ -28,10 +29,26 @@ export class OutputHelper {
         lastAdvanceTime = now
         lastAdvanceSource = source
 
+        const key = typeof e === "string" ? (e === "next" ? "ArrowRight" : "ArrowLeft") : e.key
+        if (this.stepLiveVerse(key)) return
+
         getAllActiveOutputIds().forEach((id) => {
             if (typeof e === "string") this.advanceOutput(id, e === "next" ? "ArrowRight" : "ArrowLeft")
             else this.advanceOutput(id, e.key, { slideLayers: !e.altKey })
         })
+    }
+
+    // With a Bible verse live, arrows and page keys step verses. They never start the song that is selected.
+    // Space keeps its meaning: show what is selected.
+    private static stepLiveVerse(key: string) {
+        if (key === " " || get(outLocked)) return false
+        const slide = getAllActiveOutputIds()
+            .map((id) => this.getOut(id).slide as any)
+            .find((a) => a?.id === "temp")
+        if (!slide) return false
+
+        if (key !== "Home" && key !== "End") void bibleFastStepLive(slide.scripture, key === "ArrowLeft" || key === "PageUp" ? -1 : 1)
+        return true
     }
 
     // Preacher view: step inside the show that is live, never on to another item

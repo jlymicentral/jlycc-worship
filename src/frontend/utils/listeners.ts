@@ -67,7 +67,7 @@ import {
     variables,
     variableTags
 } from "../stores"
-import { blackoutActive, failSafeActive, publishBlackout, publishFailSafe } from "../components/output/failSafe"
+import { blackoutActive, failSafeActive, publishBlackout, publishFailSafe, logoActive, publishLogo } from "../components/output/failSafe"
 import { publishStageMessage, stageMessage } from "../components/chat/chat"
 import { hasNewerUpdate } from "./common"
 import { driveConnect } from "./drive"
@@ -412,6 +412,7 @@ export function storeSubscriber() {
         send(OUTPUT, ["LIVE_PREPARE"], a)
     })
     failSafeActive.subscribe(() => publishFailSafe((keys, data) => send(OUTPUT, keys, data)))
+    logoActive.subscribe(() => publishLogo((keys, data) => send(OUTPUT, keys, data)))
     blackoutActive.subscribe(() => {
         publishBlackout((keys, data) => send(OUTPUT, keys, data))
         if (Object.keys(get(connections).CONTROLLER || {}).length) sendData(CONTROLLER, { channel: "GET_OUTPUT_ID" })
@@ -539,6 +540,7 @@ export function sendInitialOutputData() {
     })
 
     publishFailSafe((keys, data) => send(OUTPUT, keys, data))
+    publishLogo((keys, data) => send(OUTPUT, keys, data))
     publishBlackout((keys, data) => send(OUTPUT, keys, data))
     publishStageMessage((keys, data) => send(OUTPUT, keys, data))
 

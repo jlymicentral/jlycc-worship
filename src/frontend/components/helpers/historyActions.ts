@@ -232,6 +232,9 @@ function handleUpdate(obj, data, initializing) {
             return keyData
         }
 
+        // the items of a service are a list: a single item must never replace it
+        if (key === "shows" && Array.isArray(keyData[id][key]) && !Array.isArray(newValue)) return keyData
+
         keyData[id][key] = newValue
         return keyData
     }

@@ -26,6 +26,18 @@ export function publishFailSafe(sendTo: (keys: string[], data: boolean) => void)
     sendTo(["FAIL_SAFE"], get(failSafeActive))
 }
 
+// Logo button: the same cover, with the backup logo picture or the My Worship logo
+export const logoActive = writable(false)
+export const DEFAULT_LOGO = "./assets/my-worship-wordmark.png"
+
+export function toggleLogo() {
+    logoActive.update((a) => !a)
+}
+
+export function publishLogo(sendTo: (keys: string[], data: boolean) => void) {
+    sendTo(["LOGO"], get(logoActive))
+}
+
 // Black button: a plain black layer over the audience outputs; pressing again shows the live content as it is
 export const blackoutActive = writable(false)
 

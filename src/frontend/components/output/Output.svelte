@@ -26,7 +26,7 @@
     import SceneMedia from "./layers/SceneMedia.svelte"
     import SlideContent from "./layers/SlideContent.svelte"
     import FailSafe from "./FailSafe.svelte"
-    import { blackoutActive, failSafeActive, failSafeCovers } from "./failSafe"
+    import { blackoutActive, failSafeActive, failSafeCovers, logoActive } from "./failSafe"
     import RepaintTick from "./RepaintTick.svelte"
     import { pickNextLine } from "./nextLine"
     import Window from "./Window.svelte"
@@ -500,6 +500,9 @@
 
     {#if !onStage && failSafeCovers($failSafeActive, currentOutput)}
         <FailSafe />
+    {/if}
+    {#if !onStage && failSafeCovers($logoActive, currentOutput)}
+        <FailSafe branded />
     {/if}
     {#if !onStage && failSafeCovers($blackoutActive, currentOutput)}
         <FailSafe plain />

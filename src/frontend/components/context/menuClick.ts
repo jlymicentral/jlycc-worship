@@ -1,3 +1,4 @@
+import { readRecentSchedules, rememberSchedule } from "../../utils/recentSchedules"
 import { get } from "svelte/store"
 import { uid } from "uid"
 import { EXPORT, OUTPUT } from "../../../types/Channels"
@@ -11,7 +12,7 @@ import { ShowObj } from "../../classes/Show"
 import { markItemsAsPlayed } from "../../converters/project"
 import { sendMain } from "../../IPC/main"
 import { ewModalStore, viewLayoutMode } from "../main/popups/EwExtrasModal.svelte"
-import { addRecentSchedule, normalizeRecentList, rebuildSearchIndex } from "../../utils/ewExtrasCore"
+import { rebuildSearchIndex } from "../../utils/ewExtrasCore"
 import { cameraManager } from "../../media/cameraManager"
 import { changeSlideGroups, mergeSlides, mergeTextboxes, splitItemInTwo, VIRTUAL_BREAK_CHAR } from "../../show/slides"
 import {
@@ -179,8 +180,7 @@ const clickActions = {
     save: () => save(),
     open_recent: () => {
         try {
-            const raw = JSON.parse(localStorage.getItem("mw_recent_schedules") || "[]")
-            const list = normalizeRecentList(raw)
+            const list = readRecentSchedules()
             if (list.length === 0) {
                 ewModalStore.set({ kind: "info", title: "Open Recent", message: "No recent schedules yet. Open or create a schedule to track it here." })
             } else {
@@ -194,12 +194,7 @@ const clickActions = {
     export_standalone: () => {
         const projId = get(activeProject)
         const proj = projId ? get(projects)[projId] : null
-        if (proj && projId) {
-            const updated = addRecentSchedule(normalizeRecentList(JSON.parse(localStorage.getItem("mw_recent_schedules") || "[]")), { id: projId, name: proj.name || "Schedule" })
-            try {
-                localStorage.setItem("mw_recent_schedules", JSON.stringify(updated))
-            } catch {}
-        }
+        if (proj && projId) rememberSchedule(projId)
         activePopup.set("export")
     },
     import_more: () => activePopup.set("import"),

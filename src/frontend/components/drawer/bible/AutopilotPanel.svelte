@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { checkSpeechModel, speechModel } from "./speechModel"
     import { ACTIONS } from "../../../utils/keymap"
     import { keyTip } from "../../../utils/keytips"
     import { onDestroy, onMount } from "svelte"
@@ -6,7 +7,7 @@
     import { Main } from "../../../../types/IPC/Main"
     import { audioClippedAt, audioLevelStore, inputMissing, SpeechToText, resolveSttEngine } from "../../../ai/stt/stt"
     import { requestMain } from "../../../IPC/main"
-    import { ai, loaded, mediaDownloads } from "../../../stores"
+    import { activePopup, ai, loaded, mediaDownloads } from "../../../stores"
     import { acceptSuggestion, autopilotLog, autopilotMode, autopilotPanelOpen, autopilotPausedUntil, autopilotReplay, autopilotSuggestion, dismissSuggestion, restoreAutopilotMode, setAutopilotMode, undoLogEntry, watchManualInput } from "./autopilot"
     import { AUTOPILOT_SAMPLE } from "./autopilotSample"
 
@@ -21,9 +22,9 @@
     let message = ""
     let micId = ""
     let mics: { deviceId: string; label: string }[] = []
-    let modelReady: boolean | null = null
+    $: modelReady = $speechModel.ready
     let downloading = false
-    let updateAvailable = false
+    $: updateAvailable = $speechModel.update
     let now = Date.now()
 
     const engine = resolveSttEngine()
@@ -56,15 +57,9 @@
         }
     }
 
-    async function checkModel() {
-        const status = await requestMain(Main.AI_GET_STATUS, { engineId: engine }).catch(() => null)
-        modelReady = status ? !!status[engine]?.ready : null
-        updateAvailable = !!status?.[engine]?.updateAvailable
-    }
-
     $: if ($autopilotPanelOpen) {
         loadMics()
-        checkModel()
+        checkSpeechModel()
     }
 
     async function downloadModel() {
@@ -72,7 +67,7 @@
         downloading = true
         await requestMain(Main.AI_SETUP, { action: "download", engineId: engine }, undefined, 60 * 60 * 1000).catch(() => {})
         downloading = false
-        checkModel()
+        checkSpeechModel()
     }
 
     function chooseMic(e: Event) {
@@ -120,7 +115,7 @@
     </div>
 {/if}
 
-{#if $autopilotPanelOpen}
+{#if $autopilotPanelOpen && !$activePopup}
     <div class="panel" data-autopilot transition:fade={{ duration: 80 }}>
         <div class="head">
             <b>Autopilot</b>

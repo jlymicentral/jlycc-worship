@@ -26,6 +26,8 @@
     import { activeEdit, activePage, activeProfile, activeProject, activeShow, activeStage, ai, currentWindow, editMode, focusMode, loaded, os, mainView, projectView, resized, showChangeProfileMenu, showsCache, special } from "./stores"
     import { onMount } from "svelte"
     import { nameIconButtons } from "./utils/ariaLabels"
+    import { trackRecentSchedules } from "./utils/recentSchedules"
+    trackRecentSchedules()
     import { DEFAULT_WIDTH } from "./utils/common"
 
     $: page = $activePage

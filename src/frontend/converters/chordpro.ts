@@ -9,7 +9,7 @@ import { clone } from "../components/helpers/array"
 import { setQuickAccessMetadata } from "../components/helpers/setShow"
 import { checkName, getGlobalGroup } from "../components/helpers/show"
 import { activePopup, alertMessage, dictionary, drawerTabsData, groups } from "../stores"
-import { setTempShows } from "./importHelpers"
+import { importCategory, setTempShows } from "./importHelpers"
 import { DEFAULT_ITEM_STYLE } from "../components/edit/scripts/itemHelpers"
 
 const metaKeys = ["number", "title", "artist", "composer", "lyricist", "copyright", "year", "notes", "ccli", "t", "su", "k", "key", "f"]
@@ -222,8 +222,7 @@ export function convertChordPro(data: any) {
 
 function createShow({ slides, metadata, name, notes }) {
     const layoutID: string = uid()
-    let category = get(drawerTabsData).shows?.activeSubTab
-    if (category === "all" || category === "unlabeled") category = null
+    const category = importCategory()
     let show = new ShowObj(false, category, layoutID)
 
     // remove empty slides

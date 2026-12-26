@@ -26,7 +26,7 @@
     import { addItem } from "./scripts/itemHelpers"
     import { translateText } from "../../utils/language"
     import { getSlideChords } from "./scripts/chords"
-    import { getSlideText } from "./scripts/textStyle"
+    import { getSlideText, slidePreview } from "./scripts/textStyle"
 
     $: currentShowId = $activeShow?.id || $activeEdit.showId || ""
     $: currentShow = $showsCache[currentShowId]
@@ -86,7 +86,7 @@
             ? [{ index: 0, label: "Master", preview: $templates[$activeEdit.id || ""]?.name || "" }]
             : ref.map((r: any, idx: number) => {
                   const s = currentShow?.slides?.[r.id]
-                  return { index: idx, label: s?.group || `Slide ${idx + 1}`, preview: s ? getSlideText(s).replace(/\s+/g, " ").slice(0, 48) : "" }
+                  return { index: idx, label: s?.group || `Slide ${idx + 1}`, preview: s ? slidePreview(s) : "" }
               })
 
     function handleEwMeta(e: CustomEvent<{ title: string; author: string; copyright: string }>) {

@@ -52,6 +52,8 @@ export let timeFormat: Writable<"12" | "24"> = writable("24")
 export let progressData: Writable<any> = writable({})
 export let metronome: Writable<any> = writable({})
 export let metronomeTimer: Writable<{ beat: number; timeToNext: number }> = writable({ beat: 0, timeToNext: 0 })
+// the operator message of the Chat button / quick messages
+export let stageMessage: Writable<{ text: string; flash: boolean } | null> = writable(null)
 export let chatMessages: Writable<ChatMessage[]> = writable([])
 
 /////

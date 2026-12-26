@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { stageMessage } from "../chat/chat"
     import { onDestroy, setContext } from "svelte"
     import { activePage, activeStage, allOutputs, currentOutputSettings, outputs, settingsTab, stageShows, toggleOutputEnabled } from "../../stores"
     import { getAccess } from "../../utils/profile"
@@ -145,6 +146,9 @@
 </script>
 
 <div class="stageArea">
+    {#if !edit && $stageMessage && !stageItems.some((a) => a.type === "chat")}
+        <div class="operatorMessage" class:flash={$stageMessage.flash}>{$stageMessage.text}</div>
+    {/if}
     <div class="parent" class:noOverflow={zoom >= 1} bind:this={scrollElem} bind:offsetWidth={width} bind:offsetHeight={height}>
         {#if stageLayoutId}
             {#if edit && !readOnly}
@@ -195,7 +199,29 @@
 </div>
 
 <style>
+    .operatorMessage {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        z-index: 200;
+        padding: 1.5vh 2vw;
+        background: #000d;
+        color: #ffd24a;
+        font-size: 5vh;
+        font-weight: 700;
+        text-align: center;
+    }
+    .operatorMessage.flash {
+        animation: operatorFlash 1s steps(2, start) 6;
+    }
+    @keyframes operatorFlash {
+        to {
+            color: transparent;
+        }
+    }
     .stageArea {
+        position: relative;
         width: 100%;
         height: 100%;
         display: flex;

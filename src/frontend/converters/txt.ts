@@ -13,7 +13,7 @@ import { VIRTUAL_BREAK_CHAR } from "../show/slides"
 import { prepareSongShow, takesSongLook } from "../show/twoLines"
 import { activePopup, activeProject, activeShow, alertMessage, categories, dictionary, drawerTabsData, formatNewShow, groups, special, splitLines } from "../stores"
 import { translateText } from "../utils/language"
-import { setTempShows } from "./importHelpers"
+import { importCategory, setTempShows } from "./importHelpers"
 import { findPatterns } from "./txtAutoSections"
 
 export function getQuickExample() {
@@ -33,8 +33,7 @@ export function convertTexts(files: { content: string; name?: string; extension?
         activePopup.set("alert")
     }
 
-    let activeCategory = get(drawerTabsData).shows?.activeSubTab
-    if (activeCategory === "all" || activeCategory === "unlabeled") activeCategory = null
+    const activeCategory = importCategory()
     const tempShows: { id: string; show: Show }[] = []
 
     setTimeout(() => {

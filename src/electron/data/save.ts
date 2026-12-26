@@ -7,6 +7,7 @@ import { currentlyDeletedShows } from "../cloud/drive"
 import { setLocalFileModified } from "../cloud/syncManager"
 import { startBackup } from "../data/backup"
 import { defaultSettings, defaultSyncedSettings } from "../data/defaults"
+import { guardProjects } from "./projectGuard"
 import { _store, safeStoreSet } from "../data/store"
 import { sendMain, sendToMain } from "../IPC/main"
 import { deleteFile, doesPathExist, getDataFolderPath, parseShow, readFile, sanitizeFileName, writeFile } from "../utils/files"
@@ -52,7 +53,7 @@ async function saveData(data: SaveData) {
         await storeData(entry as any)
     }
     async function storeData([key, store]: [keyof typeof _store, any]) {
-        const newData = (data as any)[key]
+        let newData = (data as any)[key]
         if (!newData || !isValidJSON(newData)) return
 
         let currentData
@@ -61,6 +62,7 @@ async function saveData(data: SaveData) {
         } catch {
             currentData = {}
         }
+        if (key === "PROJECTS") newData = guardProjects(newData, currentData as any)
         if (checkIfMatching(currentData, newData)) return
 
         await safeStoreSet(store, newData, key)
