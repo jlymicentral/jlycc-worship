@@ -22,6 +22,17 @@ const textSong = file("zzsong.txt", "[Verse]\nThis is a text song\nwith two line
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWmW1QAAAABJRU5ErkJggg==", "base64")
 for (const name of ["a.png", "b.png"]) file("media/" + name, png)
 
+// APP_EXE=<packaged "My Worship.exe"> runs the same checks on a Windows test copy (its wrapper keeps every path inside MW_SANDBOX)
+const launch = () => {
+    const packaged = process.env.APP_EXE
+    return electron.launch({
+        executablePath: packaged || require("electron"),
+        cwd: packaged ? path.dirname(packaged) : ROOT,
+        args: [...(packaged ? [] : ["."]), "--no-sandbox", "--user-data-dir=" + path.join(P, "home/ud")],
+        env: { ...process.env, HOME: path.join(P, "home"), MW_SANDBOX: P, NODE_ENV: "production", FS_MOCK_STORE_PATH: path.join(P, "store") }
+    })
+}
+
 let app, w, out
 const errors = []
 
@@ -35,6 +46,12 @@ const menu = (label) =>
         const find = (m) => m.items.reduce((found, i) => found || (i.label === l ? i : i.submenu && find(i.submenu)), null)
         find(Menu.getApplicationMenu()).click()
     }, label)
+const hasNativeMenu = () => app.evaluate(({ Menu }) => !!Menu.getApplicationMenu())
+const openRecent = async () => {
+    if (await hasNativeMenu()) return menu("Open Recent")
+    await w.locator(".menus #file").click()
+    await w.locator(".contextMenu").getByText("Open Recent").click()
+}
 const setFiles = (paths) => app.evaluate((e, p) => (global.__open = p), paths)
 const songCount = async () => Number((await w.locator("body").innerText()).match(/Songs\s+(\d+)/i)?.[1])
 
@@ -69,12 +86,7 @@ const savedServices = async () => {
 }
 
 test.before(async () => {
-    app = await electron.launch({
-        executablePath: require("electron"),
-        cwd: ROOT,
-        args: [".", "--no-sandbox", "--user-data-dir=" + path.join(P, "home/ud")],
-        env: { ...process.env, HOME: path.join(P, "home"), NODE_ENV: "production", FS_MOCK_STORE_PATH: path.join(P, "store") }
-    })
+    app = await launch()
     await app.evaluate(({ dialog, shell }, dir) => {
         global.__open = [dir]
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: global.__open })
@@ -195,24 +207,32 @@ test("#8 no dead error-reporting switch, and nothing tries to report", async () 
     assert.deepEqual(errors.filter((e) => /sentry/i.test(e)), [])
 })
 
-test("#9 Open Recent lists the service that was just created", async () => {
-    await menu("Open Recent")
-    await sleep(1500)
-    assert.doesNotMatch(await w.locator("body").innerText(), /No recent schedules yet/)
-    await button("OK").click()
+test("#9 Open Recent lists the service that was just created, and opens it", async () => {
+    await openRecent()
+    const service = w.locator(".ew-modal .ew-body button").first()
+    await service.waitFor({ timeout: 5000 })
+    await service.click()
+    await w.locator(".ew-backdrop").waitFor({ state: "detached", timeout: 5000 })
+})
+
+test("Escape closes the Open Recent window", async () => {
+    await openRecent()
+    await w.locator(".ew-backdrop").waitFor({ timeout: 5000 })
+    await w.keyboard.press("Escape")
+    await w.locator(".ew-backdrop").waitFor({ state: "detached", timeout: 5000 })
 })
 
 test("#10a,b readable button names and slide list text", async () => {
     await openSong("zz Amazing")
     const names = await w.locator("[aria-label]").evaluateAll((all) => all.map((a) => a.getAttribute("aria-label")))
     assert.deepEqual(names.filter((name) => /<[a-z/]/i.test(name)), [])
-    await button("Edit").click()
+    await w.locator("button:visible", { hasText: /^\s*Edit\s*$/ }).last().click() // not the menu bar's Edit
     await sleep(2000)
     await w.getByText("Slides", { exact: true }).last().click().catch(() => {})
     await sleep(600)
     const list = await w.locator("body").innerText()
     assert.doesNotMatch(list, /lostBut/)
-    assert.match(list, /lost But/)
+    assert.match(list, /lost But/, list.slice(0, 700).replace(/\n/g, " / "))
     await button("Cancel").click().catch(esc)
     await sleep(800)
 })
@@ -256,7 +276,8 @@ test("#5 a stage message appears on the default stage layout", async () => {
     assert.ok(shown.some((text) => text.includes("Wrap up")), "no output window shows the message")
 })
 
-test("the native menu has no permanently dead items, and Logo and Go Live work from it", async () => {
+test("the native menu has no permanently dead items, and Logo and Go Live work from it", async (t) => {
+    if (!(await hasNativeMenu())) return t.skip("Windows has no native menu")
     const dead = await app.evaluate(({ Menu }) => {
         const walk = (menu) => menu.items.flatMap((item) => [...(item.label && !item.enabled && !item.role ? [item.label] : []), ...(item.submenu ? walk(item.submenu) : [])])
         return walk(Menu.getApplicationMenu())
@@ -275,8 +296,10 @@ test("the native menu has no permanently dead items, and Logo and Go Live work f
 })
 
 test("Check for Updates answers, and a new output does not point at an Unnamed style", async () => {
-    await menu("Check for Updates...")
-    await w.getByText(/installed app|latest version|updates are turned off|New version/i).first().waitFor({ timeout: 8000 })
+    if (await hasNativeMenu()) {
+        await menu("Check for Updates...")
+        await w.getByText(/installed app|latest version|updates are turned off|New version/i).first().waitFor({ timeout: 8000 })
+    }
     await w.locator("button[data-title='Settings']").click()
     await sleep(1500)
     const settings = w.locator(".mw-settings-backdrop")
@@ -284,13 +307,6 @@ test("Check for Updates answers, and a new output does not point at an Unnamed s
     await sleep(800)
     assert.doesNotMatch(await settings.innerText(), /Unnamed/)
     await settings.locator("button", { hasText: /^\s*OK\s*$/ }).click()
-})
-
-test("Escape closes the troubleshooting log window", async () => {
-    await menu("General Troubleshooting Log")
-    await w.locator(".ew-backdrop").waitFor({ timeout: 5000 })
-    await w.keyboard.press("Escape")
-    await w.locator(".ew-backdrop").waitFor({ state: "detached", timeout: 5000 })
 })
 
 // last: on 0.9.5 this destroys the service list for everything after it
@@ -314,12 +330,7 @@ test("#1 a damaged service file is repaired on the next start", async () => {
     data.projects[id].shows = added // what 0.9.5 wrote
     fs.writeFileSync(storeFile, JSON.stringify(data))
 
-    app = await electron.launch({
-        executablePath: require("electron"),
-        cwd: ROOT,
-        args: [".", "--no-sandbox", "--user-data-dir=" + path.join(P, "home/ud")],
-        env: { ...process.env, HOME: path.join(P, "home"), NODE_ENV: "production", FS_MOCK_STORE_PATH: path.join(P, "store") }
-    })
+    app = await launch()
     w = undefined
     for (let i = 0; i < 60 && !w; i++) (await sleep(500), (w = app.windows().find((x) => x.url().includes("index.html"))))
     await w.locator(".top").first().waitFor({ timeout: 60000 })

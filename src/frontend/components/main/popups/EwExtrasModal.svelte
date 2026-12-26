@@ -6,7 +6,7 @@
         | { kind: "none" }
         | { kind: "getting_started" }
         | { kind: "log"; topic: LogTopic }
-        | { kind: "info"; title: string; message: string }
+        | { kind: "info"; title: string; message: string; services?: { id: string; name: string }[] }
 
     export const ewModalStore = writable<EwModalState>({ kind: "none" })
     export const viewLayoutMode = writable<ViewLayoutMode>("preview_live")
@@ -17,10 +17,18 @@
 </script>
 
 <script lang="ts">
+    import { activePage, activeProject, projectView } from "../../../stores"
     import { getTroubleshootingContent } from "../../../utils/ewExtrasCore"
 
     $: state = $ewModalStore
     $: logContent = state.kind === "log" ? getTroubleshootingContent(state.topic) : null
+
+    function openService(id: string) {
+        activeProject.set(id)
+        projectView.set(false)
+        activePage.set("show")
+        closeEwModal()
+    }
 </script>
 
 <svelte:window on:keydown={(e) => e.key === "Escape" && state.kind !== "none" && closeEwModal()} />
@@ -58,6 +66,9 @@
                     </ul>
                 {:else}
                     <p>{state.message}</p>
+                    {#each (state.kind === "info" && state.services) || [] as service}
+                        <button type="button" class="ew-btn" style="display: block;width: 100%;margin-bottom: 6px;text-align: start;" on:click={() => openService(service.id)}>{service.name}</button>
+                    {/each}
                 {/if}
             </div>
 

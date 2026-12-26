@@ -130,13 +130,9 @@ const clickActions = {
     },
     open_recent: () => {
         try {
-            const list = readRecentSchedules()
-            if (list.length === 0) {
-                ewModalStore.set({ kind: "info", title: "Open Recent", message: "No recent schedules yet. Open or create a schedule to track it here." })
-            } else {
-                const lines = list.map((r) => `• ${r.name}`).join("\n")
-                ewModalStore.set({ kind: "info", title: "Open Recent Schedules", message: lines })
-            }
+            const services = readRecentSchedules().filter((r) => get(projects)[r.id])
+            const message = services.length ? "Choose a service to open." : "No recent schedules yet. Open or create a schedule to track it here."
+            ewModalStore.set({ kind: "info", title: "Open Recent", message, services })
         } catch {
             ewModalStore.set({ kind: "info", title: "Open Recent", message: "Could not read recent schedules." })
         }

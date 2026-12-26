@@ -20,6 +20,7 @@ export const contextMenuItems: { [key: string]: ContextMenuItem } = {
     // MENU
     save: { label: "actions.save", icon: "save", iconColor: "#b7ffac", shortcuts: ["Ctrl+S"] },
     import_more: { label: "actions.import", icon: "import", shortcuts: ["Ctrl+I"] },
+    open_recent: { label: "main.open_recent", icon: "history" },
     export_more: { label: "actions.export", icon: "export", shortcuts: ["Ctrl+E"] },
     undo: { label: "actions.undo", icon: "undo", shortcuts: ["Ctrl+Z"] },
     redo: { label: "actions.redo", icon: "redo", shortcuts: ["Ctrl+Y"] },
@@ -246,7 +247,7 @@ export const contextMenuGroups = {
 
 export const contextMenuLayouts: { [key: string]: string[] } = {
     // MENU
-    file: ["save", "import_more", "export_more", "SEPARATOR", "quit"],
+    file: ["save", "open_recent", "import_more", "export_more", "SEPARATOR", "quit"],
     edit: ["undo", "redo", "history", "SEPARATOR", "cut", "copy", "paste", "delete", "SEPARATOR", "selectAll"], // , "cut"
     view: ["focus_mode", "fullscreen"], // , "resetZoom", "zoomIn", "zoomOut"
     // toolbar "More" button
