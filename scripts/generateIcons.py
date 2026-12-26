@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate clean dark-theme 'MW' placeholder icons for My Worship."""
+"""Generate the My Worship icons from scripts/mw-logo.png."""
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
@@ -25,38 +25,13 @@ def load_font(size: int):
 
 
 def make_icon(size: int = 512) -> Image.Image:
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
-
-    # Rounded dark square background
-    pad = max(2, size // 32)
-    radius = size // 5
-    draw.rounded_rectangle(
-        [pad, pad, size - pad, size - pad],
-        radius=radius,
-        fill=BG_TOP,
-        outline=ACCENT,
-        width=max(2, size // 28),
-    )
-
-    # Subtle bottom accent bar
-    bar_h = max(3, size // 16)
-    draw.rounded_rectangle(
-        [size // 5, size - pad - bar_h * 2, size - size // 5, size - pad - bar_h],
-        radius=max(1, bar_h // 2),
-        fill=ACCENT,
-    )
-
-    # Centered "MW" monogram
-    font = load_font(int(size * 0.40))
-    text = "MW"
-    bbox = draw.textbbox((0, 0), text, font=font)
-    tw = bbox[2] - bbox[0]
-    th = bbox[3] - bbox[1]
-    tx = (size - tw) / 2 - bbox[0]
-    ty = (size - th) / 2 - bbox[1] - size * 0.04
-    draw.text((tx, ty), text, font=font, fill=TEXT_COLOR)
-    return img
+    """The logo, trimmed to its pixels and centred on a transparent square."""
+    logo = Image.open(ROOT / "scripts" / "mw-logo.png").convert("RGBA")
+    logo = logo.crop(logo.getchannel("A").getbbox())
+    side = max(logo.size)
+    square = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    square.paste(logo, ((side - logo.width) // 2, (side - logo.height) // 2))
+    return square.resize((size, size), Image.LANCZOS)
 
 
 def make_dmg_bg() -> Image.Image:
@@ -81,17 +56,19 @@ def main() -> None:
     icon_512 = make_icon(512)
     icon_512.save(PUBLIC / "icon.png", "PNG")
     icon_512.save(PUBLIC / "512x512.png", "PNG")
+    icon_512.save(ROOT / "scripts" / "snap" / "gui" / "icon.png", "PNG")
+    make_icon(256).save(ROOT / "src" / "server" / "icon.png", "PNG")  # phone web pages
 
-    # Windows multi-size ICO
+    # Windows multi-size ICO (needs the big source to reach 256)
     icon_512.save(
         PUBLIC / "icon.ico",
         format="ICO",
-        sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
+        sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
     )
 
     # macOS ICNS
     try:
-        icon_512.save(PUBLIC / "icon.icns", format="ICNS")
+        make_icon(1024).save(PUBLIC / "icon.icns", format="ICNS")
     except Exception as exc:
         print(f"ICNS skipped: {exc}")
 
