@@ -42,5 +42,6 @@ test("controls that had no accessible name have one", () => {
     for (const f of ["inputs/MaterialPopupButton.svelte", "inputs/MaterialFilePicker.svelte"]) assert.match(C(f), /button-trigger"\s+aria-label=/)
     assert.match(C("inputs/MaterialRadialPicker.svelte"), /class="inc" aria-label="Increase"/)
     assert.match(C("main/MenuBar.svelte"), /aria-label="Close window"/)
+    assert.match(C("settings/tabs/AudioRouting.svelte"), /title="Add channel"/)
     assert.doesNotMatch(C("inputs/Button.svelte"), /tabindex=\{active/)
 })

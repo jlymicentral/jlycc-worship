@@ -659,7 +659,7 @@
                             {/each}
 
                             {#if column.type === "channel"}
-                                <MaterialButton variant="outlined" icon="add" on:click={addChannel} white />
+                                <MaterialButton variant="outlined" icon="add" title="Add channel" on:click={addChannel} white />
                             {/if}
                         </div>
                     </div>

@@ -161,7 +161,8 @@
 
             menu.label = "menu.edit"
             if (!$styles[styleId]) disabled = true
-            menu.label += `: ${styleId ? ($styles[styleId] ? $styles[styleId].name || "main.unnamed" : "error.not_found") : "main.none"}`
+            // a disabled entry for a style that is gone reads "Edit: None", not an error
+            menu.label += `: ${$styles[styleId] ? $styles[styleId].name || "main.unnamed" : "main.none"}`
         },
         lock_group: () => {
             if ($selected.id !== "group") return
