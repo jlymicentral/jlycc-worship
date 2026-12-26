@@ -32,6 +32,8 @@ export const contextMenuItems: { [key: string]: ContextMenuItem } = {
     quick_search: { label: "main.quick_search", icon: "search", shortcuts: ["Ctrl+G"] },
     quick_start_guide: { label: "guide.start", icon: "guide" },
     how_to: { label: "How to use My Worship", icon: "info" },
+    report_summary: { label: "Reports", icon: "document" },
+    util_reset_songs_theme: { label: "Reset songs to default theme", icon: "reset" },
     import_clipboard: { label: "Import from clipboard", icon: "paste" },
     find_replace: { label: "Find and replace", icon: "search", shortcuts: ["Ctrl+F"] },
     toggle_panels: { label: "Show or hide panels", icon: "focus_mode" },
@@ -248,8 +250,8 @@ export const contextMenuGroups = {
 
 export const contextMenuLayouts: { [key: string]: string[] } = {
     // MENU
-    file: ["open_recent", "export_more", "import_clipboard", "SEPARATOR", "quit"],
-    edit: ["history", "SEPARATOR", "cut", "copy", "paste", "delete", "SEPARATOR", "selectAll", "find_replace"], // , "cut"
+    file: ["open_recent", "export_more", "import_clipboard", "report_summary", "SEPARATOR", "quit"],
+    edit: ["history", "SEPARATOR", "cut", "copy", "paste", "delete", "SEPARATOR", "selectAll", "find_replace", "SEPARATOR", "util_reset_songs_theme"], // , "cut"
     view: ["focus_mode", "toggle_panels", "fullscreen"], // , "resetZoom", "zoomIn", "zoomOut"
     // toolbar "More" button
     more_app: ["export_more", "import_clipboard", "history", "SEPARATOR", "cut", "copy", "paste", "delete", "selectAll", "find_replace", "SEPARATOR", "focus_mode", "toggle_panels", "fullscreen", "SEPARATOR", "shortcuts", "quick_start_guide", "about", "quit"],

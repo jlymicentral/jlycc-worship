@@ -448,6 +448,52 @@ test("phone pages: remote puts a slide live, stage shows it, preacher steps back
     }
 })
 
+test("Escape closes the Open programme popup and leaves the live screen alone", async () => {
+    // earlier tests leave phone windows open and may have replaced the output window
+    const liveText = async () => ((out = app.windows().find((x) => x !== w && !x.isClosed() && !x.url().startsWith("http:")) || out), outputText())
+    await goLive("zz Amazing")
+    const before = await liveText()
+    assert.match(before, /Amazing grace/)
+    await tab("show")
+    await w.locator("button:visible", { hasText: "Open programme" }).first().click()
+    await sleep(800)
+    assert.equal(await w.locator(".modal").count(), 1)
+    await w.keyboard.press("Escape")
+    await sleep(800)
+    assert.equal(await w.locator(".modal").count(), 0, "popup still open")
+    assert.equal(await liveText(), before, "Escape reached the live screen")
+})
+
+// the in-app menu bar exists only on Windows (no native menu there), so report win32 and reload
+async function chooseInWindowsMenu(menuId, label) {
+    if (!(await w.locator(".menus #file").count())) {
+        await app.evaluate(() => (process.mainModule.require("os").platform = () => "win32"))
+        await w.reload()
+        await w.locator(".menus #file").waitFor({ timeout: 60000 })
+        await sleep(3000)
+    }
+    await w.locator(".menus #" + menuId).click()
+    const item = w.locator(".contextMenu [role=menuitem]", { hasText: label })
+    assert.equal(await item.count(), 1, label)
+    await item.focus()
+    await w.keyboard.press("Enter")
+    await sleep(1200)
+}
+
+test("Windows File menu opens Reports with all three reports", async () => {
+    await chooseInWindowsMenu("file", "Reports")
+    for (const name of ["Service Summary", "Song Activity", "Song List"]) assert.match(await popupText(), new RegExp(name))
+})
+
+test("Windows Edit menu resets song themes only after asking", async () => {
+    await w.evaluate(() => {
+        window.__asked = []
+        window.confirm = (message) => (window.__asked.push(message), false)
+    })
+    await chooseInWindowsMenu("edit", "Reset songs to default theme")
+    assert.match((await w.evaluate(() => window.__asked || [])).join(), /Reset all songs to the default theme/)
+})
+
 test("#1 + Add to Service keeps every item of the service", async () => {
     for (const title of ["zz Amazing", "zz Chord Song"]) {
         await openSong(title).catch(() => openSong("zz Amazing"))

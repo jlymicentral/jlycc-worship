@@ -52,7 +52,17 @@
         settingsTab.set("share")
         activePage.set("settings")
     }
+
+    // ahead of the app's shortcuts (as in HelpGuide): Esc must close the popup, never clear the live screen
+    function keydown(e: KeyboardEvent) {
+        if (!open || e.key !== "Escape") return
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        close()
+    }
 </script>
+
+<svelte:window on:keydown|capture={keydown} />
 
 {#if open}
     <div class="backdrop" role="presentation" on:click|self={close}>
