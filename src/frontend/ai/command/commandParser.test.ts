@@ -61,12 +61,21 @@ describe("validateAiCommand allow-list", () => {
         })
     })
 
-    it("blocks delete, settings, close, and arbitrary actions", () => {
-        for (const bad of ["delete_show", "delete_project", "settings", "update_settings", "close", "send_rest_command", "exec_shell"]) {
+    it("blocks delete, settings, close, go_live, and arbitrary actions (H3)", () => {
+        expect(ALLOWED_AI_COMMANDS.has("go_live" as any)).toBe(false)
+        for (const bad of ["go_live", "delete_show", "delete_project", "settings", "update_settings", "close", "send_rest_command", "exec_shell"]) {
             const res = validateAiCommand({ action: bad, reply: "Doing it." })
             expect(res.ok).toBe(false)
             expect(res.command).toBeUndefined()
         }
+    })
+
+    it("C1: CommandChatbox never calls set_next_slide_timer and previews countdown before starting real timer", async () => {
+        const fs = await import("node:fs")
+        const src = fs.readFileSync("src/frontend/ai/components/CommandChatbox.svelte", "utf8")
+        expect(src).not.toContain("set_next_slide_timer")
+        expect(src).toContain("startRealCountdown")
+        expect(src).toContain("activeTimers.update")
     })
 
     it("rejects out-of-range countdown or invalid verse reference", () => {

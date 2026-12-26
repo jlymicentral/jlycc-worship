@@ -58,10 +58,7 @@
         try {
             const currentItems = getEditItems()
             const promptToUse = getSlideChatSystemPrompt(targetType, currentItems)
-            const res = await llm.sendMessage(activeSessionKey, inputPrompt, { systemPrompt: promptToUse })
-            if (res?.action && res.action.type === "APPLY_TO_SLIDE") {
-                ChatAction.handle(res.action)
-            }
+            await llm.sendMessage(activeSessionKey, inputPrompt, { systemPrompt: promptToUse })
             chatView?.scrollToBottom()
         } catch (err) {
             console.error("Failed to send message:", err)

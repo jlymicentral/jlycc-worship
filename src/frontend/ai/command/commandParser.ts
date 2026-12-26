@@ -16,7 +16,6 @@ export const ALLOWED_AI_COMMANDS = new Set<LocalCommand["type"]>([
     "previous_slide",
     "black",
     "clear",
-    "go_live",
     "start_countdown",
     "preview_verse",
     "preview_song"
@@ -96,7 +95,7 @@ export function validateAiCommand(raw: any): ValidatedAiCommand {
 
     const args = raw.args && typeof raw.args === "object" ? raw.args : {}
 
-    if (action === "next_slide" || action === "previous_slide" || action === "black" || action === "clear" || action === "go_live") {
+    if (action === "next_slide" || action === "previous_slide" || action === "black" || action === "clear") {
         return { ok: true, command: { type: action }, reply }
     }
 

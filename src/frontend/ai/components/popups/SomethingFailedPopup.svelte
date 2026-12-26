@@ -1,10 +1,13 @@
 <script lang="ts">
     import { onMount } from "svelte"
+    import { get } from "svelte/store"
     import { Main } from "../../../../types/IPC/Main"
     import { requestMain } from "../../../IPC/main"
-    import { activePage, activePopup, ai, outputDisplay, settingsTab } from "../../../stores"
+    import { activePage, activePopup, ai, settingsTab } from "../../../stores"
     import { newToast } from "../../../utils/common"
+    import { outputLive } from "../../../utils/updateStatus"
     import { SpeechToText } from "../../stt/stt"
+    import { openAiConnectSafely, refreshAiKeyStatus } from "../../llm/llmManager"
     import { activeFailure, clearFailure, createPaidHelpController, PAID_CONSENT_MESSAGE } from "../../failureStore"
 
     let hasPaidKey = false
@@ -14,14 +17,15 @@
     let runningPaid = false
     let paidAdvice = ""
     let canUndo = false
-    let undoSnapshot: any = null
 
     $: failure = $activeFailure
-    $: controller = createPaidHelpController({ hasPaidKey: hasPaidKey || !!$ai.paidKeyEnabled, isOutputLive: !!$outputDisplay })
+    // M4: Instantiate controller once so undoSnapshot & consent survive reactive updates
+    let controller = createPaidHelpController({ hasPaidKey: Boolean($ai.paidKeyEnabled), isOutputLive: get(outputLive) })
 
     onMount(async () => {
-        const res = await requestMain(Main.AI_KEY_STATUS)
-        if (res) hasPaidKey = Boolean(res.hasPaidKey || $ai.paidKeyEnabled)
+        const res = await refreshAiKeyStatus()
+        hasPaidKey = Boolean(res?.hasPaidKey || $ai.paidKeyEnabled)
+        controller = createPaidHelpController({ hasPaidKey, isOutputLive: get(outputLive) })
     })
 
     async function runFreeFix() {
@@ -38,7 +42,7 @@
                     activePopup.set(null)
                 }
             } else if (failure.kind === "ai_key") {
-                activePopup.set("ai_connect")
+                openAiConnectSafely()
             } else if (failure.kind === "output_screen") {
                 settingsTab.set("display_settings")
                 activePage.set("settings")
@@ -59,7 +63,7 @@
 
     async function confirmPaidHelp() {
         if (!failure || runningPaid) return
-        controller.grantConsent()
+        if (!controller.grantConsent() || !controller.canRunPaidModel()) return
         askConsent = false
         runningPaid = true
         paidAdvice = "Asking your paid AI model..."
@@ -72,10 +76,6 @@
                 }
             })
             paidAdvice = res?.text || res?.error || "Could not get paid AI help."
-            if (res?.text && !res?.error) {
-                undoSnapshot = { ai: { ...$ai } }
-                canUndo = true
-            }
         } finally {
             runningPaid = false
         }
@@ -83,18 +83,20 @@
 
     function applySafeResetSetting() {
         if (!failure) return
-        undoSnapshot = { ai: { ...$ai } }
-        if (failure.kind === "mic") {
-            ai.update((a) => ({ ...a, showOrb: true }))
-            newToast("Enabled AI button so you can inspect the microphone")
+        const res = controller.applySuggestedFix({ ...$ai }, { showOrb: true }, true)
+        if (!res.applied || !res.nextSettings) {
+            newToast(res.reason || "Could not apply setup change")
+            return
         }
+        ai.set(res.nextSettings as any)
         canUndo = true
+        newToast("Enabled AI button so you can inspect the microphone")
     }
 
     function undoFix() {
-        if (!undoSnapshot) return
-        if (undoSnapshot.ai) ai.set(undoSnapshot.ai)
-        undoSnapshot = null
+        const restored = controller.undo()
+        if (!restored) return
+        ai.set(restored as any)
         canUndo = false
         newToast("Reverted setup change")
     }
@@ -114,7 +116,7 @@
         <p class="detail">An error occurred.</p>
     {/if}
 
-    {#if $outputDisplay}
+    {#if $outputLive}
         <p class="live-note">Output is currently live. Nothing will change unless you click a button below.</p>
     {/if}
 
@@ -136,7 +138,7 @@
         <div class="consent" role="alertdialog" aria-label="Paid AI consent">
             <p>{PAID_CONSENT_MESSAGE}</p>
             <div class="actions">
-                <button type="button" class="btn secondary" on:click={() => (askConsent = false)}>Cancel</button>
+                <button type="button" class="btn secondary" on:click={() => { controller.revokeConsent(); askConsent = false }}>Cancel</button>
                 <button type="button" class="btn primary" on:click={confirmPaidHelp}>Yes, use paid model</button>
             </div>
         </div>

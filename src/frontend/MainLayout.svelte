@@ -1,8 +1,8 @@
 <script lang="ts">
     import AiFloating from "./ai/components/floating/AiFloating.svelte"
     import CommandChatbox from "./ai/components/CommandChatbox.svelte"
-    import { Main } from "../types/IPC/Main"
-    import { requestMain } from "./IPC/main"
+    import { openAiConnectSafely, refreshAiKeyStatus } from "./ai/llm/llmManager"
+    import { outputLive } from "./utils/updateStatus"
     import { customActionActivation } from "./components/actions/actions"
     import DrawTabs from "./components/draw/DrawTabs.svelte"
     import Navigation from "./components/edit/Navigation.svelte"
@@ -26,7 +26,7 @@
     import StageLayouts from "./components/stage/StageLayouts.svelte"
     import Resizeable from "./components/system/Resizeable.svelte"
     import Timeline from "./components/timeline/Timeline.svelte"
-    import { activeEdit, activePage, activePopup, activeProfile, activeProject, activeShow, activeStage, ai, currentWindow, editMode, focusMode, loaded, os, outputDisplay, mainView, projectView, resized, showChangeProfileMenu, showsCache, special } from "./stores"
+    import { activeEdit, activePage, activePopup, activeProfile, activeProject, activeShow, activeStage, ai, currentWindow, editMode, focusMode, loaded, os, mainView, projectView, resized, showChangeProfileMenu, showsCache, special } from "./stores"
     import { onMount } from "svelte"
     import { nameIconButtons } from "./utils/ariaLabels"
     import { trackRecentSchedules } from "./utils/recentSchedules"
@@ -47,10 +47,10 @@
         void maybePromptAiConnect()
     }
     async function maybePromptAiConnect() {
-        if ($ai?.hideConnectPrompt || $outputDisplay || $activePopup) return
-        const status = await requestMain(Main.AI_KEY_STATUS)
-        if (status && !status.connected && !$outputDisplay && !$activePopup && !$ai?.hideConnectPrompt) {
-            activePopup.set("ai_connect")
+        if ($ai?.hideConnectPrompt || $outputLive || $activePopup) return
+        const status = await refreshAiKeyStatus()
+        if (status && !status.connected && !$outputLive && !$activePopup && !$ai?.hideConnectPrompt) {
+            openAiConnectSafely()
         }
     }
 

@@ -5,6 +5,7 @@
     import { requestMain, sendMain } from "../../../IPC/main"
     import { activePopup, ai } from "../../../stores"
     import { newToast } from "../../../utils/common"
+    import { refreshAiKeyStatus } from "../../llm/llmManager"
 
     const GEMINI_KEYS_URL = "https://aistudio.google.com/api-keys"
     const OPENROUTER_KEYS_URL = "https://openrouter.ai/workspaces/default/keys"
@@ -20,7 +21,7 @@
     let showOpenRouterPaste = false
 
     async function refreshStatus() {
-        const res = await requestMain(Main.AI_KEY_STATUS)
+        const res = await refreshAiKeyStatus()
         if (res) status = res
     }
 
@@ -157,7 +158,7 @@
         {#if openrouterMsg}<p class="msg">{openrouterMsg}</p>{/if}
     </div>
 
-    <p class="privacy">Privacy note: Free tiers from Google AI Studio and OpenRouter may use text you type in the command box to train or improve their models. Keys are stored encrypted on this computer and never logged.</p>
+    <p class="privacy">Privacy note: Free tiers from Google AI Studio and OpenRouter may use text you type in AI Command and live speech transcripts sent to AI to train or improve their models. Keys are stored encrypted on this computer and never logged.</p>
 
     <div class="footer">
         <button type="button" class="btn secondary" on:click={dontShowAgain}>Don't show again</button>

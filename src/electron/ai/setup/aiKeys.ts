@@ -25,23 +25,31 @@ function encryptSecret(plain: string): EncryptedSecret | null {
     return { enc: "safeStorage", v: safeStorage.encryptString(plain).toString("base64") }
 }
 
-function decryptSecret(stored: unknown): string {
-    if (!stored) return ""
+function decryptSecret(stored: unknown): { value: string; wasPlaintext: boolean } {
+    if (!stored) return { value: "", wasPlaintext: false }
     if (isEncrypted(stored)) {
-        if (!isEncryptionAvailable()) return ""
+        if (!isEncryptionAvailable()) return { value: "", wasPlaintext: false }
         try {
-            return safeStorage.decryptString(Buffer.from(stored.v, "base64"))
+            return { value: safeStorage.decryptString(Buffer.from(stored.v, "base64")), wasPlaintext: false }
         } catch {
-            return ""
+            return { value: "", wasPlaintext: false }
         }
     }
-    // Never leave legacy plaintext unreadable if an older profile had one; re-save encrypts it.
-    return typeof stored === "string" ? stored : ""
+    return { value: typeof stored === "string" ? stored : "", wasPlaintext: typeof stored === "string" && stored.length > 0 }
 }
 
 export function getAiKey(providerId: AIProviderId): string {
     const secrets = getStoreValue({ file: "ACCESS", key: "secrets" }) || {}
-    return decryptSecret(secrets.aiProviders?.[providerId])
+    const { value, wasPlaintext } = decryptSecret(secrets.aiProviders?.[providerId])
+    // M1: Migrate legacy plaintext keys to safeStorage immediately on read when keychain is available
+    if (wasPlaintext && value) {
+        const encrypted = encryptSecret(value)
+        if (encrypted) {
+            const aiProviders = { ...(secrets.aiProviders || {}), [providerId]: encrypted }
+            setStoreValue({ file: "ACCESS", key: "secrets", value: { ...secrets, aiProviders } })
+        }
+    }
+    return value
 }
 
 export function getAiKeyStatus(): AiKeyStatus {
