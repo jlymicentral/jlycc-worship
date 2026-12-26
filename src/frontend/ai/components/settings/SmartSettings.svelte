@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { Main } from "../../../../types/IPC/Main"
+    import { sendMain } from "../../../IPC/main"
     import MaterialButton from "../../../components/inputs/MaterialButton.svelte"
     import MaterialToggleSwitch from "../../../components/inputs/MaterialToggleSwitch.svelte"
     import Tip from "../../../components/main/Tip.svelte"
@@ -69,6 +71,21 @@
 <div style="margin: 10px 0;">
     <MaterialButton variant="outlined" icon="ai" on:click={() => activePopup.set("ai_connect")}>Connect AI (Google AI Studio / OpenRouter)</MaterialButton>
 </div>
+
+<details class="key-help">
+    <summary>How to get your free key (Google AI Studio &amp; OpenRouter)</summary>
+    <p><strong>Google AI Studio (Main):</strong> <button type="button" class="link-btn" on:click={() => sendMain(Main.URL, "https://aistudio.google.com/api-keys")}>Open Google AI Studio</button></p>
+    <ol>
+        <li>Open the link in your browser and sign in with Google.</li>
+        <li>Click Create API key (choose or create a project if asked).</li>
+        <li>Copy the key, open Connect AI above, paste it, and click Test.</li>
+    </ol>
+    <p><strong>OpenRouter (Free Fallback):</strong> <button type="button" class="link-btn" on:click={() => sendMain(Main.URL, "https://openrouter.ai/workspaces/default/keys")}>Open OpenRouter keys</button></p>
+    <ol>
+        <li>Click Connect OpenRouter (or open the keys link) and sign in or create an account.</li>
+        <li>Click Create Key, copy it, paste it in Connect AI, and click Test.</li>
+    </ol>
+</details>
 
 <MaterialToggleSwitch label="Paid API key (enable Premium AI help)" checked={!!$ai.paidKeyEnabled} on:change={(e) => updateValue("paidKeyEnabled", e.detail)} />
 
@@ -146,5 +163,26 @@
         padding: 0;
         font-size: 12px;
         opacity: 0.9;
+    }
+    .key-help {
+        margin: 8px 0 12px;
+        padding: 8px 10px;
+        border: 1px solid var(--primary-lighter);
+        border-radius: 6px;
+        background: var(--primary-darker);
+        font-size: 12px;
+    }
+    .key-help summary { cursor: pointer; font-weight: 600; }
+    .key-help p { margin: 8px 0 4px; white-space: normal; }
+    .key-help ol { margin: 0 0 6px 18px; padding: 0; line-height: 1.45; }
+    .key-help li { white-space: normal; }
+    .link-btn {
+        background: transparent;
+        border: none;
+        color: var(--secondary);
+        text-decoration: underline;
+        font: inherit;
+        cursor: pointer;
+        padding: 0 4px;
     }
 </style>

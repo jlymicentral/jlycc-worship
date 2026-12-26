@@ -9,6 +9,7 @@ export type LocalCommand =
     | { type: "start_countdown"; seconds: number; label: string }
     | { type: "preview_verse"; reference: string; book: string; chapter: number; verseStart: number; verseEnd?: number }
     | { type: "preview_song"; query: string }
+    | { type: "share_team" }
 
 export const ALLOWED_AI_COMMANDS = new Set<LocalCommand["type"]>([
     "next_slide",
@@ -27,6 +28,7 @@ const NEXT_RE = /^(next(\s+slide)?|forward|susunod(\s+na\s+slide)?)$/i
 const BACK_RE = /^(back|prev|previous(\s+slide)?|balik|nakaraan(\s+na\s+slide)?)$/i
 const BLACK_RE = /^(black|blackout|black\s+screen|itim|patayin(\s+ang\s+screen)?)$/i
 const CLEAR_RE = /^(clear(\s+all|\s+screen)?|linisin|burahin)$/i
+const SHARE_RE = /^(share(\s+to\s+team)?|team\s+access|ibahagi)$/i
 const COUNTDOWN_RE = /^(?:countdown|timer|bilang)\s+(\d{1,3})(?:\s*(m|min|mins|minute|minutes|minuto|s|sec|secs|second|seconds|segundo))?$/i
 const OPEN_SONG_RE = /^(?:open(?:\s+song)?|song|play\s+song|buksan(?:\s+ang\s+kanta)?|kanta)\s+(.+)$/i
 
@@ -42,6 +44,7 @@ export function parseLocalCommand(raw: string): LocalCommand | null {
     if (BACK_RE.test(text)) return { type: "previous_slide" }
     if (BLACK_RE.test(text)) return { type: "black" }
     if (CLEAR_RE.test(text)) return { type: "clear" }
+    if (SHARE_RE.test(text)) return { type: "share_team" }
 
     const cd = text.match(COUNTDOWN_RE)
     if (cd) {
@@ -123,6 +126,14 @@ export function validateAiCommand(raw: any): ValidatedAiCommand {
     }
 
     return { ok: false, rejectedReason: `Unsupported action "${action}".` }
+}
+
+export function generateSixDigitCode(rand: () => number = () => {
+    const arr = new Uint32Array(1)
+    crypto.getRandomValues(arr)
+    return arr[0] % 1_000_000
+}): string {
+    return String(Math.abs(Math.floor(rand())) % 1_000_000).padStart(6, "0")
 }
 
 export const COMMAND_LLM_SYSTEM_PROMPT = `You are a concise worship-presentation assistant for My Worship.
