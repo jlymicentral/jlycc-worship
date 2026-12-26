@@ -1,4 +1,5 @@
-- New Help button: short guides for every feature, works offline
-- Scripture and Media keep Go Live, Black and Clear on screen
-- Auto Fire can be turned on or off from the live panel
-- Cleaner update card that never blocks your service
+- Listen can now hear Bible references in English and Spanish, and this is the new default
+- The output screen is now 1920 x 822 by default. Please check any slides with large fonts before service
+- New My Worship logo
+- The floating AI button is now hidden. Turn it on in Settings > AI
+- Phone pages (Operator, Preacher and Stage) can be opened over the web. It is off until you turn it on
