@@ -121,6 +121,12 @@
             <input type="password" bind:value={geminiKey} placeholder="Paste Google AI Studio key" aria-label="Google AI Studio API key" autocomplete="off" />
             <button type="button" class="btn primary" disabled={busyGoogle || !geminiKey.trim()} on:click={testAndSaveGoogle}>{busyGoogle ? "Testing..." : "Test"}</button>
         </div>
+        <ol class="steps" aria-label="How to get your free Google AI Studio key">
+            <li>Click <strong>Get free key</strong> to open Google AI Studio in your browser.</li>
+            <li>Sign in with your Google account.</li>
+            <li>Click <strong>Create API key</strong> (pick or create a project if asked).</li>
+            <li>Copy the key, paste it above, and click <strong>Test</strong>.</li>
+        </ol>
         {#if googleMsg}<p class="msg">{googleMsg}</p>{/if}
     </div>
 
@@ -142,6 +148,12 @@
                 <button type="button" class="btn primary" disabled={busyOpenRouter || !openrouterKey.trim()} on:click={testAndSaveOpenRouter}>{busyOpenRouter ? "Testing..." : "Test"}</button>
             </div>
         {/if}
+        <ol class="steps" aria-label="How to get your free OpenRouter key">
+            <li>Click <strong>Connect OpenRouter</strong> (or open <strong>OpenRouter keys</strong> in your browser).</li>
+            <li>Sign in or create a free OpenRouter account.</li>
+            <li>Click <strong>Create Key</strong>, name it, and copy the key.</li>
+            <li>Paste it above and click <strong>Test</strong>.</li>
+        </ol>
         {#if openrouterMsg}<p class="msg">{openrouterMsg}</p>{/if}
     </div>
 
@@ -205,4 +217,6 @@
     .btn.link { background: transparent; border-color: transparent; text-decoration: underline; opacity: 0.85; }
     .btn:disabled { opacity: 0.45; cursor: default; }
     .footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+    .steps { margin: 2px 0 0 18px; padding: 0; font-size: 11.5px; opacity: 0.8; line-height: 1.45; white-space: normal; }
+    .steps li { white-space: normal; }
 </style>

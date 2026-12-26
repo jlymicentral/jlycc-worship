@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { ALLOWED_AI_COMMANDS, parseLocalCommand, validateAiCommand } from "./commandParser"
+import { ALLOWED_AI_COMMANDS, generateSixDigitCode, parseLocalCommand, validateAiCommand } from "./commandParser"
 
 describe("parseLocalCommand (English & Tagalog, zero LLM)", () => {
     it("parses slide navigation and screen controls in English and Tagalog", () => {
@@ -11,6 +11,14 @@ describe("parseLocalCommand (English & Tagalog, zero LLM)", () => {
         expect(parseLocalCommand("itim")).toEqual({ type: "black" })
         expect(parseLocalCommand("clear")).toEqual({ type: "clear" })
         expect(parseLocalCommand("linisin")).toEqual({ type: "clear" })
+        expect(parseLocalCommand("share")).toEqual({ type: "share_team" })
+        expect(parseLocalCommand("share to team")).toEqual({ type: "share_team" })
+        expect(parseLocalCommand("ibahagi")).toEqual({ type: "share_team" })
+    })
+
+    it("generates a 6-digit team access code", () => {
+        expect(generateSixDigitCode(() => 42)).toBe("000042")
+        expect(generateSixDigitCode()).toMatch(/^\d{6}$/)
     })
 
     it("parses countdown in minutes and seconds", () => {
