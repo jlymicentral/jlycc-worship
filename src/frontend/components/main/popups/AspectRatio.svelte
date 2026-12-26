@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { DEFAULT_RESOLUTION } from "../../../../types/Settings"
     import { activePopup, popupData } from "../../../stores"
     import { triggerClickOnEnterSpace } from "../../../utils/clickable"
     import { translateText } from "../../../utils/language"
@@ -11,6 +12,10 @@
 
     // https://blog.depositphotos.com/common-aspect-ratios.html
     const ratios = [
+        // screen sizes, the first is the default
+        [DEFAULT_RESOLUTION.width, DEFAULT_RESOLUTION.height],
+        [1920, 1080],
+        [1280, 720],
         // television
         [16, 9],
         [4, 3],
@@ -27,7 +32,7 @@
         // [9, 16],
     ]
 
-    let active = $popupData.active || { width: 16, height: 9 }
+    let active = $popupData.active || { ...DEFAULT_RESOLUTION }
 
     const alignOptions = [
         { value: "center", label: translateText("edit.align_center") },
@@ -35,7 +40,12 @@
         { value: "end", label: translateText("edit.align_end") }
     ]
 
+    // whole pixels only; a broken size would blank the output
+    const size = (value: number, fallback: number) => (value >= 1 ? Math.min(Math.round(value), 16384) : fallback)
+
     function setAspectRatio(value: any) {
+        value = { ...value, width: size(value.width, DEFAULT_RESOLUTION.width), height: size(value.height, DEFAULT_RESOLUTION.height) }
+
         if ($popupData.trigger) {
             $popupData.trigger(value)
         }
@@ -72,8 +82,8 @@
     <div style="display: flex;justify-content: space-between;margin-top: 20px;">
         <div style="width: 200px;" data-title={translateText("actions.custom_key")}>
             <InputRow>
-                <MaterialNumberInput disabled={active.outputResolutionAsRatio} label="screen.width" value={active.width || 16} min={1} max={100} on:change={(e) => setAspectRatio({ width: e.detail, height: active.height || 9 })} />
-                <MaterialNumberInput disabled={active.outputResolutionAsRatio} label="screen.height" value={active.height || 9} min={1} max={100} on:change={(e) => setAspectRatio({ height: e.detail, width: active.width || 16 })} />
+                <MaterialNumberInput disabled={active.outputResolutionAsRatio} label="screen.width" value={active.width || DEFAULT_RESOLUTION.width} min={1} max={16384} on:change={(e) => setAspectRatio({ ...active, width: e.detail })} />
+                <MaterialNumberInput disabled={active.outputResolutionAsRatio} label="screen.height" value={active.height || DEFAULT_RESOLUTION.height} min={1} max={16384} on:change={(e) => setAspectRatio({ ...active, height: e.detail })} />
             </InputRow>
         </div>
 

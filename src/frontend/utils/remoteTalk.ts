@@ -1,3 +1,4 @@
+import { DEFAULT_RESOLUTION } from "../../types/Settings"
 import { get } from "svelte/store"
 import { uid } from "uid"
 import type { Show } from "../../types/Show"
@@ -142,7 +143,7 @@ export const receiveREMOTE: any = {
         } else if (out?.id === "temp") {
             msg.data = out
         } else {
-            const styleRes = currentOutput?.style ? get(styles)[currentOutput?.style]?.aspectRatio || get(styles)[currentOutput?.style]?.resolution : null
+            const styleRes = (currentOutput?.style ? get(styles)[currentOutput?.style]?.aspectRatio || get(styles)[currentOutput?.style]?.resolution : null) || DEFAULT_RESOLUTION
             msg.data = { slide: out ? out.index : null, layout: out?.layout || null, styleRes }
             // && out.id !== oldOutSlide
             if (out && out.id !== "temp") {
@@ -260,7 +261,7 @@ export async function initializeRemote(id: string) {
 
     // Get current output state
     const currentOutput = getFirstActiveOutput()
-    const styleRes = currentOutput?.style ? get(styles)[currentOutput?.style]?.aspectRatio || get(styles)[currentOutput?.style]?.resolution : null
+    const styleRes = (currentOutput?.style ? get(styles)[currentOutput?.style]?.aspectRatio || get(styles)[currentOutput?.style]?.resolution : null) || DEFAULT_RESOLUTION
 
     const outSlide = currentOutput?.out?.slide
     const out: any = {

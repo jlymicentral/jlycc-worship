@@ -85,7 +85,7 @@
         flex-direction: column;
         justify-content: center;
         width: 160px;
-        aspect-ratio: 16 / 9;
+        aspect-ratio: 1920 / 822;
         padding: 4px;
         overflow: hidden;
         border: 1px solid var(--line);

@@ -1,3 +1,4 @@
+import { DEFAULT_RESOLUTION } from "../../../types/Settings"
 import { get } from "svelte/store"
 import { uid } from "uid"
 import { OUTPUT } from "../../../types/Channels"
@@ -851,7 +852,7 @@ export function getResolution(initial: Resolution | undefined | null = null, _up
         }
     }
 
-    return styleRatio || { width: 16, height: 9 }
+    return styleRatio || { ...DEFAULT_RESOLUTION }
 }
 
 // this will get the first available stage output
@@ -1142,7 +1143,7 @@ export const defaultOutput: Output = {
     active: true,
     name: "Output",
     color: "#396dce",
-    bounds: { x: 0, y: 0, width: 1920, height: 1080 }, // x: 1920 ?
+    bounds: { x: 0, y: 0, ...DEFAULT_RESOLUTION }, // x: 1920 ?
     screen: null
 }
 

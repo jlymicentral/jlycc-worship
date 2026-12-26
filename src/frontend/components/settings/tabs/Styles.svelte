@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { DEFAULT_RESOLUTION } from "../../../../types/Settings"
     import { uid } from "uid"
     import type { AspectRatio, Resolution } from "../../../../types/Settings"
     import { activeDrawerTab, activeEdit, activePage, activeStyle, drawerTabsData, outputs, styles, templates } from "../../../stores"
@@ -68,7 +69,8 @@
     $: templateBackgroundImage = styleTemplate.settings?.backgroundPath || styleTemplateScripture.settings?.backgroundPath
 
     function getAspectRatio(resolution: Resolution | undefined): AspectRatio {
-        if (!resolution || (resolution.width === 1920 && resolution.height === 1080)) return { width: 16, height: 9 }
+        if (!resolution) return { ...DEFAULT_RESOLUTION }
+        if (resolution.width === 1920 && resolution.height === 1080) return { width: 16, height: 9 }
 
         let ratio = resolution
         if (ratio.width > 100 || ratio.height > 100) {
@@ -85,7 +87,7 @@
 
     $: activeLayers = Array.isArray(currentStyle.layers) ? currentStyle.layers : clone(defaultLayers)
 
-    $: mediaFit = currentStyle.fit || "contain"
+    $: mediaFit = currentStyle.fit || "cover"
     $: defaultAspectRatio = getAspectRatio(currentStyle.resolution)
     $: aspectRatio = currentStyle.aspectRatio || defaultAspectRatio
     $: maxLines = Number(currentStyle.lines || 0)
@@ -169,7 +171,7 @@
 </InputRow>
 
 <MaterialPopupButton label="popup.transition" id="style" value={currentStyle.transition} name={transitionLabel} popupId="transition" icon="transition" on:change={(e) => updateStyle(e.detail || "", "transition")} allowEmpty />
-<MaterialPopupButton label="edit.media_fit" value={mediaFit} defaultValue="contain" name={mediaFitLabel} popupId="media_fit" icon="media_fit" data={{ updateCustom, styleId }} on:change={(e) => updateStyle(e.detail, "fit")} />
+<MaterialPopupButton label="edit.media_fit" value={mediaFit} defaultValue="cover" name={mediaFitLabel} popupId="media_fit" icon="media_fit" data={{ updateCustom, styleId }} on:change={(e) => updateStyle(e.detail, "fit")} />
 <MaterialPopupButton label="settings.aspect_ratio" value={aspectRatio} defaultValue={defaultAspectRatio} name={aspectRatioLabel} popupId="aspect_ratio" icon="aspect_ratio" on:change={(e) => updateStyle(e.detail, "aspectRatio")} />
 
 <MaterialPopupButton label="settings.active_layers" value={activeLayers} defaultValue={defaultLayers} name={activeLayersLabel} nameIcon={activeLayersDisabled ? "disable" : ""} popupId="active_layers" icon="overlays" on:change={(e) => updateStyle(e.detail, "layers")} />

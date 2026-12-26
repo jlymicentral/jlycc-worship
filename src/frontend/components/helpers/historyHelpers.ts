@@ -1,3 +1,4 @@
+import { DEFAULT_RESOLUTION } from "../../../types/Settings"
 import { get } from "svelte/store"
 import { uid } from "uid"
 import { REMOTE } from "../../../types/Channels"
@@ -601,7 +602,7 @@ export const _updaters = {
 
                 // create output if no normal outputs (in case stage outputs are still active)
                 outputs.update((a) => {
-                    a.default = { enabled: true, active: true, name: translateText("theme.primary"), color: "#396dce", bounds: { x: 0, y: 0, width: 1920, height: 1080 }, screen: null, style: "default", show: {} }
+                    a.default = { enabled: true, active: true, name: translateText("theme.primary"), color: "#396dce", bounds: { x: 0, y: 0, ...DEFAULT_RESOLUTION }, screen: null, style: "default", show: {} }
                     return a
                 })
             }, 100)

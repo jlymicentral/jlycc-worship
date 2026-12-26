@@ -1,3 +1,4 @@
+import { DEFAULT_RESOLUTION } from "../../types/Settings"
 import type { SaveListSettings, SaveListSyncedSettings } from "../../types/Save"
 
 export const defaultConfig = { loaded: false, maximized: true, bounds: { width: 800, height: 600, x: 0, y: 0 }, dataPath: null, disableHardwareAcceleration: null, graphicsDevice: null }
@@ -22,7 +23,7 @@ export const defaultSettings: { [key in SaveListSettings]: any } = {
             active: true,
             name: "Primary",
             color: "#396dce",
-            bounds: { x: 0, y: 0, width: 1920, height: 1080 },
+            bounds: { x: 0, y: 0, ...DEFAULT_RESOLUTION },
             screen: null,
             style: "default",
             show: {}

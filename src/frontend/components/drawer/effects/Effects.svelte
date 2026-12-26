@@ -56,7 +56,7 @@
             {#each fullFilteredEffects as effect, i}
                 <Card
                     class="context #effect_card{effect.isDefault ? '_default' : ''}"
-                    resolution={{ width: 16, height: 9 }}
+                    {resolution}
                     preview={$activePage === "edit" ? $activeEdit.type === "effect" && $activeEdit.id === effect.id : $activeShow?.type === "effect" && $activeShow?.id === effect.id}
                     outlineColor={findMatchingOut(effect.id, $outputs)}
                     active={findMatchingOut(effect.id, $outputs) !== null}

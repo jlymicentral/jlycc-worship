@@ -46,6 +46,9 @@ export interface Metadata {
     ignoreEmpty?: boolean // only display on slides with text content
 }
 
+// screen size of a new output, and of any style whose size was never chosen
+export const DEFAULT_RESOLUTION = { width: 1920, height: 822 }
+
 export interface Resolution {
     width: number
     height: number

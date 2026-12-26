@@ -408,7 +408,7 @@ export function getMediaStyle(mediaObj: MediaStyle | undefined, currentStyle: St
         flipped: false,
         flippedY: false,
         blend: "",
-        fit: currentStyle?.fit || "contain",
+        fit: currentStyle?.fit || "cover", // fills the screen without stretching
         fitOptions,
         volume: currentStyle?.volume ?? 100,
         speed: "1",

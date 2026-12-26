@@ -7,7 +7,7 @@
     import MaterialDropdown from "../../inputs/MaterialDropdown.svelte"
     import MaterialNumberInput from "../../inputs/MaterialNumberInput.svelte"
 
-    let currentValue = $popupData.active || "contain"
+    let currentValue = $popupData.active || "cover"
 
     // VALUES
 
