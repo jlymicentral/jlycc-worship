@@ -1,10 +1,10 @@
-import { io } from "socket.io-client"
+import { openSocket } from "../../common/util/openSocket"
 import { writable } from "svelte/store"
 import { uid } from "uid"
 import { watchLink } from "../../common/util/link"
 import { receiver, type ReceiverKey } from "./receiver"
 
-const socket = io()
+const socket = openSocket()
 export const online = writable(true)
 watchLink(socket, (value) => online.set(value))
 let id: string = ""

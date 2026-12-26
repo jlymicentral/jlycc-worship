@@ -52,6 +52,7 @@ import { sendToMain } from "./main"
 const lazy = {
     presentation: () => require("../output/ppt/presentation") as typeof import("../output/ppt/presentation"),
     servers: () => require("../servers") as typeof import("../servers"),
+    webRemote: () => require("../webRemote") as typeof import("../webRemote"),
     midi: () => require("../utils/midi") as typeof import("../utils/midi"),
     hid: () => require("../utils/hid") as typeof import("../utils/hid"),
     timecode: () => require("../timecode/timecode") as typeof import("../timecode/timecode"),
@@ -191,6 +192,7 @@ export const mainResponses: MainResponses = {
     [Main.START]: (data) => lazy.servers().startServers(data),
     [Main.STOP]: () => lazy.servers().closeServers(),
     [Main.SERVER_DATA]: (data) => lazy.servers().updateServerData(data),
+    [Main.WEB_REMOTE]: (data) => lazy.webRemote().webRemote(data),
     // WebSocket / REST / OSC
     [Main.WEBSOCKET_START]: (data) => startApi(data),
     [Main.WEBSOCKET_STOP]: () => stopApiListener(),

@@ -1,9 +1,9 @@
-import { io } from "socket.io-client"
+import { openSocket } from "../../common/util/openSocket"
 import { watchLink } from "../../common/util/link"
 import { _get, _set, _update, online } from "./stores"
 import { receiver, ReceiverKey } from "./receiver"
 
-const socket = io()
+const socket = openSocket()
 const link = watchLink(socket, (value) => online.set(value))
 let id: string = ""
 

@@ -1,7 +1,10 @@
 <script lang="ts">
     import { liveShareStatus, startLiveShare, stopLiveShare } from "../../utils/liveShareStore"
+    import { onMount } from "svelte"
+    import { Main } from "../../../types/IPC/Main"
+    import { requestMain } from "../../IPC/main"
     import { makeQrDataUrl } from "../../utils/qr"
-    import { special } from "../../stores"
+    import { disabledServers, ports, special } from "../../stores"
 
     let open = false
     let copied = false
@@ -9,6 +12,11 @@
     $: status = $liveShareStatus
     $: hasDeviceKey = Boolean(String($special?.liveShareDeviceKey || "").trim())
     $: qrUrl = status.url ? makeQrDataUrl(status.url) : ""
+
+    // without internet musicians use the Stage view on this network
+    let ip = ""
+    onMount(async () => (ip = ((await requestMain(Main.IP)) || []).find((a: string) => a !== "localhost") || ""))
+    $: localUrl = ip && $disabledServers.stage !== true ? `http://${ip}:${Number($ports.stage) || 5511}` : ""
 
     // The panel floats beside the right column: inside it, its height would push the live controls out of view.
     let toggle: HTMLButtonElement
@@ -61,6 +69,8 @@
                 <div class="error">{status.error}</div>
             {/if}
 
+            <div class="hint">Web link</div>
+
             {#if status.active && status.url}
                 <div class="copy-row">
                     <input type="text" readonly value={status.url} aria-label="Musician live link" />
@@ -82,6 +92,16 @@
                         {status.busy ? "Starting..." : "Start sharing"}
                     </button>
                 </div>
+            {/if}
+
+            <div class="hint">Local network: Stage view (works without internet)</div>
+            {#if localUrl}
+                <input type="text" readonly value={localUrl} aria-label="Stage view local link" />
+                <div class="qr-wrap">
+                    <img src={makeQrDataUrl(localUrl)} alt="Stage view local QR code" />
+                </div>
+            {:else}
+                <div class="hint">Connect to a network and turn on Stage in Settings &rarr; Connection.</div>
             {/if}
         </div>
     {/if}

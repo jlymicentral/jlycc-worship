@@ -44,6 +44,38 @@ const isGated = (id: ServerName) => id === "REMOTE" || id === "CONTROLLER"
 const gate = createGate()
 const TICK_MS = 2000
 
+// a phone on the web path (webRemote.ts): shaped like a socket.io socket, but in no socket.io server
+export type WebPhone = Pick<Socket, "id"> & {
+    handshake: { address: string; headers: { "user-agent"?: string } }
+    rooms: Set<string>
+    emit: (event: string, msg?: any) => void
+    join: (room: string) => void
+    on: (event: string, run: (data?: any) => void) => void
+    disconnect: () => void
+}
+const webPhones: { [key in ServerName]: Set<WebPhone> } = { REMOTE: new Set(), STAGE: new Set(), CONTROLLER: new Set(), OUTPUT_STREAM: new Set() }
+
+export function addWebPhone(id: ServerName, phone: WebPhone) {
+    if (Object.keys(servers[id]!.connections).length >= servers[id]!.max) return false
+    webPhones[id].add(phone)
+    initialize(id, phone)
+    return true
+}
+
+// web access also works while the LAN server is off, so it brings its own password or PIN
+export function setServerData(id: "remote" | "stage" | "controller", data: ServerData) {
+    servers[id.toUpperCase() as ServerName]!.data = data
+}
+
+// to one phone, to the signed in ones, or to everyone: LAN and web alike
+function emitTo(id: ServerName, msg: any, to?: string, room?: string) {
+    const io = ioServers[id]
+    if (io) (to ? io.to(to) : room ? io.to(room) : io).emit(id, msg)
+    webPhones[id].forEach((phone) => {
+        if ((!to || phone.id === to) && (!room || phone.rooms.has(room))) phone.emit(id, msg)
+    })
+}
+
 createServers()
 function createServers() {
     const serverList = Object.keys(serverPorts) as ServerName[]
@@ -111,11 +143,8 @@ function createServerInstance(id: ServerName) {
 function registerIpcBridge(id: ServerName) {
     // SEND DATA FROM APP TO CLIENT (uses the current io instance via ioServers, so it survives server recreation)
     ipcMain.on(id, (_e: IpcMainEvent, msg: Message) => {
-        const io = ioServers[id]
-        if (!io) return
-        if (msg?.id) io.to(msg.id).emit(id, msg)
-        else if (isGated(id)) io.to(AUTHED_ROOM).emit(id, msg)
-        else io.emit(id, msg)
+        if (msg?.id) emitTo(id, msg, msg.id)
+        else emitTo(id, msg, undefined, isGated(id) ? AUTHED_ROOM : undefined)
     })
 }
 
@@ -178,7 +207,10 @@ export function updateServerData(data: { [key: string]: ServerData }) {
         const before = secretOf(id, servers[id]!.data)
         servers[id]!.data = data[id.toLowerCase()] || {}
         // a new password or PIN signs everyone out
-        if (secretOf(id, servers[id]!.data) !== before) ioServers[id]?.disconnectSockets(true)
+        if (secretOf(id, servers[id]!.data) !== before) {
+            ioServers[id]?.disconnectSockets(true)
+            webPhones[id].forEach((phone) => phone.disconnect())
+        }
     })
 }
 
@@ -220,8 +252,7 @@ export function toServer(id: ServerName, msg: any) {
         responded[msg.data.id] = false
     }
 
-    const io = ioServers[id]
-    if (io) (isGated(id) ? io.to(AUTHED_ROOM) : io).emit(id, msg)
+    emitTo(id, msg, undefined, isGated(id) ? AUTHED_ROOM : undefined)
 }
 
 export function getConnections(id: ServerName) {
@@ -246,7 +277,7 @@ export function toStageStreamSubscribers(msg: any) {
 
 // FUNCTIONS
 
-function initialize(id: ServerName, socket: Socket) {
+function initialize(id: ServerName, socket: Socket | WebPhone) {
     const name: string = getOS(socket.handshake.headers["user-agent"] || "")
     toApp(id, { channel: "CONNECTION", id: socket.id, data: { name } })
     servers[id]!.connections[socket.id] = { name }
@@ -282,7 +313,8 @@ function initialize(id: ServerName, socket: Socket) {
     socket.on("disconnect", () => disconnect(id, socket))
 }
 
-function disconnect(id: ServerName, socket: Socket) {
+function disconnect(id: ServerName, socket: Socket | WebPhone) {
+    webPhones[id].delete(socket as WebPhone)
     toApp(id, { channel: "DISCONNECT", id: socket.id })
     delete servers[id]!.connections[socket.id]
     if (id === "STAGE") delete stageStreamSubscribers[socket.id]

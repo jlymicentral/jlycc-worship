@@ -221,6 +221,11 @@
     {/if}
 
     <div class="share-card">
+        <div class="share-card-title">Web</div>
+        <div class="share-sub">These presenter links are not served through myworship.jlycc.org: they come from a separate server that only listens on this computer. For a preacher on the web, open Views and turn on Web access for the Preacher view.</div>
+    </div>
+
+    <div class="share-card">
         <div class="share-card-title">Create Link (max 96 hours)</div>
         <div class="share-form">
             <label class="share-field">
