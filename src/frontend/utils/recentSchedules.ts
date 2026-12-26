@@ -5,7 +5,12 @@ import { addRecentSchedule, normalizeRecentList } from "./ewExtrasCore"
 const KEY = "mw_recent_schedules"
 
 export function readRecentSchedules() {
-    return normalizeRecentList(JSON.parse(localStorage.getItem(KEY) || "[]"))
+    try {
+        return normalizeRecentList(JSON.parse(localStorage.getItem(KEY) || "[]"))
+    } catch (err) {
+        console.warn("Recent schedules are not readable:", err)
+        return []
+    }
 }
 
 export function rememberSchedule(id: string) {

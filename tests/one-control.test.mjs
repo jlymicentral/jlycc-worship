@@ -47,3 +47,9 @@ test("controls that had no accessible name have one", () => {
     assert.match(C("settings/tabs/AudioRouting.svelte"), /title="Add channel"/)
     assert.doesNotMatch(C("inputs/Button.svelte"), /tabindex=\{active/)
 })
+
+test("a deleted output style or stage layout never reads Not found", () => {
+    const item = C("context/ContextItem.svelte")
+    assert.equal(item.match(/\$\{outputLabel\(\$(styles|stageShows), \w+\)\}/g).length, 4)
+    assert.doesNotMatch(item, /\$(styles|stageShows)\[.*error\.not_found/)
+})

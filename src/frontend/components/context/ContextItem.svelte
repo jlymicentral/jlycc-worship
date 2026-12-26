@@ -74,6 +74,9 @@
         if (!getLinkedItemStatus(Number(contextElem?.id?.slice(1)))[key]) hide = true
     }
 
+    // name of an output's style or stage layout; one that was deleted reads "None", not an error
+    const outputLabel = (record: { [id: string]: { name?: string } }, id: string) => (record[id] ? record[id].name || "main.unnamed" : "main.none")
+
     const conditions = {
         // slide views
         view_grid: () => ($slidesOptions.mode === "grid" ? (enabled = true) : ""),
@@ -138,14 +141,14 @@
                 menu.label = "stage.stage_layout"
                 menu.icon = "stage"
                 if (!$stageShows[stageId]) disabled = true
-                menu.label += `: ${stageId ? ($stageShows[stageId] ? $stageShows[stageId].name || "main.unnamed" : "error.not_found") : "main.none"}`
+                menu.label += `: ${outputLabel($stageShows, stageId)}`
                 return
             }
 
             menu.label = "edit.style"
             menu.icon = "styles"
             // if (!$styles[styleId]) disabled = true
-            menu.label += `: ${styleId ? ($styles[styleId] ? $styles[styleId].name || "main.unnamed" : "error.not_found") : "main.none"}`
+            menu.label += `: ${outputLabel($styles, styleId)}`
         },
         edit_style: () => {
             let outputId = contextElem?.id || ""
@@ -155,14 +158,13 @@
             if (stageId) {
                 menu.label = "menu.edit"
                 if (!$stageShows[stageId]) disabled = true
-                menu.label += `: ${stageId ? ($stageShows[stageId] ? $stageShows[stageId].name || "main.unnamed" : "error.not_found") : "main.none"}`
+                menu.label += `: ${outputLabel($stageShows, stageId)}`
                 return
             }
 
             menu.label = "menu.edit"
             if (!$styles[styleId]) disabled = true
-            // a disabled entry for a style that is gone reads "Edit: None", not an error
-            menu.label += `: ${$styles[styleId] ? $styles[styleId].name || "main.unnamed" : "main.none"}`
+            menu.label += `: ${outputLabel($styles, styleId)}`
         },
         lock_group: () => {
             if ($selected.id !== "group") return

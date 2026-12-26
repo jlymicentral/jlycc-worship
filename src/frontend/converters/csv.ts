@@ -48,7 +48,6 @@ export function convertCSV(data: any) {
 function createShow({ slides, name }) {
     const layoutID: string = uid()
     const category = importCategory()
-    if (category === "all" || category === "unlabeled") category = null
     let show = new ShowObj(false, category, layoutID)
 
     // remove empty slides
