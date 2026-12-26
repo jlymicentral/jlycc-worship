@@ -562,6 +562,9 @@
             <Icon id="document" size={0.9} white />
             <span>Open programme</span>
         </button>
+        <button type="button" class="programmeBtn toggle" title="Floating programme: the full service order, now and next" aria-pressed={!!$special.programmeWindow?.open} on:click={() => special.update((a) => ({ ...a, programmeWindow: { ...a.programmeWindow, open: !a.programmeWindow?.open } }))}>
+            <span>Programme</span>
+        </button>
     </div>
 </div>
 
@@ -579,6 +582,8 @@
     }
 
     .programmeBar {
+        display: flex;
+        gap: 6px;
         padding: 6px 8px;
         padding-inline-end: 70px; /* the round "+" button floats over this corner */
         border-top: 1px solid var(--primary-lighter);
@@ -600,6 +605,12 @@
         font-size: 0.85em;
         font-weight: 600;
         cursor: pointer;
+    }
+
+    .programmeBtn.toggle {
+        width: auto;
+        flex-shrink: 0;
+        padding-inline: 4px; /* stay clear of the round "+" button */
     }
 
     .programmeBtn:hover {

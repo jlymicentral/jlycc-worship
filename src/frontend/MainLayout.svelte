@@ -17,6 +17,7 @@
     import UpdateNotice from "./components/main/UpdateNotice.svelte"
     import Preview from "./components/output/preview/Preview.svelte"
     import SettingsTabs from "./components/settings/SettingsTabs.svelte"
+    import ProgrammeWindow from "./components/show/ProgrammeWindow.svelte"
     import Projects from "./components/show/Projects.svelte"
     import Show from "./components/show/Show.svelte"
     import StageLayouts from "./components/stage/StageLayouts.svelte"
@@ -144,6 +145,8 @@
     {#if $showChangeProfileMenu && $activeProfile !== null}
         <ProfileChangerMenu />
     {/if}
+
+    <ProgrammeWindow />
 
     <ChatWidget />
     {#if $ai.enabled}

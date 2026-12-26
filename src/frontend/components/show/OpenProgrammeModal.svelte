@@ -109,7 +109,7 @@
     .backdrop {
         position: fixed;
         inset: 0;
-        z-index: 90;
+        z-index: 4000; /* over the programme window */
         display: flex;
         align-items: center;
         justify-content: center;
