@@ -233,37 +233,40 @@
     <SmartAction />
 {/if}
 
-<!-- capture-phase click only swallows the click that ends a drag; keyboard users use the inner button -->
-<!-- svelte-ignore a11y-click-events-have-key-events -->
-<div class="speech-widget {isOpen ? 'is-open' : 'is-closed'}" class:dragging style={isOpen ? "" : `right: ${orbPos.right}px; bottom: ${orbPos.bottom}px;`} on:pointerdown={onOrbPointerDown} on:click|capture={onOrbClickCapture}>
-    <AiRing {state} {audioLevel} borderRadius={isOpen ? "20px" : "50%"} opacity={state === "inactive" || isOpen ? 0.8 : 0.4} fill {wordConfirmTick} {wordConfirmDurationMs}>
-        {#if !isOpen}
-            <AiVisual {state} on:click={toggleExpand} />
-        {:else}
-            <div class="modal-view" transition:fade={{ duration: 100 }}>
-                <div class="card-header">
-                    <Tabs {tabs} bind:active={activeTab} />
+<!-- hidden unless asked for; the component stays mounted because it runs the listening session and the suggestion popup -->
+{#if $ai.showOrb || isOpen}
+    <!-- capture-phase click only swallows the click that ends a drag; keyboard users use the inner button -->
+    <!-- svelte-ignore a11y-click-events-have-key-events -->
+    <div class="speech-widget {isOpen ? 'is-open' : 'is-closed'}" class:dragging style={isOpen ? "" : `right: ${orbPos.right}px; bottom: ${orbPos.bottom}px;`} on:pointerdown={onOrbPointerDown} on:click|capture={onOrbClickCapture}>
+        <AiRing {state} {audioLevel} borderRadius={isOpen ? "20px" : "50%"} opacity={state === "inactive" || isOpen ? 0.8 : 0.4} fill {wordConfirmTick} {wordConfirmDurationMs}>
+            {#if !isOpen}
+                <AiVisual {state} on:click={toggleExpand} />
+            {:else}
+                <div class="modal-view" transition:fade={{ duration: 100 }}>
+                    <div class="card-header">
+                        <Tabs {tabs} bind:active={activeTab} />
 
-                    <div class="headerActions">
-                        {#if activeTab === "transcription"}
-                            <MaterialToggleSwitch label="" checked={isListening} disabled={state !== "inactive" && state !== "listening"} style="margin-right: 5px;" on:change={() => toggleListening()} small />
-                        {/if}
+                        <div class="headerActions">
+                            {#if activeTab === "transcription"}
+                                <MaterialToggleSwitch label="" checked={isListening} disabled={state !== "inactive" && state !== "listening"} style="margin-right: 5px;" on:change={() => toggleListening()} small />
+                            {/if}
 
-                        <MaterialButton icon="settings" title="menu.settings" style="padding: 10px;" on:click={openSettings} />
+                            <MaterialButton icon="settings" title="menu.settings" style="padding: 10px;" on:click={openSettings} />
 
-                        <MaterialButton class="popup-close" icon="close" iconSize={1.2} title="actions.close" style="padding: 8px;" on:click={toggleExpand} />
+                            <MaterialButton class="popup-close" icon="close" iconSize={1.2} title="actions.close" style="padding: 8px;" on:click={toggleExpand} />
+                        </div>
                     </div>
-                </div>
 
-                {#if activeTab === "transcription"}
-                    <AiTranscription {state} />
-                {:else if activeTab === "chat"}
-                    <AiChat />
-                {/if}
-            </div>
-        {/if}
-    </AiRing>
-</div>
+                    {#if activeTab === "transcription"}
+                        <AiTranscription {state} />
+                    {:else if activeTab === "chat"}
+                        <AiChat />
+                    {/if}
+                </div>
+            {/if}
+        </AiRing>
+    </div>
+{/if}
 
 <style>
     .backdrop {

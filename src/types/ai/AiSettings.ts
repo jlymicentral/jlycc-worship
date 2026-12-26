@@ -1,6 +1,7 @@
 export interface AiSettings {
     autopilotMode?: "suggest" | "auto"
     enabled?: boolean
+    showOrb?: boolean // floating AI button, off unless switched on
     stt?: SttSettings
     llm?: LlmSettings
 

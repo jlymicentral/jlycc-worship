@@ -66,6 +66,8 @@
 <MaterialToggleSwitch label={translateText("actions.enable_specific", null, ["settings.ai"])} checked={isEnabled} on:change={(e) => updateValue("enabled", e.detail)} />
 
 {#if isEnabled}
+    <MaterialToggleSwitch label="Show floating AI button" checked={!!$ai.showOrb} on:change={(e) => updateValue("showOrb", e.detail)} />
+
     <STTOptions />
 
     <AutoScriptureOptions />
