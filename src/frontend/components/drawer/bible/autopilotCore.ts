@@ -1,5 +1,6 @@
 // Autopilot brain: pure code, no stores, no DOM. Feeds on transcript lines, says what to show.
 // The Bible reference detector is passed in so this file also runs in plain node (replay script).
+import type { ListenLanguage } from "./listenDetector"
 
 export interface VerseHit {
     reference: string
@@ -232,9 +233,9 @@ export function createAutopilot(options: AutopilotOptions) {
 }
 
 // adapter for detectReferences() results
-export function toDetectFn(detectReferences: (text: string, o: { threshold: number; language: "en" | "tl" | "both" }) => { top: VerseHit | null; detected: boolean }, threshold = 0.65): DetectFn {
+export function toDetectFn(detectReferences: (text: string, o: { threshold: number; language: ListenLanguage }) => { top: VerseHit | null; detected: boolean }, threshold = 0.65, language: () => ListenLanguage = () => "both"): DetectFn {
     return (text) => {
-        const r = detectReferences(text, { threshold, language: "both" })
+        const r = detectReferences(text, { threshold, language: language() })
         return r.detected ? r.top : null
     }
 }

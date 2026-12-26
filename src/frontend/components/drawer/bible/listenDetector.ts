@@ -1,10 +1,27 @@
 // Pure zero-dependency Bible reference detector for live sermon audio transcripts.
 // Ported from My Worship src/core/books.js + src/core/listen-detector.js.
+import { SPANISH_COMPOUND_WORDS, SPANISH_HUNDRED_WORDS, SPANISH_TEEN_WORDS, SPANISH_TENS_WORDS, SPANISH_UNIT_WORDS } from "../../../ai/scripture/numberDictionary.ts"
+
+export type ListenLanguage = "en" | "tl" | "both" | "es" | "en-es"
+
+const isSpanish = (language: ListenLanguage) => language === "es" || language === "en-es"
+
+// language for the speech engine; undefined keeps the engine's own setting
+export function sttLanguage(language: ListenLanguage): "es" | "auto" | undefined {
+    if (language === "es") return "es"
+    return language === "en-es" ? "auto" : undefined
+}
+
+// live autopilot has always listened for English and Tagalog together
+export function detectionLanguage(language: ListenLanguage): ListenLanguage {
+    return isSpanish(language) ? language : "both"
+}
 
 export interface BibleBookEntry {
     name: string
     tl: string
     aliases: string[]
+    es: string[] // Spanish names, matched only when Spanish is selected
 }
 
 export interface DetectedReference {
@@ -31,72 +48,72 @@ export const DEFAULT_THRESHOLD = 0.65
 export const DEFAULT_DEDUPE_WINDOW_MS = 60 * 1000
 
 export const BOOKS: BibleBookEntry[] = [
-    { name: "Genesis", tl: "Genesis", aliases: ["gen", "ge", "gn", "henes"] },
-    { name: "Exodus", tl: "Exodo", aliases: ["exod", "exo", "ex", "exodo"] },
-    { name: "Leviticus", tl: "Levitico", aliases: ["lev", "le", "lv", "levitico", "lebitico"] },
-    { name: "Numbers", tl: "Mga Bilang", aliases: ["num", "nu", "nm", "nb", "mga bilang", "bilang"] },
-    { name: "Deuteronomy", tl: "Deuteronomio", aliases: ["deut", "deu", "dt", "deuteronomio"] },
-    { name: "Joshua", tl: "Josue", aliases: ["josh", "jos", "jsh", "josue"] },
-    { name: "Judges", tl: "Mga Hukom", aliases: ["judg", "jdg", "jg", "jdgs", "mga hukom", "hukom"] },
-    { name: "Ruth", tl: "Rut", aliases: ["ruth", "rth", "ru", "rut"] },
-    { name: "1 Samuel", tl: "1 Samuel", aliases: ["1 sam", "1sam", "1sa", "1 sm", "1sm", "1s"] },
-    { name: "2 Samuel", tl: "2 Samuel", aliases: ["2 sam", "2sam", "2sa", "2 sm", "2sm", "2s"] },
-    { name: "1 Kings", tl: "1 Mga Hari", aliases: ["1 kgs", "1kgs", "1ki", "1 ki", "1k", "1 mga hari", "1 hari"] },
-    { name: "2 Kings", tl: "2 Mga Hari", aliases: ["2 kgs", "2kgs", "2ki", "2 ki", "2k", "2 mga hari", "2 hari"] },
-    { name: "1 Chronicles", tl: "1 Mga Cronica", aliases: ["1 chr", "1chr", "1ch", "1 ch", "1chron", "1 mga cronica", "1 cronica"] },
-    { name: "2 Chronicles", tl: "2 Mga Cronica", aliases: ["2 chr", "2chr", "2ch", "2 ch", "2chron", "2 mga cronica", "2 cronica"] },
-    { name: "Ezra", tl: "Esdras", aliases: ["ezra", "ezr", "ez", "esdras"] },
-    { name: "Nehemiah", tl: "Nehemias", aliases: ["neh", "ne", "nehemias"] },
-    { name: "Esther", tl: "Ester", aliases: ["esth", "est", "es", "ester"] },
-    { name: "Job", tl: "Job", aliases: ["job", "jb"] },
-    { name: "Psalms", tl: "Mga Awit", aliases: ["psalm", "psalms", "psa", "ps", "pslm", "pss", "mga awit", "awit"] },
-    { name: "Proverbs", tl: "Mga Kawikaan", aliases: ["prov", "pro", "prv", "pr", "mga kawikaan", "kawikaan", "kaw"] },
-    { name: "Ecclesiastes", tl: "Eclesiastes", aliases: ["eccl", "ecc", "ec", "qoh", "eclesiastes", "mangangaral"] },
-    { name: "Song of Solomon", tl: "Awit ng mga Awit", aliases: ["song", "sos", "so", "cant", "song of songs", "awit ng mga awit", "awit ni salomon"] },
-    { name: "Isaiah", tl: "Isaias", aliases: ["isa", "is", "isaias"] },
-    { name: "Jeremiah", tl: "Jeremias", aliases: ["jer", "je", "jr", "jeremias"] },
-    { name: "Lamentations", tl: "Mga Panaghoy", aliases: ["lam", "la", "mga panaghoy", "panaghoy"] },
-    { name: "Ezekiel", tl: "Ezekiel", aliases: ["ezek", "eze", "ezk", "ezekiel"] },
-    { name: "Daniel", tl: "Daniel", aliases: ["dan", "da", "dn", "daniel"] },
-    { name: "Hosea", tl: "Oseas", aliases: ["hos", "ho", "oseas"] },
-    { name: "Joel", tl: "Joel", aliases: ["joel", "joe", "jl"] },
-    { name: "Amos", tl: "Amos", aliases: ["amos", "amo", "am"] },
-    { name: "Obadiah", tl: "Obadias", aliases: ["obad", "oba", "ob", "obadias"] },
-    { name: "Jonah", tl: "Jonas", aliases: ["jonah", "jon", "jnh", "jonas"] },
-    { name: "Micah", tl: "Mikas", aliases: ["mic", "mc", "mikas", "miqueas"] },
-    { name: "Nahum", tl: "Nahum", aliases: ["nah", "na", "nahum"] },
-    { name: "Habakkuk", tl: "Habacuc", aliases: ["hab", "hb", "habacuc", "habakuk"] },
-    { name: "Zephaniah", tl: "Sofonias", aliases: ["zeph", "zep", "zp", "sofonias"] },
-    { name: "Haggai", tl: "Ageo", aliases: ["hag", "hg", "ageo", "hagai"] },
-    { name: "Zechariah", tl: "Zacarias", aliases: ["zech", "zec", "zc", "zacarias"] },
-    { name: "Malachi", tl: "Malakias", aliases: ["mal", "ml", "malakias", "malaquias"] },
-    { name: "Matthew", tl: "Mateo", aliases: ["matt", "mat", "mt", "mateo"] },
-    { name: "Mark", tl: "Marcos", aliases: ["mark", "mrk", "mk", "mr", "marcos"] },
-    { name: "Luke", tl: "Lucas", aliases: ["luke", "luk", "lk", "lucas"] },
-    { name: "John", tl: "Juan", aliases: ["john", "jhn", "joh", "jn", "juan"] },
-    { name: "Acts", tl: "Mga Gawa", aliases: ["acts", "act", "ac", "mga gawa", "gawa"] },
-    { name: "Romans", tl: "Mga Taga-Roma", aliases: ["rom", "ro", "rm", "mga taga-roma", "taga-roma", "roma"] },
-    { name: "1 Corinthians", tl: "1 Mga Taga-Corinto", aliases: ["1 cor", "1cor", "1co", "1 co", "1 corinto", "1corinto", "1 mga taga-corinto", "1 taga-corinto"] },
-    { name: "2 Corinthians", tl: "2 Mga Taga-Corinto", aliases: ["2 cor", "2cor", "2co", "2 co", "2 corinto", "2corinto", "2 mga taga-corinto", "2 taga-corinto"] },
-    { name: "Galatians", tl: "Mga Taga-Galacia", aliases: ["gal", "ga", "mga taga-galacia", "taga-galacia", "galacia"] },
-    { name: "Ephesians", tl: "Mga Taga-Efeso", aliases: ["eph", "ephes", "ep", "mga taga-efeso", "taga-efeso", "efeso"] },
-    { name: "Philippians", tl: "Mga Taga-Filipos", aliases: ["phil", "php", "pp", "mga taga-filipos", "taga-filipos", "filipos"] },
-    { name: "Colossians", tl: "Mga Taga-Colosas", aliases: ["col", "co", "mga taga-colosas", "taga-colosas", "colosas"] },
-    { name: "1 Thessalonians", tl: "1 Mga Taga-Tesalonica", aliases: ["1 thess", "1thess", "1 thes", "1thes", "1th", "1 th", "1 tesalonica", "1 mga taga-tesalonica", "1 taga-tesalonica"] },
-    { name: "2 Thessalonians", tl: "2 Mga Taga-Tesalonica", aliases: ["2 thess", "2thess", "2 thes", "2thes", "2th", "2 th", "2 tesalonica", "2 mga taga-tesalonica", "2 taga-tesalonica"] },
-    { name: "1 Timothy", tl: "1 Timoteo", aliases: ["1 tim", "1tim", "1ti", "1 ti", "1 timoteo", "1timoteo"] },
-    { name: "2 Timothy", tl: "2 Timoteo", aliases: ["2 tim", "2tim", "2ti", "2 ti", "2 timoteo", "2timoteo"] },
-    { name: "Titus", tl: "Tito", aliases: ["tit", "ti", "tito"] },
-    { name: "Philemon", tl: "Filemon", aliases: ["phlm", "phm", "pm", "filemon"] },
-    { name: "Hebrews", tl: "Mga Hebreo", aliases: ["heb", "he", "mga hebreo", "hebreo"] },
-    { name: "James", tl: "Santiago", aliases: ["jas", "jm", "santiago", "sant"] },
-    { name: "1 Peter", tl: "1 Pedro", aliases: ["1 pet", "1pet", "1pe", "1 pe", "1pt", "1p", "1 pedro", "1pedro"] },
-    { name: "2 Peter", tl: "2 Pedro", aliases: ["2 pet", "2pet", "2pe", "2 pe", "2pt", "2p", "2 pedro", "2pedro"] },
-    { name: "1 John", tl: "1 Juan", aliases: ["1 john", "1john", "1 jn", "1jn", "1 jhn", "1jhn", "1 juan", "1juan"] },
-    { name: "2 John", tl: "2 Juan", aliases: ["2 john", "2john", "2 jn", "2jn", "2 jhn", "2jhn", "2 juan", "2juan"] },
-    { name: "3 John", tl: "3 Juan", aliases: ["3 john", "3john", "3 jn", "3jn", "3 jhn", "3jhn", "3 juan", "3juan"] },
-    { name: "Jude", tl: "Judas", aliases: ["jude", "jud", "jd", "judas"] },
-    { name: "Revelation", tl: "Pahayag", aliases: ["rev", "re", "apoc", "pahayag", "apocalipsis"] }
+    { name: "Genesis", tl: "Genesis", aliases: ["gen", "ge", "gn", "henes"], es: ["génesis"] },
+    { name: "Exodus", tl: "Exodo", aliases: ["exod", "exo", "ex", "exodo"], es: ["éxodo"] },
+    { name: "Leviticus", tl: "Levitico", aliases: ["lev", "le", "lv", "levitico", "lebitico"], es: ["levítico"] },
+    { name: "Numbers", tl: "Mga Bilang", aliases: ["num", "nu", "nm", "nb", "mga bilang", "bilang"], es: ["números"] },
+    { name: "Deuteronomy", tl: "Deuteronomio", aliases: ["deut", "deu", "dt", "deuteronomio"], es: ["deuteronomio"] },
+    { name: "Joshua", tl: "Josue", aliases: ["josh", "jos", "jsh", "josue"], es: ["josué"] },
+    { name: "Judges", tl: "Mga Hukom", aliases: ["judg", "jdg", "jg", "jdgs", "mga hukom", "hukom"], es: ["jueces"] },
+    { name: "Ruth", tl: "Rut", aliases: ["ruth", "rth", "ru", "rut"], es: ["rut"] },
+    { name: "1 Samuel", tl: "1 Samuel", aliases: ["1 sam", "1sam", "1sa", "1 sm", "1sm", "1s"], es: ["1 samuel"] },
+    { name: "2 Samuel", tl: "2 Samuel", aliases: ["2 sam", "2sam", "2sa", "2 sm", "2sm", "2s"], es: ["2 samuel"] },
+    { name: "1 Kings", tl: "1 Mga Hari", aliases: ["1 kgs", "1kgs", "1ki", "1 ki", "1k", "1 mga hari", "1 hari"], es: ["1 reyes"] },
+    { name: "2 Kings", tl: "2 Mga Hari", aliases: ["2 kgs", "2kgs", "2ki", "2 ki", "2k", "2 mga hari", "2 hari"], es: ["2 reyes"] },
+    { name: "1 Chronicles", tl: "1 Mga Cronica", aliases: ["1 chr", "1chr", "1ch", "1 ch", "1chron", "1 mga cronica", "1 cronica"], es: ["1 crónicas"] },
+    { name: "2 Chronicles", tl: "2 Mga Cronica", aliases: ["2 chr", "2chr", "2ch", "2 ch", "2chron", "2 mga cronica", "2 cronica"], es: ["2 crónicas"] },
+    { name: "Ezra", tl: "Esdras", aliases: ["ezra", "ezr", "ez", "esdras"], es: ["esdras"] },
+    { name: "Nehemiah", tl: "Nehemias", aliases: ["neh", "ne", "nehemias"], es: ["nehemías"] },
+    { name: "Esther", tl: "Ester", aliases: ["esth", "est", "es", "ester"], es: ["ester"] },
+    { name: "Job", tl: "Job", aliases: ["job", "jb"], es: ["job"] },
+    { name: "Psalms", tl: "Mga Awit", aliases: ["psalm", "psalms", "psa", "ps", "pslm", "pss", "mga awit", "awit"], es: ["salmos", "salmo"] },
+    { name: "Proverbs", tl: "Mga Kawikaan", aliases: ["prov", "pro", "prv", "pr", "mga kawikaan", "kawikaan", "kaw"], es: ["proverbios"] },
+    { name: "Ecclesiastes", tl: "Eclesiastes", aliases: ["eccl", "ecc", "ec", "qoh", "eclesiastes", "mangangaral"], es: ["eclesiastés"] },
+    { name: "Song of Solomon", tl: "Awit ng mga Awit", aliases: ["song", "sos", "so", "cant", "song of songs", "awit ng mga awit", "awit ni salomon"], es: ["cantares", "cantar de los cantares"] },
+    { name: "Isaiah", tl: "Isaias", aliases: ["isa", "is", "isaias"], es: ["isaías"] },
+    { name: "Jeremiah", tl: "Jeremias", aliases: ["jer", "je", "jr", "jeremias"], es: ["jeremías"] },
+    { name: "Lamentations", tl: "Mga Panaghoy", aliases: ["lam", "la", "mga panaghoy", "panaghoy"], es: ["lamentaciones"] },
+    { name: "Ezekiel", tl: "Ezekiel", aliases: ["ezek", "eze", "ezk", "ezekiel"], es: ["ezequiel"] },
+    { name: "Daniel", tl: "Daniel", aliases: ["dan", "da", "dn", "daniel"], es: ["daniel"] },
+    { name: "Hosea", tl: "Oseas", aliases: ["hos", "ho", "oseas"], es: ["oseas"] },
+    { name: "Joel", tl: "Joel", aliases: ["joel", "joe", "jl"], es: ["joel"] },
+    { name: "Amos", tl: "Amos", aliases: ["amos", "amo", "am"], es: ["amós"] },
+    { name: "Obadiah", tl: "Obadias", aliases: ["obad", "oba", "ob", "obadias"], es: ["abdías"] },
+    { name: "Jonah", tl: "Jonas", aliases: ["jonah", "jon", "jnh", "jonas"], es: ["jonás"] },
+    { name: "Micah", tl: "Mikas", aliases: ["mic", "mc", "mikas", "miqueas"], es: ["miqueas"] },
+    { name: "Nahum", tl: "Nahum", aliases: ["nah", "na", "nahum"], es: ["nahúm"] },
+    { name: "Habakkuk", tl: "Habacuc", aliases: ["hab", "hb", "habacuc", "habakuk"], es: ["habacuc"] },
+    { name: "Zephaniah", tl: "Sofonias", aliases: ["zeph", "zep", "zp", "sofonias"], es: ["sofonías"] },
+    { name: "Haggai", tl: "Ageo", aliases: ["hag", "hg", "ageo", "hagai"], es: ["hageo", "ageo"] },
+    { name: "Zechariah", tl: "Zacarias", aliases: ["zech", "zec", "zc", "zacarias"], es: ["zacarías"] },
+    { name: "Malachi", tl: "Malakias", aliases: ["mal", "ml", "malakias", "malaquias"], es: ["malaquías"] },
+    { name: "Matthew", tl: "Mateo", aliases: ["matt", "mat", "mt", "mateo"], es: ["mateo"] },
+    { name: "Mark", tl: "Marcos", aliases: ["mark", "mrk", "mk", "mr", "marcos"], es: ["marcos"] },
+    { name: "Luke", tl: "Lucas", aliases: ["luke", "luk", "lk", "lucas"], es: ["lucas"] },
+    { name: "John", tl: "Juan", aliases: ["john", "jhn", "joh", "jn", "juan"], es: ["juan"] },
+    { name: "Acts", tl: "Mga Gawa", aliases: ["acts", "act", "ac", "mga gawa", "gawa"], es: ["hechos", "hechos de los apóstoles"] },
+    { name: "Romans", tl: "Mga Taga-Roma", aliases: ["rom", "ro", "rm", "mga taga-roma", "taga-roma", "roma"], es: ["romanos"] },
+    { name: "1 Corinthians", tl: "1 Mga Taga-Corinto", aliases: ["1 cor", "1cor", "1co", "1 co", "1 corinto", "1corinto", "1 mga taga-corinto", "1 taga-corinto"], es: ["1 corintios"] },
+    { name: "2 Corinthians", tl: "2 Mga Taga-Corinto", aliases: ["2 cor", "2cor", "2co", "2 co", "2 corinto", "2corinto", "2 mga taga-corinto", "2 taga-corinto"], es: ["2 corintios"] },
+    { name: "Galatians", tl: "Mga Taga-Galacia", aliases: ["gal", "ga", "mga taga-galacia", "taga-galacia", "galacia"], es: ["gálatas"] },
+    { name: "Ephesians", tl: "Mga Taga-Efeso", aliases: ["eph", "ephes", "ep", "mga taga-efeso", "taga-efeso", "efeso"], es: ["efesios"] },
+    { name: "Philippians", tl: "Mga Taga-Filipos", aliases: ["phil", "php", "pp", "mga taga-filipos", "taga-filipos", "filipos"], es: ["filipenses"] },
+    { name: "Colossians", tl: "Mga Taga-Colosas", aliases: ["col", "co", "mga taga-colosas", "taga-colosas", "colosas"], es: ["colosenses"] },
+    { name: "1 Thessalonians", tl: "1 Mga Taga-Tesalonica", aliases: ["1 thess", "1thess", "1 thes", "1thes", "1th", "1 th", "1 tesalonica", "1 mga taga-tesalonica", "1 taga-tesalonica"], es: ["1 tesalonicenses"] },
+    { name: "2 Thessalonians", tl: "2 Mga Taga-Tesalonica", aliases: ["2 thess", "2thess", "2 thes", "2thes", "2th", "2 th", "2 tesalonica", "2 mga taga-tesalonica", "2 taga-tesalonica"], es: ["2 tesalonicenses"] },
+    { name: "1 Timothy", tl: "1 Timoteo", aliases: ["1 tim", "1tim", "1ti", "1 ti", "1 timoteo", "1timoteo"], es: ["1 timoteo"] },
+    { name: "2 Timothy", tl: "2 Timoteo", aliases: ["2 tim", "2tim", "2ti", "2 ti", "2 timoteo", "2timoteo"], es: ["2 timoteo"] },
+    { name: "Titus", tl: "Tito", aliases: ["tit", "ti", "tito"], es: ["tito"] },
+    { name: "Philemon", tl: "Filemon", aliases: ["phlm", "phm", "pm", "filemon"], es: ["filemón"] },
+    { name: "Hebrews", tl: "Mga Hebreo", aliases: ["heb", "he", "mga hebreo", "hebreo"], es: ["hebreos"] },
+    { name: "James", tl: "Santiago", aliases: ["jas", "jm", "santiago", "sant"], es: ["santiago"] },
+    { name: "1 Peter", tl: "1 Pedro", aliases: ["1 pet", "1pet", "1pe", "1 pe", "1pt", "1p", "1 pedro", "1pedro"], es: ["1 pedro"] },
+    { name: "2 Peter", tl: "2 Pedro", aliases: ["2 pet", "2pet", "2pe", "2 pe", "2pt", "2p", "2 pedro", "2pedro"], es: ["2 pedro"] },
+    { name: "1 John", tl: "1 Juan", aliases: ["1 john", "1john", "1 jn", "1jn", "1 jhn", "1jhn", "1 juan", "1juan"], es: ["1 juan"] },
+    { name: "2 John", tl: "2 Juan", aliases: ["2 john", "2john", "2 jn", "2jn", "2 jhn", "2jhn", "2 juan", "2juan"], es: ["2 juan"] },
+    { name: "3 John", tl: "3 Juan", aliases: ["3 john", "3john", "3 jn", "3jn", "3 jhn", "3jhn", "3 juan", "3juan"], es: ["3 juan"] },
+    { name: "Jude", tl: "Judas", aliases: ["jude", "jud", "jd", "judas"], es: ["judas"] },
+    { name: "Revelation", tl: "Pahayag", aliases: ["rev", "re", "apoc", "pahayag", "apocalipsis"], es: ["apocalipsis", "revelación"] }
 ]
 
 export function normalizeBookKey(raw: unknown): string {
@@ -195,6 +212,36 @@ const BOOK_PHRASES = (() => {
         .map(([phrase, bookIndex]) => ({ phrase, bookIndex }))
 })()
 
+const stripAccents = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "")
+
+const SPANISH_PHRASES = (() => {
+    const map = new Map(BOOK_PHRASES.map((b) => [b.phrase, b.bookIndex]))
+    BOOKS.forEach((book, index) => book.es.forEach((name) => map.set(stripAccents(name), index)))
+    return Array.from(map.entries())
+        .sort((a, b) => b[0].length - a[0].length)
+        .map(([phrase, bookIndex]) => ({ phrase, bookIndex }))
+})()
+
+const unaccented = (words: Record<string, number>) => new Map(Object.entries(words).map(([word, value]) => [stripAccents(word), value]))
+const ES_SMALL = unaccented({ ...SPANISH_UNIT_WORDS, ...SPANISH_TEEN_WORDS, ...SPANISH_COMPOUND_WORDS })
+const ES_TENS = unaccented(SPANISH_TENS_WORDS)
+const ES_HUNDREDS = unaccented(SPANISH_HUNDRED_WORDS)
+const ES_RANGE_WORDS = new Set(["a", "al", "hasta"])
+
+// "primera de Corintios", "segundo libro de los Reyes", "1 a los Corintios" -> "1 corintios"
+const ES_NUMBERED_STEMS = [...new Set(BOOKS.flatMap((b) => b.es).filter((n) => /^\d /.test(n)).map((n) => stripAccents(n.slice(2))))].join("|")
+const ES_ORDINAL = new RegExp(`\\b(primer[oa]?|segund[oa]|tercer[oa]?|[123])\\s+(?:(?:libro|carta|epistola)\\s+)?(?:(?:de|del|a)\\s+)?(?:los\\s+)?(?=(?:${ES_NUMBERED_STEMS})\\b)`, "g")
+
+function normalizeSpanish(norm: string): string {
+    return norm
+        .replace(/[¿¡]/g, "")
+        .replace(ES_ORDINAL, (_, n: string) => `${n.startsWith("p") ? "1" : n.startsWith("s") ? "2" : n.startsWith("t") ? "3" : n} `)
+        .replace(/\b(?:(?:en|y) )?(?:el|del|los) (?=(?:capitulo|versiculos?|verso)\b)/g, "")
+        .replace(/\b(versiculos?) del\b/g, "$1")
+}
+
+const ES_CUE_PATTERNS: RegExp[] = [/\bvamos\s+a\b/, /\babr(?:an|amos|e)\s+(?:(?:sus|la|tu)\s+biblias?\s+)?en\b/, /\b(?:leamos|busquen)\b/]
+
 const EN_ONES: Record<string, number> = {
     zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5,
     six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
@@ -228,7 +275,8 @@ const CHAPTER_WORDS = new Set(["chapter", "chap", "ch", "kabanata", "kapitulo", 
 const VERSE_WORDS = new Set(["verse", "verses", "v", "vv", "vs", "talata", "bersikulo", "berso"])
 const RANGE_WORDS = new Set(["to", "through", "thru", "hanggang", "until"])
 
-export function hasCuePhrase(text: string): boolean {
+export function hasCuePhrase(text: string, language: ListenLanguage = "both"): boolean {
+    if (isSpanish(language) && ES_CUE_PATTERNS.some((re) => re.test(text.toLowerCase()))) return true
     return CUE_PATTERNS.some((re) => re.test(text))
 }
 
@@ -257,14 +305,14 @@ function normalizeOrdinals(tokens: string[]): string[] {
     return out
 }
 
-function parseNumberAt(tokens: string[], idx: number, lang: "en" | "tl" | "both" = "both"): { value: number; length: number } | null {
+function parseNumberAt(tokens: string[], idx: number, lang: ListenLanguage = "both"): { value: number; length: number } | null {
     if (idx >= tokens.length) return null
     const tok = tokens[idx]
 
     if (/^\d{1,3}$/.test(tok)) return { value: Number.parseInt(tok, 10), length: 1 }
 
-    const allowEn = lang === "en" || lang === "both"
-    const allowTl = lang === "tl" || lang === "both"
+    const allowEn = lang === "en" || lang === "both" || lang === "en-es"
+    const allowTl = lang === "tl" || lang === "both" || lang === "en-es" // en-es is the default: keeps Tagalog
 
     if (allowEn) {
         if (tok === "hundred") return { value: 100, length: 1 }
@@ -328,7 +376,23 @@ function parseNumberAt(tokens: string[], idx: number, lang: "en" | "tl" | "both"
         }
     }
 
-    return null
+    return isSpanish(lang) ? parseSpanishNumberAt(tokens, idx) : null
+}
+
+function parseSpanishNumberAt(tokens: string[], idx: number): { value: number; length: number } | null {
+    const tok = tokens[idx]
+    const hundred = ES_HUNDREDS.get(tok)
+    if (hundred !== undefined) {
+        const tail = idx + 1 < tokens.length ? parseSpanishNumberAt(tokens, idx + 1) : null
+        return tail && tail.value < 100 ? { value: hundred + tail.value, length: 1 + tail.length } : { value: hundred, length: 1 }
+    }
+    const tens = ES_TENS.get(tok)
+    if (tens !== undefined) {
+        const unit = tokens[idx + 1] === "y" ? ES_SMALL.get(tokens[idx + 2]) : undefined
+        return unit !== undefined && unit < 10 ? { value: tens + unit, length: 3 } : { value: tens, length: 1 }
+    }
+    const small = ES_SMALL.get(tok)
+    return small === undefined ? null : { value: small, length: 1 }
 }
 
 export function buildRefKey(ref: { bookIndex: number; chapter: number; startVerse: number; endVerse: number | null }): string {
@@ -373,7 +437,7 @@ export function detectReferences(
     transcript: string,
     options: {
         threshold?: number
-        language?: "en" | "tl" | "both"
+        language?: ListenLanguage
         validator?: (ref: { bookIndex: number; chapter: number; startVerse: number; endVerse: number | null }) => boolean
     } = {}
 ): DetectResult {
@@ -382,8 +446,12 @@ export function detectReferences(
     const language = options.language ?? "both"
     if (!raw) return { detected: false, transcript: raw, candidates: [], top: null }
 
-    const cue = hasCuePhrase(raw)
-    const norm = normalizeTranscript(raw)
+    const spanish = isSpanish(language)
+    const text = spanish ? stripAccents(raw) : raw
+    const cue = hasCuePhrase(text, language)
+    const norm = spanish ? normalizeSpanish(normalizeTranscript(text)) : normalizeTranscript(text)
+    const phrases = spanish ? SPANISH_PHRASES : BOOK_PHRASES
+    const isRange = (token: string) => RANGE_WORDS.has(token) || (spanish && ES_RANGE_WORDS.has(token))
     if (!norm) return { detected: false, transcript: raw, candidates: [], top: null }
 
     const tokens = normalizeOrdinals(norm.split(" ").filter(Boolean))
@@ -392,7 +460,7 @@ export function detectReferences(
 
     for (let i = 0; i < tokens.length; i += 1) {
         let matchedBook: { bookIndex: number; length: number; phrase: string } | null = null
-        for (const bp of BOOK_PHRASES) {
+        for (const bp of phrases) {
             const bpTokens = bp.phrase.split(" ")
             if (i + bpTokens.length > tokens.length) continue
             let ok = true
@@ -419,7 +487,7 @@ export function detectReferences(
             const startVerse = Number.parseInt(colonMatch[2], 10)
             let endVerse = colonMatch[3] ? Number.parseInt(colonMatch[3], 10) : startVerse
             const confidence = cue ? 0.96 : 0.88
-            if (pos + 1 < tokens.length && RANGE_WORDS.has(tokens[pos + 1])) {
+            if (pos + 1 < tokens.length && isRange(tokens[pos + 1])) {
                 const endTok = parseNumberAt(tokens, pos + 2, language)
                 if (endTok && endTok.value >= startVerse) {
                     endVerse = endTok.value
@@ -437,7 +505,7 @@ export function detectReferences(
 
         // Case 2: optional chapter word
         let hadChapterWord = false
-        if (CHAPTER_WORDS.has(tokens[pos])) {
+        if (CHAPTER_WORDS.has(tokens[pos]) || (spanish && tokens[pos] === "capitulo")) {
             hadChapterWord = true
             pos += 1
         }
@@ -448,7 +516,7 @@ export function detectReferences(
         pos += chParsed.length
 
         let hadVerseWord = false
-        if (pos < tokens.length && VERSE_WORDS.has(tokens[pos])) {
+        if (pos < tokens.length && (VERSE_WORDS.has(tokens[pos]) || (spanish && /^(versiculos?|verso)$/.test(tokens[pos])))) {
             hadVerseWord = true
             pos += 1
         }
@@ -467,7 +535,7 @@ export function detectReferences(
                     startVerse = vParsed.value
                     endVerse = startVerse
                     pos += vParsed.length
-                    if (pos < tokens.length && RANGE_WORDS.has(tokens[pos])) {
+                    if (pos < tokens.length && isRange(tokens[pos])) {
                         const vEnd = parseNumberAt(tokens, pos + 1, language)
                         if (vEnd && vEnd.value >= startVerse) {
                             endVerse = vEnd.value

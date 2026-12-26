@@ -1,11 +1,11 @@
 import { get, writable } from "svelte/store"
-import { DEFAULT_DEDUPE_WINDOW_MS, detectReferences, type DetectedReference } from "./listenDetector"
+import { DEFAULT_DEDUPE_WINDOW_MS, detectReferences, type DetectedReference, type ListenLanguage } from "./listenDetector"
 
 export interface ListenConfig {
     enabled: boolean
     alwaysAsk: boolean // default ON (never auto-displays to Live)
     autoPreview: boolean // optional auto-send to Preview (default OFF)
-    language: "en" | "tl" | "both"
+    language: ListenLanguage
     threshold: number
     modelId: "tiny" | "base" | "small"
     micDeviceId: string
@@ -20,13 +20,17 @@ export interface ListenState {
     status: string
 }
 
+const LANGUAGE_KEY = "listenLanguage"
+const LANGUAGES: ListenLanguage[] = ["en", "tl", "both", "es", "en-es"]
+const savedLanguage = globalThis.localStorage?.getItem?.(LANGUAGE_KEY) as ListenLanguage
+
 const DEFAULT_STATE: ListenState = {
     panelOpen: false,
     config: {
         enabled: false,
         alwaysAsk: true,
         autoPreview: false,
-        language: "both",
+        language: LANGUAGES.includes(savedLanguage) ? savedLanguage : "en-es",
         threshold: 0.65,
         modelId: "base",
         micDeviceId: ""
@@ -42,6 +46,7 @@ export const listenStore = writable<ListenState>(DEFAULT_STATE)
 const lastSeenByKey = new Map<string, number>()
 
 export function updateListenConfig(patch: Partial<ListenConfig>) {
+    if (patch.language) globalThis.localStorage?.setItem?.(LANGUAGE_KEY, patch.language)
     listenStore.update((s) => ({
         ...s,
         config: {

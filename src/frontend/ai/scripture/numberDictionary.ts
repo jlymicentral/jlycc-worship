@@ -1,5 +1,68 @@
 // Spoken number dictionaries for primary languages: English, French, Spanish, German, Portuguese, Italian, Dutch, Norwegian
 
+export const SPANISH_UNIT_WORDS: Record<string, number> = {
+    uno: 1,
+    una: 1,
+    dos: 2,
+    tres: 3,
+    cuatro: 4,
+    cinco: 5,
+    seis: 6,
+    siete: 7,
+    ocho: 8,
+    nueve: 9
+}
+
+export const SPANISH_TEEN_WORDS: Record<string, number> = {
+    diez: 10,
+    once: 11,
+    doce: 12,
+    trece: 13,
+    catorce: 14,
+    quince: 15,
+    dieciséis: 16,
+    diecisiete: 17,
+    dieciocho: 18,
+    diecinueve: 19
+}
+
+export const SPANISH_TENS_WORDS: Record<string, number> = {
+    veinte: 20,
+    treinta: 30,
+    cuarenta: 40,
+    cincuenta: 50,
+    sesenta: 60,
+    setenta: 70,
+    ochenta: 80,
+    noventa: 90
+}
+
+export const SPANISH_COMPOUND_WORDS: Record<string, number> = {
+    veintiuno: 21,
+    veintiuna: 21,
+    veintidós: 22,
+    veintitrés: 23,
+    veinticuatro: 24,
+    veinticinco: 25,
+    veintiséis: 26,
+    veintisiete: 27,
+    veintiocho: 28,
+    veintinueve: 29
+}
+
+export const SPANISH_HUNDRED_WORDS: Record<string, number> = {
+    cien: 100,
+    ciento: 100,
+    doscientos: 200,
+    trescientos: 300,
+    cuatrocientos: 400,
+    quinientos: 500,
+    seiscientos: 600,
+    setecientos: 700,
+    ochocientos: 800,
+    novecientos: 900
+}
+
 export const UNIT_WORDS: Record<string, number> = {
     // English
     one: 1,
@@ -24,16 +87,7 @@ export const UNIT_WORDS: Record<string, number> = {
     neuf: 9,
 
     // Spanish
-    uno: 1,
-    una: 1,
-    dos: 2,
-    tres: 3,
-    cuatro: 4,
-    cinco: 5,
-    seis: 6,
-    siete: 7,
-    ocho: 8,
-    nueve: 9,
+    ...SPANISH_UNIT_WORDS,
 
     // German
     eins: 1,
@@ -113,16 +167,7 @@ export const TEEN_WORDS: Record<string, number> = {
     "dix neuf": 19,
 
     // Spanish
-    diez: 10,
-    once: 11,
-    doce: 12,
-    trece: 13,
-    catorce: 14,
-    quince: 15,
-    dieciséis: 16,
-    diecisiete: 17,
-    dieciocho: 18,
-    diecinueve: 19,
+    ...SPANISH_TEEN_WORDS,
 
     // German
     zehn: 10,
@@ -206,14 +251,7 @@ export const TENS_WORDS: Record<string, number> = {
     "quatre vingt dix": 90,
 
     // Spanish
-    veinte: 20,
-    treinta: 30,
-    cuarenta: 40,
-    cincuenta: 50,
-    sesenta: 60,
-    setenta: 70,
-    ochenta: 80,
-    noventa: 90,
+    ...SPANISH_TENS_WORDS,
 
     // German
     zwanzig: 20,
@@ -416,16 +454,7 @@ export const SPECIAL_COMPLEX_NUMBERS: Record<string, number> = {
     "quatre vingt dix neuf": 99,
 
     // Spanish 21-29
-    veintiuno: 21,
-    veintiuna: 21,
-    veintidós: 22,
-    veintitrés: 23,
-    veinticuatro: 24,
-    veinticinco: 25,
-    veintiséis: 26,
-    veintisiete: 27,
-    veintiocho: 28,
-    veintinueve: 29,
+    ...SPANISH_COMPOUND_WORDS,
 
     // Italian common contractions
     ventuno: 21,
@@ -444,16 +473,7 @@ export const HUNDREDS_WORDS: Record<string, number> = {
     cents: 100,
 
     // Spanish
-    cien: 100,
-    ciento: 100,
-    doscientos: 200,
-    trescientos: 300,
-    cuatrocientos: 400,
-    quinientos: 500,
-    seiscientos: 600,
-    setecientos: 700,
-    ochocientos: 800,
-    novecientos: 900,
+    ...SPANISH_HUNDRED_WORDS,
 
     // German
     hundert: 100,

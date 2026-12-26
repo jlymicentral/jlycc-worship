@@ -8,7 +8,8 @@ import { ai, outputs, shows, showsCache } from "../../../stores"
 import { newToast } from "../../../utils/common"
 import { createAutopilot, toDetectFn, type AutopilotEvent, type SongInput } from "./autopilotCore"
 import { bibleFastAllVerses, bibleFastEnter, bibleFastStep, bibleFastSync, bibleFastVersion } from "./bibleFast"
-import { detectReferences } from "./listenDetector"
+import { detectionLanguage, detectReferences } from "./listenDetector"
+import { listenStore } from "./listenStore"
 import { createQuoteIndex, createVoice, type VoiceHit } from "./voice"
 
 // Autopilot runtime: listens to transcript lines, decides with the pure brain, and either suggests or acts.
@@ -43,7 +44,8 @@ export const autopilotPanelOpen = writable(false)
 
 // the brain follows songs; verses and commands come from the voice module, which joins the streamed words
 const brain = createAutopilot({ detect: () => null })
-const voice = createVoice({ detect: toDetectFn(detectReferences) })
+const liveDetect = toDetectFn(detectReferences, undefined, () => detectionLanguage(get(listenStore).config.language))
+const voice = createVoice({ detect: liveDetect })
 let held: ReturnType<typeof setTimeout> | null = null
 let heldMs = 0
 let quotesFor = ""
@@ -280,7 +282,7 @@ export function undoLogEntry(id: number) {
 // replay recorded lines through a separate brain, nothing is shown: lines are {s, t}
 let replayBrain: ReturnType<typeof createAutopilot> | null = null
 export function autopilotReplay(lines: { s: number; t: string }[], options: { start?: boolean } = {}) {
-    if (!replayBrain || options.start) replayBrain = createAutopilot({ detect: toDetectFn(detectReferences) })
+    if (!replayBrain || options.start) replayBrain = createAutopilot({ detect: liveDetect })
     const out: { at: number; kind: string; label: string }[] = []
     for (const l of lines) {
         for (const e of replayBrain.ingest(String(l.t ?? ""), Number(l.s) || 0)) {

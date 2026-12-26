@@ -2,6 +2,9 @@
     import { onMount } from "svelte"
     import { Main } from "../../../../types/IPC/Main"
     import { requestMain } from "../../../IPC/main"
+    import { SpeechToText } from "../../../ai/stt/stt"
+    import { aiSttStatus } from "../../../stores"
+    import { sttLanguage, type ListenLanguage } from "./listenDetector"
     import { WHISPER_MODELS } from "./listenModels"
     import { ingestTranscript, listenStore, toggleListenPanel, updateListenConfig } from "./listenStore"
 
@@ -45,8 +48,10 @@
     }
 
     function onLanguageChange(e: Event) {
-        const val = (e.currentTarget as HTMLSelectElement).value as "en" | "tl" | "both"
+        const val = (e.currentTarget as HTMLSelectElement).value as ListenLanguage
+        const changed = sttLanguage(val) !== sttLanguage(cfg.language)
         updateListenConfig({ language: val })
+        if (changed && $aiSttStatus.state === "listening") SpeechToText.restartEngine()
     }
 
     function onModelChange(e: Event) {
@@ -113,6 +118,8 @@
                     <option value="both">English + Tagalog (Taglish)</option>
                     <option value="en">English only</option>
                     <option value="tl">Tagalog only</option>
+                    <option value="es">Spanish only</option>
+                    <option value="en-es">English + Spanish</option>
                 </select>
             </label>
         </div>

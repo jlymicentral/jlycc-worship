@@ -71,9 +71,9 @@ export function createQuoteIndex(verses: QuoteVerse[]) {
     }
 }
 
-const NUMBERISH = /^(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|[a-z]+ty|hundred|and|to|through|verse|verses|chapter|isa|dalawa|tatlo|apat|lima|anim|pito|walo|siyam|sampu|at|talata|kabanata|hanggang)$/
+const NUMBERISH = /^(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|[a-z]+ty|hundred|and|to|through|verse|verses|chapter|isa|dalawa|tatlo|apat|lima|anim|pito|walo|siyam|sampu|at|talata|kabanata|hanggang|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci[a-zé]+|veinti[a-zóé]+|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|y|al|hasta|vers[ií]culos?|cap[ií]tulo)$/
 // "verse twenty" may still become "twenty eight": such an ending has to wait
-const OPEN_END = /^(20|30|40|50|60|70|80|90|100|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|and|to|through|dalawampu|tatlumpu|apatnapu|limampu|hanggang|at)$/
+const OPEN_END = /^(20|30|40|50|60|70|80|90|100|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|and|to|through|dalawampu|tatlumpu|apatnapu|limampu|hanggang|at|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|ciento|y|al|hasta)$/
 
 // "ver": the engine commits the first half of "verse" about 0.3 s before the rest
 // "seven" arrives a moment before "teen"
@@ -82,7 +82,7 @@ const CAN_GROW = /^(four|six|seven|eight|nine)$/
 const NUMBERED = /\b(one|two|three) (?=(corinthians|peter|timothy|thessalonians|samuel|kings|chronicles|pedro|corinto|timoteo)\b)/g
 const NUMBERED_JOHN = /\b(one|two|three) (?=(john|juan)\b)/g
 // "thirteen one thirteen" is how "thirteen verse thirteen" can come out
-const VERSE_WORD = /\b(verses?|ver|talata|bersikulo)\b/
+const VERSE_WORD = /\b(verses?|ver|talata|bersikulo|vers[ií]culos?|cap[ií]tulo)(?![\p{L}])/u
 // a teen is often a misheard "twenty ...", whose unit lands a moment later
 const TEEN = /^(ten|eleven|twelve|(thir|four|fif|six|seven|eigh|nine)teen)$/
 const UNIT = "one|two|three|four|five|six|seven|eight|nine"
@@ -95,7 +95,7 @@ const TWO_VERSES = /\b(verse|ver se)\b.*\b(verse|ver se)\b/
 // books whose name is also an everyday word: without "chapter" or "verse" they must be said on their own
 const EVERYDAY = /^(Job|Mark|Acts|Numbers|Judges|Song of Solomon|John) /
 const REF_WORD = /\b(chapter|kabanata|verses?|ver|talata|bersikulo)\b/
-const LEAD_IN = /^((ok|okay|and|so|now|amen|please|po|next|lets|let|us|turn|go|open|read|with|me|your|bibles?|to|in|sa|ang|basahin|natin|buksan) ?)*$/
+const LEAD_IN = /^((ok|okay|and|so|now|amen|please|po|next|lets|let|us|turn|go|open|read|with|me|your|bibles?|to|in|sa|ang|basahin|natin|buksan|vamos a|abran sus biblias en|leamos en|leamos) ?)*$/
 const DIGIT: Record<string, string> = { one: "1 ", two: "2 ", three: "3 " }
 const numbered = (text: string, pattern: RegExp) => text.replace(pattern, (_, n: string) => DIGIT[n])
 
