@@ -58,7 +58,7 @@ const songCount = async () => Number((await w.locator("body").innerText()).match
 async function importFile(format, filePath) {
     await tab("songs")
     await setFiles([filePath])
-    await button("Import").click()
+    await w.locator(".top button[data-title^='Open / Import']").click() // the one Import control
     await sleep(900)
     await w.locator(".popup button:visible", { hasText: new RegExp("^\\s*" + format + "\\s*$") }).first().click()
     await sleep(1500)
