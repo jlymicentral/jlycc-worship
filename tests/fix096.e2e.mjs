@@ -408,6 +408,46 @@ test("backup everything, delete a song, restore brings it back", async () => {
     assert.equal(await w.locator(".songs button.row", { hasText: "zz Restore Me" }).count(), 1, "not restored")
 })
 
+test("phone pages: remote puts a slide live, stage shows it, preacher steps back", async () => {
+    // an earlier test may have replaced the output window
+    const liveText = async () => ((out = app.windows().find((x) => x !== w && !x.isClosed() && !x.url().startsWith("http:")) || out), outputText())
+    await tab("songs")
+    await goLive("zz Amazing")
+    await w.locator(".top button[data-title^='Preacher and Operator']").click()
+    await sleep(1500)
+    const cards = w.locator(".popup .cards section")
+    const preacher = cards.filter({ hasText: /Preacher can|Preacher cannot|PIN/ }).first()
+    const toggle = preacher.locator("[role=switch]")
+    if ((await toggle.getAttribute("aria-checked")) !== "true") await toggle.click()
+    await sleep(3000)
+    const codes = await cards.locator("p > b").allInnerTexts()
+    await esc()
+    for (const port of [5510, 5511, 5512]) {
+        const opened = app.waitForEvent("window")
+        await app.evaluate(({ BrowserWindow }, url) => new BrowserWindow({ width: 390, height: 844, webPreferences: { partition: "phone" } }).loadURL(url), "http://localhost:" + port)
+        const page = await opened
+        await sleep(3500)
+        if (port === 5511) assert.match(await page.locator("body").innerText(), /once was lost|Amazing grace/)
+        if (port !== 5511) {
+            const code = codes.find((c) => c.startsWith(port === 5510 ? "Password" : "PIN")).match(/\d{3,}/)[0]
+            await page.locator("input").first().fill(code)
+            await page.locator("input").first().press("Enter")
+            await sleep(3000)
+            if (port === 5510) {
+                await page.getByText("zz Amazing", { exact: true }).first().click()
+                await sleep(2000)
+                await page.getByText("I once was lost").first().click({ force: true })
+                await sleep(1500)
+                assert.match(await liveText(), /I once was lost/)
+            } else {
+                await page.getByRole("button", { name: /Previous|Back/ }).first().click()
+                await sleep(1500)
+                assert.match(await liveText(), /Amazing grace/)
+            }
+        }
+    }
+})
+
 test("#1 + Add to Service keeps every item of the service", async () => {
     for (const title of ["zz Amazing", "zz Chord Song"]) {
         await openSong(title).catch(() => openSong("zz Amazing"))
