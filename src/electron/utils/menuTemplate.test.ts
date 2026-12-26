@@ -17,7 +17,7 @@ describe("EW8 native menu template (lane 1)", () => {
         expect(serialized).not.toMatch(/freeshow|easyworship/i)
     })
 
-    it("includes EW8 Live and Profiles items with unimplemented ones disabled", () => {
+    it("includes EW8 Live and Profiles items, all wired", () => {
         const menus = template({})
         const live = menus.find((m) => m.label === "Live")
         const liveLabels = live.submenu.filter((i: any) => i.label).map((i: any) => i.label)
@@ -29,7 +29,7 @@ describe("EW8 native menu template (lane 1)", () => {
             "Clear Text on Live Output",
             "Show Live Output"
         ])
-        expect(live.submenu.find((i: any) => i.label === "Go Live").enabled).toBe(false)
+        expect(typeof live.submenu.find((i: any) => i.label === "Go Live").click).toBe("function")
         expect(typeof live.submenu.find((i: any) => i.label === "Black on Live Output").click).toBe("function")
 
         const profiles = menus.find((m) => m.label === "Profiles")
