@@ -499,8 +499,8 @@ export const API_ACTIONS = {
     autopilot_set: (data: API_autopilot_set) => setAutopilotMode(data.mode),
     get_autopilot_replay: (data: API_autopilot_replay) => autopilotReplay(data.lines, { start: data.start }),
 
-    // CHAT
-    send_chat_message: (data: ChatPayload) => receiveChatMessage(data),
+    // CHAT (R2: API messages reach both stage screen and operator/team chat)
+    send_chat_message: (data: ChatPayload) => receiveChatMessage(data, true),
     get_chat_messages: () => getChatMessages()
 }
 

@@ -2,7 +2,7 @@
     import { fade, fly } from "svelte/transition"
     import { special } from "../../stores"
     import { translateText } from "../../utils/language"
-    import { chatMessages, chatOpen, chatToast, clearStageMessage, respondToChatMessage, sendOutgoingChatMessage, sendQuickMessage, stageMessage, toggleChat } from "./chat"
+    import { chatOpen, chatToast, clearStageMessage, operatorChatMessages, respondToChatMessage, sendOutgoingChatMessage, sendQuickMessage, stageMessage, toggleChat } from "./chat"
     import { DEFAULT_QUICK_MESSAGES, parseQuickMessages } from "./quickMessageTimer"
     import Icon from "../helpers/Icon.svelte"
     import MaterialButton from "../inputs/MaterialButton.svelte"
@@ -11,7 +11,7 @@
 
     $: quickMessages = $special.quickMessages ? parseQuickMessages($special.quickMessages) : DEFAULT_QUICK_MESSAGES
 
-    $: sharedMessages = $chatMessages.map((msg) => ({
+    $: sharedMessages = $operatorChatMessages.map((msg) => ({
         id: msg.id,
         text: msg.text,
         isOutgoing: msg.direction === "outgoing",

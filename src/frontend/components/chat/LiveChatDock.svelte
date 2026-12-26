@@ -3,7 +3,7 @@
     import { os, special } from "../../stores"
     import { makeQrDataUrl } from "../../utils/qr"
     import CommandChatbox from "../../ai/components/CommandChatbox.svelte"
-    import { chatMessages, clearStageMessage, sendOutgoingChatMessage, sendQuickMessage, stageMessage, teamMembers } from "./chat"
+    import { clearStageMessage, operatorChatMessages, sendOutgoingChatMessage, sendQuickMessage, stageMessage, teamMembers } from "./chat"
     import { endTeamAccess, liveDockTab, openTeamAccess, syncTeamAccessStatus, teamShareState, toggleSlideGrant } from "./teamChatStore"
 
     let draft = ""
@@ -114,10 +114,10 @@
         {/if}
 
         <div class="team-feed" aria-live="polite">
-            {#if $chatMessages.length === 0}
+            {#if $operatorChatMessages.length === 0}
                 <div class="empty">Team chat messages appear here (never shown on public outputs).</div>
             {:else}
-                {#each $chatMessages.slice(-20) as msg (msg.id)}
+                {#each $operatorChatMessages.slice(-20) as msg (msg.id)}
                     <div class="msg-row" class:out={msg.direction === "outgoing"}>
                         <span class="msg-meta"><strong>{msg.sender}</strong> <span>{formatTime(msg.timestamp)}</span></span>
                         <span class="msg-text">{msg.text}</span>

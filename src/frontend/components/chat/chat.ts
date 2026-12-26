@@ -11,6 +11,12 @@ import { autoClearMs, createAutoClear } from "./quickMessageTimer"
 
 export const chatMessages = writable<ChatMessage[]>([])
 export const stageChatMessages = writable<ChatMessage[]>([])
+export const operatorChatMessages = derived([chatMessages, stageChatMessages], ([team, stage]) => {
+    const byId = new Map<string, ChatMessage>()
+    for (const m of team) byId.set(m.id, m)
+    for (const m of stage) if (!byId.has(m.id)) byId.set(m.id, m)
+    return [...byId.values()].sort((a, b) => a.timestamp - b.timestamp)
+})
 export const chatOpen = writable<boolean>(false)
 export const chatToast = writable<ChatMessage | null>(null)
 export const teamMembers = writable<TeamChatMember[]>([])
@@ -27,7 +33,7 @@ export const stageMessage = writable<StageMessage | null>(null)
 export function publishStageMessage(sendTo: (keys: string[], data: StageMessage | null) => void) {
     sendTo(["STAGE_MESSAGE"], get(stageMessage))
 }
-export const unreadChatCount = derived(chatMessages, (list) => list.filter((m) => !m.read && m.direction === "incoming").length)
+export const unreadChatCount = derived(operatorChatMessages, (list) => list.filter((m) => !m.read && m.direction === "incoming").length)
 
 function syncTeamChat() {
     if (get(teamAccessActive)) {
@@ -60,7 +66,7 @@ const CTRL_RE = /[\u0000-\u001F\u007F]/g
 export const sanitizeChatText = (raw: unknown): string => String(raw ?? "").replace(CTRL_RE, " ").trim().slice(0, MAX_CHAT_LEN)
 export const sanitizeSenderName = (raw: unknown): string => String(raw ?? "").replace(CTRL_RE, "").trim().slice(0, MAX_SENDER_LEN) || "Team"
 
-export function receiveChatMessage(data: ChatPayload): ChatMessage | null {
+export function receiveChatMessage(data: ChatPayload, toStage = false): ChatMessage | null {
     const text = sanitizeChatText(data?.text)
     if (!text) return null
 
@@ -80,13 +86,23 @@ export function receiveChatMessage(data: ChatPayload): ChatMessage | null {
 
     chatMessages.update((list) => [...list, msg])
     syncTeamChat()
+    if (toStage) {
+        stageChatMessages.update((list) => [...list, msg])
+        syncStageMessage()
+    }
 
     if (!isOpen) showChatToast(msg)
 
     return msg
 }
 
-// C2: Stage-origin chat stays in stageChatMessages only (never mixed into team chat or sent to team phones)
+export function formatStageSender(raw: unknown): string {
+    const cleaned = String(raw ?? "").replace(CTRL_RE, "").trim()
+    if (!cleaned || /^stage$/i.test(cleaned) || /^operator$/i.test(cleaned)) return "Stage"
+    return `Stage · ${cleaned}`.slice(0, MAX_SENDER_LEN)
+}
+
+// C2 + R1: Stage-origin chat stays in stageChatMessages only (shown to operator via operatorChatMessages, never sent to team phones)
 export function receiveStageChatMessage(data: ChatPayload): ChatMessage | null {
     const text = sanitizeChatText(data?.text)
     if (!text) return null
@@ -94,7 +110,7 @@ export function receiveStageChatMessage(data: ChatPayload): ChatMessage | null {
     const isOpen = get(chatOpen)
     const msg: ChatMessage = {
         id: data.id || uid(8),
-        sender: "Stage",
+        sender: formatStageSender(data.sender),
         direction: "incoming",
         text,
         timestamp: Date.now(),
@@ -132,10 +148,13 @@ export function dismissChatToast() {
 export function respondToChatMessage(messageId: string, value: string) {
     const timestamp = Date.now()
     let targetMessage: ChatMessage | undefined
+    let inTeam = false
+    let inStage = false
 
-    chatMessages.update((list) =>
+    const applyResponse = (list: ChatMessage[], mark: () => void) =>
         list.map((msg) => {
             if (msg.id !== messageId) return msg
+            mark()
             targetMessage = {
                 ...msg,
                 read: true,
@@ -143,11 +162,14 @@ export function respondToChatMessage(messageId: string, value: string) {
             }
             return targetMessage
         })
-    )
+
+    chatMessages.update((list) => applyResponse(list, () => (inTeam = true)))
+    stageChatMessages.update((list) => applyResponse(list, () => (inStage = true)))
 
     if (!targetMessage) return
 
-    syncTeamChat()
+    if (inTeam) syncTeamChat()
+    if (inStage) syncStageMessage()
     chatToast.update((current) => (current?.id === messageId ? null : current))
 
     sendMain(Main.CHAT_RESPONSE, {
@@ -196,10 +218,11 @@ export function sendOutgoingChatMessage(text: string, sender = "Operator", metad
 
 export function markAllChatRead() {
     chatMessages.update((list) => list.map((msg) => (msg.read ? msg : { ...msg, read: true })))
+    stageChatMessages.update((list) => list.map((msg) => (msg.read ? msg : { ...msg, read: true })))
 }
 
 export function getChatMessages() {
-    return get(chatMessages)
+    return get(operatorChatMessages)
 }
 
 // QUICK MESSAGES (preset chips sent to the stage screens)

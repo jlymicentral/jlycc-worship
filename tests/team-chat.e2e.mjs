@@ -310,27 +310,26 @@ test("0.9.9 built-app e2e: C1 verse on Songs, M3 countdown, M5 Show drawer, C3 o
     await sarah.locator("#feed", { hasText: "Got it, stand by" }).waitFor()
     await david.locator("#feed", { hasText: "Got it, stand by" }).waitFor()
 
-    // --- C2 (stage isolation): Stage client on STAGE port loads layout without code -> gets NO team text, spoofed Operator CHAT_SEND rejected ---
+    // --- C2 + R1 + R2 (stage isolation + operator merged view + API message to stage) ---
     const stageProbePage = await openMobilePage(`http://127.0.0.1:${PORTS.stage}/`)
     await stageProbePage.addScriptTag({ url: `http://127.0.0.1:${PORTS.stage}/socket.io/socket.io.js` })
     const stageProbe = await stageProbePage.evaluate(() => {
         return new Promise((resolve) => {
             const s = window.io()
-            const chats = []
+            window.__mwStageSocket = s
+            window.__mwStageChats = []
             s.on("STAGE", (m) => {
                 if (m?.channel === "LAYOUTS" && Array.isArray(m.data) && m.data[0]?.id) {
                     s.emit("STAGE", { channel: "LAYOUT", data: { id: m.data[0].id } })
                 }
-                if (m?.channel === "CHAT") chats.push(m.data)
+                if (m?.channel === "CHAT") window.__mwStageChats.push(m.data)
             })
             s.on("connect", () => {
                 s.emit("STAGE", { channel: "LAYOUTS" })
                 setTimeout(() => {
+                    s.emit("STAGE", { channel: "CHAT_SEND", data: { sender: "Drums", text: "need more monitor" } })
                     s.emit("STAGE", { channel: "CHAT_SEND", data: { sender: "Operator", text: "spoofed operator inject" } })
-                    setTimeout(() => {
-                        s.disconnect()
-                        resolve(chats)
-                    }, 500)
+                    setTimeout(() => resolve(window.__mwStageChats), 500)
                 }, 500)
             })
         })
@@ -338,8 +337,33 @@ test("0.9.9 built-app e2e: C1 verse on Songs, M3 countdown, M5 Show drawer, C3 o
     const stageChatJson = JSON.stringify(stageProbe)
     assert.ok(!stageChatJson.includes("Got it, stand by"), "C2: Stage layout must NEVER receive operator team-only chat")
     assert.ok(!stageChatJson.includes("Mic 2 needs gain"), "C2: Stage layout must NEVER receive team phone chat")
-    assert.equal(await dock.locator(".team-feed", { hasText: "spoofed operator inject" }).count(), 0, "C2: Stage spoofed Operator CHAT_SEND must be rejected")
-    assert.equal(await sarah.locator("#feed", { hasText: "spoofed operator inject" }).count(), 0, "C2: Stage spoofed Operator CHAT_SEND must never reach team phones")
+
+    // R1 + LOW 1 & 2: Stage messages visible in operator Team tab as "Stage · Drums" and "Stage" (never "Operator"), and NEVER leaked to team phones
+    await dock.locator(".team-feed .msg-row", { hasText: "need more monitor" }).waitFor()
+    const drumsRowText = await dock.locator(".team-feed .msg-row", { hasText: "need more monitor" }).innerText()
+    assert.match(drumsRowText, /Stage · Drums/, "LOW1: Stage sender must be formatted as 'Stage · <name>'")
+
+    await dock.locator(".team-feed .msg-row", { hasText: "spoofed operator inject" }).waitFor()
+    const spoofRowText = await dock.locator(".team-feed .msg-row", { hasText: "spoofed operator inject" }).innerText()
+    assert.doesNotMatch(spoofRowText, /\bOperator\b/, "C2 + LOW2: Spoofed Operator sender must become 'Stage', never 'Operator'")
+    assert.match(spoofRowText, /\bStage\b/)
+
+    assert.equal(await sarah.locator("#feed", { hasText: "need more monitor" }).count(), 0, "C2: Stage-only chat must never leak to team phones")
+    assert.equal(await sarah.locator("#feed", { hasText: "spoofed operator inject" }).count(), 0, "C2: Stage spoofed Operator message must never reach team phones")
+
+    // R2: Real REST API send_chat_message reaches BOTH stage screen AND operator Team tab
+    const API_PORT = 47715
+    await w.evaluate((port) => window.api.send("MAIN", { channel: "WEBSOCKET_START", data: { port } }), API_PORT)
+    await sleep(400)
+    const apiRes = await fetch(`http://127.0.0.1:${API_PORT + 1}/`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "send_chat_message", sender: "Companion", text: "API stage ping" })
+    })
+    assert.equal(apiRes.status, 200, "R2: REST API send_chat_message must succeed")
+    await dock.locator(".team-feed .msg-row", { hasText: "API stage ping" }).waitFor()
+    await stageProbePage.waitForFunction(() => JSON.stringify(window.__mwStageChats || []).includes("API stage ping"), { timeout: 5000 })
+    await stageProbePage.evaluate(() => window.__mwStageSocket?.disconnect())
 
     // Slide control hidden by default; operator grants Sarah -> advances slide -> revokes
     assert.equal(await sarah.locator("#slideControls").isVisible(), false)

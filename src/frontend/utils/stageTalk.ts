@@ -122,9 +122,8 @@ export const receiveSTAGE = {
 
     CHAT_SEND: (data: { text?: string; sender?: string; options?: any[] }) => {
         if (!data?.text) return
-        // C2: Reject spoofed Operator sender and force stage-origin messages to sender "Stage" in stageChatMessages only
-        if (String(data.sender || "").trim().toLowerCase() === "operator") return
-        receiveStageChatMessage({ ...data, sender: "Stage" })
+        // C2 + R1: Format stage sender as "Stage" / "Stage · <name>" (never Operator) in stageChatMessages only
+        receiveStageChatMessage(data)
     },
 
     TEAM_CHAT_IN: (data: { text?: string; sender?: string }) => {

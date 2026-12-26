@@ -151,8 +151,8 @@ function join(page: WebPage, link: Link, phoneId: number, ua: string) {
     const serverId = page.toUpperCase() as "REMOTE" | "STAGE" | "CONTROLLER" | "TEAM"
     const phone: Phone = {
         id: `web-${page}-${++count}`,
-        // one bucket for the whole web path: reconnecting does not reset a password or PIN lockout
-        handshake: { address: "web", headers: { "user-agent": ua } },
+        // per-phone bucket for team (relay already enforces room PIN lockout so one phone cannot lock all web phones); shared bucket for remote/controller
+        handshake: { address: page === "team" ? `web-${phoneId}` : "web", headers: { "user-agent": ua } },
         rooms: new Set(),
         emit: (event: string, data: any) => {
             if (open && data?.channel !== "STREAM") send(link, { t: "e", id: phoneId, e: event, d: data })

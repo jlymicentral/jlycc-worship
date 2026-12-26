@@ -1,6 +1,6 @@
 import { get } from "svelte/store"
 import { describe, expect, it, vi } from "vitest"
-import { chatMessages, clearStageMessage, publishStageMessage, sendOutgoingChatMessage, sendQuickMessage, stageMessage } from "./chat"
+import { chatMessages, clearStageMessage, formatStageSender, getChatMessages, markAllChatRead, operatorChatMessages, publishStageMessage, receiveChatMessage, receiveStageChatMessage, respondToChatMessage, sendOutgoingChatMessage, sendQuickMessage, stageChatMessages, stageMessage, unreadChatCount } from "./chat"
 
 vi.mock("../../IPC/main", () => ({ sendMain: vi.fn() }))
 vi.mock("../../utils/request", () => ({ send: vi.fn() }))
@@ -26,5 +26,36 @@ describe("message on the stage screen", () => {
         clearStageMessage()
         expect(get(stageMessage)).toBeNull()
         expect(get(chatMessages).map((m) => m.text)).not.toContain("Wrap up")
+    })
+
+    it("R1 + R2: merges stage & team messages for operator, keeps lists isolated, formats Stage sender, and routes API to both", () => {
+        chatMessages.set([])
+        stageChatMessages.set([])
+
+        expect(formatStageSender("Drums")).toBe("Stage · Drums")
+        expect(formatStageSender("Operator")).toBe("Stage")
+        expect(formatStageSender("")).toBe("Stage")
+
+        const stageMsg = receiveStageChatMessage({ sender: "Drums", text: "Need monitor" })!
+        const teamMsg = receiveChatMessage({ sender: "Sarah", text: "Team note" })!
+        const apiMsg = receiveChatMessage({ sender: "Companion", text: "API alert" }, true)!
+
+        // Operator sees all 3 merged, with unread count including stage + team + API
+        expect(new Set(get(operatorChatMessages).map((m) => m.text))).toEqual(new Set(["Need monitor", "Team note", "API alert"]))
+        expect(new Set(getChatMessages().map((m) => m.text))).toEqual(new Set(["Need monitor", "Team note", "API alert"]))
+        expect(get(unreadChatCount)).toBe(3)
+
+        // Stage list has ONLY stage-origin + API (never team-only)
+        expect(get(stageChatMessages).map((m) => m.text)).toEqual(["Need monitor", "API alert"])
+        // Team list has ONLY team + API (never stage-only)
+        expect(get(chatMessages).map((m) => m.text)).toEqual(["Team note", "API alert"])
+
+        // Reply works on stage-origin messages too, and markAllChatRead clears both lists
+        respondToChatMessage(stageMsg.id, "On it")
+        expect(get(stageChatMessages).find((m) => m.id === stageMsg.id)?.response?.value).toBe("On it")
+        expect(teamMsg.id).toBeTruthy()
+        expect(apiMsg.id).toBeTruthy()
+        markAllChatRead()
+        expect(get(unreadChatCount)).toBe(0)
     })
 })
