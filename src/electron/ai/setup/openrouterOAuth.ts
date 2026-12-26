@@ -8,18 +8,21 @@ const OPENROUTER_AUTH_URL = "https://openrouter.ai/auth"
 const OPENROUTER_KEYS_API = "https://openrouter.ai/api/v1/auth/keys"
 const OAUTH_TIMEOUT_MS = 180_000
 
-export function createPkcePair(): { verifier: string; challenge: string } {
+const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+
+export function createPkcePair(): { verifier: string; challenge: string; state: string } {
     const verifier = randomBytes(32).toString("base64url")
     const challenge = createHash("sha256").update(verifier).digest("base64url")
-    return { verifier, challenge }
+    const state = randomBytes(16).toString("base64url")
+    return { verifier, challenge, state }
 }
 
 /**
- * OpenRouter OAuth PKCE flow using a temporary 127.0.0.1 loopback callback server.
- * Falls back cleanly to manual key paste on any failure/timeout.
+ * OpenRouter OAuth PKCE flow with CSRF state check on loopback 127.0.0.1:0.
+ * Stray local requests with missing/mismatched state are ignored rather than cancelling sign-in.
  */
 export async function connectOpenRouterOAuth(): Promise<{ ok: boolean; error?: string }> {
-    const { verifier, challenge } = createPkcePair()
+    const { verifier, challenge, state } = createPkcePair()
 
     return new Promise((resolve) => {
         let settled = false
@@ -39,10 +42,17 @@ export async function connectOpenRouterOAuth(): Promise<{ ok: boolean; error?: s
 
         const server = http.createServer(async (req, res) => {
             try {
-                const url = new URL(req.url || "/", "http://127.0.0.1")
+                const url = new URL(req.url || "/", "http://localhost")
                 if (url.pathname !== "/callback") {
                     res.writeHead(404)
                     res.end("Not found")
+                    return
+                }
+                // M7: Ignore requests with missing or mismatched state so stray local hits cannot cancel OAuth
+                const returnedState = url.searchParams.get("state")
+                if (returnedState !== state) {
+                    res.writeHead(400, { "content-type": "text/plain" })
+                    res.end("Invalid state")
                     return
                 }
                 const code = url.searchParams.get("code")
@@ -70,7 +80,7 @@ export async function connectOpenRouterOAuth(): Promise<{ ok: boolean; error?: s
                 res.end(
                     saved.ok
                         ? "<html><body><h2>Connected to My Worship</h2><p>You can close this tab and return to My Worship.</p></body></html>"
-                        : `<html><body><h2>Could not save key</h2><p>${saved.error || "Unknown error"}</p></body></html>`
+                        : `<html><body><h2>Could not save key</h2><p>${escapeHtml(saved.error || "Unknown error")}</p></body></html>`
                 )
                 finish(saved)
             } catch (err: any) {
@@ -86,8 +96,8 @@ export async function connectOpenRouterOAuth(): Promise<{ ok: boolean; error?: s
             const addr = server.address()
             if (!addr || typeof addr === "string") return finish({ ok: false, error: "Could not bind loopback port." })
 
-            const callbackUrl = `http://127.0.0.1:${addr.port}/callback`
-            const authUrl = `${OPENROUTER_AUTH_URL}?callback_url=${encodeURIComponent(callbackUrl)}&code_challenge=${encodeURIComponent(challenge)}&code_challenge_method=S256`
+            const callbackUrl = `http://localhost:${addr.port}/callback`
+            const authUrl = `${OPENROUTER_AUTH_URL}?callback_url=${encodeURIComponent(callbackUrl)}&code_challenge=${encodeURIComponent(challenge)}&code_challenge_method=S256&state=${encodeURIComponent(state)}`
 
             timer = setTimeout(() => finish({ ok: false, error: "Sign-in timed out. You can paste an OpenRouter key instead." }), OAUTH_TIMEOUT_MS)
             shell.openExternal(authUrl).catch(() => finish({ ok: false, error: "Could not open browser. Paste your key manually." }))

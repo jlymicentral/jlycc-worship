@@ -9,6 +9,7 @@
     import { formatImportedSongText, parseAiSongImportJson, type ImportedSong } from "../../../utils/aiJsonImport"
     import { newToast } from "../../../utils/common"
     import { translateText } from "../../../utils/language"
+    import { openAiConnectSafely } from "../../llm/llmManager"
     import AutoScriptureOptions from "./AutoScriptureOptions.svelte"
     import STTOptions from "./STTOptions.svelte"
 
@@ -69,7 +70,7 @@
 <MaterialToggleSwitch label={translateText("actions.enable_specific", null, ["settings.ai"])} checked={isEnabled} on:change={(e) => updateValue("enabled", e.detail)} />
 
 <div style="margin: 10px 0;">
-    <MaterialButton variant="outlined" icon="ai" on:click={() => activePopup.set("ai_connect")}>Connect AI (Google AI Studio / OpenRouter)</MaterialButton>
+    <MaterialButton variant="outlined" icon="ai" on:click={() => openAiConnectSafely()}>Connect AI (Google AI Studio / OpenRouter)</MaterialButton>
 </div>
 
 <details class="key-help">

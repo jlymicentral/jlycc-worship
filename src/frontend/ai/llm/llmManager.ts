@@ -1,8 +1,10 @@
 import { get, writable, type Writable } from "svelte/store"
-import type { AIProviderId, MatchResult } from "../../../types/ai/Ai"
+import type { AIProviderId, AiKeyStatus, MatchResult } from "../../../types/ai/Ai"
 import { Main } from "../../../types/IPC/Main"
 import { requestMain } from "../../IPC/main"
-import { ai } from "../../stores"
+import { activePopup, ai } from "../../stores"
+import { newToast } from "../../utils/common"
+import { outputLive } from "../../utils/updateStatus"
 import { getEditItems } from "../../components/edit/scripts/itemHelpers"
 import { CHAT_RESPONSE_SCHEMA, CHAT_SYSTEM_PROMPT, getSlideChatSystemPrompt, SLIDE_CHAT_RESPONSE_SCHEMA, STT_CONTROLLER_PROMPT, STT_CONTROLLER_SCHEMA } from "./prompts"
 import type { AssistantAction } from "../manager/ChatAction"
@@ -22,6 +24,31 @@ export interface ChatSendOptions {
 
 export const chatSessions: Writable<Record<string, ChatMessage[]>> = writable({})
 export const lastProviderUsed: Writable<{ provider?: AIProviderId; model?: string; switchedFrom?: AIProviderId }> = writable({})
+export const aiKeyStatus: Writable<AiKeyStatus> = writable({
+    google: false,
+    openrouter: false,
+    anthropic: false,
+    openai: false,
+    connected: false,
+    hasPaidKey: false,
+    encryptionAvailable: true
+})
+
+export async function refreshAiKeyStatus(): Promise<AiKeyStatus> {
+    const res = await requestMain(Main.AI_KEY_STATUS)
+    if (res) aiKeyStatus.set(res)
+    return get(aiKeyStatus)
+}
+
+// M9: Never open the Connect AI modal while output is live
+export function openAiConnectSafely(): boolean {
+    if (get(outputLive)) {
+        newToast("Output is live. Pause or stop live output before opening Connect AI.")
+        return false
+    }
+    activePopup.set("ai_connect")
+    return true
+}
 
 interface LLMRequestOptions {
     systemPrompt?: string
@@ -35,11 +62,11 @@ interface LLMRequestOptions {
 let llmManager: LLMManager | null = null
 
 export function getLLMManager(): LLMManager | null {
-    const raw = get(ai).llm?.provider || "auto"
+    // H2: Unset, "none", or legacy "ollama" stays OFF (no cloud speech/LLM calls) until the user explicitly chooses a cloud provider
+    const raw = get(ai).llm?.provider
     const model = get(ai).llm?.model || ""
-    if (raw === "none") return null
-    // Saved legacy "ollama" profiles fall back safely to Google/OpenRouter routing without crashing
-    const provider = (raw === "ollama" || raw === "auto" ? "google" : raw) as AIProviderId
+    if (!raw || raw === "none" || raw === "ollama") return null
+    const provider = raw as AIProviderId
 
     if (llmManager && (llmManager.providerId !== provider || llmManager.model !== model)) {
         llmManager.stop()

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { createProviderRouter, GOOGLE_DEFAULT_MODEL, normalizeProviderId, OPENROUTER_DEFAULT_MODEL } from "./providerRouter"
+import { createProviderRouter, GOOGLE_ALT_MODEL, GOOGLE_DEFAULT_MODEL, normalizeProviderId, OPENROUTER_DEFAULT_MODEL } from "./providerRouter"
 
 describe("providerRouter (Google main -> OpenRouter fallback -> switch back)", () => {
     it("normalizes legacy saved ollama settings safely without crashing", () => {
@@ -56,6 +56,41 @@ describe("providerRouter (Google main -> OpenRouter fallback -> switch back)", (
         })
         const res = await router.complete({ options: { prompt: "hi" } })
         expect(res.text).toBe("")
-        expect(res.error).toMatch(/No AI provider connected/i)
+        expect(res.error).toMatch(/No free AI provider connected/i)
+    })
+
+    it("H1: auto NEVER uses paid providers (anthropic/openai) without paid=true", async () => {
+        const called: string[] = []
+        const router = createProviderRouter({
+            hasKey: (id) => id === "anthropic" || id === "openai",
+            complete: async (id) => {
+                called.push(id)
+                return "paid-answer"
+            }
+        })
+        const freeAttempt = await router.complete({ providerId: "auto", options: { prompt: "hi" } })
+        expect(freeAttempt.text).toBe("")
+        expect(called).toEqual([])
+
+        const paidAttempt = await router.complete({ paid: true, options: { prompt: "fix mic" } })
+        expect(paidAttempt.providerUsed).toBe("anthropic")
+        expect(called).toEqual(["anthropic"])
+    })
+
+    it("M8: retries gemini-3.5-flash-lite when gemini-flash-latest returns model not found", async () => {
+        const tried: string[] = []
+        const router = createProviderRouter({
+            hasKey: (id) => id === "google" || id === "openrouter",
+            complete: async (id, model) => {
+                tried.push(`${id}:${model}`)
+                if (model === GOOGLE_DEFAULT_MODEL) throw new Error("Model not found")
+                return "ok-alt"
+            }
+        })
+        const res = await router.complete({ providerId: "auto", options: { prompt: "hi" } })
+        expect(res.text).toBe("ok-alt")
+        expect(res.providerUsed).toBe("google")
+        expect(res.modelUsed).toBe(GOOGLE_ALT_MODEL)
+        expect(tried).toEqual([`google:${GOOGLE_DEFAULT_MODEL}`, `google:${GOOGLE_ALT_MODEL}`])
     })
 })

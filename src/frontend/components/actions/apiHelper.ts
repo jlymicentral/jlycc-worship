@@ -741,7 +741,7 @@ export async function startScripture(data: API_scripture) {
         let resolved = await resolveScriptureReference(data.reference, data.id)
         if (!resolved) {
             resolved = parseEngScriptureRefToNumbers(data.reference)
-            if (!resolved) return
+            if (!resolved) return false
         }
 
         ref = { book: resolved.book, chapter: resolved.chapter, verses: [resolved.verses] }
@@ -752,6 +752,7 @@ export async function startScripture(data: API_scripture) {
     activeDrawerTab.set("scripture")
 
     openScripture.set({ ...ref, play: data.play !== false })
+    return true
 }
 
 // MEDIA

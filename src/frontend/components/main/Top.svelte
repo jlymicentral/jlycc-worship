@@ -26,6 +26,7 @@
     import HelpGuide from "./HelpGuide.svelte"
     import LineIcon from "./LineIcon.svelte"
     import { openNavTab } from "../../utils/nav"
+    import { reportFailure } from "../../ai/failureStore"
 
     export let isWindows = false
 
@@ -73,6 +74,7 @@
     }
 
     function openOutputSettings() {
+        reportFailure("output_screen", "No output display connected", "Connect an external monitor or projector, then choose it in Settings > Display.")
         settingsTab.set("display_settings")
         activePage.set("settings")
     }

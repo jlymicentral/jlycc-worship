@@ -6,6 +6,7 @@
     import { requestMain } from "../../../IPC/main"
     import { serverData } from "../../../stores"
     import { makeQrDataUrl } from "../../../utils/qr"
+    import { reportFailure } from "../../../ai/failureStore"
     import MaterialToggleSwitch from "../../inputs/MaterialToggleSwitch.svelte"
 
     export let id: WebPage
@@ -20,6 +21,7 @@
         return () => clearInterval(timer)
     })
 
+    $: if (status?.error) reportFailure("web_remote", "Web remote error", status.error)
     $: qr = status?.url ? makeQrDataUrl(status.url) : ""
     $: password = id === "remote" ? $serverData?.remote?.password : id === "controller" ? $serverData?.controller?.pin : ""
 </script>

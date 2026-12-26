@@ -1,27 +1,34 @@
 <script lang="ts">
     import { onDestroy, onMount } from "svelte"
-    import type { AiKeyStatus } from "../../../types/ai/Ai"
+    import { get } from "svelte/store"
     import type { WebRemoteStatus } from "../../../types/WebRemote"
     import { Main } from "../../../types/IPC/Main"
     import { requestMain, sendMain } from "../../IPC/main"
-    import { activePopup, activeShow, os, outLocked, ports, serverData, shows, special } from "../../stores"
+    import { activePopup, activeShow, activeTimers, ai, os, outLocked, ports, serverData, shows, special, timers } from "../../stores"
     import { clearAll } from "../../components/output/clear"
     import { toggleBlackout } from "../../components/output/failSafe"
     import { OutputHelper } from "../../components/helpers/OutputHelper"
     import { previewSlide } from "../../components/output/slidePreview"
     import { startShow } from "../../components/helpers/showActions"
+    import { getLayoutRef } from "../../components/helpers/show"
     import { API_ACTIONS } from "../../components/actions/api"
+    import { newToast } from "../../utils/common"
     import { makeQrDataUrl } from "../../utils/qr"
+    import { outputLive } from "../../utils/updateStatus"
     import { COMMAND_LLM_SCHEMA, COMMAND_LLM_SYSTEM_PROMPT, generateSixDigitCode, parseLocalCommand, validateAiCommand, type LocalCommand } from "../command/commandParser"
-    import { lastProviderUsed } from "../llm/llmManager"
+    import { aiKeyStatus, lastProviderUsed, openAiConnectSafely, refreshAiKeyStatus } from "../llm/llmManager"
     import { reportFailure } from "../failureStore"
+
+    const PREVIEW_COOLDOWN_MS = 400
+    const PREVIEW_TTL_MS = 30_000
+    const KEY_ERROR_RE = /invalid api key|api key not valid|api_key_invalid|forbidden|missing api key|unauthorized/i
 
     let input = ""
     let busy = false
     let statusLine = ""
-    let providerBadge = "Local"
-    let keyStatus: AiKeyStatus = { google: false, openrouter: false, anthropic: false, openai: false, connected: false, hasPaidKey: false, encryptionAvailable: true }
-    let pendingPreview: { kind: "song" | "verse"; label: string; showId?: string; reference?: string } | null = null
+    let lastModelBadge = ""
+    let pendingPreview: { kind: "song" | "verse" | "countdown"; label: string; createdAt: number; showId?: string; reference?: string; seconds?: number } | null = null
+    let previewExpiryTimer: ReturnType<typeof setTimeout> | null = null
 
     // Team access card (reuses existing web-remote 6-digit PIN + LAN QR)
     let shareOpen = false
@@ -32,6 +39,8 @@
     let prevRemotePassword: string | null = null
     let sharePoll: ReturnType<typeof setInterval> | null = null
 
+    $: keyStatus = $aiKeyStatus
+    $: providerBadge = lastModelBadge || (keyStatus.google ? "Google AI" : keyStatus.openrouter ? "OpenRouter" : "Local")
     $: localPort = $ports?.remote || 5510
     $: localHost = $special?.connectionHostname ? `${$os.name.toLowerCase()}${$os.platform === "win32" ? ".local" : ""}` : localIp
     $: localUrl = localHost && localHost !== "localhost" ? `http://${localHost}:${localPort}` : ""
@@ -39,14 +48,16 @@
     $: webQr = webStatus?.url ? makeQrDataUrl(webStatus.url) : ""
     $: displayCode = webStatus?.pin && /^\d{6}$/.test(webStatus.pin) ? webStatus.pin : teamCode
 
-    async function refreshKeys() {
-        const res = await requestMain(Main.AI_KEY_STATUS)
-        if (res) {
-            keyStatus = res
-            if (res.google) providerBadge = "Google AI"
-            else if (res.openrouter) providerBadge = "OpenRouter"
-            else if (res.connected) providerBadge = "AI"
-            else providerBadge = "Local"
+    function setPending(next: typeof pendingPreview) {
+        if (previewExpiryTimer) clearTimeout(previewExpiryTimer)
+        pendingPreview = next
+        if (next) {
+            previewExpiryTimer = setTimeout(() => {
+                if (pendingPreview?.createdAt === next.createdAt) {
+                    pendingPreview = null
+                    statusLine = "Preview expired."
+                }
+            }, PREVIEW_TTL_MS)
         }
     }
 
@@ -63,7 +74,6 @@
         const pin = st?.pin && /^\d{6}$/.test(st.pin) ? st.pin : generateSixDigitCode()
         teamCode = pin
 
-        // Sync 6-digit one-time code to LAN remote door so both Web and Local use a 6-digit code with lockout
         if (prevRemotePassword === null) prevRemotePassword = $serverData?.remote?.password || ""
         const nextRemote = { ...($serverData?.remote || {}), password: pin }
         serverData.update((d) => ({ ...d, remote: nextRemote }))
@@ -99,11 +109,12 @@
     }
 
     onMount(() => {
-        refreshKeys()
+        refreshAiKeyStatus()
     })
 
     onDestroy(() => {
         if (sharePoll) clearInterval(sharePoll)
+        if (previewExpiryTimer) clearTimeout(previewExpiryTimer)
     })
 
     function providerLabel(id?: string): string {
@@ -124,6 +135,14 @@
         const contains = entries.find(([, s]) => (s?.name || "").toLowerCase().includes(q))
         if (contains) return { id: contains[0], name: contains[1].name }
         return null
+    }
+
+    // C1: Real global countdown timer (never edits any show)
+    function startRealCountdown(seconds: number, label: string) {
+        const timerId = "mw_cmd_countdown"
+        const name = `Countdown (${label})`
+        timers.update((t) => ({ ...t, [timerId]: { name, type: "counter", start: seconds, end: 0 } }))
+        activeTimers.update((list) => [...list.filter((x) => x.id !== timerId), { id: timerId, name, start: seconds, end: 0, currentTime: seconds, paused: false }])
     }
 
     async function executeCommand(cmd: LocalCommand, source: string) {
@@ -155,8 +174,9 @@
             return
         }
         if (cmd.type === "start_countdown") {
-            API_ACTIONS.set_next_slide_timer?.({ value: cmd.seconds })
-            statusLine = `Countdown set: ${cmd.label} (${source})`
+            // C1: Preview first + Enter to start, never edits the show
+            setPending({ kind: "countdown", label: `Countdown ${cmd.label}`, seconds: cmd.seconds, createdAt: Date.now() })
+            statusLine = `Previewing Countdown ${cmd.label} — press Enter to start`
             return
         }
         if (cmd.type === "preview_song") {
@@ -164,34 +184,55 @@
             if (!match) { statusLine = `No song matching "${cmd.query}".`; return }
             activeShow.set({ id: match.id, type: "show" })
             previewSlide.set(0)
-            pendingPreview = { kind: "song", label: match.name, showId: match.id }
+            setPending({ kind: "song", label: match.name, showId: match.id, createdAt: Date.now() })
             statusLine = `Previewing "${match.name}" — press Enter to Go Live`
             return
         }
         if (cmd.type === "preview_verse") {
-            pendingPreview = { kind: "verse", label: cmd.reference, reference: cmd.reference }
+            setPending({ kind: "verse", label: cmd.reference, reference: cmd.reference, createdAt: Date.now() })
             statusLine = `Previewing ${cmd.reference} — press Enter to Go Live`
             return
-        }
-        if (cmd.type === "go_live") {
-            await firePendingPreview()
         }
     }
 
     async function firePendingPreview() {
         if (!pendingPreview) return
+        // M5: Ignore accidental key-repeat / double-Enter within 400ms of previewing
+        if (Date.now() - pendingPreview.createdAt < PREVIEW_COOLDOWN_MS) return
         if ($outLocked) {
             statusLine = "Output is locked. Unlock to go live."
             return
         }
         const item = pendingPreview
-        pendingPreview = null
+        setPending(null)
+
+        if (item.kind === "countdown" && item.seconds) {
+            startRealCountdown(item.seconds, item.label.replace(/^Countdown\s+/, ""))
+            statusLine = `Started ${item.label}`
+            return
+        }
         if (item.kind === "song" && item.showId) {
+            // M6: Verify show has slides before reporting Live
+            const ref = getLayoutRef(item.showId)
+            if (!ref || !ref.length) {
+                statusLine = `Could not go live: "${item.label}" has no slides.`
+                return
+            }
             startShow(item.showId)
             statusLine = `Live: ${item.label}`
-        } else if (item.kind === "verse" && item.reference) {
-            await API_ACTIONS.start_scripture?.({ id: "", reference: item.reference })
-            statusLine = `Live: ${item.label}`
+            return
+        }
+        if (item.kind === "verse" && item.reference) {
+            try {
+                const res = await API_ACTIONS.start_scripture?.({ id: "", reference: item.reference })
+                if (res === false) {
+                    statusLine = `Could not find ${item.reference} in the active Bible.`
+                    return
+                }
+                statusLine = `Live: ${item.label}`
+            } catch {
+                statusLine = `Could not send ${item.reference} to live screen.`
+            }
         }
     }
 
@@ -211,9 +252,13 @@
             return
         }
 
-        // 2. Otherwise use AI model (if connected)
-        await refreshKeys()
-        if (!keyStatus.connected) {
+        // 2. Otherwise use AI model (H2: respect explicit "none" provider; H1: free providers only on auto)
+        if ($ai?.llm?.provider === "none") {
+            statusLine = "Cloud AI is set to None in Settings."
+            return
+        }
+        const keys = await refreshAiKeyStatus()
+        if (!keys.google && !keys.openrouter) {
             statusLine = "Connect free AI for natural-language commands."
             return
         }
@@ -232,15 +277,16 @@
 
             if (response?.error || !response?.text) {
                 statusLine = response?.error || "AI request failed."
-                if (/invalid api key|forbidden|missing api key/i.test(statusLine)) {
+                if (KEY_ERROR_RE.test(statusLine)) {
                     reportFailure("ai_key", "AI key error", statusLine)
-                    activePopup.set("something_failed")
+                    if (get(outputLive)) newToast(`AI key error: ${statusLine}`)
+                    else activePopup.set("something_failed")
                 }
                 return
             }
 
             if (response.providerUsed) {
-                providerBadge = providerLabel(response.providerUsed)
+                lastModelBadge = providerLabel(response.providerUsed)
                 lastProviderUsed.set({ provider: response.providerUsed, model: response.modelUsed, switchedFrom: response.switchedFrom })
             }
 
@@ -278,11 +324,24 @@
             <button type="button" class="cmd-share" class:active={shareOpen} on:click={() => (shareOpen ? endTeamAccess() : openTeamAccess())}>
                 {shareOpen ? "End access" : "Share to team"}
             </button>
-            {#if !keyStatus.connected}
-                <button type="button" class="cmd-connect" on:click={() => activePopup.set("ai_connect")}>Connect AI</button>
+            {#if !keyStatus.google && !keyStatus.openrouter}
+                <button type="button" class="cmd-connect" on:click={() => openAiConnectSafely()}>Connect AI</button>
             {/if}
         </div>
     </div>
+
+    {#if pendingPreview}
+        <div class="preview-card" data-testid="command-preview-card">
+            <div class="preview-info">
+                <span class="preview-tag">PREVIEW</span>
+                <strong>{pendingPreview.label}</strong>
+            </div>
+            <div class="preview-btns">
+                <button type="button" class="go-btn" disabled={$outLocked} on:click={firePendingPreview}>Go Live</button>
+                <button type="button" class="cancel-btn" on:click={() => setPending(null)}>×</button>
+            </div>
+        </div>
+    {/if}
 
     {#if shareOpen}
         <div class="team-card" data-testid="team-access-card">
@@ -322,7 +381,7 @@
             type="text"
             bind:value={input}
             disabled={busy}
-            placeholder={pendingPreview ? `Enter to Go Live: ${pendingPreview.label}` : "next, back, black, John 3:16, share..."}
+            placeholder={pendingPreview ? `Enter to Go Live: ${pendingPreview.label}` : "next, back, black, John 3:16, countdown 5..."}
             aria-label="AI Command input"
         />
         <button type="submit" disabled={busy}>{pendingPreview && !input.trim() ? "Live" : "Run"}</button>
@@ -355,7 +414,7 @@
         opacity: 0.85;
     }
     .cmd-actions { margin-left: auto; display: flex; align-items: center; gap: 5px; }
-    .cmd-share, .cmd-connect, .end-btn, .addr-btn {
+    .cmd-share, .cmd-connect, .end-btn, .addr-btn, .go-btn, .cancel-btn {
         font-size: 10.5px;
         font-weight: 600;
         padding: 2px 7px;
@@ -367,6 +426,20 @@
     }
     .cmd-connect { border-color: var(--secondary); background: transparent; }
     .cmd-share.active, .end-btn { border-color: var(--danger, #e54832); background: rgba(229, 72, 50, 0.16); color: #ffb4a9; }
+    .preview-card {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding: 5px 8px;
+        border-radius: 5px;
+        border: 1px solid #1d7a43;
+        background: rgba(34, 197, 94, 0.12);
+    }
+    .preview-info { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
+    .preview-tag { font-size: 9.5px; font-weight: 800; padding: 1px 5px; border-radius: 3px; background: #22c55e; color: #05200e; }
+    .preview-btns { display: flex; gap: 4px; flex-shrink: 0; }
+    .go-btn { background: #22c55e; border-color: #22c55e; color: #05200e; }
     .team-card {
         border: 1px solid var(--line);
         border-radius: 6px;
