@@ -1,7 +1,7 @@
 <script lang="ts">
     import { ACTIONS } from "../../utils/keymap"
     import { keyTip } from "../../utils/keytips"
-    import { activePopup, activeProject, projects, projectView, quickSearchActive, showRecentlyUsedProjects, special, version } from "../../stores"
+    import { activePopup, activeProject, special, version } from "../../stores"
     import { history } from "../helpers/history"
     import Icon from "../helpers/Icon.svelte"
     import T from "../helpers/T.svelte"
@@ -9,18 +9,6 @@
     import MaterialButton from "../inputs/MaterialButton.svelte"
     import Center from "../system/Center.svelte"
     import Votd from "./votd/Votd.svelte"
-
-    function createProject() {
-        // if opened project is empty go to project list (to reduce confusion)
-        if ($projects[$activeProject || ""]?.shows?.length === 0) {
-            activeProject.set(null)
-            projectView.set(true)
-        }
-
-        history({ id: "UPDATE", location: { page: "show", id: "project" } })
-
-        showRecentlyUsedProjects.set(false)
-    }
 
     let links: string[] = []
     function extractLinksAndCleanText(text: string) {
@@ -59,12 +47,6 @@
     {/if}
 
     <span class="buttons">
-        <MaterialButton icon="search" title={keyTip("main.quick_search", ACTIONS.quickSearch.def)} on:click={() => quickSearchActive.set(true)}>
-            <T id="main.quick_search" />
-        </MaterialButton>
-        <MaterialButton icon="project" title="tooltip.project" on:click={createProject}>
-            <T id="new.project" />
-        </MaterialButton>
         <MaterialButton
             icon="add"
             title={keyTip("tooltip.show", ACTIONS.newShow.def)}

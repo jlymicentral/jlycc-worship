@@ -3,7 +3,6 @@
     import { newToast } from "../../utils/common"
     import { history } from "../helpers/history"
     import { startShow } from "../helpers/showActions"
-    import LineIcon from "../main/LineIcon.svelte"
     import Layouts from "../slide/Layouts.svelte"
     import Slides from "../show/Slides.svelte"
     import MakeSong from "./MakeSong.svelte"
@@ -48,7 +47,6 @@
             <Layouts />
         {:else if !$makingSong}
             <p>Pick a song on the left, or press "New song".</p>
-            <button type="button" class="make" on:click={() => makingSong.set(true)}><LineIcon id="new" /> New song</button>
         {/if}
     </div>
 </div>
@@ -121,9 +119,4 @@
     p {
         padding: 20px;
         color: var(--text-muted);
-    }
-    .make {
-        align-self: flex-start;
-        margin-left: 20px;
-    }
-</style>
+    }</style>

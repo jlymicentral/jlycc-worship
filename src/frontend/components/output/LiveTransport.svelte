@@ -60,7 +60,7 @@
         <button type="button" class:active={$blackoutActive} data-title="Black screens, press again to restore [F6]" aria-pressed={$blackoutActive} on:click={toggleBlackout}>Black</button>
         <button type="button" class:active={$logoActive} data-action="logo" data-title="Logo" disabled={$outLocked} on:click={toggleLogo}>Logo</button>
         <button type="button" class:active={$failSafeActive} data-title="Fail-safe logo [F8]" on:click={toggleFailSafe}>Fail-safe</button>
-        <button type="button" class="clear" class:active={slideCleared && overlaysCleared && !allCleared} data-title="Clear Slide [F2]" disabled={$outLocked || (slideCleared && overlaysCleared)} on:click={handleClear}>Clear</button>
+        <button type="button" class="clear" class:active={slideCleared && overlaysCleared && !allCleared} data-title="Clear slide and overlays" disabled={$outLocked || (slideCleared && overlaysCleared)} on:click={handleClear}>Clear</button>
         <button type="button" class:active={autoFireEnabled($special)} data-title="Auto Fire: a clicked song or verse goes live at once" aria-pressed={autoFireEnabled($special)} on:click={toggleAutoFire}>Auto Fire {autoFireEnabled($special) ? "on" : "off"}</button>
     </div>
     <LiveShareButton />

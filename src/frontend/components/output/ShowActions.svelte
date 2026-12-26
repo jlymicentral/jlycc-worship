@@ -57,7 +57,7 @@
     $: shouldRefresh = !!(overlayActive || slideActive || websiteActive) // || audioActive || mediaActive
     $: shouldPlay = !!(currentOverlay || currentShow || currentWebsite) // || currentAudio || currentMedia
     // on Show and Songs the Go Live button starts songs
-    $: hidePlay = $activePage === "show" && !!currentShow && !currentOverlay && !currentWebsite
+    $: hidePlay = $activePage === "show" && !currentOverlay && !currentWebsite
 
     function playCurrent(e: any) {
         if (currentOverlay) {
@@ -117,9 +117,6 @@
         </MaterialButton>
     {/if}
 
-    <MaterialButton title={($outLocked ? "preview._unlock" : "preview._lock") + " [Ctrl+L]"} on:click={() => outLocked.set(!$outLocked)} red={$outLocked}>
-        <Icon id={$outLocked ? "locked" : "unlocked"} size={1.1} white={$outLocked} />
-    </MaterialButton>
     <MaterialButton
         title="popup.transition"
         on:click={() => {

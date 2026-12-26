@@ -31,6 +31,7 @@ export const contextMenuItems: { [key: string]: ContextMenuItem } = {
     paste: { label: "actions.paste", icon: "paste", iconColor: "#97c7ff", shortcuts: ["Ctrl+V"] },
     quick_search: { label: "main.quick_search", icon: "search", shortcuts: ["Ctrl+G"] },
     quick_start_guide: { label: "guide.start", icon: "guide" },
+    how_to: { label: "How to use My Worship", icon: "info" },
     import_clipboard: { label: "Import from clipboard", icon: "paste" },
     find_replace: { label: "Find and replace", icon: "search", shortcuts: ["Ctrl+F"] },
     toggle_panels: { label: "Show or hide panels", icon: "focus_mode" },
@@ -247,12 +248,12 @@ export const contextMenuGroups = {
 
 export const contextMenuLayouts: { [key: string]: string[] } = {
     // MENU
-    file: ["save", "open_recent", "import_more", "export_more", "SEPARATOR", "quit"],
-    edit: ["undo", "redo", "history", "SEPARATOR", "cut", "copy", "paste", "delete", "SEPARATOR", "selectAll"], // , "cut"
-    view: ["focus_mode", "fullscreen"], // , "resetZoom", "zoomIn", "zoomOut"
+    file: ["open_recent", "export_more", "import_clipboard", "SEPARATOR", "quit"],
+    edit: ["history", "SEPARATOR", "cut", "copy", "paste", "delete", "SEPARATOR", "selectAll", "find_replace"], // , "cut"
+    view: ["focus_mode", "toggle_panels", "fullscreen"], // , "resetZoom", "zoomIn", "zoomOut"
     // toolbar "More" button
-    more_app: ["quick_search", "import_more", "export_more", "import_clipboard", "history", "SEPARATOR", "undo", "redo", "cut", "copy", "paste", "delete", "selectAll", "find_replace", "SEPARATOR", "focus_mode", "toggle_panels", "fullscreen", "SEPARATOR", "shortcuts", "quick_start_guide", "about", "quit"],
-    help: ["quick_search", "shortcuts", "quick_start_guide", "about"],
+    more_app: ["export_more", "import_clipboard", "history", "SEPARATOR", "cut", "copy", "paste", "delete", "selectAll", "find_replace", "SEPARATOR", "focus_mode", "toggle_panels", "fullscreen", "SEPARATOR", "shortcuts", "quick_start_guide", "about", "quit"],
+    help: ["how_to", "shortcuts", "quick_start_guide", "about"],
     // MAIN
     // default: ["save", "settings", "history", "SEPARATOR", "about", "quit"],
     default: ["quick_search"],

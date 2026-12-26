@@ -1,3 +1,4 @@
+import { writable } from "svelte/store"
 // Text of the in-app Help guide. English only; bundled, so it works offline.
 export interface HelpSection {
   title: string;
@@ -106,3 +107,6 @@ export function searchHelp(query: string) {
     return words.every((word) => text.includes(word));
   });
 }
+
+// the Windows menu bar opens the guide from its Help menu
+export const helpGuideOpen = writable(false)

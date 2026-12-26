@@ -80,13 +80,13 @@
     </div>
 
     <div class="window">
-        <Button on:click={() => sendMain(Main.MINIMIZE)} center>
+        <Button title="Minimize window" aria-label="Minimize window" on:click={() => sendMain(Main.MINIMIZE)} center>
             <Icon id="remove" size={1.2} white />
         </Button>
-        <Button on:click={() => sendMain(Main.MAXIMIZE)} style="transform: rotate(180deg);" center>
+        <Button title={maximized ? "Restore window" : "Maximize window"} aria-label={maximized ? "Restore window" : "Maximize window"} on:click={() => sendMain(Main.MAXIMIZE)} style="transform: rotate(180deg);" center>
             <Icon id={maximized ? "maximized" : "unmaximized"} size={maximized ? 0.8 : 0.9} white />
         </Button>
-        <Button id="close" on:click={() => initializeClosing()} center>
+        <Button id="close" title="Close window" aria-label="Close window" on:click={() => initializeClosing()} center>
             <Icon id="close" size={1.2} white />
         </Button>
     </div>

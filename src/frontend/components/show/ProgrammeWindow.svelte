@@ -11,12 +11,10 @@
     import { getFirstActiveOutput } from "../helpers/output"
     import { getLayoutRef } from "../helpers/show"
     import { blackoutActive, failSafeActive } from "../output/failSafe"
-    import OpenProgrammeModal from "./OpenProgrammeModal.svelte"
     import { openProjectItem } from "./project"
 
     let width = window.innerWidth
     let height = window.innerHeight
-    let pickerOpen = false
     let element: HTMLElement
 
     $: saved = $special.programmeWindow as WindowBox | undefined
@@ -111,7 +109,7 @@
         {#if !loaded}
             <div class="empty">
                 <p>No programme is open.</p>
-                <button type="button" on:click={() => (pickerOpen = true)}>Open programme</button>
+                <p>Use "Open programme" below the service list.</p>
             </div>
         {:else}
             <ol bind:this={list}>
@@ -155,7 +153,6 @@
     </section>
 {/if}
 
-<OpenProgrammeModal bind:open={pickerOpen} />
 
 <style>
     .programme-window {
@@ -213,11 +210,7 @@
         align-items: center;
         justify-content: center;
         gap: 8px;
-    }
-    .empty button {
-        padding: 6px 12px;
-    }
-    ol {
+    }    ol {
         flex: 1;
         min-height: 0;
         margin: 0;

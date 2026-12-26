@@ -89,7 +89,7 @@
 >
     <strong>Song Import JSON (Offline)</strong>
     <p>Drop a song JSON file here (<code>&#123; title, slides: [...] &#125;</code>) or select a file. No cloud call is made unless you add a key.</p>
-    <input type="file" accept=".json,application/json" on:change={(e) => handleJsonFile(e.currentTarget.files?.[0])} />
+    <input type="file" aria-label="Import settings from a JSON file" accept=".json,application/json" on:change={(e) => handleJsonFile(e.currentTarget.files?.[0])} />
     {#if importStatus}
         <div class="status">{importStatus}</div>
     {/if}

@@ -284,7 +284,7 @@
                                     <tr>
                                         <td><span class="mw-label-chip" style="background:{lbl.color};">{lbl.name}</span></td>
                                         <td><span class="mw-swatch" style="background:{lbl.color};" /></td>
-                                        <td><input class="mw-shortcut" type="text" value={lbl.shortcut} disabled /></td>
+                                        <td><input class="mw-shortcut" type="text" aria-label="Shortcut for {lbl.name}" data-title="Keyboard shortcut" value={lbl.shortcut} disabled /></td>
                                     </tr>
                                 {/each}
                             </tbody>

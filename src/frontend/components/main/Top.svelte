@@ -219,13 +219,16 @@
 
     <div class="tb-divider" />
 
-    <HelpGuide />
+    <!-- Windows has these in the menu bar -->
+    <HelpGuide showButton={!isWindows} />
     <button class="tb-btn" data-title="Undo" on:click={() => undo()}><LineIcon id="undo" /></button>
     <button class="tb-btn" data-title="Redo" on:click={() => redo()}><LineIcon id="redo" /></button>
-    <button class="tb-btn" class:active={$outLocked} aria-pressed={$outLocked} data-title="Lock outputs" on:click={() => outLocked.set(!$outLocked)}><LineIcon id={$outLocked ? "lock" : "unlock"} /></button>
+    <button class="tb-btn" class:active={$outLocked} aria-pressed={$outLocked} data-title="Lock outputs [Ctrl+L]" on:click={() => outLocked.set(!$outLocked)}><LineIcon id={$outLocked ? "lock" : "unlock"} /></button>
     <!-- class "menus": pressing these keeps the current selection -->
     <button class="tb-btn menus" data-title="Options for the item you clicked last (same as right-click)" on:click|stopPropagation={(e) => handleOptions(e.currentTarget)}><LineIcon id="options" /></button>
-    <button class="tb-btn menus context #more_app" data-title="More: import, export, history, help and view" on:click|stopPropagation={(e) => openMenuFor(e.currentTarget, e.currentTarget)}><LineIcon id="more" /></button>
+    {#if !isWindows}
+        <button class="tb-btn menus context #more_app" data-title="More: import, export, history, help and view" on:click|stopPropagation={(e) => openMenuFor(e.currentTarget, e.currentTarget)}><LineIcon id="more" /></button>
+    {/if}
     <button class="tb-btn" data-title="Settings" disabled={settingsDisabled} on:click={openSettings}><LineIcon id="settings" /></button>
 </div>
 

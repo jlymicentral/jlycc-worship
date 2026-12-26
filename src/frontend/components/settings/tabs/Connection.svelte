@@ -344,9 +344,9 @@
         </MaterialButton>
 
         {#if server.id === "companion"}
-            <MaterialToggleSwitch label="" checked={$serverData?.companion?.enabled === true} on:change={toggleCompanion} />
+            <MaterialToggleSwitch label="" title={server.name} checked={$serverData?.companion?.enabled === true} on:change={toggleCompanion} />
         {:else}
-            <MaterialToggleSwitch label="" checked={server.enabledByDefault ? $disabledServers[server.id] !== true : $disabledServers[server.id] === false} on:change={(e) => toggleServer(e, server.id)} />
+            <MaterialToggleSwitch label="" title={server.name} checked={server.enabledByDefault ? $disabledServers[server.id] !== true : $disabledServers[server.id] === false} on:change={(e) => toggleServer(e, server.id)} />
         {/if}
     </InputRow>
 

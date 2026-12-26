@@ -119,7 +119,7 @@
         <div class="ew-footer">
             <div class="ew-zoom">
                 <span>{zoom}%</span>
-                <input type="range" min="20" max="200" step="5" bind:value={zoom} aria-label="Zoom" />
+                <input type="range" min="20" max="200" step="5" bind:value={zoom} aria-label="Zoom" data-title="Zoom" />
             </div>
 
             <div class="ew-actions">

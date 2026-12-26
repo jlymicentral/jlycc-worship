@@ -110,7 +110,7 @@
 
     <br />
 
-    <MaterialButton variant="outlined" on:click={close}>
+    <MaterialButton variant="outlined" title="actions.done" on:click={close}>
         <Icon id="check" size={1.2} white />
     </MaterialButton>
 {/if}

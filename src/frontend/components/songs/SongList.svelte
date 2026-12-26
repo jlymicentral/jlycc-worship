@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { activePopup, activeShow, categories, shows } from "../../stores"
+    import { activeShow, categories, shows } from "../../stores"
     import { translateText } from "../../utils/language"
     import { songList } from "../../utils/songs"
     import { splitLibrary, undoSplitLibrary } from "../../utils/twoLinesLibrary"
@@ -47,7 +47,6 @@
     </div>
 
     <div class="foot">
-        <button type="button" data-title="Import [Ctrl+I]" on:click={() => activePopup.set("import")}>Import</button>
         <button type="button" data-title="Split every song to 2 lines per slide (backup first)" on:click={splitLibrary}>2-line split</button>
         <button type="button" data-title="Undo the last 2-line split" on:click={undoSplitLibrary}>Undo split</button>
     </div>

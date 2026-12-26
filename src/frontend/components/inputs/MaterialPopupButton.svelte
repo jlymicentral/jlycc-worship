@@ -68,6 +68,7 @@
 
     <div
         class="input edit button-trigger"
+        aria-label={value ? undefined : translateText(label || `popup.${popupId}`)}
         role="button"
         tabindex={disabled ? undefined : 0}
         on:click={(e) => {

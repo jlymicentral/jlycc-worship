@@ -34,7 +34,7 @@ export function accessibleName(button: Named): string | null {
 
 export function nameIconButtons(root: HTMLElement) {
   const apply = () => {
-    root.querySelectorAll("button[data-title]").forEach((button) => {
+    root.querySelectorAll('button[data-title], [role="button"][data-title], [role="switch"][data-title]').forEach((button) => {
       const name = accessibleName(button);
       if (!name || button.getAttribute("aria-label") === name) return;
       button.setAttribute("aria-label", name);

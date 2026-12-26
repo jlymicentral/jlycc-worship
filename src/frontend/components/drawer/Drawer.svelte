@@ -293,10 +293,6 @@
         return activeTab
     })()
 
-    function toggleGridList() {
-        mediaOptions.update((a) => ({ ...a, mode: a.mode === "grid" ? "list" : "grid" }))
-    }
-
     function quickAddActive() {
         if (activeTab === "shows") activePopup.set("show")
         else if (activeTab === "templates") activePopup.set("create_template")
@@ -399,9 +395,6 @@
     <div class="ew-drawer-footer" class:folded={height <= minHeight}>
         <span class="ew-footer-spacer" />
         <span class="ew-footer-count">{itemCountLabel}</span>
-        <button type="button" class="ew-footer-toggle" title="Toggle list / grid view" on:click={toggleGridList}>
-            <Icon id={$mediaOptions.mode === "grid" ? "list" : "grid"} size={0.9} white />
-        </button>
     </div>
 </section>
 
@@ -600,20 +593,6 @@
     }
     .ew-footer-count {
         font-weight: 500;
-    }
-    .ew-footer-toggle {
-        width: 24px;
-        height: 20px;
-        border: none;
-        border-radius: 3px;
-        background: transparent;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-    }
-    .ew-footer-toggle:hover {
-        background-color: #4a4a4a;
     }
 
     .content {

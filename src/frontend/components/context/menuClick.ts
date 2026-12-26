@@ -1,3 +1,4 @@
+import { helpGuideOpen } from "../../utils/helpContent"
 import { OutputHelper } from "../helpers/OutputHelper"
 import { toggleLogo } from "../output/failSafe"
 import { listenUpdateStatus, updateStatus } from "../../utils/updateStatus"
@@ -339,6 +340,7 @@ const clickActions = {
     shortcuts: () => activePopup.set("shortcuts"),
     about: () => activePopup.set("about"),
     quick_search: () => quickSearchActive.set(true),
+    how_to: () => helpGuideOpen.set(true),
     quick_start_guide: () => guideActive.set(true),
 
     // main

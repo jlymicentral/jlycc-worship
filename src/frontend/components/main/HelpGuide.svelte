@@ -1,7 +1,9 @@
 <script lang="ts">
     // Help button and guide. Offline: the text ships with the app (utils/helpContent.ts).
     import { tick } from "svelte"
-    import { searchHelp } from "../../utils/helpContent"
+    import { helpGuideOpen, searchHelp } from "../../utils/helpContent"
+
+    export let showButton = true
 
     let open = false
     let query = ""
@@ -18,7 +20,10 @@
         await tick()
         input?.focus()
     }
+    $: if ($helpGuideOpen) show()
+
     function close() {
+        helpGuideOpen.set(false)
         open = false
         query = ""
         button?.focus()
@@ -37,7 +42,9 @@
 
 <svelte:window on:keydown|capture={keydown} />
 
-<button bind:this={button} type="button" class="help" aria-haspopup="dialog" data-title="Help and how-to guide" on:click={show}>Help</button>
+{#if showButton}
+    <button bind:this={button} type="button" class="help" aria-haspopup="dialog" data-title="Help and how-to guide" on:click={show}>Help</button>
+{/if}
 
 {#if open}
     <div use:toBody class="backdrop" role="presentation" on:click|self={close}>

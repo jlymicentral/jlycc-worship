@@ -55,6 +55,7 @@
 
     <div
         class="input edit button-trigger"
+        aria-label={value ? undefined : translateText(label || title || "edit.choose_media")}
         role="button"
         tabindex={disabled ? undefined : 0}
         on:click={(e) => {

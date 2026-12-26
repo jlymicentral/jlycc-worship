@@ -126,7 +126,7 @@
 
     <div class="card-content">
         {#if hasSubNodes && type !== "output_window" && type !== "network"}
-            <MaterialButton variant="outlined" icon={isExpanded ? "expand" : "next"} style="padding: 5px;" on:click={onToggleExpand} />
+            <MaterialButton variant="outlined" icon={isExpanded ? "expand" : "next"} title={isExpanded ? "Collapse channels" : "Expand channels"} style="padding: 5px;" on:click={onToggleExpand} />
         {/if}
 
         {#if isChannel}
@@ -154,6 +154,7 @@
         {#if type === "mic" && isSubNode}
             <MaterialToggleSwitch
                 label=""
+                title={name}
                 checked={!!$playingAudio[id]}
                 on:change={() => {
                     const micId = id.startsWith("mic_sub_") ? id.slice(8) : id
@@ -166,6 +167,7 @@
         {#if type === "icecast" && $special.icecast?.enabled !== undefined}
             <MaterialToggleSwitch
                 label=""
+                title={name}
                 checked={$special.icecast?.enabled ?? true}
                 on:change={() => {
                     special.update((a) => {
@@ -183,7 +185,7 @@
         {/if} -->
 
         {#if type === "desktop_audio"}
-            <MaterialToggleSwitch label="" checked={isEnabled} on:change={(e) => onToggleEnabled?.(e.detail)} small />
+            <MaterialToggleSwitch label="" title={name} checked={isEnabled} on:change={(e) => onToggleEnabled?.(e.detail)} small />
         {/if}
 
         <!-- || (type === "mic" && isSubNode) -->
