@@ -89,7 +89,7 @@
             const [room] = location.hash.slice(1).split(".")
             code = sessionStorage.getItem("mw-pin-" + room) || ""
         }
-        socket.emit("STAGE", { channel: "TEAM_JOIN", data: { code, name: senderName } })
+        socket.emit("TEAM", { channel: "TEAM_JOIN", data: { code, name: senderName } })
     }
 
     function attachSocket(s) {
@@ -100,7 +100,7 @@
         socket.on("disconnect", () => {
             if (joined) statusBadge.textContent = "Disconnected"
         })
-        socket.on("STAGE", (msg) => {
+        socket.on("TEAM", (msg) => {
             if (!msg || typeof msg !== "object") return
             if (msg.channel === "TEAM_JOIN_RESULT") {
                 if (msg.data?.ok) {
@@ -142,13 +142,13 @@
     function ensureSocket() {
         if (socket) return
         if (isWeb) attachSocket(window.mwSocket())
-        else if (typeof window.io === "function") attachSocket(window.io({ query: { mode: "team" } }))
+        else if (typeof window.io === "function") attachSocket(window.io())
     }
 
     function sendText(raw) {
         const text = String(raw || "").trim().slice(0, MAX_LEN)
         if (!text || !joined || !socket || !socket.connected) return
-        socket.emit("STAGE", { channel: "TEAM_MSG", data: { text } })
+        socket.emit("TEAM", { channel: "TEAM_MSG", data: { text } })
     }
 
     joinGate.addEventListener("submit", (e) => {
@@ -185,6 +185,6 @@
     slideControls.addEventListener("click", (e) => {
         const btn = e.target.closest("button[data-slide]")
         if (!btn || !joined || !canControlSlides || !socket?.connected) return
-        socket.emit("STAGE", { channel: "TEAM_SLIDE", data: { action: btn.getAttribute("data-slide") } })
+        socket.emit("TEAM", { channel: "TEAM_SLIDE", data: { action: btn.getAttribute("data-slide") } })
     })
 })()

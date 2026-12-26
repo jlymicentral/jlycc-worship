@@ -79,7 +79,8 @@
 
         const result = await requestMain(Main.AI_GET_STATUS, { engineId: provider })
         status = result || null
-        if (status?.[provider]?.error) newToast(status?.[provider]?.error)
+        const err = status?.[provider]?.error
+        if (err) newToast(err)
     }
 
     // API KEY

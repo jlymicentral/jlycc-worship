@@ -125,6 +125,11 @@ export const receiveSTAGE = {
         receiveChatMessage({ ...data, sender: data.sender || "Stage" })
     },
 
+    TEAM_CHAT_IN: (data: { text?: string; sender?: string }) => {
+        if (!data?.text) return
+        receiveChatMessage({ text: data.text, sender: data.sender || "Team" })
+    },
+
     TEAM_MEMBERS: (data: any) => {
         if (Array.isArray(data)) teamMembers.set(data)
     },

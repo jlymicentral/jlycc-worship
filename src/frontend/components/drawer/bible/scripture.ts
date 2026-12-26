@@ -279,6 +279,34 @@ export function sortScriptureSelection(selection: (string | number)[]) {
 
 // OUTPUT
 
+// C1: Direct consumer for openScripture requests so verses go live from ANY page (Songs, Show, Stage, etc.)
+export async function consumeOpenScripture(req: { book?: number; chapter?: number; verses?: any; play?: boolean; id?: string } | null | undefined): Promise<boolean> {
+    if (!req || req.book === undefined) return false
+    const allScriptures = get(scriptures) || {}
+    const tabId = (req.id && allScriptures[req.id] ? req.id : "") || get(drawerTabsData).scripture?.activeSubTab || Object.keys(allScriptures)[0] || ""
+    if (!tabId || !allScriptures[tabId]) return false
+
+    if (get(drawerTabsData).scripture?.activeSubTab !== tabId) {
+        drawerTabsData.update((d) => ({ ...d, scripture: { ...(d.scripture || {}), activeSubTab: tabId } }))
+    }
+
+    let verses = req.verses
+    if (!Array.isArray(verses)) verses = [[1]]
+    if (!Array.isArray(verses[0])) verses = [verses]
+
+    activeScripture.set({
+        id: tabId,
+        reference: {
+            book: Number(req.book),
+            chapters: [Number(req.chapter || 1)],
+            verses
+        }
+    })
+
+    if (req.play) return await playScripture()
+    return true
+}
+
 // true only when the scripture really is on the output
 export async function playScripture(instant = false): Promise<boolean> {
     if (get(outLocked)) return false

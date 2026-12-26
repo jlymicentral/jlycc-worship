@@ -1,6 +1,7 @@
 <script lang="ts">
     import AiFloating from "./ai/components/floating/AiFloating.svelte"
     import LiveChatDock from "./components/chat/LiveChatDock.svelte"
+    import { activeFailure } from "./ai/failureStore"
     import { openAiConnectSafely, refreshAiKeyStatus } from "./ai/llm/llmManager"
     import { outputLive } from "./utils/updateStatus"
     import { customActionActivation } from "./components/actions/actions"
@@ -27,18 +28,41 @@
     import StageLayouts from "./components/stage/StageLayouts.svelte"
     import Resizeable from "./components/system/Resizeable.svelte"
     import Timeline from "./components/timeline/Timeline.svelte"
-    import { activeEdit, activePage, activePopup, activeProfile, activeProject, activeShow, activeStage, ai, currentWindow, editMode, focusMode, loaded, os, mainView, projectView, resized, showChangeProfileMenu, showsCache, special } from "./stores"
+    import { activeEdit, activePage, activePopup, activeProfile, activeProject, activeShow, activeStage, ai, currentWindow, drawer, editMode, focusMode, loaded, os, mainView, openScripture, projectView, resized, showChangeProfileMenu, showsCache, special } from "./stores"
+    import { consumeOpenScripture } from "./components/drawer/bible/scripture"
     import { onMount } from "svelte"
     import { nameIconButtons } from "./utils/ariaLabels"
     import { trackRecentSchedules } from "./utils/recentSchedules"
     trackRecentSchedules()
-    import { DEFAULT_WIDTH } from "./utils/common"
+    import { DEFAULT_WIDTH, newToast } from "./utils/common"
 
     $: page = $activePage
     $: songsTab = page === "show" && $mainView === "songs" && !$focusMode
     $: isWindows = !$currentWindow && $os.platform === "win32"
     // Scripture, Media, and More library views open the library full height: the live column stays beside it
     $: library = page === "show" && !$focusMode && ($mainView === "scripture" || $mainView === "media" || $mainView === "more_drawer")
+    // M5: Keep drawer available (closed by default) on Show so media/themes/overlays can be dragged onto slides
+    $: showClosedDrawer = page === "show" && $mainView === "show" && !$focusMode
+    let prevLibrary = false
+    $: if (prevLibrary && showClosedDrawer) {
+        drawer.set({ height: 40, stored: null })
+    }
+    $: prevLibrary = library
+
+    // C1: Always consume play=true openScripture requests from ANY page (Songs, Show, Stage, Settings, Focus)
+    $: if ($openScripture?.play) {
+        const req = $openScripture
+        openScripture.set(null)
+        void consumeOpenScripture(req)
+    }
+
+    // M2 + 098 H4: Surface all reported failures (mic, ai_key, output_screen, web_remote) safely
+    let lastHandledFailureId = ""
+    $: if ($activeFailure && $activeFailure.id !== lastHandledFailureId) {
+        lastHandledFailureId = $activeFailure.id
+        if ($outputLive) newToast(`${$activeFailure.title}: ${$activeFailure.detail}`)
+        else if ($activePopup !== "something_failed") activePopup.set("something_failed")
+    }
 
     onMount(() => nameIconButtons(document.body))
 
@@ -174,9 +198,9 @@
         </Resizeable>
     {/if}
 
-    <!-- Delete duplicated bottom drawer on Show/Songs; keep it for full-height library tabs and closed-by-default in Edit -->
-    {#if $loaded && (library || page === "edit")}
-        <LazyLoad component={() => import("./components/drawer/Drawer.svelte")} show={$loaded && (library || page === "edit")} />
+    <!-- Keep drawer mounted on Show (closed by default for M5 drag-to-slide), library tabs, and Edit -->
+    {#if $loaded && (library || page === "edit" || showClosedDrawer)}
+        <LazyLoad component={() => import("./components/drawer/Drawer.svelte")} show={$loaded && (library || page === "edit" || showClosedDrawer)} />
     {/if}
     </div>
 

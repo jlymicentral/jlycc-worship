@@ -148,7 +148,7 @@ function join(page: WebPage, link: Link, phoneId: number, ua: string) {
     const handlers: { [event: string]: (data?: any) => void } = {}
     let open = true
 
-    const serverId = page === "team" ? "STAGE" : (page.toUpperCase() as "REMOTE" | "STAGE" | "CONTROLLER")
+    const serverId = page.toUpperCase() as "REMOTE" | "STAGE" | "CONTROLLER" | "TEAM"
     const phone: Phone = {
         id: `web-${page}-${++count}`,
         // one bucket for the whole web path: reconnecting does not reset a password or PIN lockout

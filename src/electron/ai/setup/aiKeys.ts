@@ -12,10 +12,24 @@ function isEncrypted(val: unknown): val is EncryptedSecret {
     return !!val && typeof val === "object" && (val as any).enc === "safeStorage" && typeof (val as any).v === "string"
 }
 
+let cachedEncryptionAvailable: boolean | null = null
+
 export function isEncryptionAvailable(): boolean {
+    if (cachedEncryptionAvailable !== null) return cachedEncryptionAvailable
     try {
-        return typeof safeStorage?.isEncryptionAvailable === "function" && safeStorage.isEncryptionAvailable()
+        // LOW: Avoid synchronous D-Bus keyring freeze in headless Linux sessions without a session bus
+        if (process.platform === "linux" && !process.env.DBUS_SESSION_BUS_ADDRESS) {
+            cachedEncryptionAvailable = false
+            return false
+        }
+        if (typeof (safeStorage as any)?.getSelectedStorageBackend === "function" && (safeStorage as any).getSelectedStorageBackend() === "basic_text") {
+            cachedEncryptionAvailable = false
+            return false
+        }
+        cachedEncryptionAvailable = typeof safeStorage?.isEncryptionAvailable === "function" && safeStorage.isEncryptionAvailable()
+        return cachedEncryptionAvailable
     } catch {
+        cachedEncryptionAvailable = false
         return false
     }
 }

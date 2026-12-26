@@ -1,7 +1,9 @@
 // Pure gate for Team Chat phone members: 6-digit one-time code, lockout, rate/length limits, and chat-only enforcement.
 export const TEAM_LIMITS = {
     maxTries: 5,
+    maxTotalFails: 20,
     lockMs: 60_000,
+    sessionTtlMs: 8 * 60 * 60 * 1000,
     maxTextLen: 300,
     maxNameLen: 32,
     rateWindowMs: 5_000,
@@ -23,12 +25,19 @@ export interface TeamMember {
 
 export function createTeamChatGate(now: () => number = Date.now) {
     let sessionCode = ""
+    let sessionExpiresAt = 0
+    let totalFails = 0
     const members = new Map<string, TeamMember>()
     const fails = new Map<string, { count: number; until: number }>()
+
+    const activeNow = () => Boolean(sessionCode && now() < sessionExpiresAt)
 
     function startSession(code: string) {
         if (!/^\d{6}$/.test(code)) throw new Error("Team code must be 6 digits")
         sessionCode = code
+        sessionExpiresAt = now() + TEAM_LIMITS.sessionTtlMs
+        totalFails = 0
+        members.clear()
         fails.clear()
     }
 
@@ -37,23 +46,27 @@ export function createTeamChatGate(now: () => number = Date.now) {
         members.clear()
         fails.clear()
         sessionCode = ""
+        sessionExpiresAt = 0
+        totalFails = 0
         return kicked
     }
 
     function join(clientId: string, bucket: string, code: string, rawName: string): { ok: true; member: TeamMember } | { ok: false; reason: "inactive" | "locked" | "wrong_code" | "bad_name" } {
-        if (!sessionCode) return { ok: false, reason: "inactive" }
+        if (!activeNow()) return { ok: false, reason: "inactive" }
+        if (totalFails >= TEAM_LIMITS.maxTotalFails) return { ok: false, reason: "locked" }
 
         const f = fails.get(bucket) || { count: 0, until: 0 }
         if (f.until > now()) return { ok: false, reason: "locked" }
 
         if (String(code || "").trim() !== sessionCode) {
+            totalFails += 1
             f.count += 1
             if (f.count >= TEAM_LIMITS.maxTries) {
                 f.count = 0
                 f.until = now() + TEAM_LIMITS.lockMs
             }
             fails.set(bucket, f)
-            return { ok: false, reason: "wrong_code" }
+            return { ok: false, reason: totalFails >= TEAM_LIMITS.maxTotalFails ? "locked" : "wrong_code" }
         }
 
         const name = cleanText(rawName, TEAM_LIMITS.maxNameLen)
@@ -74,7 +87,7 @@ export function createTeamChatGate(now: () => number = Date.now) {
 
     function acceptMessage(clientId: string, rawText: unknown): { ok: true; sender: string; text: string } | { ok: false; reason: "unauthed" | "empty" | "too_long" | "rate_limited" } {
         const m = members.get(clientId)
-        if (!m || !sessionCode) return { ok: false, reason: "unauthed" }
+        if (!m || !activeNow()) return { ok: false, reason: "unauthed" }
 
         const raw = String(rawText ?? "").replace(CTRL_RE, " ").trim()
         if (!raw) return { ok: false, reason: "empty" }
@@ -90,7 +103,7 @@ export function createTeamChatGate(now: () => number = Date.now) {
 
     function canRunSlideCommand(clientId: string): boolean {
         const m = members.get(clientId)
-        return Boolean(m && sessionCode && m.canControlSlides)
+        return Boolean(m && activeNow() && m.canControlSlides)
     }
 
     function leave(clientId: string) {
@@ -106,6 +119,6 @@ export function createTeamChatGate(now: () => number = Date.now) {
         canRunSlideCommand,
         leave,
         getMembers: () => [...members.values()],
-        isActive: () => Boolean(sessionCode)
+        isActive: () => activeNow()
     }
 }

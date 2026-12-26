@@ -44,12 +44,13 @@ describe("Something failed — Premium AI help consent, live-safety, and Undo", 
         expect(c.undo()).toBeNull()
     })
 
-    it("H2 & H4: unset/ollama stays off and AiFloating never opens modal while outputLive", async () => {
+    it("H2, H4 & M2: unset/ollama stays off and MainLayout handles all failures live-safely", async () => {
         const fs = await import("node:fs")
         const llmSrc = fs.readFileSync("src/frontend/ai/llm/llmManager.ts", "utf8")
         expect(llmSrc).toContain('if (!raw || raw === "none" || raw === "ollama") return null')
 
-        const floatSrc = fs.readFileSync("src/frontend/ai/components/floating/AiFloating.svelte", "utf8")
-        expect(floatSrc).toContain("if (get(outputLive)) newToast(")
+        const layoutSrc = fs.readFileSync("src/frontend/MainLayout.svelte", "utf8")
+        expect(layoutSrc).toContain("if ($outputLive) newToast(")
+        expect(layoutSrc).toContain('activePopup.set("something_failed")')
     })
 })

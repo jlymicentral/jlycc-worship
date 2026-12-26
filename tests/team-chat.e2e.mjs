@@ -1,10 +1,11 @@
-// Team Chat end-to-end against the BUILT app:
-// - Real Electron app + local LAN /team server + local relay running myworship-site-web/src/relay.js
-// - Two Chromium mobile clients (one LAN, one Web relay) join with the 6-digit operator code
-// - Bidirectional chat (phone1 -> operator -> phone2, phone2 -> operator -> phone1, operator -> both)
-// - Slide control hidden/blocked by default, works ONLY when operator grants it, stops when revoked
-// - End access kicks both clients
-// - 5 wrong codes trigger 1-minute lockout (even the right code is rejected while locked)
+// Team Chat + 0.9.9 QA fixes end-to-end against the BUILT app:
+// - C1 + 098 M6: Verse request ("John 3:16") on Songs page goes LIVE immediately without opening Scripture tab
+// - C2: Dedicated gated Team server (not Stage); no-code socket cannot receive or inject chat; End access stops the server
+// - C3: ONE share path (chat-only gate) for button and typed "share"; remote password never overwritten
+// - H1: Share state + End access button survive leaving to Stage page and returning
+// - M3: Command countdown shows visible ticking timer bar + Stop button
+// - M5: Bottom drawer stays mounted (closed) on Show page so media/themes/overlays can be dragged onto slides
+// - Two Chromium mobile clients (LAN + Web relay) join with 6-digit code, bidirectional chat, slide control only by grant, End access kicks both, 5-wrong-code lockout
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import http from "node:http"
@@ -78,11 +79,20 @@ function startLocalRelay(port) {
 }
 
 const PORTS = { remote: 47710, stage: 47711, controller: 47712, output_stream: 47713 }
+const TEAM_PORT = PORTS.stage + 3 // 47714
 const RELAY_PORT = 47719
+const SAVED_REMOTE_PASS = "keep-me-999"
 
 const P = fs.mkdtempSync(path.join(os.tmpdir(), "mw-team-e2e-"))
 for (const dir of ["store", "home", "files"]) fs.mkdirSync(path.join(P, dir), { recursive: true })
-fs.writeFileSync(path.join(P, "store/settings.json"), JSON.stringify({ ports: PORTS }))
+fs.writeFileSync(
+    path.join(P, "store/settings.json"),
+    JSON.stringify({
+        ports: PORTS,
+        disabledServers: { remote: true, stage: true, controller: true, output_stream: true },
+        serverData: { remote: { password: SAVED_REMOTE_PASS } }
+    })
+)
 
 let relay, app, w, out, browser
 
@@ -98,7 +108,7 @@ async function openMobilePage(url) {
 }
 
 test.before(async () => {
-    for (const port of [...Object.values(PORTS), RELAY_PORT]) {
+    for (const port of [...Object.values(PORTS), TEAM_PORT, RELAY_PORT]) {
         assert.ok(await portFree(port), `port ${port} is in use`)
     }
     relay = await startLocalRelay(RELAY_PORT)
@@ -139,7 +149,7 @@ test.before(async () => {
     out = app.windows().find((x) => x !== w)
     assert.ok(out, "Output window did not open")
 
-    // Create a 2-slide song and go live so slide grant/revoke can be verified on the real output
+    // Create a 2-slide song and go live
     await button("New").click().catch(() => {})
     await sleep(1000)
     await w.locator("button[data-tab='songs'], nav button:has-text('Songs'), .nav-tab:has-text('Songs')").first().click()
@@ -163,16 +173,67 @@ test.after(async () => {
     fs.rmSync(P, { recursive: true, force: true })
 })
 
-test("Team chat e2e: LAN + Web clients join with 6-digit code, bidirectional chat, slide control only by operator grant, End access kicks both, wrong code lockout", async () => {
+test("0.9.9 built-app e2e: C1 verse on Songs, M3 countdown, M5 Show drawer, C3 one share path, C2 gated server + no-code rejected + End stops server, H1 page switch, 2 clients chat/slides/lockout", async () => {
     const dock = w.locator("[data-testid='live-chat-dock']")
     await dock.waitFor()
 
-    // 1. Operator clicks "Share to team"
-    await dock.getByRole("button", { name: "Share to team" }).click()
+    // --- C1 + 098 M6: Verse request from Songs page goes LIVE immediately without opening Scripture tab ---
+    await dock.getByRole("button", { name: "AI", exact: true }).click()
+    const cmdBox = w.locator("[data-testid='command-chatbox']")
+    await cmdBox.waitFor()
+
+    // C3 check: AI tab has NO duplicate "Share to team" button
+    assert.equal(await cmdBox.getByRole("button", { name: /Share to team/i }).count(), 0, "AI tab must not have a second Share button")
+
+    const cmdInput = cmdBox.locator("input[aria-label='AI Command input']")
+    await cmdInput.fill("John 3:16")
+    await cmdInput.press("Enter")
+    await cmdBox.locator("[data-testid='command-preview-card']").waitFor()
+    await sleep(450)
+    await cmdInput.press("Enter")
+    assert.match(await outputText(), /For God so loved the world/i, "C1: John 3:16 must go live immediately from Songs page")
+
+    // --- M3: Command countdown shows visible ticking timer bar + Stop button ---
+    await cmdInput.fill("countdown 2")
+    await cmdInput.press("Enter")
+    await cmdBox.locator("[data-testid='command-preview-card']").waitFor()
+    await sleep(450)
+    await cmdInput.press("Enter")
+    await cmdBox.locator("[data-testid='command-countdown-bar']").waitFor()
+    await cmdBox.locator("[data-testid='command-countdown-bar'] button", { hasText: "Stop" }).click()
+    await cmdBox.locator("[data-testid='command-countdown-bar']").waitFor({ state: "hidden" })
+
+    // Re-put our 2-slide song live for slide grant test later
+    await w.getByText("zz Team Song", { exact: true }).first().click()
+    await sleep(600)
+    await w.locator("button.golive:visible").first().click()
+    await sleep(1000)
+    assert.match(await outputText(), /Slide one praise line/)
+
+    // --- M5: Show page mounts bottom drawer (closed by default) for drag of media/themes/overlays ---
+    await w.locator("button[data-tab='show'], nav button:has-text('Show'), .nav-tab:has-text('Show')").first().click()
+    await sleep(600)
+    const drawerVisible = await w.locator(".drawer, .bottom .bar").first().isVisible()
+    assert.equal(drawerVisible, true, "M5: Show page must keep bottom drawer bar mounted for dragging media/themes/overlays")
+
+    // --- C3: Typing "share" in AI Command uses the ONE chat-only Team gate and never overwrites remote password ---
+    const remotePassBefore = JSON.parse(fs.readFileSync(path.join(P, "store/settings.json"), "utf8"))?.serverData?.remote?.password
+    await cmdInput.fill("share")
+    await cmdInput.press("Enter")
     await dock.locator("[data-testid='team-chat-access']").waitFor()
 
     const code = (await dock.locator("[data-testid='team-code']").innerText()).trim()
     assert.match(code, /^\d{6}$/, `Expected 6-digit team code, got: ${code}`)
+
+    // Verify remote password in settings.json was NOT overwritten by the 6-digit team code
+    await sleep(300)
+    const remotePassAfter = JSON.parse(fs.readFileSync(path.join(P, "store/settings.json"), "utf8"))?.serverData?.remote?.password
+    assert.equal(remotePassAfter, remotePassBefore, "C3: remote password must never be touched")
+    assert.notEqual(remotePassAfter, code, "C3: remote password must not become the 6-digit team code")
+
+    // C2 check: Stage server (47711) was NOT started by Share to team; dedicated Team server (47714) IS listening
+    assert.equal(await portFree(PORTS.stage), true, "C2: Share to team must not start the Stage server")
+    assert.equal(await portFree(TEAM_PORT), false, "C2: Dedicated Team server must be listening on TEAM_PORT")
 
     // Wait for web relay connection
     await w.waitForFunction(
@@ -183,10 +244,41 @@ test("Team chat e2e: LAN + Web clients join with 6-digit code, bidirectional cha
         { timeout: 15000 }
     )
     const webUrl = await dock.locator("[data-testid='team-web-box']").getAttribute("data-url")
-    const lanUrl = `http://127.0.0.1:${PORTS.stage}/team`
+    const lanUrl = `http://127.0.0.1:${TEAM_PORT}/team`
     assert.ok(webUrl && webUrl.startsWith(`http://127.0.0.1:${RELAY_PORT}/remote/team#`), `Unexpected webUrl: ${webUrl}`)
 
-    // 2. Client 1 (Sarah) opens LAN /team, wrong code rejected, then right code joins
+    // --- H1: Leaving to Stage page and returning preserves active share state + End access button ---
+    await w.locator("button[data-tab='stage'], nav button:has-text('Stage'), .nav-tab:has-text('Stage')").first().click()
+    await sleep(600)
+    await w.locator("button[data-tab='show'], nav button:has-text('Show'), .nav-tab:has-text('Show')").first().click()
+    await sleep(600)
+    await dock.locator("[data-testid='team-chat-access']").waitFor()
+    assert.equal((await dock.locator("[data-testid='team-code']").innerText()).trim(), code, "H1: code must survive page switch")
+    assert.equal(await dock.locator(".end-btn").isVisible(), true, "H1: End access button must survive page switch")
+
+    // --- C2: Unauthenticated socket on Team server CANNOT receive or inject chat ---
+    const unauthed = await openMobilePage(lanUrl)
+    const probeResult = await unauthed.evaluate(() => {
+        return new Promise((resolve) => {
+            const s = window.io()
+            const got = []
+            s.on("TEAM", (m) => got.push(m))
+            s.on("STAGE", (m) => got.push(m))
+            s.on("connect", () => {
+                s.emit("TEAM", { channel: "TEAM_MSG", data: { text: "injected without code" } })
+                s.emit("STAGE", { channel: "CHAT_SEND", data: { sender: "Operator", text: "injected without code" } })
+                setTimeout(() => {
+                    s.disconnect()
+                    resolve(got)
+                }, 400)
+            })
+        })
+    })
+    assert.ok(probeResult.some((m) => m.channel === "TEAM_ERROR" && m.data?.reason === "unauthed"), "C2: unauthed TEAM_MSG must be rejected")
+    assert.ok(!probeResult.some((m) => m.channel === "CHAT"), "C2: unauthed socket must never receive CHAT")
+    assert.equal(await dock.locator(".team-feed", { hasText: "injected without code" }).count(), 0, "C2: unauthed message must never reach operator Team tab")
+
+    // --- Two real clients (Sarah on LAN, David on Web relay) join with 6-digit code ---
     const sarah = await openMobilePage(lanUrl)
     await sarah.locator("#nameInput").fill("Sarah")
     await sarah.locator("#codeInput").fill(otherCode(code))
@@ -197,7 +289,6 @@ test("Team chat e2e: LAN + Web clients join with 6-digit code, bidirectional cha
     await sarah.locator("#joinGate button[type='submit']").click()
     await sarah.locator("#statusBadge", { hasText: /Connected · Sarah/ }).waitFor()
 
-    // 3. Client 2 (David) opens Web relay /remote/team#<room>.<secret>, enters name + same 6-digit code
     const david = await openMobilePage(webUrl)
     await david.locator("#nameInput").fill("David")
     await david.locator("#joinGate button[type='submit']").click()
@@ -205,7 +296,7 @@ test("Team chat e2e: LAN + Web clients join with 6-digit code, bidirectional cha
     await david.getByRole("button", { name: "Connect" }).click()
     await david.locator("#statusBadge", { hasText: /Connected · David/ }).waitFor()
 
-    // 4. Bidirectional chat between both phones and operator
+    // Bidirectional chat across Sarah, David, and Operator
     await sarah.locator("#chatInput").fill("Mic 2 needs gain")
     await sarah.locator("#chatForm button[type='submit']").click()
     await dock.locator(".team-feed", { hasText: "Mic 2 needs gain" }).waitFor()
@@ -220,31 +311,32 @@ test("Team chat e2e: LAN + Web clients join with 6-digit code, bidirectional cha
     await sarah.locator("#feed", { hasText: "Got it, stand by" }).waitFor()
     await david.locator("#feed", { hasText: "Got it, stand by" }).waitFor()
 
-    // 5. Slide control is hidden by default; operator grants Sarah, Sarah advances slide, operator revokes
-    assert.equal(await sarah.locator("#slideControls").isVisible(), false, "Sarah must not see slide controls before grant")
-    assert.equal(await david.locator("#slideControls").isVisible(), false, "David must not see slide controls before grant")
+    // Slide control hidden by default; operator grants Sarah -> advances slide -> revokes
+    assert.equal(await sarah.locator("#slideControls").isVisible(), false)
+    assert.equal(await david.locator("#slideControls").isVisible(), false)
 
     const sarahRow = dock.locator(".member-row[data-member='Sarah']")
     await sarahRow.waitFor()
     await sarahRow.locator("[data-testid='grant-slides-btn']").click()
     await sarahRow.locator("[data-testid='grant-slides-btn']", { hasText: "Slides: ON" }).waitFor()
     await sarah.locator("#slideControls").waitFor({ state: "visible" })
-    assert.equal(await david.locator("#slideControls").isVisible(), false, "David must still not have slide controls")
+    assert.equal(await david.locator("#slideControls").isVisible(), false)
 
     await sarah.locator("#slideControls button[data-slide='next']").click()
     assert.match(await outputText(), /Slide two chorus line/)
 
-    // Revoke Sarah's slide grant
     await sarahRow.locator("[data-testid='grant-slides-btn']").click()
     await sarahRow.locator("[data-testid='grant-slides-btn']", { hasText: "Slides: OFF" }).waitFor()
     await sarah.locator("#slideControls").waitFor({ state: "hidden" })
 
-    // 6. End access kicks both LAN and Web clients
+    // --- End access kicks both clients AND stops the dedicated Team server (C2) ---
     await dock.locator(".end-btn").click()
     await sarah.locator("#endedGate").waitFor({ state: "visible" })
     await david.getByText(/Web access was turned off|Access ended/).first().waitFor()
+    await sleep(400)
+    assert.equal(await portFree(TEAM_PORT), true, "C2: End access must stop the Team server it started")
 
-    // 7. Wrong-code lockout (5 wrong tries locks out even the right code)
+    // --- Wrong-code lockout (5 wrong tries locks out even the right code) ---
     await dock.getByRole("button", { name: "Share to team" }).click()
     await dock.locator("[data-testid='team-chat-access']").waitFor()
     const code2 = (await dock.locator("[data-testid='team-code']").innerText()).trim()
@@ -257,11 +349,11 @@ test("Team chat e2e: LAN + Web clients join with 6-digit code, bidirectional cha
         await intruder.locator("#joinGate button[type='submit']").click()
         await sleep(150)
     }
-    // 6th try with the RIGHT code must be locked out
     await intruder.locator("#codeInput").fill(code2)
     await intruder.locator("#joinGate button[type='submit']").click()
     await intruder.locator("#joinError", { hasText: /Too many wrong codes/ }).waitFor()
 
-    // Clean up
     await dock.locator(".end-btn").click()
+    await sleep(300)
+    assert.equal(await portFree(TEAM_PORT), true, "C2: Team server stopped after second End access")
 })

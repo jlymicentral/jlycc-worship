@@ -12,7 +12,7 @@ import { activeDrawerTab, activeEdit, activePage, activeProject, activeShow, act
 import { newToast } from "../../utils/common"
 import { send } from "../../utils/request"
 import { parseEngScriptureRefToNumbers } from "../../converters/bibleReference"
-import { resolveScriptureReference } from "../drawer/bible/scripture"
+import { consumeOpenScripture, resolveScriptureReference } from "../drawer/bible/scripture"
 import { isOutputRecording, startOutputRecording, stopMediaRecorder, stopOutputRecording } from "../drawer/live/recorder"
 import { getDynamicValue } from "../edit/scripts/itemHelpers"
 import { keysToID, removeDeleted, sortByName } from "../helpers/array"
@@ -747,11 +747,17 @@ export async function startScripture(data: API_scripture) {
         ref = { book: resolved.book, chapter: resolved.chapter, verses: [resolved.verses] }
     }
 
-    if (get(activePage) !== "edit") activePage.set("show")
     if (data.id) setDrawerTabData("scripture", data.id) // use active if no ID
-    activeDrawerTab.set("scripture")
 
-    openScripture.set({ ...ref, play: data.play !== false })
+    if (data.play !== false) {
+        // C1 + 098 M6: Play directly on any page without leaving a pending openScripture store
+        openScripture.set(null)
+        return await consumeOpenScripture({ ...ref, id: data.id, play: true })
+    }
+
+    if (get(activePage) !== "edit") activePage.set("show")
+    activeDrawerTab.set("scripture")
+    openScripture.set({ ...ref, play: false })
     return true
 }
 

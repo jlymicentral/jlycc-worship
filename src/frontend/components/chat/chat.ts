@@ -28,9 +28,14 @@ export function publishStageMessage(sendTo: (keys: string[], data: StageMessage 
 }
 export const unreadChatCount = derived(chatMessages, (list) => list.filter((m) => !m.read && m.direction === "incoming").length)
 
-function syncChatToStage() {
-    if (Object.keys(get(connections).STAGE || {}).length > 0 || get(teamAccessActive)) {
-        send(STAGE, ["CHAT"], get(chatMessages))
+function syncTeamChat() {
+    if (get(teamAccessActive)) {
+        send(STAGE, ["TEAM_CHAT_SYNC"], get(chatMessages))
+    }
+}
+
+function syncStageMessage() {
+    if (Object.keys(get(connections).STAGE || {}).length > 0) {
         send(STAGE, ["STAGE_MESSAGE"], get(stageMessage))
     }
 }
@@ -72,7 +77,7 @@ export function receiveChatMessage(data: ChatPayload): ChatMessage | null {
     }
 
     chatMessages.update((list) => [...list, msg])
-    syncChatToStage()
+    syncTeamChat()
 
     if (!isOpen) showChatToast(msg)
 
@@ -115,7 +120,7 @@ export function respondToChatMessage(messageId: string, value: string) {
 
     if (!targetMessage) return
 
-    syncChatToStage()
+    syncTeamChat()
     chatToast.update((current) => (current?.id === messageId ? null : current))
 
     sendMain(Main.CHAT_RESPONSE, {
@@ -144,8 +149,11 @@ export function sendOutgoingChatMessage(text: string, sender = "Operator", metad
     }
 
     chatMessages.update((list) => [...list, msg])
-    if (toStage) stageMessage.set({ messageId: msg.id, text: msg.text, flash: !!msg.metadata?.flash })
-    syncChatToStage()
+    if (toStage) {
+        stageMessage.set({ messageId: msg.id, text: msg.text, flash: !!msg.metadata?.flash })
+        syncStageMessage()
+    }
+    syncTeamChat()
 
     sendMain(Main.CHAT_MESSAGE, {
         id: msg.id,
@@ -173,14 +181,16 @@ export const liveQuickMessage = writable<string | null>(null)
 
 const quickClear = createAutoClear(clearQuickMessage)
 
-export function sendQuickMessage(text: string) {
+export function sendQuickMessage(text: string, toStage = true) {
     const settings = get(special)
     clearQuickMessage()
-    // flash is read by the stage chat item
-    const msg = sendOutgoingChatMessage(text, "Operator", settings.quickMessageFlash ? { flash: true } : undefined)
+    // M1: Only send quick chips to stage screen when operator opted in via "Send to stage screen"
+    const msg = sendOutgoingChatMessage(text, "Operator", toStage && settings.quickMessageFlash ? { flash: true } : undefined, toStage)
     if (!msg) return
-    liveQuickMessage.set(msg.id)
-    quickClear.start(autoClearMs(settings.quickMessageClear))
+    if (toStage) {
+        liveQuickMessage.set(msg.id)
+        quickClear.start(autoClearMs(settings.quickMessageClear))
+    }
 }
 
 export function clearQuickMessage() {
@@ -190,13 +200,14 @@ export function clearQuickMessage() {
     liveQuickMessage.set(null)
     if (get(stageMessage)?.messageId === id) stageMessage.set(null)
     chatMessages.update((list) => list.filter((m) => m.id !== id))
-    syncChatToStage()
+    syncTeamChat()
+    syncStageMessage()
 }
 
 export function clearStageMessage() {
     clearQuickMessage()
     stageMessage.set(null)
-    syncChatToStage()
+    syncStageMessage()
 }
 
 export function toggleChat() {

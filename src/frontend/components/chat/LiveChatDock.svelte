@@ -1,45 +1,30 @@
 <script lang="ts">
-    import { onDestroy } from "svelte"
-    import type { TeamChatStatus, WebRemoteStatus } from "../../../types/WebRemote"
-    import { Main } from "../../../types/IPC/Main"
-    import { requestMain } from "../../IPC/main"
-    import { os, ports, special } from "../../stores"
+    import { onMount } from "svelte"
+    import { os, special } from "../../stores"
     import { makeQrDataUrl } from "../../utils/qr"
-    import { reportFailure } from "../../ai/failureStore"
     import CommandChatbox from "../../ai/components/CommandChatbox.svelte"
-    import { chatMessages, clearStageMessage, sendOutgoingChatMessage, sendQuickMessage, stageMessage, teamAccessActive, teamMembers } from "./chat"
+    import { chatMessages, clearStageMessage, sendOutgoingChatMessage, sendQuickMessage, stageMessage, teamMembers } from "./chat"
+    import { endTeamAccess, liveDockTab, openTeamAccess, syncTeamAccessStatus, teamShareState, toggleSlideGrant } from "./teamChatStore"
 
-    let activeTab: "team" | "ai" = "team"
     let draft = ""
     let sendToStage = false
-
-    // Team access card (Web + Local QR, 6-digit one-time code, hidden IP behind "Show address")
-    let shareOpen = false
     let showAddress = false
-    let webStatus: WebRemoteStatus | null = null
-    let localIp = ""
-    let teamCode = ""
-    let activePort = 0
-    let poll: ReturnType<typeof setInterval> | null = null
 
     const QUICK_MESSAGES = ["Repeat chorus", "Mic up", "Ready"]
 
-    $: localPort = activePort || $ports?.stage || 5511
-    $: localHost = $special?.connectionHostname ? `${$os.name.toLowerCase()}${$os.platform === "win32" ? ".local" : ""}` : localIp
+    $: shareOpen = $teamShareState.open
+    $: webStatus = $teamShareState.web
+    $: localPort = $teamShareState.localPort
+    $: localHost = $special?.connectionHostname ? `${$os.name.toLowerCase()}${$os.platform === "win32" ? ".local" : ""}` : $teamShareState.localIp
     $: localUrl = localHost ? `http://${localHost}:${localPort}/team` : ""
     $: localQr = localUrl ? makeQrDataUrl(localUrl) : ""
     $: webQr = webStatus?.url ? makeQrDataUrl(webStatus.url) : ""
-    $: displayCode = teamCode || (webStatus?.pin && /^\d{6}$/.test(webStatus.pin) ? webStatus.pin : "")
+    $: displayCode = $teamShareState.code || (webStatus?.pin && /^\d{6}$/.test(webStatus.pin) ? webStatus.pin : "")
 
-    function applyStatus(st: TeamChatStatus | null | undefined) {
-        if (!st) return
-        teamCode = st.code || teamCode
-        activePort = st.localPort || activePort
-        webStatus = st.web || null
-        if (st.web?.error) reportFailure("web_remote", "Team web chat error", st.web.error)
-        teamMembers.set(st.members || [])
-        teamAccessActive.set(Boolean(st.active))
-    }
+    onMount(() => {
+        // H1: Rehydrate active Team Chat share state after page switches / focus mode
+        void syncTeamAccessStatus()
+    })
 
     function formatTime(ts: number): string {
         const d = new Date(ts)
@@ -53,67 +38,35 @@
         sendOutgoingChatMessage(text, "Operator", undefined, sendToStage)
     }
 
-    async function openTeamAccess() {
-        shareOpen = true
+    async function handleOpenShare() {
         showAddress = false
-        if (!localIp) {
-            const ips = (await requestMain(Main.IP)) || []
-            localIp = ips.find((a: string) => a !== "localhost") || "127.0.0.1"
-        }
-        const st = await requestMain(Main.TEAM_CHAT, { action: "start", port: $ports?.stage || 5511 })
-        applyStatus(st)
-
-        if (!poll) {
-            poll = setInterval(async () => {
-                if (!shareOpen) return
-                const s = await requestMain(Main.TEAM_CHAT, { action: "status" })
-                applyStatus(s)
-            }, 1500)
-        }
+        await openTeamAccess()
     }
 
-    async function endTeamAccess() {
-        if (poll) {
-            clearInterval(poll)
-            poll = null
-        }
-        const st = await requestMain(Main.TEAM_CHAT, { action: "end" })
-        applyStatus(st)
-        webStatus = null
-        teamCode = ""
-        activePort = 0
-        shareOpen = false
+    async function handleEndShare() {
         showAddress = false
+        await endTeamAccess()
     }
-
-    async function toggleSlideGrant(clientId: string, allow: boolean) {
-        const st = await requestMain(Main.TEAM_CHAT, { action: "grant", clientId, allow })
-        applyStatus(st)
-    }
-
-    onDestroy(() => {
-        if (poll) clearInterval(poll)
-    })
 </script>
 
 <section class="live-chat-dock" data-testid="live-chat-dock" aria-label="Team and AI Chat">
     <div class="dock-tabs">
-        <button type="button" class="dock-tab" class:active={activeTab === "team"} on:click={() => (activeTab = "team")}>Team</button>
-        <button type="button" class="dock-tab" class:active={activeTab === "ai"} on:click={() => (activeTab = "ai")}>AI</button>
-        {#if activeTab === "team"}
-            <button type="button" class="dock-share" class:active={shareOpen} on:click={() => (shareOpen ? endTeamAccess() : openTeamAccess())}>
+        <button type="button" class="dock-tab" class:active={$liveDockTab === "team"} on:click={() => liveDockTab.set("team")}>Team</button>
+        <button type="button" class="dock-tab" class:active={$liveDockTab === "ai"} on:click={() => liveDockTab.set("ai")}>AI</button>
+        {#if $liveDockTab === "team"}
+            <button type="button" class="dock-share" class:active={shareOpen} on:click={() => (shareOpen ? handleEndShare() : handleOpenShare())}>
                 {shareOpen ? "End access" : "Share to team"}
             </button>
         {/if}
     </div>
 
-    {#if activeTab === "team"}
+    {#if $liveDockTab === "team"}
         {#if shareOpen}
             <div class="team-access" data-testid="team-chat-access">
                 <div class="code-line">
                     <span>6-digit code:</span>
                     <strong class="code" data-testid="team-code">{displayCode || "------"}</strong>
-                    <button type="button" class="end-btn" on:click={endTeamAccess}>End access</button>
+                    <button type="button" class="end-btn" on:click={handleEndShare}>End access</button>
                 </div>
                 <div class="qr-pair">
                     <div class="qr-box" data-testid="team-web-box" data-url={webStatus?.url || ""}>
@@ -175,7 +128,7 @@
 
         <div class="quick-row">
             {#each QUICK_MESSAGES as q}
-                <button type="button" class="q-btn" on:click={() => sendQuickMessage(q)}>{q}</button>
+                <button type="button" class="q-btn" on:click={() => sendQuickMessage(q, sendToStage)}>{q}</button>
             {/each}
             {#if $stageMessage}
                 <button type="button" class="q-btn clear" on:click={clearStageMessage}>Clear stage</button>

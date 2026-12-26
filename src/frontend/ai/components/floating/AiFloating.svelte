@@ -4,10 +4,7 @@
     import MaterialButton from "../../../components/inputs/MaterialButton.svelte"
     import MaterialToggleSwitch from "../../../components/inputs/MaterialToggleSwitch.svelte"
     import Tabs from "../../../components/main/Tabs.svelte"
-    import { get } from "svelte/store"
-    import { activePage, activePopup, ai, aiSmartAction, aiSttStatus, language, mediaDownloads, settingsTab, sttTempDisabled, sttTranscript } from "../../../stores"
-    import { newToast } from "../../../utils/common"
-    import { outputLive } from "../../../utils/updateStatus"
+    import { activePage, ai, aiSmartAction, aiSttStatus, language, mediaDownloads, settingsTab, sttTempDisabled, sttTranscript } from "../../../stores"
     import { reportFailure } from "../../failureStore"
     import { audioLevelStore, resolveSttEngine, SpeechToText } from "../../stt/stt"
     import AiChat from "./AiChat.svelte"
@@ -150,9 +147,6 @@
         if (!$ai.showOrb && !isOpen) {
             const msg = $aiSttStatus.message || "Speech recognition stopped unexpectedly."
             reportFailure("mic", "Microphone or speech error", msg)
-            // H4: Never interrupt a live service with a modal; show a toast while live
-            if (get(outputLive)) newToast(`Mic error: ${msg}`)
-            else activePopup.set("something_failed")
         }
     }
 

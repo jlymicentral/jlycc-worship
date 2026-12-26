@@ -68,4 +68,24 @@ describe("teamChatGate (operator <-> 2 clients, lockout, End access, chat-only)"
         clock += TEAM_LIMITS.rateWindowMs + 1
         expect(gate.acceptMessage("p1", "Ready").ok).toBe(true)
     })
+
+    it("M4: enforces global fail cap across IPs and 8-hour session expiry", () => {
+        let clock = 10_000
+        const gate = createTeamChatGate(() => clock)
+        gate.startSession("777888")
+
+        // Spread 20 wrong tries across 10 different IPs -> global cap locks the session
+        for (let i = 0; i < TEAM_LIMITS.maxTotalFails; i++) {
+            const res = gate.join(`p-${i}`, `10.0.0.${i % 10}`, "000000", "Bot")
+            expect(res.ok).toBe(false)
+        }
+        expect(gate.join("legit", "10.0.99.99", "777888", "Sarah")).toEqual({ ok: false, reason: "locked" })
+
+        // New session resets cap, then expires after sessionTtlMs
+        gate.startSession("112233")
+        expect(gate.isActive()).toBe(true)
+        clock += TEAM_LIMITS.sessionTtlMs + 1
+        expect(gate.isActive()).toBe(false)
+        expect(gate.join("late", "10.0.0.1", "112233", "Late")).toEqual({ ok: false, reason: "inactive" })
+    })
 })
