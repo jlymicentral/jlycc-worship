@@ -1,12 +1,7 @@
 <script lang="ts">
-    import { ACTIONS } from "../../utils/keymap"
-    import { keyTip } from "../../utils/keytips"
-    import { activePopup, activeProject, special, version } from "../../stores"
-    import { history } from "../helpers/history"
+    import { special, version } from "../../stores"
     import Icon from "../helpers/Icon.svelte"
-    import T from "../helpers/T.svelte"
     import Link from "../inputs/Link.svelte"
-    import MaterialButton from "../inputs/MaterialButton.svelte"
     import Center from "../system/Center.svelte"
     import Votd from "./votd/Votd.svelte"
 
@@ -46,20 +41,6 @@
         </p>
     {/if}
 
-    <span class="buttons">
-        <MaterialButton
-            icon="add"
-            title={keyTip("tooltip.show", ACTIONS.newShow.def)}
-            on:click={(e) => {
-                if (e.detail.ctrl) {
-                    history({ id: "UPDATE", newData: { remember: { project: $activeProject } }, location: { page: "show", id: "show" } })
-                } else activePopup.set("show")
-            }}
-        >
-            <T id="new.show" />
-        </MaterialButton>
-    </span>
-
     {#if $special.votd !== false}
         <Votd />
     {/if}
@@ -90,44 +71,6 @@
         container: splash / size;
     }
 
-    .buttons {
-        padding-top: 24px;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        min-width: 190px;
-    }
-
-    .buttons :global(button) {
-        justify-content: start;
-        padding: 9px 14px;
-        border-radius: 7px;
-        background: linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.03) 50%, rgba(0, 0, 0, 0.22) 100%), var(--primary-darker);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-top-color: rgba(255, 255, 255, 0.24);
-        border-bottom-color: rgba(0, 0, 0, 0.55);
-        box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45), 0 5px 10px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.16);
-        transition: transform 0.08s ease, box-shadow 0.12s ease, filter 0.12s ease, background-color 0.12s ease;
-    }
-
-    .buttons :global(button:hover:not(:disabled)) {
-        filter: brightness(1.16);
-        background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.06) 50%, rgba(0, 0, 0, 0.18) 100%), var(--primary);
-        border-top-color: rgba(255, 255, 255, 0.34);
-        box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45), 0 6px 14px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.22);
-    }
-
-    .buttons :global(button:active:not(:disabled)) {
-        transform: translateY(1px);
-        box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45), inset 0 2px 5px rgba(0, 0, 0, 0.5);
-        border-top-color: rgba(0, 0, 0, 0.35);
-    }
-
-    .buttons :global(button:focus-visible) {
-        outline: 2px solid var(--secondary);
-        outline-offset: 2px;
-    }
-
     @media screen and (max-height: 500px) {
         h1 {
             font-size: 3em;
@@ -141,14 +84,6 @@
     @media screen and (max-width: 800px) {
         h1 {
             font-size: 2em;
-        }
-        .buttons {
-            padding-top: 10px;
-            gap: 5px;
-            min-width: 160px;
-        }
-        .buttons :global(button) {
-            padding: 5px 10px;
         }
     }
 </style>

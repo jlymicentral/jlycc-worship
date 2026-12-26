@@ -507,10 +507,6 @@
 
             {#if addMenuOpen}
                 <div class="addMenu" transition:fade={{ duration: 80 }} role="none" on:click={() => (addMenuOpen = false)}>
-                    <MaterialButton variant="outlined" icon="project" title="<b>new.project</b><br>tooltip.project" on:click={() => createProject()}>
-                        <T id="formats.project" />
-                    </MaterialButton>
-
                     <MaterialButton variant="outlined" icon="folder" title="new.folder" on:click={() => createProject(true)} white>
                         <T id="media.folder_type" />
                     </MaterialButton>

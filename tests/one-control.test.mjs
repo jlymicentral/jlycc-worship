@@ -27,6 +27,8 @@ test("no second button for lock, quick search, new project, new song, import, li
     assert.ok(!C("output/ShowActions.svelte").includes("outLocked.set"))
     assert.ok(!C("main/Splash.svelte").includes("quickSearchActive"))
     assert.ok(!C("main/Splash.svelte").includes('id="new.project"'))
+    assert.ok(!C("main/Splash.svelte").includes('id="new.show"'))
+    assert.ok(!C("show/Projects.svelte").includes('<T id="formats.project" />'))
     assert.ok(!C("songs/SongCenter.svelte").includes('class="make"'))
     assert.ok(!C("songs/SongList.svelte").includes('activePopup.set("import")'))
     assert.ok(!C("drawer/Drawer.svelte").includes("toggleGridList"))
