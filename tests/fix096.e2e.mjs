@@ -274,6 +274,18 @@ test("the native menu has no permanently dead items, and Logo and Go Live work f
     assert.match(await outputText(), /Amazing grace|I once was lost/)
 })
 
+test("Check for Updates answers, and a new output does not point at an Unnamed style", async () => {
+    await menu("Check for Updates...")
+    await w.getByText(/installed app|latest version|updates are turned off|New version/i).first().waitFor({ timeout: 8000 })
+    await w.locator("button[data-title='Settings']").click()
+    await sleep(1500)
+    const settings = w.locator(".mw-settings-backdrop")
+    await settings.getByText("Main Output", { exact: true }).first().click()
+    await sleep(800)
+    assert.doesNotMatch(await settings.innerText(), /Unnamed/)
+    await settings.locator("button", { hasText: /^\s*OK\s*$/ }).click()
+})
+
 // last: on 0.9.5 this destroys the service list for everything after it
 test("#1 + Add to Service keeps every item of the service", async () => {
     for (const title of ["zz Amazing", "zz Chord Song"]) {

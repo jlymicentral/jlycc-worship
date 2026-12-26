@@ -31,9 +31,8 @@ export function convertEasyslides(data: any) {
             const json = xml2json(content)
             if (!json) return
 
-            const songs = json.Easyslides?.Item || json.EasiSlides?.Item || []
-            if (!Array.isArray(songs) || !songs.length) return
-
+            // a file with one song parses to an object, not a list
+            const songs = [json.Easyslides?.Item || json.EasiSlides?.Item || []].flat()
             songs.forEach(convertSong)
         })
 

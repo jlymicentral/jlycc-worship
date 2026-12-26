@@ -380,7 +380,7 @@
     </InputRow>
 {:else}
     <InputRow>
-        <MaterialPopupButton label="settings.active_style" value={styleId} name={$styles[styleId]?.name} icon="styles" popupId="select_style" on:change={(e) => updateOutput("style", e.detail)} allowEmpty />
+        <MaterialPopupButton label="settings.active_style" value={$styles[styleId] ? styleId : ""} name={$styles[styleId]?.name} icon="styles" popupId="select_style" on:change={(e) => updateOutput("style", e.detail)} allowEmpty />
         {#if $styles[styleId]}
             <MaterialButton title="titlebar.edit" icon="edit" on:click={editStyle} />
         {/if}

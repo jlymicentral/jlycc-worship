@@ -1,5 +1,6 @@
 import { OutputHelper } from "../helpers/OutputHelper"
 import { toggleLogo } from "../output/failSafe"
+import { listenUpdateStatus, updateStatus } from "../../utils/updateStatus"
 import { readRecentSchedules, rememberSchedule } from "../../utils/recentSchedules"
 import { get } from "svelte/store"
 import { uid } from "uid"
@@ -114,9 +115,17 @@ const clickActions = {
     live_logo: () => {
         if (!get(outLocked)) toggleLogo()
     },
+    // answer in a toast: the Settings window covers the update line of the General page
     check_updates: () => {
-        settingsTab.set("general")
-        activePage.set("settings")
+        listenUpdateStatus()
+        let asked = false
+        const stop = updateStatus.subscribe((status) => {
+            if (!asked || status.state === "checking") return
+            const found = status.state === "available" || status.state === "downloaded"
+            newToast(status.message || (found ? `New version available ${status.version || ""}` : "You have the latest version."))
+            queueMicrotask(() => stop())
+        })
+        asked = true
         sendMain(Main.AUTO_UPDATE)
     },
     open_recent: () => {
