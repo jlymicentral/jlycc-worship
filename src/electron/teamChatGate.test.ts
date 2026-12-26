@@ -69,15 +69,28 @@ describe("teamChatGate (operator <-> 2 clients, lockout, End access, chat-only)"
         expect(gate.acceptMessage("p1", "Ready").ok).toBe(true)
     })
 
-    it("M4: enforces global fail cap across IPs and 8-hour session expiry", () => {
+    it("M4 + LOW: per-IP cap prevents one attacker from burning the 20-fail global cap, and enforces 8h session expiry", () => {
         let clock = 10_000
         const gate = createTeamChatGate(() => clock)
         gate.startSession("777888")
 
-        // Spread 20 wrong tries across 10 different IPs -> global cap locks the session
-        for (let i = 0; i < TEAM_LIMITS.maxTotalFails; i++) {
-            const res = gate.join(`p-${i}`, `10.0.0.${i % 10}`, "000000", "Bot")
-            expect(res.ok).toBe(false)
+        // One attacker IP repeatedly failing (even across lockout windows) cannot lock out another IP
+        for (let round = 0; round < 3; round++) {
+            for (let i = 0; i < TEAM_LIMITS.maxTries; i++) {
+                gate.join(`att-${round}-${i}`, "10.0.0.1", "000000", "Attacker")
+            }
+            clock += TEAM_LIMITS.lockMs + 1
+        }
+        // Legitimate teammate on another IP can still join!
+        expect(gate.join("teammate", "10.0.0.2", "777888", "Sarah").ok).toBe(true)
+
+        // Spread 20 wrong tries across 4 different IPs (5 each) -> global cap locks the session
+        gate.startSession("777888")
+        for (let ip = 1; ip <= 4; ip++) {
+            for (let i = 0; i < TEAM_LIMITS.maxTries; i++) {
+                const res = gate.join(`p-${ip}-${i}`, `10.0.1.${ip}`, "000000", "Bot")
+                expect(res.ok).toBe(false)
+            }
         }
         expect(gate.join("legit", "10.0.99.99", "777888", "Sarah")).toEqual({ ok: false, reason: "locked" })
 

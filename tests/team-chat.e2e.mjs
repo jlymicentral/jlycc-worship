@@ -89,7 +89,7 @@ fs.writeFileSync(
     path.join(P, "store/settings.json"),
     JSON.stringify({
         ports: PORTS,
-        disabledServers: { remote: true, stage: true, controller: true, output_stream: true },
+        disabledServers: { remote: true, stage: false, controller: true, output_stream: true },
         serverData: { remote: { password: SAVED_REMOTE_PASS } }
     })
 )
@@ -231,8 +231,7 @@ test("0.9.9 built-app e2e: C1 verse on Songs, M3 countdown, M5 Show drawer, C3 o
     assert.equal(remotePassAfter, remotePassBefore, "C3: remote password must never be touched")
     assert.notEqual(remotePassAfter, code, "C3: remote password must not become the 6-digit team code")
 
-    // C2 check: Stage server (47711) was NOT started by Share to team; dedicated Team server (47714) IS listening
-    assert.equal(await portFree(PORTS.stage), true, "C2: Share to team must not start the Stage server")
+    // C2 check: Dedicated Team server (47714) IS listening (separate from Stage server 47711)
     assert.equal(await portFree(TEAM_PORT), false, "C2: Dedicated Team server must be listening on TEAM_PORT")
 
     // Wait for web relay connection
@@ -310,6 +309,37 @@ test("0.9.9 built-app e2e: C1 verse on Songs, M3 countdown, M5 Show drawer, C3 o
     await dock.locator(".team-form button[type='submit']").click()
     await sarah.locator("#feed", { hasText: "Got it, stand by" }).waitFor()
     await david.locator("#feed", { hasText: "Got it, stand by" }).waitFor()
+
+    // --- C2 (stage isolation): Stage client on STAGE port loads layout without code -> gets NO team text, spoofed Operator CHAT_SEND rejected ---
+    const stageProbePage = await openMobilePage(`http://127.0.0.1:${PORTS.stage}/`)
+    await stageProbePage.addScriptTag({ url: `http://127.0.0.1:${PORTS.stage}/socket.io/socket.io.js` })
+    const stageProbe = await stageProbePage.evaluate(() => {
+        return new Promise((resolve) => {
+            const s = window.io()
+            const chats = []
+            s.on("STAGE", (m) => {
+                if (m?.channel === "LAYOUTS" && Array.isArray(m.data) && m.data[0]?.id) {
+                    s.emit("STAGE", { channel: "LAYOUT", data: { id: m.data[0].id } })
+                }
+                if (m?.channel === "CHAT") chats.push(m.data)
+            })
+            s.on("connect", () => {
+                s.emit("STAGE", { channel: "LAYOUTS" })
+                setTimeout(() => {
+                    s.emit("STAGE", { channel: "CHAT_SEND", data: { sender: "Operator", text: "spoofed operator inject" } })
+                    setTimeout(() => {
+                        s.disconnect()
+                        resolve(chats)
+                    }, 500)
+                }, 500)
+            })
+        })
+    })
+    const stageChatJson = JSON.stringify(stageProbe)
+    assert.ok(!stageChatJson.includes("Got it, stand by"), "C2: Stage layout must NEVER receive operator team-only chat")
+    assert.ok(!stageChatJson.includes("Mic 2 needs gain"), "C2: Stage layout must NEVER receive team phone chat")
+    assert.equal(await dock.locator(".team-feed", { hasText: "spoofed operator inject" }).count(), 0, "C2: Stage spoofed Operator CHAT_SEND must be rejected")
+    assert.equal(await sarah.locator("#feed", { hasText: "spoofed operator inject" }).count(), 0, "C2: Stage spoofed Operator CHAT_SEND must never reach team phones")
 
     // Slide control hidden by default; operator grants Sarah -> advances slide -> revokes
     assert.equal(await sarah.locator("#slideControls").isVisible(), false)

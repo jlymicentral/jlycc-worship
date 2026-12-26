@@ -11,7 +11,7 @@ import type { TeamChatMember, TeamChatRequest, TeamChatStatus } from "../types/W
 import { getNowPlayingMediaPath } from "./audio/nowPlaying"
 import { publishPort, unpublishPorts } from "./data/bonjour"
 import { toApp } from "./index"
-import { createTeamChatGate } from "./teamChatGate"
+import { createTeamChatGate, TEAM_LIMITS } from "./teamChatGate"
 import { doesPathExist } from "./utils/files"
 import { createGate, secretOf, type GateSocket } from "./utils/serverAuth"
 
@@ -57,6 +57,7 @@ const teamSockets = new Map<string, Socket | WebPhone>()
 const teamWebPhones = new Set<WebPhone>()
 let teamServer: http.Server | null = null
 let teamIo: Server | null = null
+let teamExpiryTimer: ReturnType<typeof setTimeout> | null = null
 let teamPort = TEAM_DEFAULT_PORT
 let teamSessionCode = ""
 let lastTeamChat: any[] = []
@@ -408,6 +409,10 @@ export function getConnections(id: ServerName) {
 }
 
 async function endActiveTeamSession() {
+    if (teamExpiryTimer) {
+        clearTimeout(teamExpiryTimer)
+        teamExpiryTimer = null
+    }
     const { webRemote } = require("./webRemote") as typeof import("./webRemote")
     teamGate.endSession()
     teamSessionCode = ""
@@ -435,6 +440,9 @@ export async function teamChatControl(req: TeamChatRequest): Promise<TeamChatSta
         teamSessionCode = code
         const desiredPort = req.port && req.port > 0 ? req.port : (servers.STAGE?.port || serverPorts.STAGE) + 3
         const localPort = await startTeamHttpServer(desiredPort)
+        // LOW: Stop the team server automatically when the 8-hour session expires
+        teamExpiryTimer = setTimeout(() => void endActiveTeamSession(), TEAM_LIMITS.sessionTtlMs)
+        teamExpiryTimer.unref?.()
         const web = webRemote({ id: "team", on: true, data: { pin: code } as any })
         toApp("STAGE", { channel: "TEAM_MEMBERS", data: serializeTeamMembers() })
         return { active: true, code, localPort, members: serializeTeamMembers(), web }
@@ -452,6 +460,8 @@ export async function teamChatControl(req: TeamChatRequest): Promise<TeamChatSta
             toApp("STAGE", { channel: "TEAM_MEMBERS", data: serializeTeamMembers() })
         }
     }
+
+    if (!teamGate.isActive() && teamServer) await endActiveTeamSession()
 
     return {
         active: teamGate.isActive(),

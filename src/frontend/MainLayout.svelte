@@ -45,7 +45,7 @@
     $: showClosedDrawer = page === "show" && $mainView === "show" && !$focusMode
     let prevLibrary = false
     $: if (prevLibrary && showClosedDrawer) {
-        drawer.set({ height: 40, stored: null })
+        drawer.update((d) => ({ height: 40, stored: d.stored ?? (d.height > 40 ? d.height : null) }))
     }
     $: prevLibrary = library
 

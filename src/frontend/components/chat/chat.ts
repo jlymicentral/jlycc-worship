@@ -10,6 +10,7 @@ import { send } from "../../utils/request"
 import { autoClearMs, createAutoClear } from "./quickMessageTimer"
 
 export const chatMessages = writable<ChatMessage[]>([])
+export const stageChatMessages = writable<ChatMessage[]>([])
 export const chatOpen = writable<boolean>(false)
 export const chatToast = writable<ChatMessage | null>(null)
 export const teamMembers = writable<TeamChatMember[]>([])
@@ -36,6 +37,7 @@ function syncTeamChat() {
 
 function syncStageMessage() {
     if (Object.keys(get(connections).STAGE || {}).length > 0) {
+        send(STAGE, ["CHAT"], get(stageChatMessages))
         send(STAGE, ["STAGE_MESSAGE"], get(stageMessage))
     }
 }
@@ -81,6 +83,31 @@ export function receiveChatMessage(data: ChatPayload): ChatMessage | null {
 
     if (!isOpen) showChatToast(msg)
 
+    return msg
+}
+
+// C2: Stage-origin chat stays in stageChatMessages only (never mixed into team chat or sent to team phones)
+export function receiveStageChatMessage(data: ChatPayload): ChatMessage | null {
+    const text = sanitizeChatText(data?.text)
+    if (!text) return null
+
+    const isOpen = get(chatOpen)
+    const msg: ChatMessage = {
+        id: data.id || uid(8),
+        sender: "Stage",
+        direction: "incoming",
+        text,
+        timestamp: Date.now(),
+        options: normalizeOptions(data.options),
+        callbackUrl: data.callbackUrl,
+        socketId: data.socketId,
+        read: isOpen,
+        metadata: data.metadata
+    }
+
+    stageChatMessages.update((list) => [...list, msg])
+    syncStageMessage()
+    if (!isOpen) showChatToast(msg)
     return msg
 }
 
@@ -150,6 +177,7 @@ export function sendOutgoingChatMessage(text: string, sender = "Operator", metad
 
     chatMessages.update((list) => [...list, msg])
     if (toStage) {
+        stageChatMessages.update((list) => [...list, msg])
         stageMessage.set({ messageId: msg.id, text: msg.text, flash: !!msg.metadata?.flash })
         syncStageMessage()
     }
@@ -200,6 +228,7 @@ export function clearQuickMessage() {
     liveQuickMessage.set(null)
     if (get(stageMessage)?.messageId === id) stageMessage.set(null)
     chatMessages.update((list) => list.filter((m) => m.id !== id))
+    stageChatMessages.update((list) => list.filter((m) => m.id !== id))
     syncTeamChat()
     syncStageMessage()
 }

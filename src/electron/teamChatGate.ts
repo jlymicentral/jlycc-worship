@@ -28,7 +28,7 @@ export function createTeamChatGate(now: () => number = Date.now) {
     let sessionExpiresAt = 0
     let totalFails = 0
     const members = new Map<string, TeamMember>()
-    const fails = new Map<string, { count: number; until: number }>()
+    const fails = new Map<string, { count: number; until: number; contributed: number; total: number }>()
 
     const activeNow = () => Boolean(sessionCode && now() < sessionExpiresAt)
 
@@ -55,15 +55,20 @@ export function createTeamChatGate(now: () => number = Date.now) {
         if (!activeNow()) return { ok: false, reason: "inactive" }
         if (totalFails >= TEAM_LIMITS.maxTotalFails) return { ok: false, reason: "locked" }
 
-        const f = fails.get(bucket) || { count: 0, until: 0 }
+        const f = fails.get(bucket) || { count: 0, until: 0, contributed: 0, total: 0 }
         if (f.until > now()) return { ok: false, reason: "locked" }
 
         if (String(code || "").trim() !== sessionCode) {
-            totalFails += 1
+            // LOW: Cap each IP's contribution to the global 20-fail cap at maxTries (5) so one attacker cannot lock everyone out
+            if (f.contributed < TEAM_LIMITS.maxTries) {
+                f.contributed += 1
+                totalFails += 1
+            }
+            f.total += 1
             f.count += 1
             if (f.count >= TEAM_LIMITS.maxTries) {
                 f.count = 0
-                f.until = now() + TEAM_LIMITS.lockMs
+                f.until = f.total >= TEAM_LIMITS.maxTries * 2 ? sessionExpiresAt : now() + TEAM_LIMITS.lockMs
             }
             fails.set(bucket, f)
             return { ok: false, reason: totalFails >= TEAM_LIMITS.maxTotalFails ? "locked" : "wrong_code" }

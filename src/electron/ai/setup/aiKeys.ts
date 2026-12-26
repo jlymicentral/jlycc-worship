@@ -17,12 +17,8 @@ let cachedEncryptionAvailable: boolean | null = null
 export function isEncryptionAvailable(): boolean {
     if (cachedEncryptionAvailable !== null) return cachedEncryptionAvailable
     try {
-        // LOW: Avoid synchronous D-Bus keyring freeze in headless Linux sessions without a session bus
+        // LOW: Avoid synchronous D-Bus keyring freeze ONLY in headless Linux without a session bus; allow basic_text to keep reading existing keys
         if (process.platform === "linux" && !process.env.DBUS_SESSION_BUS_ADDRESS) {
-            cachedEncryptionAvailable = false
-            return false
-        }
-        if (typeof (safeStorage as any)?.getSelectedStorageBackend === "function" && (safeStorage as any).getSelectedStorageBackend() === "basic_text") {
             cachedEncryptionAvailable = false
             return false
         }

@@ -12,7 +12,7 @@ import { _show } from "../components/helpers/shows"
 import { getCustomStageLabel } from "../components/stage/stage"
 import { actions, activeProject, activeShow, events, groups, media, metronome, metronomeTimer, outputs, projects, showsCache, stageShows, timeFormat, timers, variables } from "../stores"
 import { connections } from "./../stores"
-import { chatMessages, receiveChatMessage, stageMessage, teamMembers } from "../components/chat/chat"
+import { receiveChatMessage, receiveStageChatMessage, stageChatMessages, stageMessage, teamMembers } from "../components/chat/chat"
 import { translateText } from "./language"
 import { send } from "./request"
 import { arrayToObject, filterObjectArray, sendData, setConnectedState } from "./sendData"
@@ -108,7 +108,7 @@ export const receiveSTAGE = {
         window.api.send(STAGE, { id: connectionId, channel: "VARIABLES", data: get(variables) })
         window.api.send(STAGE, { id: connectionId, channel: "METRONOME", data: get(metronome) })
         window.api.send(STAGE, { id: connectionId, channel: "METRONOME_TIMER", data: get(metronomeTimer) })
-        window.api.send(STAGE, { id: connectionId, channel: "CHAT", data: get(chatMessages) })
+        window.api.send(STAGE, { id: connectionId, channel: "CHAT", data: get(stageChatMessages) })
         window.api.send(STAGE, { id: connectionId, channel: "STAGE_MESSAGE", data: get(stageMessage) })
         send(STAGE, ["DATA"], { timeFormat: get(timeFormat) })
 
@@ -122,7 +122,9 @@ export const receiveSTAGE = {
 
     CHAT_SEND: (data: { text?: string; sender?: string; options?: any[] }) => {
         if (!data?.text) return
-        receiveChatMessage({ ...data, sender: data.sender || "Stage" })
+        // C2: Reject spoofed Operator sender and force stage-origin messages to sender "Stage" in stageChatMessages only
+        if (String(data.sender || "").trim().toLowerCase() === "operator") return
+        receiveStageChatMessage({ ...data, sender: "Stage" })
     },
 
     TEAM_CHAT_IN: (data: { text?: string; sender?: string }) => {
