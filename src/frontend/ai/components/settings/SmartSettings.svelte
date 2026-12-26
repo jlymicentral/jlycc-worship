@@ -1,4 +1,5 @@
 <script lang="ts">
+    import MaterialButton from "../../../components/inputs/MaterialButton.svelte"
     import MaterialToggleSwitch from "../../../components/inputs/MaterialToggleSwitch.svelte"
     import Tip from "../../../components/main/Tip.svelte"
     import { convertText } from "../../../converters/txt"
@@ -64,6 +65,12 @@
 <div class="experimental">EXPERIMENTAL!</div>
 
 <MaterialToggleSwitch label={translateText("actions.enable_specific", null, ["settings.ai"])} checked={isEnabled} on:change={(e) => updateValue("enabled", e.detail)} />
+
+<div style="margin: 10px 0;">
+    <MaterialButton variant="outlined" icon="ai" on:click={() => activePopup.set("ai_connect")}>Connect AI (Google AI Studio / OpenRouter)</MaterialButton>
+</div>
+
+<MaterialToggleSwitch label="Paid API key (enable Premium AI help)" checked={!!$ai.paidKeyEnabled} on:change={(e) => updateValue("paidKeyEnabled", e.detail)} />
 
 {#if isEnabled}
     <MaterialToggleSwitch label="Show floating AI button" checked={!!$ai.showOrb} on:change={(e) => updateValue("showOrb", e.detail)} />

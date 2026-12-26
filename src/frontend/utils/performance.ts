@@ -287,7 +287,7 @@ export function getDemandingFeatures(ctx: DemandingContext): DemandingItem[] {
 
     // Smart STT & Smart AI (Ollama local LLM only)
     if (ctx.aiSttStatus?.state === "listening") add("smart_stt", "settings.ai: STT")
-    if (ctx.ai?.enabled && ctx.ai?.llm?.provider === "ollama") add("smart_ai", "settings.ai: AI", "Local Ollama LLM enabled")
+    // Local LLM (Ollama) removed; Nemotron is transcription-only.
 
     // OutputShow (only when clients are connected)
     const outputStreamClients = Object.keys(ctx.connections?.OUTPUT_STREAM || {}).length

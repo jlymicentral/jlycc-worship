@@ -2,6 +2,8 @@ export interface AiSettings {
     autopilotMode?: "suggest" | "auto"
     enabled?: boolean
     showOrb?: boolean // floating AI button, off unless switched on
+    hideConnectPrompt?: boolean // "Don't show again" on startup AI connect popup
+    paidKeyEnabled?: boolean // user explicitly marked a key as paid for Premium AI help
     stt?: SttSettings
     llm?: LlmSettings
 

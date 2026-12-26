@@ -13,7 +13,8 @@ import { aiApps } from "../utils/aiApps"
 import { AiCli, stableMcp, findClaude } from "../utils/aiCli"
 import { findSong } from "../utils/aiSong"
 import { completeLLM, fetchProviderModels } from "../ai/llm/llmProviders"
-import { setAiKey } from "../ai/setup/aiKeys"
+import { getAiKeyStatus, setAiKey } from "../ai/setup/aiKeys"
+import { connectOpenRouterOAuth } from "../ai/setup/openrouterOAuth"
 import { aiHandleLocalSetup, LocalModelManager } from "../ai/setup/LocalModelManager"
 import { isNativeWayland } from "../utils/gpu"
 import { aiGetModelStatus } from "../ai/setup/status"
@@ -374,6 +375,8 @@ export const mainResponses: MainResponses = {
     [Main.AI_GET_STATUS]: (data) => aiGetModelStatus(data),
     [Main.AI_SETUP]: (data) => aiHandleLocalSetup(data),
     [Main.AI_SET_KEY]: (data) => setAiKey(data),
+    [Main.AI_KEY_STATUS]: () => Promise.resolve(getAiKeyStatus()),
+    [Main.AI_OPENROUTER_OAUTH]: () => connectOpenRouterOAuth(),
     [Main.AI_LLM_COMPLETE]: (data) => completeLLM(data),
     // Presenter Share (default OFF until started in Settings > Share)
     [Main.PRESENTER_STATUS]: () => lazy.presenter().getPresenterServer().getStatus(),

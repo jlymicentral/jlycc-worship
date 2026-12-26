@@ -1,5 +1,25 @@
-export type AIProviderId = "ollama" | "anthropic" | "openai" | "google"
+export type AIProviderId = "google" | "openrouter" | "anthropic" | "openai"
 export type AiFeatureState = "starting" | "listening" | "stopped" | "error" | "llm_paused"
+
+export interface AiKeyStatus {
+    google: boolean
+    openrouter: boolean
+    anthropic: boolean
+    openai: boolean
+    connected: boolean
+    hasPaidKey: boolean
+    encryptionAvailable: boolean
+}
+
+export interface LLMCompleteResponse {
+    text: string
+    providerUsed?: AIProviderId
+    modelUsed?: string
+    switchedFrom?: AIProviderId
+    error?: string
+    code?: string
+    retryAfter?: number
+}
 
 export interface AiFeatureStatus {
     state: AiFeatureState

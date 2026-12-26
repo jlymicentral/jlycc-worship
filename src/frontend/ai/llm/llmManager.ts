@@ -21,6 +21,7 @@ export interface ChatSendOptions {
 }
 
 export const chatSessions: Writable<Record<string, ChatMessage[]>> = writable({})
+export const lastProviderUsed: Writable<{ provider?: AIProviderId; model?: string; switchedFrom?: AIProviderId }> = writable({})
 
 interface LLMRequestOptions {
     systemPrompt?: string
@@ -34,15 +35,18 @@ interface LLMRequestOptions {
 let llmManager: LLMManager | null = null
 
 export function getLLMManager(): LLMManager | null {
-    const { provider = "none", model = "" } = get(ai).llm || {}
-    if (provider === "none") return null
+    const raw = get(ai).llm?.provider || "auto"
+    const model = get(ai).llm?.model || ""
+    if (raw === "none") return null
+    // Saved legacy "ollama" profiles fall back safely to Google/OpenRouter routing without crashing
+    const provider = (raw === "ollama" || raw === "auto" ? "google" : raw) as AIProviderId
 
     if (llmManager && (llmManager.providerId !== provider || llmManager.model !== model)) {
         llmManager.stop()
         llmManager = null
     }
 
-    if (!llmManager) llmManager = new LLMManager(provider as AIProviderId, model)
+    if (!llmManager) llmManager = new LLMManager(provider, model)
 
     return llmManager
 }
@@ -70,6 +74,10 @@ export class LLMManager {
         try {
             const data = { providerId: this.providerId, model: this.model, options }
             const response = await requestMain(Main.AI_LLM_COMPLETE, data, undefined, 60000)
+
+            if (response?.providerUsed) {
+                lastProviderUsed.set({ provider: response.providerUsed, model: response.modelUsed, switchedFrom: response.switchedFrom })
+            }
 
             if (response?.error || !response?.text) {
                 if (response?.error) console.error("LLM error:", response.error)

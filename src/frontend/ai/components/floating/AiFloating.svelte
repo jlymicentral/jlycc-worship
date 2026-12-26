@@ -4,7 +4,8 @@
     import MaterialButton from "../../../components/inputs/MaterialButton.svelte"
     import MaterialToggleSwitch from "../../../components/inputs/MaterialToggleSwitch.svelte"
     import Tabs from "../../../components/main/Tabs.svelte"
-    import { activePage, ai, aiSmartAction, aiSttStatus, language, mediaDownloads, settingsTab, sttTempDisabled, sttTranscript } from "../../../stores"
+    import { activePage, activePopup, ai, aiSmartAction, aiSttStatus, language, mediaDownloads, settingsTab, sttTempDisabled, sttTranscript } from "../../../stores"
+    import { reportFailure } from "../../failureStore"
     import { audioLevelStore, resolveSttEngine, SpeechToText } from "../../stt/stt"
     import AiChat from "./AiChat.svelte"
     import AiRing from "./AiRing.svelte"
@@ -143,6 +144,10 @@
     $: if (state === "listening" && $aiSttStatus.state === "error") {
         state = "error"
         SpeechToText.stopCapture()
+        if (!$ai.showOrb && !isOpen) {
+            reportFailure("mic", "Microphone or speech error", $aiSttStatus.message || "Speech recognition stopped unexpectedly.")
+            activePopup.set("something_failed")
+        }
     }
 
     $: audioLevel = $audioLevelStore

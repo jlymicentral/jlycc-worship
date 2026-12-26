@@ -23,13 +23,15 @@
 
     const providerOptions = [
         { value: "none", label: translateText("main.none") },
-        { value: "ollama", label: "Local - Ollama" },
+        { value: "google", label: "Google AI Studio (Main · Free)" },
+        { value: "openrouter", label: "OpenRouter (Fallback · Free)" },
         { value: "anthropic", label: "Anthropic (Claude)" },
-        { value: "openai", label: "OpenAI (GPT)" },
-        { value: "google", label: "Google (Gemini)" }
+        { value: "openai", label: "OpenAI (GPT)" }
     ]
 
-    $: provider = (llmOptions.provider || "none") as AIProviderId | "none"
+    $: rawProvider = llmOptions.provider || "none"
+    // Saved legacy "ollama" profiles must not crash
+    $: provider = (rawProvider === "ollama" ? "none" : rawProvider) as AIProviderId | "none"
 
     // DYNAMIC MODEL FETCHING
     let fetchedModels: { id: string; name: string }[] = []
@@ -90,15 +92,16 @@
     }
 
     async function saveKey() {
-        if (!keyInput || provider === "none" || provider === "ollama") return
+        if (!keyInput || provider === "none") return
 
-        const isValid = await requestMain(Main.AI_SET_KEY, { providerId: provider, key: keyInput })
-        if (!isValid) {
+        const res = await requestMain(Main.AI_SET_KEY, { providerId: provider, key: keyInput })
+        if (!res?.ok) {
             keyInput = ""
-            newToast("Invalid key")
+            newToast(res?.error || "Invalid key")
             return
         }
 
+        keyInput = ""
         getStatus()
         llmSession.refreshConfig()
         fetchModelsForProvider(provider)
@@ -109,8 +112,6 @@
 
 {#if provider === "none"}
     <!-- explicitly no LLM - detection runs on speech-to-text alone -->
-{:else if provider === "ollama"}
-    <!-- no API key: everything runs on the local ollama server - just make sure the model is pulled -->
 {:else}
     <Tip type="warning" value="ai.privacy_cloud" top={10} bottom={10} />
 

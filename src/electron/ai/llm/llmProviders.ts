@@ -1,42 +1,44 @@
-import type { AIProviderId } from "../../../types/ai/Ai"
+import type { AIProviderId, LLMCompleteResponse, LLMCompletionOptions } from "../../../types/ai/Ai"
 import { getAiKey } from "../setup/aiKeys"
+import { createProviderRouter, normalizeProviderId } from "./providerRouter"
 import { anthropicProvider } from "./providers/anthropic"
 import { googleProvider } from "./providers/google"
-import { ollamaProvider } from "./providers/ollama"
 import { openaiProvider } from "./providers/openai"
+import { openrouterProvider } from "./providers/openrouter"
 
-export const llmProviders = {
-    anthropic: anthropicProvider,
-    openai: openaiProvider,
+export const llmProviders: Record<AIProviderId, typeof googleProvider | typeof openrouterProvider | typeof anthropicProvider | typeof openaiProvider> = {
     google: googleProvider,
-    ollama: ollamaProvider
+    openrouter: openrouterProvider,
+    anthropic: anthropicProvider,
+    openai: openaiProvider
 }
 
-export function getLLMProvider(id: AIProviderId) {
-    return llmProviders[id]
+export function getLLMProvider(id: string) {
+    return (llmProviders as Record<string, any>)[id] || null
 }
 
-function resolveApiKey(providerId: AIProviderId) {
-    const key = getAiKey(providerId)
-    if (!key && providerId !== "ollama") throw new Error("Missing API key")
-    return key
+const router = createProviderRouter({
+    hasKey: (id) => Boolean(getAiKey(id)),
+    complete: (id, model, options) => llmProviders[id].complete(getAiKey(id), model, options)
+})
+
+export async function completeLLM(data: { providerId?: AIProviderId | "auto" | string; model?: string; paid?: boolean; options: LLMCompletionOptions }): Promise<LLMCompleteResponse> {
+    return router.complete({
+        providerId: normalizeProviderId(data.providerId),
+        model: data.model,
+        paid: data.paid,
+        options: data.options
+    })
 }
 
-export async function completeLLM(data: { providerId: AIProviderId; model: string; options: { systemPrompt?: string; prompt: string; jsonSchema?: any; temperature?: number; maxTokens?: number } }): Promise<{ text: string; error?: string; code?: string; retryAfter?: number }> {
+export function fetchProviderModels(providerId: string) {
+    const provider = getLLMProvider(providerId)
+    if (!provider) return []
     try {
-        const key = resolveApiKey(data.providerId)
-        const text = await llmProviders[data.providerId].complete(key, data.model, data.options)
-        return { text }
-    } catch (err: any) {
-        return { text: "", error: err?.message, retryAfter: err?.retryAfter }
-    }
-}
-
-export function fetchProviderModels(providerId: AIProviderId) {
-    try {
-        const key = resolveApiKey(providerId)
-        return llmProviders[providerId].fetchModels(key)
-    } catch (err: any) {
-        return { text: "", error: err?.message }
+        const key = getAiKey(providerId as AIProviderId)
+        if (!key) return []
+        return provider.fetchModels(key)
+    } catch {
+        return []
     }
 }

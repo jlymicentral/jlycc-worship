@@ -6,7 +6,8 @@ const API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 
 class GoogleProvider extends APIModel {
     readonly id = "google"
-    readonly fallbackModel = "gemini-3.1-flash-lite"
+    readonly fallbackModel = "gemini-flash-latest"
+    private readonly altModel = "gemini-3.5-flash-lite"
 
     private getHeaders(apiKey: string) {
         return { "x-goog-api-key": apiKey, "content-type": "application/json" }
@@ -36,7 +37,9 @@ class GoogleProvider extends APIModel {
     }
 
     async testConnection(apiKey: string, model: string) {
-        return this.testEndpoint(`${API_BASE}/${encodeURIComponent(model || this.fallbackModel)}`, this.getHeaders(apiKey), "GET")
+        const first = await this.testEndpoint(`${API_BASE}/${encodeURIComponent(model || this.fallbackModel)}`, this.getHeaders(apiKey), "GET")
+        if (first.ok || model) return first
+        return this.testEndpoint(`${API_BASE}/${encodeURIComponent(this.altModel)}`, this.getHeaders(apiKey), "GET")
     }
 
     async complete(apiKey: string, model: string, options: LLMCompletionOptions): Promise<string> {

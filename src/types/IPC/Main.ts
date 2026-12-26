@@ -16,7 +16,7 @@ import type { _store } from "../../electron/data/store"
 import type { EncoderDetection } from "../../electron/streaming/encoderDetection"
 import type { TimecodeMode } from "../../electron/timecode/timecode"
 import type { PerformanceMetrics } from "../../electron/utils/performance"
-import type { AIProviderId, AiSetupOptions, EngineStatus } from "../ai/Ai"
+import type { AIProviderId, AiKeyStatus, AiSetupOptions, EngineStatus, LLMCompleteResponse } from "../ai/Ai"
 import type { SttEngineOptions } from "../ai/AiSettings"
 import type { ErrorLog, FileFolder, LessonsData, LyricSearchResult, MainFilePaths, Media, MediaCodecInfo, OS, SpotifyState, Subtitle } from "../Main"
 import type { Output } from "../Output"
@@ -221,6 +221,8 @@ export enum Main {
     AI_GET_STATUS = "AI_GET_STATUS",
     AI_SETUP = "AI_SETUP",
     AI_SET_KEY = "AI_SET_KEY",
+    AI_KEY_STATUS = "AI_KEY_STATUS",
+    AI_OPENROUTER_OAUTH = "AI_OPENROUTER_OAUTH",
     AI_LLM_COMPLETE = "AI_LLM_COMPLETE",
     // Presenter Share
     PRESENTER_STATUS = "PRESENTER_STATUS",
@@ -361,7 +363,9 @@ export interface MainSendPayloads {
     [Main.AI_GET_STATUS]: { engineId?: string; modelId?: string; customPath?: string } | undefined
     [Main.AI_SETUP]: AiSetupOptions
     [Main.AI_SET_KEY]: { providerId: AIProviderId; key: string }
-    [Main.AI_LLM_COMPLETE]: { providerId: AIProviderId; model: string; options: { systemPrompt?: string; prompt: string; jsonSchema?: any; temperature?: number; maxTokens?: number } }
+    [Main.AI_KEY_STATUS]: undefined
+    [Main.AI_OPENROUTER_OAUTH]: undefined
+    [Main.AI_LLM_COMPLETE]: { providerId?: AIProviderId | "auto"; model?: string; paid?: boolean; options: { systemPrompt?: string; prompt: string; jsonSchema?: any; temperature?: number; maxTokens?: number } }
     // Presenter Share
     [Main.PRESENTER_STATUS]: undefined
     [Main.PRESENTER_START]: { port?: number } | undefined
@@ -491,8 +495,10 @@ export interface MainReturnPayloads {
     [Main.AI_LISTEN_START]: Promise<{ started: boolean; error?: string }>
     [Main.AI_GET_STATUS]: Promise<{ [key: string]: EngineStatus }>
     [Main.AI_SETUP]: Promise<boolean>
-    [Main.AI_SET_KEY]: Promise<boolean>
-    [Main.AI_LLM_COMPLETE]: Promise<{ text: string; error?: string; code?: string; retryAfter?: number }>
+    [Main.AI_SET_KEY]: Promise<{ ok: boolean; error?: string }>
+    [Main.AI_KEY_STATUS]: Promise<AiKeyStatus>
+    [Main.AI_OPENROUTER_OAUTH]: Promise<{ ok: boolean; error?: string }>
+    [Main.AI_LLM_COMPLETE]: Promise<LLMCompleteResponse>
     // Presenter Share
     [Main.PRESENTER_STATUS]: { running: boolean; host: string; port: number; shares: Array<{ id: string; label: string; createdAt: number; expiresAt: number; revokedAt: number | null; remainingText: string }>; funnel: { port: number; active: boolean; publicUrl: string; enableCmd: string; disableCmd: string; statusCmd: string; warning: string } }
     [Main.PRESENTER_START]: Promise<{ ok: boolean; host?: string; port?: number; error?: string }>
