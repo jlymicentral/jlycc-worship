@@ -1,5 +1,5 @@
 import { get } from "svelte/store"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const shown: string[] = []
 vi.mock("./bibleFast", () => ({ bibleFastEnter: vi.fn(async (ref: string) => void shown.push(ref)), bibleFastAllVerses: vi.fn(async () => null), bibleFastSync: vi.fn(() => true), bibleFastStep: vi.fn(async () => void shown.push("STEP")) }))
@@ -12,6 +12,7 @@ vi.mock("../../../utils/common", () => ({ newToast: vi.fn() }))
 
 import { activeProject, activeScripture, ai, categories, outputs, projects, shows, showsCache } from "../../../stores"
 import { blackoutActive, failSafeActive } from "../../output/failSafe"
+import { bibleFastAllVerses, bibleFastEnter } from "./bibleFast"
 import { acceptSuggestion, autopilotIngest, autopilotLog, autopilotMode, autopilotPausedUntil, autopilotReplay, autopilotSuggestion, isAutopilotPaused, killAutopilot, pauseForManualAction, restoreAutopilotMode, setAutopilotMode, undoLogEntry } from "./autopilot"
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
@@ -111,8 +112,8 @@ describe("autopilot runtime", () => {
 const text = (t: string) => ({ items: [{ lines: [{ text: [{ value: t }] }] }] })
 const withSong = async () => {
     layoutRefs = [{ id: "a" }, { id: "b" }]
-    shows.set({ song1: { name: "Test Song", category: null } } as any)
-    showsCache.set({ song1: { slides: { a: text("amazing grace how sweet the sound"), b: text("that saved a wretch like me") } } } as any)
+    shows.set({ song1: { name: "Test Song", category: "song" } } as any)
+    showsCache.set({ song1: { category: "song", slides: { a: text("amazing grace how sweet the sound"), b: text("that saved a wretch like me") } } } as any)
     setAutopilotMode("auto")
     await flush()
 }
@@ -246,7 +247,8 @@ describe("QA job 297", () => {
 
     it("quoted words do not replace a song that is on the screen", async () => {
         await withPsalm()
-        shows.set({ s1: { name: "Bless the Lord" } } as any)
+        shows.set({ s1: { name: "Bless the Lord", category: "song" } } as any)
+        showsCache.set({ s1: { category: "song", slides: {} } } as any)
         onScreen({ id: "s1", index: 0 })
         say(psalm)
         await flush()
@@ -277,7 +279,10 @@ describe("QA job 297", () => {
 
 describe("lyrics lock (praise and worship)", () => {
     const onScreen = (id: string) => outputs.set({ o: { enabled: true, out: { slide: { id, layout: "l", index: 0 } } } } as any)
-    const show = (category: string | null) => shows.set({ x: { name: "X", category } } as any)
+    const show = (category: string | null, group = "") => {
+        shows.set({ x: { name: "X", category } } as any)
+        showsCache.set({ x: { category, slides: { a: { group, items: [] } } } } as any)
+    }
     beforeEach(() => {
         activeProject.set(null)
         projects.set({})
@@ -286,7 +291,7 @@ describe("lyrics lock (praise and worship)", () => {
 
     it.each(["song", "hymns", null])("a spoken reference over a song (category %s) is only suggested", async (category) => {
         setAutopilotMode("auto")
-        show(category)
+        show(category, category ? "" : "Verse")
         onScreen("x")
         say("John 3:16")
         await flush()
@@ -332,7 +337,7 @@ describe("lyrics lock (praise and worship)", () => {
     const library = async (lineup: string[]) => {
         layoutRefs = [{ id: "a" }]
         shows.set({ set: { name: "Set", category: "song" }, other: { name: "Other", category: "song" }, points: { name: "Points", category: "presentation" } } as any)
-        showsCache.set({ set: { slides: { a: text("amazing grace how sweet the sound") } }, other: { slides: { a: text("blessed assurance jesus is mine") } }, points: { slides: { a: text("three keys to stronger faith today") } } } as any)
+        showsCache.set({ set: { category: "song", slides: { a: text("amazing grace how sweet the sound") } }, other: { category: "song", slides: { a: text("blessed assurance jesus is mine") } }, points: { category: "presentation", slides: { a: text("three keys to stronger faith today") } } } as any)
         projects.set({ p: { name: "Sunday", shows: lineup.map((id) => ({ id })) } } as any)
         activeProject.set("p")
         setAutopilotMode("auto")
@@ -359,5 +364,157 @@ describe("lyrics lock (praise and worship)", () => {
         await library(["points"])
         await twice("blessed assurance jesus is mine", 40_000)
         expect(shown).toEqual(["other#0"])
+    })
+})
+
+describe("confirmed follow only", () => {
+    it("one matching lyric line does not turn a spoken reference into a suggestion", async () => {
+        await withSong()
+        autopilotIngest("amazing grace how sweet the sound", 50_000)
+        autopilotIngest("turn to Romans 8:28", 50_010)
+        await flush()
+        expect(shown).toEqual(["Romans 8:28"])
+    })
+})
+
+describe("uncategorized shows", () => {
+    const uncategorized = async (group: string) => {
+        layoutRefs = [{ id: "a" }]
+        const slide = (t: string, g = "") => ({ ...text(t), group: g })
+        shows.set({ u: { name: "U", category: null }, set: { name: "Set", category: "song" } } as any)
+        showsCache.set({ u: { category: null, slides: { a: slide("three keys to stronger faith today", group) } }, set: { category: "song", slides: { a: slide("amazing grace how sweet the sound") } } } as any)
+        projects.set({ p: { name: "Sunday", shows: [{ id: "u" }, { id: "set" }] } } as any)
+        activeProject.set("p")
+        setAutopilotMode("auto")
+        await flush()
+        outputs.set({ o: { enabled: true, out: { slide: { id: "u", layout: "l", index: 0 } } } } as any)
+    }
+    const followed = async (t0: number) => {
+        autopilotIngest("three keys to stronger faith today", t0)
+        autopilotIngest("three keys to stronger faith today", t0 + 4)
+        await flush()
+        return shown.includes("u#0")
+    }
+
+    it("without Verse or Chorus groups it is not a song: the verse shows and it is not followed", async () => {
+        await uncategorized("")
+        say("turn to John 3:16") // first: lyric words just before it would make the reference part of a sentence
+        await flush()
+        expect(shown).toEqual(["John 3:16"])
+        outputs.set({ o: { enabled: true, out: { slide: { id: "u", layout: "l", index: 0 } } } } as any)
+        expect(await followed(60_000)).toBe(false)
+    })
+
+    it.each(["Verse 1", "Chorus"])("with a %s group it is protected and followed", async (group) => {
+        await uncategorized(group)
+        say("turn to John 3:16")
+        await flush()
+        expect(shown).toEqual([])
+        expect(await followed(70_000 + group.length * 100)).toBe(true)
+    })
+})
+
+describe("return to the sermon slide after the verse", () => {
+    const sermon = { id: "points", layout: "l1", index: 2 }
+    const slide = () => get(outputs).o?.out?.slide as any
+    const put = (s: any) => outputs.set({ o: { enabled: true, out: { slide: s } } } as any)
+    const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+    const speak = async (line: string) => {
+        autopilotIngest(line, (clock += 1))
+        await wait(0)
+    }
+    // puts the reference on the mocked output the way playScripture does
+    const enter = async (ref: string) => {
+        shown.push(ref)
+        const verse = Number(/:(\d+)/.exec(ref)![1])
+        put({ id: "temp", scripture: { id: "kjv", reference: { book: 43, chapters: [3], verses: [ref.includes("-") ? [verse, verse + 1] : [verse]] } } })
+        return true
+    }
+    const verses = [
+        [16, "For God so loved the world, that he gave his only begotten Son"],
+        [17, "For God sent not his Son into the world to condemn the world"],
+        [18, "He that believeth on him is not condemned"]
+    ].map(([verse, t]) => ({ book: 43, chapter: 3, verse: verse as number, text: t as string }))
+
+    beforeEach(async () => {
+        vi.useFakeTimers()
+        vi.mocked(bibleFastEnter).mockImplementation(enter)
+        vi.mocked(bibleFastAllVerses).mockResolvedValue({ ids: "kjv", list: verses })
+        activeProject.set(null)
+        projects.set({})
+        shows.set({ points: { name: "Points", category: "presentation" } } as any)
+        showsCache.set({ points: { category: "presentation", slides: {} } } as any)
+        setAutopilotMode("auto")
+        await wait(0)
+        put(sermon)
+    })
+    afterEach(() => {
+        setAutopilotMode("off")
+        vi.useRealTimers()
+        vi.mocked(bibleFastEnter).mockImplementation(async (ref: string) => (shown.push(ref), true))
+        vi.mocked(bibleFastAllVerses).mockResolvedValue(null)
+    })
+
+    it("read aloud: goes back 10 s after the words stop matching, silence included", async () => {
+        await speak("turn to John 3:16")
+        await wait(8000)
+        await speak("for God so loved")
+        await wait(8000)
+        await speak("the world that he gave")
+        await speak("now what does that mean for us")
+        await wait(9000)
+        expect(slide().id).toBe("temp")
+        await wait(1000)
+        expect(shown).toEqual(["John 3:16", "points#2"])
+    })
+
+    it("a range: words of its second verse count as reading", async () => {
+        await speak("turn to John 3:16 to 17")
+        await wait(25_000)
+        await speak("to condemn the world")
+        await wait(9000)
+        expect(shown).toEqual(["John 3:16-17"])
+        await wait(1000)
+        expect(shown).toEqual(["John 3:16-17", "points#2"])
+    })
+
+    it("never read: goes back after 30 s", async () => {
+        await speak("turn to John 3:16")
+        await speak("think about your own family for a moment")
+        await wait(29_000)
+        expect(shown).toEqual(["John 3:16"])
+        await wait(1000)
+        expect(shown).toEqual(["John 3:16", "points#2"])
+    })
+
+    it("a second verse replaces the first and still returns to the first slide", async () => {
+        await speak("turn to John 3:16")
+        await wait(20_000)
+        await speak("turn to John 3:18")
+        await wait(29_000)
+        expect(shown).toEqual(["John 3:16", "John 3:18"])
+        await wait(1000)
+        expect(shown).toEqual(["John 3:16", "John 3:18", "points#2"])
+    })
+
+    it.each([
+        ["a click or key", () => pauseForManualAction()],
+        ["a slide changed from a phone or the API", () => put({ id: "points", layout: "l1", index: 3 })],
+        ["another verse picked by hand", () => put({ id: "temp", scripture: { id: "kjv", reference: { book: 1, chapters: [1], verses: [[1]] } } })],
+        ["fail-safe", () => (failSafeActive.set(true), failSafeActive.set(false))],
+        ["Black", () => (blackoutActive.set(true), blackoutActive.set(false))],
+        ["autopilot off", () => killAutopilot()]
+    ])("%s cancels the return", async (_name, act) => {
+        await speak("turn to John 3:16")
+        act()
+        await wait(60_000)
+        expect(shown).toEqual(["John 3:16"])
+    })
+
+    it("nothing was up before: the verse stays", async () => {
+        outputs.set({})
+        await speak("turn to John 3:16")
+        await wait(60_000)
+        expect(shown).toEqual(["John 3:16"])
     })
 })

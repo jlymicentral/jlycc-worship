@@ -21,7 +21,11 @@ const SUGGEST_RUN = 5
 const PARALLEL_RUN = 8 // shared with a verse elsewhere: a synoptic or repeated passage
 const LEAD = 3 // the next best verse must be this many words behind
 
-const words = (text: string) => String(text || "").toLowerCase().replace(/[’']/g, "").match(/[\p{L}\p{N}]+/gu) || []
+export const words = (text: string) =>
+    String(text || "")
+        .toLowerCase()
+        .replace(/[’']/g, "")
+        .match(/[\p{L}\p{N}]+/gu) || []
 
 // longest run of consecutive words shared with a verse; verses of all installed translations are merged by reference
 export function createQuoteIndex(verses: QuoteVerse[]) {

@@ -6,12 +6,13 @@ import { loadShows } from "../../helpers/setShow"
 import { _show } from "../../helpers/shows"
 import { activeProject, ai, categories, outputs, projects, shows, showsCache } from "../../../stores"
 import { newToast } from "../../../utils/common"
-import { isSongEntry } from "../../../utils/songs"
+import { isSongShow } from "../../../show/twoLines"
 import { createAutopilot, toDetectFn, type AutopilotEvent, type SongInput } from "./autopilotCore"
 import { bibleFastAllVerses, bibleFastEnter, bibleFastStep, bibleFastSync, bibleFastVersion } from "./bibleFast"
 import { detectionLanguage, detectReferences } from "./listenDetector"
 import { listenStore } from "./listenStore"
-import { createQuoteIndex, createVoice, type VoiceHit } from "./voice"
+import { createVerseReturn } from "./verseReturn"
+import { createQuoteIndex, createVoice, type QuoteVerse, type VoiceHit } from "./voice"
 
 // Autopilot runtime: listens to transcript lines, decides with the pure brain, and either suggests or acts.
 // Human override always wins: any real click or key pauses it, F9 turns it off, fail-safe blocks it.
@@ -25,7 +26,7 @@ export type LiveEvent = (AutopilotEvent | { kind: "step"; at: number; dir: 1 | -
 export interface AutopilotLogEntry {
     id: number
     at: number // Date.now()
-    kind: LiveEvent["kind"]
+    kind: LiveEvent["kind"] | "return"
     label: string
     status: "done" | "suggested" | "skipped" | "undone" | "test"
     reason?: string
@@ -50,8 +51,11 @@ const voice = createVoice({ detect: liveDetect })
 let held: ReturnType<typeof setTimeout> | null = null
 let heldMs = 0
 let quotesFor = ""
+let allVerses: QuoteVerse[] = []
+const verseReturn = createVerseReturn<NonNullable<OutSlide>>()
 let nextId = 1
 let songsLoadedFor: string | null = null
+let songsRun = 0
 
 function addLog(entry: Omit<AutopilotLogEntry, "id" | "at">) {
     const full = { id: nextId++, at: Date.now(), ...entry }
@@ -72,6 +76,7 @@ export function setAutopilotMode(mode: AutopilotMode) {
     autopilotSuggestion.set(null)
     lastActionSig = null
     cancelHeld()
+    verseReturn.cancel()
     if (mode === "off") return
     if (get(ai).autopilotMode !== mode) ai.update((a) => ({ ...a, autopilotMode: mode }))
     autopilotPausedUntil.set(0)
@@ -91,6 +96,7 @@ async function refreshQuotes() {
     const verses = await bibleFastAllVerses(quotesFor)
     if (!verses) return
     quotesFor = verses.ids
+    allVerses = verses.list
     voice.setQuotes(createQuoteIndex(verses.list))
 }
 
@@ -106,6 +112,7 @@ export function isAutopilotPaused(now = Date.now()) {
 
 // a real person touched the app: autopilot waits 30 s
 export function pauseForManualAction(now = Date.now()) {
+    verseReturn.cancel()
     if (get(autopilotMode) === "off") return
     autopilotPausedUntil.set(now + MANUAL_PAUSE_MS)
     autopilotSuggestion.set(null)
@@ -128,13 +135,16 @@ export function songSlides(id: string): string[] {
 export async function refreshAutopilotSongs() {
     let entries = Object.entries(get(shows)).filter(([, s]: [string, any]) => !s.reference?.type && !s.private)
     const inProject = new Set((get(projects)[get(activeProject) || ""]?.shows || []).map((s) => s.id))
-    const lineup = entries.filter(([id, s]: [string, any]) => inProject.has(id) && isSongEntry(s, get(categories)))
+    const run = ++songsRun
+    const planned = entries.filter(([id]) => inProject.has(id))
+    await loadShows(planned.map(([id]) => id))
+    const lineup = planned.filter(([id]) => isSong(id))
     if (lineup.length) entries = lineup
     const key = entries.map(([id]) => id).join()
-    if (key === songsLoadedFor) return
-    songsLoadedFor = key
+    if (run !== songsRun || key === songsLoadedFor) return
     await loadShows(entries.map(([id]) => id))
-    if (key !== songsLoadedFor) return // the lineup changed while loading
+    if (run !== songsRun) return // the lineup changed while loading
+    songsLoadedFor = key
     const songs: SongInput[] = entries.map(([id, s]: [string, any]) => ({ id, name: s.name, slides: songSlides(id) })).filter((s) => s.slides.length)
     brain.setSongs(songs)
 }
@@ -177,10 +187,12 @@ async function perform(e: LiveEvent) {
             newToast(problem)
             return addLog({ kind: e.kind, label: labelOf(e), status: "skipped", reason: problem })
         }
+        if (verseReturn.current()) armReturn(onScreen, false)
         return finish({ kind: e.kind, label: labelOf(e), status: "done", undo: () => restoreOrClear(prev) })
     }
     if (e.kind === "verse") {
         await bibleFastEnter(e.reference, true, true)
+        armReturn(prev, !!e.quoted)
         return finish({ kind: "verse", label: labelOf(e), status: "done", undo: () => restoreOrClear(prev) })
     }
     if (e.kind === "song") {
@@ -201,11 +213,46 @@ const screensBlocked = () => (get(failSafeActive) ? "fail-safe is on" : get(logo
 let queue: Promise<unknown> = Promise.resolve()
 const enqueue = (fn: () => Promise<unknown>) => (queue = queue.then(fn).catch(() => {}))
 
-// a song is a show in a song category or without one (same rule as the Songs tab); sermon slides, scripture and a blank screen are not
-function songOnScreen() {
-    const show: any = get(shows)[currentOutSlide()?.id || ""]
-    return !!show && !show.reference?.type && isSongEntry(show, get(categories))
+// a song is a show in a song category, or one without a category that has a Verse, Chorus or Bridge group
+function isSong(id: string) {
+    const show = get(showsCache)[id]
+    return !!show && isSongShow(show, get(categories))
 }
+const songOnScreen = () => isSong(currentOutSlide()?.id || "")
+
+// what is on screen, down to the verse: a return only happens if nobody changed it
+const screenKey = (s: OutSlide) => `${sig(s)}|${JSON.stringify(s?.scripture ?? null)}`
+
+function verseText(s: OutSlide) {
+    const r = s?.scripture?.reference
+    const wanted = new Set((r?.verses?.[0] || []).map((v) => parseInt(String(v), 10)))
+    return allVerses
+        .filter((v) => v.book === Number(r?.book) && v.chapter === Number(r?.chapters[0]) && wanted.has(v.verse))
+        .map((v) => v.text)
+        .join(" ")
+}
+
+// a verse just went out over `prev`: remember the sermon slide to go back to. A second verse keeps the first slide.
+function armReturn(prev: OutSlide, read: boolean) {
+    const waiting = verseReturn.current()
+    verseReturn.cancel()
+    const now = currentOutSlide()
+    if (get(autopilotMode) !== "auto" || now?.id !== "temp") return
+    const show = get(shows)[prev?.id || ""]
+    const slide = waiting && waiting.shown === screenKey(prev) ? waiting.target : show && !show.reference?.type && prev?.index !== undefined && !isSong(prev.id!) ? prev : null
+    if (slide) verseReturn.arm(slide, screenKey(now), verseText(now), read, goBack)
+}
+
+function goBack(slide: NonNullable<OutSlide>, shown: string) {
+    if (get(autopilotMode) !== "auto" || screensBlocked() || isAutopilotPaused() || screenKey(currentOutSlide()) !== shown) return
+    void enqueue(async () => {
+        await selectSlideByIndex({ showId: slide.id!, layoutId: slide.layout, index: slide.index! })
+        lastActionSig = sig(currentOutSlide())
+        addLog({ kind: "return", label: "Back to the slide", status: "done" })
+    })
+}
+// a fail-safe, Logo or Black screen is the operator stepping in
+for (const blocker of [failSafeActive, logoActive, blackoutActive]) blocker.subscribe((on) => on && verseReturn.cancel())
 
 async function handle(e: LiveEvent, dryRun = false) {
     const label = labelOf(e)
@@ -225,7 +272,8 @@ async function handle(e: LiveEvent, dryRun = false) {
         addLog({ kind: e.kind, label, status: "suggested" })
         return
     }
-    if (e.kind === "clear" && songOnScreen()) return addLog({ kind: e.kind, label, status: "skipped", reason: "a song is on screen" })
+    const keep = e.kind !== "clear" ? "" : songOnScreen() ? "a song is on screen" : verseReturn.current() ? "a verse is waiting to go back" : ""
+    if (keep) return addLog({ kind: e.kind, label, status: "skipped", reason: keep })
     try {
         await perform(e)
     } catch (err: any) {
@@ -260,6 +308,7 @@ function cancelHeld() {
 export function autopilotIngest(text: string, tSec = Date.now() / 1000, meta: { settled?: boolean; glue?: boolean } = { settled: true }) {
     if (get(autopilotMode) === "off") return
     cancelHeld()
+    verseReturn.hear(text, meta.glue)
     for (const e of brain.ingest(text, tSec)) void enqueue(() => handle(e))
     dispatch(voice.hear(text, { at: Date.now(), ...meta }), tSec)
 }
@@ -286,6 +335,7 @@ export function dismissSuggestion() {
 }
 
 export function undoLogEntry(id: number) {
+    verseReturn.cancel()
     autopilotLog.update((a) =>
         a.map((e) => {
             if (e.id !== id || !e.undo || e.status !== "done") return e

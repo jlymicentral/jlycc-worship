@@ -120,6 +120,7 @@ export function createAutopilot(options: AutopilotOptions) {
     let current: { song: number; slide: number } | null = null
     let pending: { song: number; slide: number; count: number } | null = null
     let lastSongMatchAt = -Infinity
+    let lastFollowAt = -Infinity // only a confirmed follow counts as "somebody is singing"
 
     function ingestSong(text: string, at: number): AutopilotEvent | null {
         if (!index) return null
@@ -159,6 +160,7 @@ export function createAutopilot(options: AutopilotOptions) {
             if (pending && pending.song === pick.song && pending.slide === pick.slide) {
                 current = { song: pick.song, slide: pick.slide }
                 pending = null
+                lastFollowAt = at
                 return { kind: "song", at, songId, name, slide: pick.slide, confidence: pick.score, switched: true }
             }
             pending = { song: pick.song, slide: pick.slide, count: 1 }
@@ -166,11 +168,15 @@ export function createAutopilot(options: AutopilotOptions) {
         }
 
         if (pick.song === current.song) {
-            if (pick.slide === current.slide) return (pending = null)
+            if (pick.slide === current.slide) {
+                lastFollowAt = at
+                return (pending = null)
+            }
             const confirmed = pending && pending.song === pick.song && pending.slide === pick.slide
             if (pick.score >= 0.72 || confirmed) {
                 current.slide = pick.slide
                 pending = null
+                lastFollowAt = at
                 return { kind: "song", at, songId, name, slide: pick.slide, confidence: pick.score, switched: false }
             }
             pending = { song: pick.song, slide: pick.slide, count: 1 }
@@ -182,6 +188,7 @@ export function createAutopilot(options: AutopilotOptions) {
         if (pending && pending.song === pick.song) {
             current = { song: pick.song, slide: pick.slide }
             pending = null
+            lastFollowAt = at
             return { kind: "song", at, songId, name, slide: pick.slide, confidence: pick.score, switched: true }
         }
         pending = { song: pick.song, slide: pick.slide, count: 1 }
@@ -198,15 +205,15 @@ export function createAutopilot(options: AutopilotOptions) {
         commit(key: string, at: number) {
             lastVerseAt.set(key, at)
         },
-        // lyrics were heard lately, so somebody is singing
+        // the followed song was heard lately, so somebody is singing
         following(at: number) {
-            return at - lastSongMatchAt <= idleClear
+            return at - lastFollowAt <= idleClear
         },
         reset() {
             lastVerseAt.clear()
             recent.length = 0
             current = pending = null
-            lastSongMatchAt = -Infinity
+            lastSongMatchAt = lastFollowAt = -Infinity
         },
         // tSec = when it was spoken, nowSec = when we got it (same in a replay)
         ingest(text: string, tSec: number, nowSec: number = tSec): AutopilotEvent[] {
