@@ -1,9 +1,11 @@
 // Hardened LAN PC-to-PC My Worship control:
 // - Default OFF (never opens port 5519 unless operator turns it ON)
 // - Dedicated mDNS service type `_myworship-lan._udp` (isolated from web server restarts)
-// - X25519 ECDH key exchange (node:crypto) + 6-digit Short Authentication String (SAS)
-//   computed from BOTH public keys + both nonces and displayed on BOTH screens before Approve.
-//   Passive Wi-Fi eavesdroppers CANNOT derive the shared key; active MITM produces a mismatched SAS.
+// - Commit-before-reveal X25519 ECDH key exchange (node:crypto) + 6-digit Short Authentication
+//   String (SAS) computed from BOTH public keys + both nonces and displayed on BOTH screens
+//   before Approve. Requester commits SHA256(clientPubPem|clientNonce) on POST /pair/challenge
+//   BEFORE seeing serverPubPem/serverNonce, preventing offline nonce-grinding SAS forgery.
+// - One pending approval per peerId (refuses duplicate with 409) and hard cap on pending approvals.
 // - Per-IP rate limit (5 failed/denied attempts locks ONLY that IP, not other PCs)
 // - Atomic nonce reservation BEFORE first await, retained until max(now, ts) + window (+5s)
 // - ±120 s clock skew tolerance; per-request HMAC-SHA256 command signatures pinned to paired ip:port
@@ -73,6 +75,8 @@ interface StoredState {
 const ALLOWED_ACTIONS = new Set<LanCommandAction>(["next_slide", "previous_slide", "black", "clear", "play_song", "play_bible"])
 export const DEFAULT_LAN_CONTROL_PORT = 5519
 export const LAN_MDNS_TYPE = "myworship-lan"
+export const MAX_PENDING_APPROVALS = 10
+const MAX_ACTIVE_CHALLENGES = 32
 const MAX_FAILED_PER_IP = 5
 const LOCKOUT_MS = 5 * 60_000
 const PAIRING_WINDOW_MS = 2 * 60_000
@@ -88,6 +92,12 @@ export function safeEqualString(a: string, b: string): boolean {
     const bb = Buffer.from(String(b || ""), "utf8")
     if (!ba.length || ba.length !== bb.length) return false
     return crypto.timingSafeEqual(ba, bb)
+}
+
+// Commit-before-reveal binding: requester sends SHA256(clientPubPem|clientNonce)
+// with POST /pair/challenge BEFORE receiving serverPubPem/serverNonce.
+export function computePairingCommitment(clientPubPem: string, clientNonce: string): string {
+    return crypto.createHash("sha256").update(clientPubPem.trim()).update("|").update(clientNonce.trim()).digest("hex")
 }
 
 // Compute 6-digit Short Authentication String (SAS) from BOTH X25519 public keys + both nonces
@@ -162,9 +172,9 @@ export class LanControlManager {
     private discovered = new Map<string, { id: string; name: string; ip: string; port: number; lastSeen: number }>()
     private state: StoredState
 
-    // Pairing window + X25519 ephemeral challenges + per-IP rate limit + pending approvals
+    // Pairing window + X25519 ephemeral challenges (with commitment) + per-IP rate limit + pending approvals
     private pairingOpenUntil = 0
-    private activeChallenges = new Map<string, { serverPriv: crypto.KeyObject; serverPubPem: string; expiresAt: number }>()
+    private activeChallenges = new Map<string, { serverPriv: crypto.KeyObject; serverPubPem: string; peerId: string; commitment: string; expiresAt: number }>()
     private failedByIp = new Map<string, { count: number; lockedUntil: number }>()
     private seenCmdNonces = new Map<string, number>()
     private outgoingPairingSas = new Map<string, string>()
@@ -362,7 +372,7 @@ export class LanControlManager {
             return
         }
 
-        if (method === "GET" && pathname === "/pair/challenge") {
+        if (method === "POST" && pathname === "/pair/challenge") {
             if (this.isIpLocked(ip)) {
                 sendJson(res, 429, { ok: false, error: "Too many failed pairing attempts from this IP." })
                 return
@@ -371,12 +381,39 @@ export class LanControlManager {
                 sendJson(res, 403, { ok: false, error: "Pairing is closed on the target PC." })
                 return
             }
-            const { publicKey, privateKey } = crypto.generateKeyPairSync("x25519")
-            const serverPubPem = publicKey.export({ type: "spki", format: "pem" }).toString()
-            const serverNonce = crypto.randomBytes(16).toString("hex")
-            this.activeChallenges.set(serverNonce, { serverPriv: privateKey, serverPubPem, expiresAt: Date.now() + 60_000 })
-            for (const [k, v] of this.activeChallenges) if (v.expiresAt < Date.now()) this.activeChallenges.delete(k)
-            sendJson(res, 200, { ok: true, serverPubPem, serverNonce, targetId: this.localId, targetName: this.localName })
+            try {
+                const rawBody = await readRawBody(req)
+                const body = JSON.parse(rawBody)
+                const peerId = String(body?.peerId || "").trim().slice(0, 64)
+                const commitment = String(body?.commitment || "").trim().toLowerCase()
+                if (!peerId || !/^[0-9a-f]{64}$/.test(commitment)) {
+                    this.recordFailedIp(ip)
+                    sendJson(res, 400, { ok: false, error: "Missing or invalid pairing commitment." })
+                    return
+                }
+                if (this.pendingApprovals.has(peerId)) {
+                    sendJson(res, 409, { ok: false, error: "A pairing request for this PC is already pending." })
+                    return
+                }
+                if (this.pendingApprovals.size >= MAX_PENDING_APPROVALS) {
+                    sendJson(res, 429, { ok: false, error: "Too many pending pairing requests on target PC." })
+                    return
+                }
+                const now = Date.now()
+                for (const [k, v] of this.activeChallenges) if (v.expiresAt < now) this.activeChallenges.delete(k)
+                if (this.activeChallenges.size >= MAX_ACTIVE_CHALLENGES) {
+                    sendJson(res, 429, { ok: false, error: "Too many active pairing challenges on target PC." })
+                    return
+                }
+                const { publicKey, privateKey } = crypto.generateKeyPairSync("x25519")
+                const serverPubPem = publicKey.export({ type: "spki", format: "pem" }).toString()
+                const serverNonce = crypto.randomBytes(16).toString("hex")
+                this.activeChallenges.set(serverNonce, { serverPriv: privateKey, serverPubPem, peerId, commitment, expiresAt: now + 60_000 })
+                sendJson(res, 200, { ok: true, serverPubPem, serverNonce, targetId: this.localId, targetName: this.localName })
+            } catch {
+                this.recordFailedIp(ip)
+                sendJson(res, 400, { ok: false, error: "Bad pairing challenge request." })
+            }
             return
         }
 
@@ -400,9 +437,31 @@ export class LanControlManager {
 
                 const ch = this.activeChallenges.get(serverNonce)
                 this.activeChallenges.delete(serverNonce)
-                if (!peerId || !clientPubPem || !clientNonce || !serverNonce || !ch || ch.expiresAt < Date.now()) {
+                if (!peerId || !clientPubPem || !clientNonce || !serverNonce || !ch || ch.expiresAt < Date.now() || ch.peerId !== peerId) {
                     this.recordFailedIp(ip)
                     sendJson(res, 400, { ok: false, error: "Invalid or expired pairing challenge." })
+                    return
+                }
+
+                // 0912-B1: Verify commit-before-reveal binding before revealing/displaying SAS
+                const revealedCommitment = computePairingCommitment(clientPubPem, clientNonce)
+                if (!safeEqualString(revealedCommitment, ch.commitment)) {
+                    this.recordFailedIp(ip)
+                    sendJson(res, 400, { ok: false, error: "Pairing commitment mismatch." })
+                    return
+                }
+
+                // 0912-B1: Refuse a second pending request for a peerId that already has one
+                if (this.pendingApprovals.has(peerId)) {
+                    this.recordFailedIp(ip)
+                    sendJson(res, 409, { ok: false, error: "A pairing request for this PC is already pending." })
+                    return
+                }
+
+                // Cap pending approvals so a noisy device cannot flood the approval list
+                if (this.pendingApprovals.size >= MAX_PENDING_APPROVALS) {
+                    this.recordFailedIp(ip)
+                    sendJson(res, 429, { ok: false, error: "Too many pending pairing requests on target PC." })
                     return
                 }
 
@@ -555,14 +614,21 @@ export class LanControlManager {
         const peer = this.discovered.get(peerId) || this.state.outboundSecrets[peerId]
         if (!peer) return { ok: false, error: "PC not found on LAN." }
         try {
-            const chRes = await fetch(`http://${peer.ip}:${peer.port}/pair/challenge`)
+            // 0912-B1: Generate client X25519 keypair + nonce and commit BEFORE seeing target's key/nonce
+            const { publicKey, privateKey } = crypto.generateKeyPairSync("x25519")
+            const clientPubPem = publicKey.export({ type: "spki", format: "pem" }).toString()
+            const clientNonce = crypto.randomBytes(16).toString("hex")
+            const commitment = computePairingCommitment(clientPubPem, clientNonce)
+
+            const chRes = await fetch(`http://${peer.ip}:${peer.port}/pair/challenge`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ peerId: this.localId, commitment })
+            })
             const ch = (await chRes.json().catch(() => ({}))) as any
             if (!chRes.ok || !ch?.ok || !ch?.serverPubPem || !ch?.serverNonce || !ch?.targetId) {
                 return { ok: false, error: ch?.error || "Pairing is not open on the target PC." }
             }
-            const { publicKey, privateKey } = crypto.generateKeyPairSync("x25519")
-            const clientPubPem = publicKey.export({ type: "spki", format: "pem" }).toString()
-            const clientNonce = crypto.randomBytes(16).toString("hex")
             const sharedSecret = deriveX25519SharedKey(privateKey, ch.serverPubPem, clientNonce, ch.serverNonce, this.localId, ch.targetId)
             const sas = computePairingSas(clientPubPem, ch.serverPubPem, clientNonce, ch.serverNonce)
             this.outgoingPairingSas.set(peerId, sas)
