@@ -18,14 +18,16 @@ afterEach(() => {
 })
 
 describe("default backgrounds", () => {
-    it("ships 118 backgrounds, each with a thumbnail, checksum and credit", () => {
-        expect(manifest.length).toBe(115)
-        expect(new Set(manifest.map((a) => a.drive)).size).toBe(115)
+    it("ships 350 CC BY backgrounds, each with a thumbnail, checksum, unique drive/source, and credit", () => {
+        expect(manifest.length).toBe(350)
+        expect(new Set(manifest.map((a) => a.drive)).size).toBe(350)
+        expect(new Set(manifest.map((a) => a.source)).size).toBe(350)
         // these have text burned into the video (disclaimer, "Stay warm", subscribe banner)
         expect(manifest.filter((a) => ["bg-023", "bg-060", "bg-107"].includes(a.id))).toEqual([])
         for (const a of manifest) {
             expect(a.id).toMatch(/^bg-\d{3}$/)
             expect(a.md5).toMatch(/^[0-9a-f]{32}$/)
+            expect(a.license).toBe("CC BY")
             expect([a.author, a.source, a.license].every(Boolean)).toBe(true)
             expect(fs.existsSync(path.join(__dirname, "../../../public/backgrounds", `${a.id}.jpg`))).toBe(true)
         }
