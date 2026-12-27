@@ -26,7 +26,7 @@ function normalizeStanza(lines: string[]): string {
     return lines
         .join(" ")
         .toLowerCase()
-        .replace(/[^a-z0-9\s]/g, "")
+        .replace(/[^\p{L}\p{N}\s]/gu, "")
         .replace(/\s+/g, " ")
         .trim()
 }
@@ -60,9 +60,32 @@ export function detectRepeatedSections(rawLyrics: string): StructuredLyrics {
         )
         .filter((b) => b.length > 0)
 
-    const parsedBlocks: { header: string | null; lines: string[]; key: string }[] = []
-    for (const block of rawBlocks) {
-        let header: string | null = null
+    type ParsedEntry =
+        | { kind: "stanza"; header: string | null; lines: string[]; key: string }
+        | { kind: "repeat"; header: string }
+
+    const entries: ParsedEntry[] = []
+    let pendingHeader: string | null = null
+    for (let i = 0; i < rawBlocks.length; i++) {
+        const block = rawBlocks[i]
+        // M1: Lone header block (e.g. "[Chorus]" followed by blank line or standalone repeat cue)
+        if (block.length === 1 && SECTION_HEADER_RE.test(block[0])) {
+            const nextBlock = rawBlocks[i + 1]
+            const nextIsUnlabelledStanza = !!nextBlock && !(nextBlock.length === 1 && SECTION_HEADER_RE.test(nextBlock[0])) && !SECTION_HEADER_RE.test(nextBlock[0])
+            const parsed = groupFromHeader(block[0])
+            const alreadySeen = entries.some((e) => e.kind === "stanza" && e.header && (groupFromHeader(e.header).label.toLowerCase() === parsed.label.toLowerCase() || groupFromHeader(e.header).globalGroup === parsed.globalGroup))
+            if (alreadySeen && !nextIsUnlabelledStanza) {
+                entries.push({ kind: "repeat", header: block[0] })
+            } else if (nextIsUnlabelledStanza) {
+                pendingHeader = block[0]
+            } else if (alreadySeen) {
+                entries.push({ kind: "repeat", header: block[0] })
+            }
+            continue
+        }
+
+        let header: string | null = pendingHeader
+        pendingHeader = null
         let lines = block
         if (block.length > 1 && SECTION_HEADER_RE.test(block[0])) {
             header = block[0]
@@ -70,12 +93,14 @@ export function detectRepeatedSections(rawLyrics: string): StructuredLyrics {
         }
         const key = normalizeStanza(lines)
         if (!key) continue
-        parsedBlocks.push({ header, lines, key })
+        entries.push({ kind: "stanza", header, lines, key })
     }
 
     // Count occurrences of each normalized stanza
     const freq = new Map<string, number>()
-    for (const b of parsedBlocks) freq.set(b.key, (freq.get(b.key) || 0) + 1)
+    for (const e of entries) {
+        if (e.kind === "stanza") freq.set(e.key, (freq.get(e.key) || 0) + 1)
+    }
 
     const sectionIndexByKey = new Map<string, number>()
     const sections: DetectedSection[] = []
@@ -84,7 +109,21 @@ export function detectRepeatedSections(rawLyrics: string): StructuredLyrics {
     let verseNum = 0
     let repeatedUnnamed = 0
 
-    for (const b of parsedBlocks) {
+    for (const e of entries) {
+        if (e.kind === "repeat") {
+            const want = groupFromHeader(e.header)
+            const matchIdx =
+                sections.findIndex((s) => s.label.toLowerCase() === want.label.toLowerCase()) !== -1
+                    ? sections.findIndex((s) => s.label.toLowerCase() === want.label.toLowerCase())
+                    : sections.findIndex((s) => s.globalGroup === want.globalGroup)
+            if (matchIdx !== -1) {
+                sections[matchIdx].count++
+                layoutOrder.push(matchIdx)
+            }
+            continue
+        }
+
+        const b = e
         const existingIdx = sectionIndexByKey.get(b.key)
         if (existingIdx !== undefined) {
             layoutOrder.push(existingIdx)
@@ -188,7 +227,7 @@ export function normalizeTitleKey(title: string): string {
     return String(title || "")
         .toLowerCase()
         .replace(/\([^)]*\)/g, " ")
-        .replace(/[^a-z0-9\s]/g, "")
+        .replace(/[^\p{L}\p{N}\s]/gu, "")
         .replace(/\s+/g, " ")
         .trim()
 }

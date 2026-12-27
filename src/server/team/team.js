@@ -307,6 +307,9 @@
         socket.emit("TEAM", { channel: "TEAM_MSG", data: { text } })
     }
 
+    let pttHeld = false
+    let pttPending = false
+
     function cleanupRecorder() {
         if (recTimer) {
             clearInterval(recTimer)
@@ -317,6 +320,7 @@
             recStream = null
         }
         recorder = null
+        pttPending = false
         if (pttBtn) {
             pttBtn.classList.remove("rec")
             pttBtn.textContent = "Hold to talk (max 30s)"
@@ -324,10 +328,20 @@
     }
 
     async function startTalk() {
-        if (!micSupported || !joined || !socket?.connected || recorder) return
+        if (!micSupported || !joined || !socket?.connected || recorder || pttPending) return
+        pttHeld = true
+        pttPending = true
         if (pttNote) pttNote.textContent = ""
         try {
-            recStream = await navigator.mediaDevices.getUserMedia({ audio: true })
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+            pttPending = false
+            // Released before getUserMedia resolved: discard immediately so mic never stays on
+            if (!pttHeld) {
+                stream.getTracks().forEach((t) => t.stop())
+                cleanupRecorder()
+                return
+            }
+            recStream = stream
             const mime = pickMime()
             recChunks = []
             recStart = Date.now()
@@ -366,19 +380,21 @@
                 if (pttBtn) pttBtn.textContent = `Recording ${fmtDur(elapsed)} / 0:30 — Release to send`
             }, 250)
         } catch {
+            pttHeld = false
             cleanupRecorder()
             if (pttNote) pttNote.textContent = "Microphone permission denied."
         }
     }
 
     function stopTalk() {
+        pttHeld = false
         if (recorder && recorder.state !== "inactive") {
             try {
                 recorder.stop()
             } catch {
                 cleanupRecorder()
             }
-        } else {
+        } else if (!pttPending) {
             cleanupRecorder()
         }
     }
@@ -396,10 +412,13 @@
     if (pttBtn) {
         pttBtn.addEventListener("pointerdown", (e) => {
             e.preventDefault()
+            try { pttBtn.setPointerCapture(e.pointerId) } catch {}
             startTalk()
         })
         pttBtn.addEventListener("pointerup", () => stopTalk())
         pttBtn.addEventListener("pointercancel", () => stopTalk())
+        pttBtn.addEventListener("lostpointercapture", () => stopTalk())
+        window.addEventListener("blur", () => stopTalk())
     }
 
     joinGate.addEventListener("submit", (e) => {

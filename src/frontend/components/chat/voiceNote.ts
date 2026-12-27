@@ -62,3 +62,27 @@ export async function encodeBlobToBase64(blob: Blob): Promise<string> {
     for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i])
     return btoa(bin)
 }
+
+export const SYNC_MAX_VOICE_CLIPS = 8
+export const SYNC_MAX_VOICE_BYTES = 2 * 1024 * 1024 // well below webRemote 8 MB cap
+
+export function trimVoiceForSync<T extends { id: string; voice?: { audio?: string } }>(
+    list: T[],
+    maxBytes = SYNC_MAX_VOICE_BYTES,
+    maxClips = SYNC_MAX_VOICE_CLIPS
+): T[] {
+    let usedBytes = 0
+    let usedClips = 0
+    const keepAudio = new Set<string>()
+    for (let i = list.length - 1; i >= 0; i--) {
+        const m = list[i]
+        const audioLen = m.voice?.audio?.length || 0
+        if (!audioLen) continue
+        if (usedClips < maxClips && usedBytes + audioLen <= maxBytes) {
+            keepAudio.add(m.id)
+            usedClips++
+            usedBytes += audioLen
+        }
+    }
+    return list.map((m) => (m.voice?.audio && !keepAudio.has(m.id) ? { ...m, voice: undefined } : m))
+}

@@ -8,12 +8,16 @@
     import { endTeamAccess, liveDockTab, openTeamAccess, syncTeamAccessStatus, teamShareState, toggleSlideGrant } from "./teamChatStore"
     import { encodeBlobToBase64, formatVoiceDuration, MAX_VOICE_BYTES, MAX_VOICE_MS, pickVoiceMime, shareVoiceNote, voiceToBlob } from "./voiceNote"
 
+    const VOICE_MUTE_KEY = "mw_team_voice_muted"
     let draft = ""
     let sendToStage = false
     let showAddress = false
-    let voiceMuted = false
+    // H2: Default muted so phone voice notes never autoplay onto PA/default output; persist operator choice
+    let voiceMuted = typeof localStorage === "undefined" ? true : localStorage.getItem(VOICE_MUTE_KEY) !== "0"
     let voiceError = ""
     let recording = false
+    let recHeld = false
+    let recPending = false
     let recElapsedMs = 0
     let playingVoiceId = ""
     let lastAutoPlayedId = ""
@@ -37,6 +41,9 @@
     $: displayCode = $teamShareState.code || (webStatus?.pin && /^\d{6}$/.test(webStatus.pin) ? webStatus.pin : "")
 
     onMount(() => {
+        // H2: Mark existing voice notes as seen on mount so remounting (Stage/focus mode) never replays old notes
+        const existingVoice = [...$operatorChatMessages].reverse().find((m) => m.direction === "incoming" && m.voice?.audio)
+        if (existingVoice) lastAutoPlayedId = existingVoice.id
         // H1: Rehydrate active Team Chat share state after page switches / focus mode
         void syncTeamAccessStatus()
     })
@@ -100,14 +107,30 @@
         }
         recorder = null
         recording = false
+        recPending = false
         recElapsedMs = 0
     }
 
-    async function startRecording() {
-        if (recording || typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return
+    async function startRecording(e?: PointerEvent) {
+        if (recording || recPending || typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return
+        try {
+            if (e?.currentTarget && typeof (e.currentTarget as HTMLElement).setPointerCapture === "function") {
+                ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+            }
+        } catch {}
+        recHeld = true
+        recPending = true
         voiceError = ""
         try {
-            recStream = await navigator.mediaDevices.getUserMedia({ audio: true })
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+            recPending = false
+            // H1: Released before getUserMedia resolved — discard stream immediately so mic never stays on
+            if (!recHeld) {
+                stream.getTracks().forEach((t) => t.stop())
+                cleanupRecorder()
+                return
+            }
+            recStream = stream
             const mime = pickVoiceMime()
             recChunks = []
             recStart = Date.now()
@@ -137,25 +160,30 @@
                 if (recElapsedMs >= MAX_VOICE_MS) stopRecording()
             }, 200)
         } catch {
+            recHeld = false
             cleanupRecorder()
             voiceError = "Microphone permission denied."
         }
     }
 
     function stopRecording() {
+        recHeld = false
         if (recorder && recorder.state !== "inactive") {
             try {
                 recorder.stop()
             } catch {
                 cleanupRecorder()
             }
-        } else {
+        } else if (!recPending) {
             cleanupRecorder()
         }
     }
 
     function toggleVoiceMute() {
         voiceMuted = !voiceMuted
+        try {
+            localStorage.setItem(VOICE_MUTE_KEY, voiceMuted ? "1" : "0")
+        } catch {}
         if (voiceMuted && activeAudio) {
             activeAudio.pause()
             activeAudio = null
@@ -185,6 +213,8 @@
         await endTeamAccess()
     }
 </script>
+
+<svelte:window on:blur={stopRecording} />
 
 <section class="live-chat-dock" data-testid="live-chat-dock" aria-label="Team and AI Chat">
     <div class="dock-tabs">
@@ -295,6 +325,7 @@
                 on:pointerdown|preventDefault={startRecording}
                 on:pointerup={stopRecording}
                 on:pointercancel={stopRecording}
+                on:lostpointercapture={stopRecording}
             >
                 {recording ? `${formatVoiceDuration(recElapsedMs)} / 0:30` : "Hold to talk"}
             </button>

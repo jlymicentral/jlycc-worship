@@ -56,17 +56,18 @@
     async function extractFromYouTube(url: string, item?: YtSearchItem) {
         if ($makeSong.ytExtracting) return
         $makeSong = { ...$makeSong, ytExtracting: true, ytError: "" }
-        const res = await requestMain(Main.YT_EXTRACT_LYRICS, { url }, undefined, 35000)
+        const res = await requestMain(Main.YT_EXTRACT_LYRICS, { url }, undefined, 55000)
         if (!res?.ok || !res.lyrics) {
             $makeSong = { ...$makeSong, ytExtracting: false, ytError: res?.error || "Could not extract lyrics from YouTube." }
             return
         }
+        // M3: Picking a new video always updates title & artist to the picked video so Save as another version carries the right metadata
         $makeSong = {
             ...$makeSong,
             ytExtracting: false,
             ytError: "",
-            title: $makeSong.title.trim() || res.title || item?.title || "",
-            artist: $makeSong.artist.trim() || res.channel || item?.channel || "",
+            title: res.title || item?.title || $makeSong.title.trim() || "",
+            artist: res.channel || item?.channel || "",
             lyrics: res.lyrics,
             sourceUrl: url,
             sourceKind: res.source || ""
