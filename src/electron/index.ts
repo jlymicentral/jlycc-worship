@@ -166,6 +166,8 @@ async function startApp() {
     powerSaveBlockerId = powerSaveBlocker.start("prevent-display-sleep")
 }
 
+const isDriveMediaUrl = (url: string) => /^https:\/\/(drive\.usercontent\.google\.com|[^/]+\.googleusercontent\.com)\//i.test(url)
+
 function requestHeaders() {
     // Fix YouTube Error 153 - set referrer policy for all requests
     // https://stackoverflow.com/questions/79802987/youtube-error-153-video-player-configuration-error-when-embedding-youtube-video
@@ -173,9 +175,26 @@ function requestHeaders() {
     session.webRequest.onBeforeSendHeaders((details: any, callback: any) => {
         if (details.url.includes("youtube.com") || details.url.includes("youtube-nocookie.com")) {
             details.requestHeaders.Referer = "https://jlycc.org/"
+        } else if (isDriveMediaUrl(details.url)) {
+            // Google Drive returns 403 text/html when file:// Origin/Referer/Sec-Fetch headers are sent
+            for (const k of Object.keys(details.requestHeaders)) {
+                const lk = k.toLowerCase()
+                if (lk === "origin" || lk === "referer" || lk.startsWith("sec-fetch-") || lk.startsWith("sec-ch-")) delete details.requestHeaders[k]
+            }
         }
         callback({ requestHeaders: details.requestHeaders })
     })
+    session.webRequest.onHeadersReceived(
+        { urls: ["https://drive.usercontent.google.com/*", "https://*.googleusercontent.com/*"] },
+        (details: any, callback: any) => {
+            const headers = { ...details.responseHeaders }
+            for (const k of Object.keys(headers)) {
+                const lk = k.toLowerCase()
+                if (lk === "cross-origin-resource-policy" || lk === "content-disposition") delete headers[k]
+            }
+            callback({ responseHeaders: headers })
+        }
+    )
 }
 
 // ----- LOADING WINDOW -----

@@ -1,5 +1,3 @@
-- Autopilot keeps your set's lyrics on screen during praise and worship: a spoken verse is only suggested. Set songs to the "Song" category so they are protected
-- During preaching, a spoken verse shows and then the screen returns to your sermon slide
-- Esc now only clears the search or closes the chat, without blanking the live screen
-- Hover a button to see its keyboard shortcut. The duplicate bottom tab row is gone
-- The Auto Fire button was removed from the live column. Turn Auto Fire off in Settings > General
+- Click any thumbnail in Default Backgrounds to stream a muted looping preview before downloading
+- Five public-domain offline Bibles now ship built in (KJV, Ang Dating Biblia 1905, BSB, WEB, Reina-Valera 1909) on both fresh installs and upgrades without duplicating existing imports
+- LAN Control uses commit-before-reveal X25519 pairing with a 6-digit compare code on both screens (off by default in Settings > Connection)
