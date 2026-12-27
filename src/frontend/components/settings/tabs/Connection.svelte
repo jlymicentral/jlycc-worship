@@ -20,6 +20,7 @@
     import MaterialTextInput from "../../inputs/MaterialTextInput.svelte"
     import MaterialToggleSwitch from "../../inputs/MaterialToggleSwitch.svelte"
     import Tip from "../../main/Tip.svelte"
+    import LanControlPanel from "./LanControlPanel.svelte"
 
     let ip = "localhost"
     let localIps: string[] = []
@@ -309,6 +310,8 @@
         }
     }
 </script>
+
+<LanControlPanel />
 
 {#each servers as server}
     {@const disabled = server.id === "companion" ? $serverData?.companion?.enabled !== true : server.enabledByDefault ? $disabledServers[server.id] === true : $disabledServers[server.id] !== false}

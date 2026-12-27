@@ -5,6 +5,9 @@ import type { Rectangle } from "electron"
 import { BrowserWindow, Menu, app, ipcMain, powerSaveBlocker, protocol, screen } from "electron"
 import { AUDIO, BLACKMAGIC, CLOUD, EXPORT, MAIN, NDI, OMT, OUTPUT, STARTUP } from "../types/Channels"
 import { Main } from "../types/IPC/Main"
+import { ToMain } from "../types/IPC/ToMain"
+import { getLanControlManager } from "./data/lanControl"
+import { sendToMain } from "./IPC/main"
 import type { Dictionary } from "../types/Settings"
 import { cleanupProtectedCache, PROTOCOL_SCHEMES, registerProtectedProtocol } from "./data/protected"
 import { config, setupStores } from "./data/store"
@@ -115,6 +118,8 @@ app.on("ready", async () => {
     scheduleGpuHealthCheck()
     await startApp()
     requestHeaders()
+    // Auto-discover & advertise LAN My Worship PCs on app open (respects saved off-switch)
+    void getLanControlManager(app.getPath("userData"), (cmd) => sendToMain(ToMain.LAN_COMMAND, cmd)).start().catch(() => {})
 })
 
 // diagnostic: dump Chromium's GPU feature status (same fields as chrome://gpu) plus GL

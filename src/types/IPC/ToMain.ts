@@ -2,6 +2,7 @@ import type { ICommonTagsResult } from "music-metadata"
 import type { ContentProviderId } from "../../electron/contentProviders/base/types"
 import type { RtmpStatus, StreamStats } from "../Output"
 import type { TrimmedShows } from "../Show"
+import type { LanCommandPayload } from "../../electron/data/lanControl"
 
 export enum ToMain {
     ALERT = "ALERT",
@@ -42,6 +43,7 @@ export enum ToMain {
     OPEN_FILE2 = "OPEN_FILE2",
     RECEIVE_MIDI2 = "RECEIVE_MIDI2",
     HID_DATA = "HID_DATA",
+    LAN_COMMAND = "LAN_COMMAND",
     UPDATE_STATUS = "UPDATE_STATUS",
     UPDATE_OPEN_DIALOG = "UPDATE_OPEN_DIALOG"
 }
@@ -88,6 +90,7 @@ export interface ToMainSendPayloads {
     [ToMain.AI_STATUS]: { state: "listening" | "stopped" | "error"; message?: string }
     [ToMain.AI_TRANSCRIPT]: { text: string; interim?: boolean; startMs?: number; endMs?: number; language?: string; music?: boolean; utteranceEnd?: boolean; confidence?: number; glue?: boolean; settled?: boolean }
     [ToMain.HID_DATA]: { path?: string; data: number[] }
+    [ToMain.LAN_COMMAND]: LanCommandPayload
 }
 
 export interface ToMainReturnPayloads {

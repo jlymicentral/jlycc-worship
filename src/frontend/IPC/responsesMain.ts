@@ -6,6 +6,11 @@ import { ToMain } from "../../types/IPC/ToMain"
 import type { Project } from "../../types/Projects"
 import type { Show, Slide } from "../../types/Show"
 import { Transcript } from "../ai/stt/transcript"
+import { bibleFastEnter } from "../components/drawer/bible/bibleFast"
+import { OutputHelper } from "../components/helpers/OutputHelper"
+import { startShow } from "../components/helpers/showActions"
+import { clearAll } from "../components/output/clear"
+import { toggleBlackout } from "../components/output/failSafe"
 import { API_ACTIONS, triggerAction } from "../components/actions/api"
 import { receivedMidi } from "../components/actions/midi"
 import { receivedHid } from "../components/actions/hid"
@@ -78,6 +83,7 @@ import {
     redoHistory,
     rtmpStatus,
     streamStats,
+    outLocked,
     shows,
     showsCache,
     spellcheck,
@@ -687,5 +693,23 @@ export const mainResponses: MainResponses = {
 
     // AI
     [ToMain.AI_STATUS]: (data) => aiSttStatus.set(data),
-    [ToMain.AI_TRANSCRIPT]: (data) => Transcript.push(data)
+    [ToMain.AI_TRANSCRIPT]: (data) => Transcript.push(data),
+    // LAN PC-to-PC control
+    [ToMain.LAN_COMMAND]: (cmd) => {
+        if (!cmd || get(outLocked)) return
+        if (cmd.action === "next_slide") OutputHelper.advanceOutputs("next")
+        else if (cmd.action === "previous_slide") OutputHelper.advanceOutputs("previous")
+        else if (cmd.action === "black") toggleBlackout()
+        else if (cmd.action === "clear") clearAll(true)
+        else if (cmd.action === "play_bible" && cmd.reference) void bibleFastEnter(cmd.reference, true, true)
+        else if (cmd.action === "play_song" && cmd.query) {
+            const q = cmd.query.toLowerCase().trim()
+            const entries = Object.entries(get(shows) || {})
+            const match =
+                entries.find(([, s]) => (s?.name || "").toLowerCase() === q) ||
+                entries.find(([, s]) => (s?.name || "").toLowerCase().startsWith(q)) ||
+                entries.find(([, s]) => (s?.name || "").toLowerCase().includes(q))
+            if (match) startShow(match[0])
+        }
+    }
 }

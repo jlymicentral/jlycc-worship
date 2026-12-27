@@ -126,6 +126,15 @@ export const helpSections: HelpSection[] = [
     ],
   },
   {
+    title: "LAN PCs: control another My Worship PC",
+    steps: [
+      "Open My Worship on two PCs on the same local network; each PC auto-detects the other in Settings > Connection.",
+      "On first connect, enter the 6-digit Pairing PIN shown on the target PC; it is remembered afterwards.",
+      "Use one-click buttons to control slides, songs, Bible verses, Black, or Clear on the other PC, or switch Auto-detect OFF anytime.",
+      "For full mouse and keyboard sharing across two Windows PCs, install Microsoft Mouse Without Borders (free from Microsoft PowerToys).",
+    ],
+  },
+  {
     title: "Settings",
     steps: [
       "Press the gear button at the top right.",

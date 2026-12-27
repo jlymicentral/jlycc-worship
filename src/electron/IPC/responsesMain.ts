@@ -31,6 +31,7 @@ import { deleteBackup, twoLinesBackup, getBackups, restoreFiles } from "../data/
 import { loadProjects } from "../data/projectRecovery"
 import { downloadBible, getBibleCatalog, installBundledBibles } from "../data/bibleCatalog"
 import { getLocalIPs } from "../data/bonjour"
+import { getLanControlManager } from "../data/lanControl"
 import { checkIfMediaDownloaded, downloadLessonsMedia, downloadMedia } from "../data/downloadMedia"
 import { save } from "../data/save"
 import { _store, appDataPath, config, createStores, getStore, getStoreValue, setStoreValue } from "../data/store"
@@ -219,6 +220,12 @@ export const mainResponses: MainResponses = {
     [Main.AI_ACCOUNT_CONNECT]: ({ id }) => getCliAccountsManager(app.getPath("userData")).connect(id),
     [Main.AI_ACCOUNT_LOGIN]: ({ id }) => getCliAccountsManager(app.getPath("userData")).launchLogin(id),
     [Main.AI_ACCOUNT_DISCONNECT]: ({ id }) => getCliAccountsManager(app.getPath("userData")).disconnect(id),
+    // LAN PC-to-PC control (auto-discovered via Bonjour, PIN-paired once)
+    [Main.LAN_CONTROL_STATUS]: () => getLanControlManager(app.getPath("userData"), (cmd) => sendToMain(ToMain.LAN_COMMAND, cmd)).getStatus(),
+    [Main.LAN_CONTROL_TOGGLE]: ({ enabled }) => getLanControlManager(app.getPath("userData"), (cmd) => sendToMain(ToMain.LAN_COMMAND, cmd)).setEnabled(enabled),
+    [Main.LAN_CONTROL_PAIR]: ({ peerId, pin }) => getLanControlManager(app.getPath("userData"), (cmd) => sendToMain(ToMain.LAN_COMMAND, cmd)).pairPeer(peerId, pin),
+    [Main.LAN_CONTROL_SEND]: ({ peerId, cmd }) => getLanControlManager(app.getPath("userData"), (cmd) => sendToMain(ToMain.LAN_COMMAND, cmd)).sendCommand(peerId, cmd),
+    [Main.LAN_CONTROL_UNPAIR]: ({ peerId }) => getLanControlManager(app.getPath("userData"), (cmd) => sendToMain(ToMain.LAN_COMMAND, cmd)).unpairPeer(peerId),
     [Main.AI_FIND_SONG]: ({ query }) => findSong(findClaude(), String(query || "")),
     [Main.API_TRIGGER]: (data) => apiReturnData(data),
     [Main.EMIT_OSC]: (data) => emitOSC(data),

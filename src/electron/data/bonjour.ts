@@ -59,7 +59,7 @@ function checkAndPublish(name: string, port: number, uniqueName: string, customD
 }
 
 // broadcast port over LAN
-export function publishPort(name: string, port: number) {
+export function publishPort(name: string, port: number, extraTxt: Record<string, any> = {}) {
     if (!ips) {
         console.warn(`Bonjour: Skipping publish for ${name} - no network interface available`)
         return
@@ -78,7 +78,52 @@ export function publishPort(name: string, port: number) {
     const previousService = publishedServices[name]
     if (previousService) return // already published (changes to data/port will require a restart)
 
-    checkAndPublish(name, port, uniqueName, { ip: ips[0], ips })
+    checkAndPublish(name, port, uniqueName, { ip: ips[0], ips, ...extraTxt })
+}
+
+export function unpublishPort(name: string) {
+    if (dnsSdProcesses[name]) {
+        dnsSdProcesses[name]?.kill("SIGTERM")
+        delete dnsSdProcesses[name]
+    }
+    const svc = publishedServices[name]
+    if (svc?.stop) {
+        try {
+            svc.stop()
+        } catch {}
+    }
+    delete publishedServices[name]
+}
+
+export interface DiscoveredLanService {
+    name: string
+    host: string
+    port: number
+    referer: string
+    txt: Record<string, any>
+}
+
+export function browseLanServices(onService: (svc: DiscoveredLanService) => void): () => void {
+    if (!bonjour) return () => {}
+    try {
+        const browser = bonjour.find({ type: "myworship", protocol: "udp" }, (service: any) => {
+            if (!service?.name || !service?.port) return
+            onService({
+                name: String(service.name),
+                host: String(service.host || ""),
+                port: Number(service.port),
+                referer: String(service.referer?.address || service.addresses?.[0] || ""),
+                txt: service.txt || {}
+            })
+        })
+        return () => {
+            try {
+                browser.stop()
+            } catch {}
+        }
+    } catch {
+        return () => {}
+    }
 }
 
 export function unpublishPorts() {

@@ -2,6 +2,7 @@ import type { TeamChatRequest, TeamChatStatus, WebPage, WebRemoteStatus } from "
 import type { AiApp, AiSongResult } from "../AiApp"
 import type { DefaultBackground } from "../DefaultBackground"
 import type { AiCliStatus } from "../../electron/aiCliLogic"
+import type { LanCommandPayload, LanControlStatus } from "../../electron/data/lanControl"
 import type { Display } from "electron"
 import type { ChatMessage, ChatResponse } from "../Chat"
 import type { ExifData } from "exif"
@@ -149,6 +150,11 @@ export enum Main {
     AI_ACCOUNT_CONNECT = "AI_ACCOUNT_CONNECT",
     AI_ACCOUNT_LOGIN = "AI_ACCOUNT_LOGIN",
     AI_ACCOUNT_DISCONNECT = "AI_ACCOUNT_DISCONNECT",
+    LAN_CONTROL_STATUS = "LAN_CONTROL_STATUS",
+    LAN_CONTROL_TOGGLE = "LAN_CONTROL_TOGGLE",
+    LAN_CONTROL_PAIR = "LAN_CONTROL_PAIR",
+    LAN_CONTROL_SEND = "LAN_CONTROL_SEND",
+    LAN_CONTROL_UNPAIR = "LAN_CONTROL_UNPAIR",
     AI_FIND_SONG = "AI_FIND_SONG",
     YT_SEARCH_SONGS = "YT_SEARCH_SONGS",
     YT_EXTRACT_LYRICS = "YT_EXTRACT_LYRICS",
@@ -309,6 +315,11 @@ export interface MainSendPayloads {
     [Main.AI_ACCOUNT_CONNECT]: { id: CliAccountId }
     [Main.AI_ACCOUNT_LOGIN]: { id: CliAccountId }
     [Main.AI_ACCOUNT_DISCONNECT]: { id: CliAccountId }
+    [Main.LAN_CONTROL_STATUS]: undefined
+    [Main.LAN_CONTROL_TOGGLE]: { enabled: boolean }
+    [Main.LAN_CONTROL_PAIR]: { peerId: string; pin: string }
+    [Main.LAN_CONTROL_SEND]: { peerId: string; cmd: LanCommandPayload }
+    [Main.LAN_CONTROL_UNPAIR]: { peerId: string }
     [Main.AI_FIND_SONG]: { query: string }
     [Main.YT_SEARCH_SONGS]: { query: string }
     [Main.YT_EXTRACT_LYRICS]: { url: string }
@@ -413,6 +424,11 @@ export interface MainReturnPayloads {
     [Main.AI_ACCOUNT_CONNECT]: Promise<CliAccountConnectResult>
     [Main.AI_ACCOUNT_LOGIN]: { ok: boolean; message: string }
     [Main.AI_ACCOUNT_DISCONNECT]: boolean
+    [Main.LAN_CONTROL_STATUS]: LanControlStatus
+    [Main.LAN_CONTROL_TOGGLE]: Promise<LanControlStatus>
+    [Main.LAN_CONTROL_PAIR]: Promise<{ ok: boolean; error?: string }>
+    [Main.LAN_CONTROL_SEND]: Promise<{ ok: boolean; error?: string }>
+    [Main.LAN_CONTROL_UNPAIR]: boolean
     [Main.AI_FIND_SONG]: Promise<AiSongResult>
     [Main.YT_SEARCH_SONGS]: Promise<{ ok: boolean; results?: { videoId: string; title: string; channel: string; duration: string; thumbnail: string; url: string }[]; error?: string }>
     [Main.YT_EXTRACT_LYRICS]: Promise<{ ok: boolean; videoId?: string; title?: string; channel?: string; lyrics?: string; source?: "captions" | "gemini"; error?: string }>
