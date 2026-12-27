@@ -382,9 +382,8 @@ export function closeServers() {
 }
 
 function stopListening() {
-    unpublishPorts()
-
     const serverList = Object.keys(servers) as ServerName[]
+    unpublishPorts(serverList)
 
     return Promise.all(
         serverList.map(

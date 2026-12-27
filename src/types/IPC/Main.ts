@@ -155,6 +155,12 @@ export enum Main {
     LAN_CONTROL_PAIR = "LAN_CONTROL_PAIR",
     LAN_CONTROL_SEND = "LAN_CONTROL_SEND",
     LAN_CONTROL_UNPAIR = "LAN_CONTROL_UNPAIR",
+    LAN_CONTROL_PAIRING_OPEN = "LAN_CONTROL_PAIRING_OPEN",
+    LAN_CONTROL_PAIRING_CLOSE = "LAN_CONTROL_PAIRING_CLOSE",
+    LAN_CONTROL_APPROVE = "LAN_CONTROL_APPROVE",
+    LAN_CONTROL_DENY = "LAN_CONTROL_DENY",
+    LAN_CONTROL_REVOKE_TRUSTED = "LAN_CONTROL_REVOKE_TRUSTED",
+    LAN_CONTROL_REVOKE_ALL = "LAN_CONTROL_REVOKE_ALL",
     AI_FIND_SONG = "AI_FIND_SONG",
     YT_SEARCH_SONGS = "YT_SEARCH_SONGS",
     YT_EXTRACT_LYRICS = "YT_EXTRACT_LYRICS",
@@ -320,6 +326,12 @@ export interface MainSendPayloads {
     [Main.LAN_CONTROL_PAIR]: { peerId: string; pin: string }
     [Main.LAN_CONTROL_SEND]: { peerId: string; cmd: LanCommandPayload }
     [Main.LAN_CONTROL_UNPAIR]: { peerId: string }
+    [Main.LAN_CONTROL_PAIRING_OPEN]: undefined
+    [Main.LAN_CONTROL_PAIRING_CLOSE]: undefined
+    [Main.LAN_CONTROL_APPROVE]: { peerId: string }
+    [Main.LAN_CONTROL_DENY]: { peerId: string }
+    [Main.LAN_CONTROL_REVOKE_TRUSTED]: { peerId: string }
+    [Main.LAN_CONTROL_REVOKE_ALL]: undefined
     [Main.AI_FIND_SONG]: { query: string }
     [Main.YT_SEARCH_SONGS]: { query: string }
     [Main.YT_EXTRACT_LYRICS]: { url: string }
@@ -429,6 +441,12 @@ export interface MainReturnPayloads {
     [Main.LAN_CONTROL_PAIR]: Promise<{ ok: boolean; error?: string }>
     [Main.LAN_CONTROL_SEND]: Promise<{ ok: boolean; error?: string }>
     [Main.LAN_CONTROL_UNPAIR]: boolean
+    [Main.LAN_CONTROL_PAIRING_OPEN]: LanControlStatus
+    [Main.LAN_CONTROL_PAIRING_CLOSE]: LanControlStatus
+    [Main.LAN_CONTROL_APPROVE]: boolean
+    [Main.LAN_CONTROL_DENY]: boolean
+    [Main.LAN_CONTROL_REVOKE_TRUSTED]: boolean
+    [Main.LAN_CONTROL_REVOKE_ALL]: boolean
     [Main.AI_FIND_SONG]: Promise<AiSongResult>
     [Main.YT_SEARCH_SONGS]: Promise<{ ok: boolean; results?: { videoId: string; title: string; channel: string; duration: string; thumbnail: string; url: string }[]; error?: string }>
     [Main.YT_EXTRACT_LYRICS]: Promise<{ ok: boolean; videoId?: string; title?: string; channel?: string; lyrics?: string; source?: "captions" | "gemini"; error?: string }>

@@ -19,7 +19,8 @@ interface CliSpec {
     installUrl: string
     loginHint: string
     allowAppLoginLaunch: boolean
-    buildPromptArgs: (binName: string) => string[]
+    buildPromptArgs: (binName: string, prompt: string, isCmdShim?: boolean) => string[]
+    useStdin: boolean
 }
 
 // Active order: Antigravity (Google) -> Claude Code (user-authenticated unmodified binary)
@@ -35,6 +36,7 @@ export const CLI_SPECS: Record<CliAccountId, CliSpec> = {
         installUrl: "",
         loginHint: "",
         allowAppLoginLaunch: false,
+        useStdin: true,
         buildPromptArgs: () => []
     },
     gemini: {
@@ -46,8 +48,12 @@ export const CLI_SPECS: Record<CliAccountId, CliSpec> = {
         installUrl: "https://antigravity.google",
         loginHint: "Run `agy login` in your terminal, then click Connect.",
         allowAppLoginLaunch: false,
-        // Prompt passed via stdin (safe for Windows .cmd with newlines/quotes); plan + sandbox read-only mode
-        buildPromptArgs: () => ["--mode", "plan", "--sandbox", "--output-format", "text", "-p", "Follow the prompt on stdin."]
+        // 0911-H4: agy reads prompt from -p argument (not stdin); sanitize newlines/quotes only if running via a .cmd shim
+        useStdin: false,
+        buildPromptArgs: (_bin, prompt, isCmdShim) => {
+            const safePrompt = isCmdShim ? prompt.replace(/[\r\n]+/g, " ").replace(/["%]/g, "'").trim() : prompt
+            return ["--mode", "plan", "--sandbox", "--output-format", "text", "-p", safePrompt]
+        }
     },
     claude: {
         id: "claude",
@@ -59,6 +65,7 @@ export const CLI_SPECS: Record<CliAccountId, CliSpec> = {
         loginHint: "Sign in to Claude Code in your own terminal (`claude auth login`), then click Connect.",
         allowAppLoginLaunch: false,
         // Strictly tool-free: disables built-ins, MCP servers, and user/project settings/hooks; prompt via stdin
+        useStdin: true,
         buildPromptArgs: () => ["-p", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--output-format", "text", "--no-session-persistence"]
     }
 }
@@ -233,9 +240,9 @@ export class CliAccountsManager {
                 fs.chmodSync(privDir, 0o700)
             } catch {}
             const combined = buildCombinedPrompt(options)
-            const args = spec.buildPromptArgs(found.name)
-            // H3: Always deliver prompt over stdin so Windows .cmd shims never reject newlines or quotes
-            const res = await this.exec(found.path, args, { stdin: combined, cwd: privDir, timeoutMs })
+            const isCmdShim = /\.(cmd|bat)$/i.test(found.path)
+            const args = spec.buildPromptArgs(found.name, combined.trim(), isCmdShim)
+            const res = await this.exec(found.path, args, { stdin: spec.useStdin ? combined : undefined, cwd: privDir, timeoutMs })
             const text = res.stdout.trim()
             if (!res.ok || !text) {
                 const errCombined = `${res.stderr}\n${res.stdout}`

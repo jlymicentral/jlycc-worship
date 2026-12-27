@@ -69,7 +69,7 @@ export function publishPort(name: string, port: number, extraTxt: Record<string,
 
     if (isMac) {
         if (dnsSdProcesses[name]) return // already published
-        publishViaDnsSd(name, port, uniqueName)
+        publishViaDnsSd(name, port, uniqueName, extraTxt)
         return
     }
 
@@ -126,7 +126,12 @@ export function browseLanServices(onService: (svc: DiscoveredLanService) => void
     }
 }
 
-export function unpublishPorts() {
+export function unpublishPorts(onlyNames?: string[]) {
+    if (Array.isArray(onlyNames) && onlyNames.length) {
+        onlyNames.forEach((name) => unpublishPort(name))
+        return
+    }
+
     // On macOS, kill all dns-sd processes to unpublish services
     Object.keys(dnsSdProcesses).forEach((key) => {
         dnsSdProcesses[key]?.kill("SIGTERM")
@@ -156,9 +161,12 @@ export function unpublishPorts() {
 }
 
 // On macOS, publish via dns-sd to use the native Bonjour stack, avoiding hostname conflicts with mDNSResponder
-function publishViaDnsSd(name: string, port: number, uniqueName: string) {
+function publishViaDnsSd(name: string, port: number, uniqueName: string, extraTxt: Record<string, any> = {}) {
     const ip = ips[0] ?? "localhost"
-    const args = ["-R", uniqueName, "_myworship._udp", "local", String(port), `ip=${ip}`, `ips=${ips.join(",")}`]
+    const extraPairs = Object.entries(extraTxt)
+        .filter(([, v]) => v !== undefined && v !== null)
+        .map(([k, v]) => `${k}=${String(v)}`)
+    const args = ["-R", uniqueName, "_myworship._udp", "local", String(port), `ip=${ip}`, `ips=${ips.join(",")}`, ...extraPairs]
 
     try {
         const proc = spawn("dns-sd", args, { stdio: "ignore" })

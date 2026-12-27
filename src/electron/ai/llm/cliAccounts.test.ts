@@ -23,12 +23,16 @@ describe("CliAccountsManager (QA 109 regressions)", () => {
         expect(CLI_SPECS.chatgpt.binaries).toEqual([])
         expect(CLI_SPECS.gemini.binaries).toEqual(["agy"])
 
-        const agyArgs = CLI_SPECS.gemini.buildPromptArgs("agy")
+        const agyArgs = CLI_SPECS.gemini.buildPromptArgs("agy", "Reply with OK", false)
         expect(agyArgs).toContain("--mode")
         expect(agyArgs).toContain("plan")
         expect(agyArgs).toContain("--sandbox")
+        expect(agyArgs[agyArgs.indexOf("-p") + 1]).toBe("Reply with OK")
+        // Windows .cmd shim safely strips newlines/quotes
+        const agyCmdArgs = CLI_SPECS.gemini.buildPromptArgs("agy", 'Line 1\n"Line 2"', true)
+        expect(cliCommand("C:\\npm\\agy.cmd", agyCmdArgs)).not.toBeNull()
 
-        const claudeArgs = CLI_SPECS.claude.buildPromptArgs("claude")
+        const claudeArgs = CLI_SPECS.claude.buildPromptArgs("claude", "hi", false)
         expect(claudeArgs).toContain("-p")
         expect(claudeArgs).toContain("--tools")
         expect(claudeArgs[claudeArgs.indexOf("--tools") + 1]).toBe("")

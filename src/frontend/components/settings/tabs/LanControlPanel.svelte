@@ -1,10 +1,21 @@
 <script lang="ts">
-    import { onMount } from "svelte"
+    import { onDestroy, onMount } from "svelte"
     import type { LanCommandPayload, LanControlStatus } from "../../../../electron/data/lanControl"
     import { Main } from "../../../../types/IPC/Main"
     import { requestMain } from "../../../IPC/main"
 
-    let status: LanControlStatus = { enabled: true, localId: "", localName: "", pin: "", port: 0, peers: [] }
+    let status: LanControlStatus = {
+        enabled: false,
+        localId: "",
+        localName: "",
+        pin: "",
+        port: 0,
+        pairingOpen: false,
+        pairingRemainingSec: 0,
+        peers: [],
+        trustedPeers: [],
+        pendingApprovals: []
+    }
     let pinInputs: Record<string, string> = {}
     let bibleInputs: Record<string, string> = {}
     let songInputs: Record<string, string> = {}
@@ -17,8 +28,13 @@
 
     onMount(() => {
         refresh()
-        const timer = setInterval(refresh, 3000)
+        const timer = setInterval(refresh, 1500)
         return () => clearInterval(timer)
+    })
+
+    onDestroy(() => {
+        // Close pairing window automatically when operator leaves Settings > Connection
+        if (status.pairingOpen) void requestMain(Main.LAN_CONTROL_PAIRING_CLOSE)
     })
 
     async function toggleEnabled() {
@@ -26,11 +42,36 @@
         if (res) status = res
     }
 
+    async function togglePairing() {
+        const res = await requestMain(status.pairingOpen ? Main.LAN_CONTROL_PAIRING_CLOSE : Main.LAN_CONTROL_PAIRING_OPEN)
+        if (res) status = res
+    }
+
+    async function approve(peerId: string) {
+        await requestMain(Main.LAN_CONTROL_APPROVE, { peerId })
+        await refresh()
+    }
+
+    async function deny(peerId: string) {
+        await requestMain(Main.LAN_CONTROL_DENY, { peerId })
+        await refresh()
+    }
+
+    async function revokeTrusted(peerId: string) {
+        await requestMain(Main.LAN_CONTROL_REVOKE_TRUSTED, { peerId })
+        await refresh()
+    }
+
+    async function revokeAllTrusted() {
+        await requestMain(Main.LAN_CONTROL_REVOKE_ALL)
+        await refresh()
+    }
+
     async function pair(peerId: string) {
         const pin = (pinInputs[peerId] || "").trim()
         if (!pin) return
-        feedback = { ...feedback, [peerId]: "Pairing..." }
-        const res = await requestMain(Main.LAN_CONTROL_PAIR, { peerId, pin })
+        feedback = { ...feedback, [peerId]: "Waiting for Approve on target PC..." }
+        const res = await requestMain(Main.LAN_CONTROL_PAIR, { peerId, pin }, undefined, 35000)
         if (res?.ok) {
             pinInputs = { ...pinInputs, [peerId]: "" }
             feedback = { ...feedback, [peerId]: "Paired and remembered." }
@@ -55,21 +96,59 @@
 <section class="lan-panel" data-testid="lan-control-panel" aria-label="LAN PCs">
     <div class="lan-head">
         <div>
-            <strong>LAN PCs (Auto-Detect)</strong>
-            <div class="sub">Control another My Worship PC on the same network (slides, songs, Bible, black/clear).</div>
+            <strong>LAN PCs (Off by default)</strong>
+            <div class="sub">Control another My Worship PC on your local network (slides, songs, Bible, black/clear).</div>
         </div>
         <button type="button" class="btn" class:on={status.enabled} on:click={toggleEnabled}>
-            {status.enabled ? "Auto-detect: ON" : "Auto-detect: OFF"}
+            {status.enabled ? "LAN Control: ON" : "LAN Control: OFF"}
         </button>
     </div>
 
     {#if status.enabled}
+        <div class="sub">Opens local port {status.port || 5519}. On Windows, allow Private networks if Windows Firewall prompts.</div>
+
         <div class="pin-bar">
             <span>This PC: <strong>{status.localName}</strong></span>
-            <span>Pairing PIN: <code data-testid="lan-local-pin">{status.pin}</code></span>
+            {#if status.pairingOpen}
+                <span>Pairing PIN: <code data-testid="lan-local-pin">{status.pin}</code> ({status.pairingRemainingSec}s)</span>
+            {/if}
+            <button type="button" class="btn" class:primary={!status.pairingOpen} on:click={togglePairing}>
+                {status.pairingOpen ? "Close Pairing" : "Open Pairing (2 min)"}
+            </button>
         </div>
 
+        {#if status.pendingApprovals.length}
+            <div class="sub-head">Pending Pairing Approvals</div>
+            {#each status.pendingApprovals as req (req.peerId)}
+                <div class="peer-card pending" data-testid="lan-pending-{req.peerId}">
+                    <div class="peer-head">
+                        <span><strong>{req.name}</strong> ({req.ip}) wants to pair with this PC</span>
+                        <div class="row">
+                            <button type="button" class="btn primary" on:click={() => approve(req.peerId)}>Approve</button>
+                            <button type="button" class="btn" on:click={() => deny(req.peerId)}>Deny</button>
+                        </div>
+                    </div>
+                </div>
+            {/each}
+        {/if}
+
+        {#if status.trustedPeers.length}
+            <div class="peer-head">
+                <span class="sub-head">Trusted PCs (Can Control This PC)</span>
+                <button type="button" class="btn" on:click={revokeAllTrusted}>Revoke all</button>
+            </div>
+            {#each status.trustedPeers as tp (tp.peerId)}
+                <div class="peer-card" data-testid="lan-trusted-{tp.peerId}">
+                    <div class="peer-head">
+                        <span><strong>{tp.name}</strong> <span class="sub">· {tp.ip}</span></span>
+                        <button type="button" class="btn" on:click={() => revokeTrusted(tp.peerId)}>Revoke</button>
+                    </div>
+                </div>
+            {/each}
+        {/if}
+
         {#if status.peers.length}
+            <div class="sub-head">Discovered / Paired Remote PCs</div>
             <div class="peers">
                 {#each status.peers as peer (peer.id)}
                     <div class="peer-card" data-testid="lan-peer-{peer.id}">
@@ -123,10 +202,10 @@
                 {/each}
             </div>
         {:else}
-            <div class="sub">Listening on LAN… Open My Worship on another PC on the same network to see it here.</div>
+            <div class="sub">Listening on LAN… Turn on LAN Control on another My Worship PC on the same network to see it here.</div>
         {/if}
     {:else}
-        <div class="sub">LAN PC discovery and control are turned off.</div>
+        <div class="sub">LAN PC discovery and control are OFF (no network port open). Turn ON only on a trusted church LAN.</div>
     {/if}
 </section>
 
@@ -149,11 +228,13 @@
         gap: 8px;
         flex-wrap: wrap;
     }
+    .sub-head { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.78; }
     .pin-bar {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 10px;
+        flex-wrap: wrap;
         padding: 6px 10px;
         border-radius: 6px;
         background: var(--primary-darkest);
@@ -170,6 +251,7 @@
         flex-direction: column;
         gap: 6px;
     }
+    .peer-card.pending { border-color: #eab308; background: rgba(234, 179, 8, 0.1); }
     .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     input {
         flex: 1;

@@ -42,7 +42,15 @@ export interface AudioOutputDeviceLike {
     label?: string
 }
 
-// 110-H1: Resolve the real deviceId behind "default" (via shared groupId) plus every routed program output
+function normalizeSinkLabel(label?: string): string {
+    return String(label || "")
+        .replace(/^default\s*[-–—:(]\s*/i, "")
+        .replace(/\)\s*$/, "")
+        .trim()
+        .toLowerCase()
+}
+
+// 110-H1 & 0911-H5: Resolve the real deviceId behind "default" (by groupId AND by matching stripped label) plus every routed program output
 export function getBlockedProgramDeviceIds(devices: AudioOutputDeviceLike[], routedIds: string[] = []): Set<string> {
     const blocked = new Set<string>(["", "none", "default", "communications"])
     for (const r of routedIds) {
@@ -50,9 +58,13 @@ export function getBlockedProgramDeviceIds(devices: AudioOutputDeviceLike[], rou
     }
     const outputs = (devices || []).filter((d) => d.kind === "audiooutput")
     const def = outputs.find((d) => d.deviceId === "default")
-    if (def?.groupId) {
+    const defLabel = normalizeSinkLabel(def?.label)
+    if (def) {
         for (const d of outputs) {
-            if (d.groupId === def.groupId && d.deviceId) blocked.add(d.deviceId)
+            if (!d.deviceId) continue
+            if (def.groupId && d.groupId && d.groupId === def.groupId) blocked.add(d.deviceId)
+            const curLabel = normalizeSinkLabel(d.label)
+            if (defLabel && curLabel && curLabel === defLabel) blocked.add(d.deviceId)
         }
     }
     return blocked
@@ -109,6 +121,7 @@ let cueAudioEl: HTMLAudioElement | null = null
 let cueDestNode: AudioNode | null = null
 let cueRoutedDevice = ""
 let cueTimer: ReturnType<typeof setInterval> | null = null
+let cueWatchTimer: ReturnType<typeof setInterval> | null = null
 let cueNextTime = 0
 let cueBeatIdx = 1
 let routedProgramIds: string[] = []
@@ -312,6 +325,11 @@ export async function startCueClick(bpm?: number, beats?: number): Promise<boole
         }
     }
     cueTimer = setInterval(tick, 30)
+    // 0911-C2: Actively poll enumerateDevices every 300 ms while click runs so virtual/USB removals stop even without devicechange event
+    if (cueWatchTimer) clearInterval(cueWatchTimer)
+    cueWatchTimer = setInterval(() => {
+        void verifyCueDeviceStillValid()
+    }, 300)
     tick()
     return true
 }
@@ -320,6 +338,10 @@ export function stopCueClick() {
     if (cueTimer) {
         clearInterval(cueTimer)
         cueTimer = null
+    }
+    if (cueWatchTimer) {
+        clearInterval(cueWatchTimer)
+        cueWatchTimer = null
     }
     bandState.update((s) => ({ ...s, cueClickRunning: false, cueBeat: 0 }))
 }

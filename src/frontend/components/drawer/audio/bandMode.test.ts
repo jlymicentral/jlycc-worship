@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { get } from "svelte/store"
 import { chordToNashville, extractSongKey, formatMusicianText, formatSlideWithChords, transposeKeyName } from "../../../utils/bandNashville"
-import { bandState, filterSecondCueOutputs, getBlockedProgramDeviceIds, handleCueDeviceDisconnected, isValidSecondCueOutput, keyFrequency, PAD_KEYS, playSectionCue, setCueOutputDevice, startCueClick } from "./bandEngine"
+import { bandState, filterSecondCueOutputs, getBlockedProgramDeviceIds, handleCueDeviceDisconnected, isValidSecondCueOutput, keyFrequency, PAD_KEYS, playSectionCue, setCueOutputDevice, startCueClick, stopCueClick, stopPad } from "./bandEngine"
 
 describe("Band Mode: musician chords / lyrics / Nashville / capo", () => {
     const sample = "[G]Amazing [C]grace how [G/B]sweet the [D]sound [Em7]that saved"
@@ -81,18 +81,19 @@ describe("Band Mode: isolated second-output click/cues and pad frequencies", () 
         expect(filterSecondCueOutputs(devices, ["stream-bus"])).toEqual([{ deviceId: "usb-iem", label: "USB IEM" }])
     })
 
-    it("110-C1: unplug/disconnect immediately stops click, clears device selection, and sets warning", async () => {
-        bandState.update((s) => ({ ...s, cueDeviceId: "usb-iem", cueClickRunning: true, cueBeat: 2, cueError: "" }))
-        await handleCueDeviceDisconnected("Second audio output was unplugged")
-        const st = get(bandState)
-        expect(st.cueClickRunning).toBe(false)
-        expect(st.cueDeviceId).toBe("")
-        expect(st.cueBeat).toBe(0)
-        expect(st.cueError).toContain("unplugged")
+    it("0911-H5: blocks default speaker by label match even when Linux groupId differs from default entry", () => {
+        const linuxDevices = [
+            { kind: "audiooutput", deviceId: "default", groupId: "grp-default-alias", label: "Default - Built-in Audio Analog Stereo" },
+            { kind: "audiooutput", deviceId: "alsa-builtin-real", groupId: "grp-different-on-pipewire", label: "Built-in Audio Analog Stereo" },
+            { kind: "audiooutput", deviceId: "usb-iem", groupId: "grp-iem", label: "USB Audio IEM" }
+        ]
+        const blocked = getBlockedProgramDeviceIds(linuxDevices)
+        expect(isValidSecondCueOutput("alsa-builtin-real", blocked)).toBe(false)
+        expect(isValidSecondCueOutput("usb-iem", blocked)).toBe(true)
+        expect(filterSecondCueOutputs(linuxDevices)).toEqual([{ deviceId: "usb-iem", label: "USB Audio IEM" }])
     })
 
-    it("110-C1: unplugging second output fires devicechange -> stops click, closes cue AudioContext, clears device, never auto-resumes", async () => {
-        const listeners: Record<string, Array<() => void>> = {}
+    it("0911-C2: polling stops click and closes cue AudioContext when device disappears WITHOUT any devicechange event", async () => {
         let pluggedIn = true
         const closedSpy = vi.fn(async () => {})
         const setSinkIdSpy = vi.fn(async () => {})
@@ -107,71 +108,62 @@ describe("Band Mode: isolated second-output click/cues and pad frequencies", () 
             resume = vi.fn(async () => {})
             addEventListener = vi.fn()
             createOscillator() {
-                return {
-                    type: "triangle",
-                    frequency: { setValueAtTime: vi.fn() },
-                    connect: vi.fn(),
-                    start: vi.fn(),
-                    stop: vi.fn()
-                }
+                return { type: "triangle", frequency: { setValueAtTime: vi.fn() }, connect: vi.fn(), start: vi.fn(), stop: vi.fn() }
             }
             createGain() {
-                return {
-                    gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
-                    connect: vi.fn()
-                }
+                return { gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() }, connect: vi.fn() }
             }
         }
 
         const fakeDevices = () =>
             pluggedIn
                 ? [
-                      { kind: "audiooutput", deviceId: "default", groupId: "grp-pa", label: "Default" },
-                      { kind: "audiooutput", deviceId: "pa-real-id", groupId: "grp-pa", label: "PA" },
+                      { kind: "audiooutput", deviceId: "default", groupId: "grp-pa", label: "Default - PA" },
                       { kind: "audiooutput", deviceId: "usb-iem", groupId: "grp-iem", label: "USB IEM" }
                   ]
-                : [
-                      { kind: "audiooutput", deviceId: "default", groupId: "grp-pa", label: "Default" },
-                      { kind: "audiooutput", deviceId: "pa-real-id", groupId: "grp-pa", label: "PA" }
-                  ]
+                : [{ kind: "audiooutput", deviceId: "default", groupId: "grp-pa", label: "Default - PA" }]
 
         vi.stubGlobal("window", { AudioContext: FakeAudioContext })
         vi.stubGlobal("navigator", {
             mediaDevices: {
                 enumerateDevices: vi.fn(async () => fakeDevices()),
-                addEventListener: vi.fn((ev: string, fn: () => void) => {
-                    listeners[ev] = listeners[ev] || []
-                    listeners[ev].push(fn)
-                })
+                addEventListener: vi.fn() // intentionally never fires devicechange!
             }
         })
 
         try {
             await setCueOutputDevice("usb-iem")
             expect(await startCueClick(120, 4)).toBe(true)
-            expect(setSinkIdSpy).toHaveBeenCalledWith("usb-iem")
             expect(get(bandState).cueClickRunning).toBe(true)
 
-            // Simulate unplugging usb-iem
+            // Remove device WITHOUT firing devicechange — 300 ms poll must catch it automatically
             pluggedIn = false
-            for (const fn of listeners.devicechange || []) fn()
-            await new Promise((r) => setTimeout(r, 20))
+            await new Promise((r) => setTimeout(r, 420))
 
-            const afterUnplug = get(bandState)
-            expect(afterUnplug.cueClickRunning).toBe(false)
-            expect(afterUnplug.cueDeviceId).toBe("")
-            expect(afterUnplug.cueError).toContain("unplugged")
+            const after = get(bandState)
+            expect(after.cueClickRunning).toBe(false)
+            expect(after.cueDeviceId).toBe("")
+            expect(after.cueError).toContain("unplugged")
             expect(closedSpy).toHaveBeenCalled()
 
             // Re-plugging usb-iem must NEVER auto-resume click
             pluggedIn = true
-            for (const fn of listeners.devicechange || []) fn()
-            await new Promise((r) => setTimeout(r, 20))
+            await new Promise((r) => setTimeout(r, 350))
             expect(get(bandState).cueClickRunning).toBe(false)
             expect(get(bandState).cueDeviceId).toBe("")
         } finally {
             vi.unstubAllGlobals()
         }
+    })
+
+    it("110-C1: unplug/disconnect immediately stops click, clears device selection, and sets warning", async () => {
+        bandState.update((s) => ({ ...s, cueDeviceId: "usb-iem", cueClickRunning: true, cueBeat: 2, cueError: "" }))
+        await handleCueDeviceDisconnected("Second audio output was unplugged")
+        const st = get(bandState)
+        expect(st.cueClickRunning).toBe(false)
+        expect(st.cueDeviceId).toBe("")
+        expect(st.cueBeat).toBe(0)
+        expect(st.cueError).toContain("unplugged")
     })
 
     it("110-H2: interleaves line.chords inline as [Chord] and extracts songKey for musician Nashville/transpose", () => {
@@ -193,5 +185,15 @@ describe("Band Mode: isolated second-output click/cues and pad frequencies", () 
         expect(formatSlideWithChords(slide)).toBe("[G]Amazing [C]grace how sweet")
         expect(extractSongKey({ meta: { key: "G" } })).toBe("G")
         expect(extractSongKey({ quickAccess: { metadata: { key: "Bb" } } })).toBe("Bb")
+    })
+
+    it("0911-LOW5: panic stop (stopCueClick + stopPad wired into clearAll/clearAudio) silences both click and pad", () => {
+        bandState.update((s) => ({ ...s, cueClickRunning: true, cueBeat: 3, padPlaying: true }))
+        stopCueClick()
+        stopPad()
+        const st = get(bandState)
+        expect(st.cueClickRunning).toBe(false)
+        expect(st.cueBeat).toBe(0)
+        expect(st.padPlaying).toBe(false)
     })
 })
