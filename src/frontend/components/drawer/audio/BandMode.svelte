@@ -1,9 +1,9 @@
 <script lang="ts">
     import { onMount } from "svelte"
-    import { activeShow, metronome, outLocked, outputs, showsCache } from "../../../stores"
+    import { activeShow, metronome, outLocked, outputs, showsCache, special } from "../../../stores"
     import { selectSlideByIndex } from "../../actions/apiHelper"
     import { _show } from "../../helpers/shows"
-    import { bandState, isValidSecondCueOutput, PAD_KEYS, playSectionCue, setCueOutputDevice, setPadVolume, startCueClick, startOrCrossfadePad, stopCueClick, stopPad, type PadKey } from "./bandEngine"
+    import { bandState, filterSecondCueOutputs, PAD_KEYS, playSectionCue, setBlockedProgramOutputs, setCueOutputDevice, setPadVolume, startCueClick, startOrCrossfadePad, stopCueClick, stopPad, type PadKey } from "./bandEngine"
 
     interface ShowSection {
         label: string
@@ -13,12 +13,13 @@
     let audioOutputs: { deviceId: string; label: string }[] = []
     let currentSectionIdx = -1
 
+    $: routedProgram = [$special?.audioOutput].filter(Boolean) as string[]
+    $: setBlockedProgramOutputs(routedProgram)
+
     async function loadAudioOutputs() {
         try {
             const list = await navigator.mediaDevices?.enumerateDevices?.()
-            audioOutputs = (list || [])
-                .filter((d) => d.kind === "audiooutput" && isValidSecondCueOutput(d.deviceId))
-                .map((d, i) => ({ deviceId: d.deviceId, label: d.label || `Audio Output ${i + 2}` }))
+            audioOutputs = filterSecondCueOutputs(list || [], routedProgram)
         } catch {
             audioOutputs = []
         }

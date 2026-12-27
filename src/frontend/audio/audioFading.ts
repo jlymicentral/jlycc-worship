@@ -3,6 +3,7 @@
 import { get } from "svelte/store"
 import { customActionActivation } from "../components/actions/actions"
 import { stopMetronome } from "../components/drawer/audio/metronome"
+import { stopCueClick, stopPad } from "../components/drawer/audio/bandEngine"
 import { activePlaylist, audioPlaylists, isFadingOut, playingAudio, special } from "../stores"
 import { AudioPlayer } from "./audioPlayer"
 import { AudioPlaylist } from "./audioPlaylist"
@@ -23,8 +24,12 @@ export function clearAudio(audioPath = "", options: AudioClearOptions = {}) {
     // turn off any playlist
     if (options.clearPlaylist && (!audioPath || AudioPlaylist.getPlayingKey() === audioPath || AudioPlaylist.getPlayingPath() === audioPath)) activePlaylist.set(null)
 
-    // stop playing metronome
-    if (!options.isPlayingNew && options.clearPlaylist !== false && !audioPath) stopMetronome()
+    // stop playing metronome, band cue click, and ambient pad
+    if (!options.isPlayingNew && options.clearPlaylist !== false && !audioPath) {
+        stopMetronome()
+        stopCueClick()
+        stopPad()
+    }
 
     if (clearing.includes(audioPath)) {
         if (!options.commonClear) return

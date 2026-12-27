@@ -28,13 +28,17 @@
     import { keydown } from "./utils/shortcuts"
     import { onDestroy, onMount } from "svelte"
     import { initLiveShareLifecycle } from "./utils/liveShareStore"
+    import { startPresenterLiveSync } from "./utils/presenterSync"
     import { startup } from "./utils/startup"
 
     startup()
 
     let stopLiveShareLifecycle: (() => void) | null = null
     onMount(() => {
-        if (!$currentWindow) stopLiveShareLifecycle = initLiveShareLifecycle()
+        if (!$currentWindow) {
+            stopLiveShareLifecycle = initLiveShareLifecycle()
+            startPresenterLiveSync()
+        }
     })
     onDestroy(() => {
         stopLiveShareLifecycle?.()

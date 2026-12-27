@@ -1,6 +1,7 @@
 // Band Mode audio engine:
 // 1. Click + section voice cues ("Intro", "Verse", "Chorus", "Bridge", "Tag", "Outro") routed ONLY to an explicitly chosen
-//    second audio output (never default/program/stream). Strictly OFF if no second output is selected or setSinkId fails.
+//    second audio output (never default/program/stream). Strictly OFF if no second output is selected, if the device is
+//    unplugged (devicechange), or if the device becomes the system default / program output. Never auto-resumes.
 // 2. Synthesized ambient worship pad by key (zero licensed audio files) with smooth crossfade on key change.
 
 import { writable, get } from "svelte/store"
@@ -8,7 +9,6 @@ import { writable, get } from "svelte/store"
 export const PAD_KEYS = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"] as const
 export type PadKey = (typeof PAD_KEYS)[number]
 
-// Fundamental Hz for C3..B3 (warm ambient drone register)
 const KEY_BASE_HZ: Record<PadKey, number> = {
     C: 130.81,
     "C#": 138.59,
@@ -35,12 +35,44 @@ export function keyFrequency(key: string): number {
     return KEY_BASE_HZ[k]
 }
 
-// Guard: click & cues are ONLY allowed on an explicit non-default second output device
-export function isValidSecondCueOutput(deviceId: string | null | undefined, programDeviceId = "default"): boolean {
+export interface AudioOutputDeviceLike {
+    kind: string
+    deviceId: string
+    groupId?: string
+    label?: string
+}
+
+// 110-H1: Resolve the real deviceId behind "default" (via shared groupId) plus every routed program output
+export function getBlockedProgramDeviceIds(devices: AudioOutputDeviceLike[], routedIds: string[] = []): Set<string> {
+    const blocked = new Set<string>(["", "none", "default", "communications"])
+    for (const r of routedIds) {
+        if (r && r.trim()) blocked.add(r.trim())
+    }
+    const outputs = (devices || []).filter((d) => d.kind === "audiooutput")
+    const def = outputs.find((d) => d.deviceId === "default")
+    if (def?.groupId) {
+        for (const d of outputs) {
+            if (d.groupId === def.groupId && d.deviceId) blocked.add(d.deviceId)
+        }
+    }
+    return blocked
+}
+
+export function isValidSecondCueOutput(deviceId: string | null | undefined, blockedOrProgram: string | Set<string> = "default"): boolean {
     const id = String(deviceId || "").trim()
     if (!id || id === "none" || id === "default" || id === "communications") return false
-    if (programDeviceId && id === programDeviceId) return false
-    return true
+    if (typeof blockedOrProgram === "string") {
+        if (blockedOrProgram && id === blockedOrProgram) return false
+        return true
+    }
+    return !blockedOrProgram.has(id)
+}
+
+export function filterSecondCueOutputs(devices: AudioOutputDeviceLike[], routedIds: string[] = []): { deviceId: string; label: string }[] {
+    const blocked = getBlockedProgramDeviceIds(devices, routedIds)
+    return (devices || [])
+        .filter((d) => d.kind === "audiooutput" && isValidSecondCueOutput(d.deviceId, blocked))
+        .map((d, i) => ({ deviceId: d.deviceId, label: d.label || `Audio Output ${i + 2}` }))
 }
 
 export interface BandState {
@@ -79,9 +111,65 @@ let cueRoutedDevice = ""
 let cueTimer: ReturnType<typeof setInterval> | null = null
 let cueNextTime = 0
 let cueBeatIdx = 1
+let routedProgramIds: string[] = []
+let deviceChangeAttached = false
+
+export function setBlockedProgramOutputs(ids: string[]) {
+    routedProgramIds = (ids || []).filter(Boolean)
+    void verifyCueDeviceStillValid()
+}
+
+// 110-C1: Immediately stop click, close isolated cue context, clear selection, warn operator; NEVER auto-resume
+export async function handleCueDeviceDisconnected(reason = "Second audio output disconnected — Click & Cues stopped.") {
+    stopCueClick()
+    await teardownCueSink()
+    bandState.update((s) => ({ ...s, cueDeviceId: "", cueClickRunning: false, cueBeat: 0, cueError: reason }))
+}
+
+export async function verifyCueDeviceStillValid(): Promise<boolean> {
+    const st = get(bandState)
+    if (!st.cueDeviceId) return false
+    try {
+        const list = (await navigator.mediaDevices?.enumerateDevices?.()) || []
+        const blocked = getBlockedProgramDeviceIds(list, routedProgramIds)
+        const stillPresent = list.some((d) => d.kind === "audiooutput" && d.deviceId === st.cueDeviceId)
+        if (!stillPresent || !isValidSecondCueOutput(st.cueDeviceId, blocked)) {
+            await handleCueDeviceDisconnected(
+                !stillPresent
+                    ? "Second audio output was unplugged — Click & Cues stopped so audio never leaks to program."
+                    : "Selected cue output is now the program/default output — Click & Cues stopped."
+            )
+            return false
+        }
+        if (cueCtx && typeof (cueCtx as any).sinkId === "string" && (cueCtx as any).sinkId !== st.cueDeviceId) {
+            await handleCueDeviceDisconnected("Audio sink changed unexpectedly — Click & Cues stopped.")
+            return false
+        }
+        return true
+    } catch {
+        return true
+    }
+}
+
+function attachDeviceChangeGuard() {
+    if (deviceChangeAttached || typeof navigator === "undefined" || !navigator.mediaDevices?.addEventListener) return
+    deviceChangeAttached = true
+    navigator.mediaDevices.addEventListener("devicechange", () => {
+        void verifyCueDeviceStillValid()
+    })
+}
 
 async function ensureIsolatedCueSink(deviceId: string): Promise<AudioContext | null> {
-    if (!isValidSecondCueOutput(deviceId)) return null
+    attachDeviceChangeGuard()
+    try {
+        const list = (await navigator.mediaDevices?.enumerateDevices?.()) || []
+        const blocked = getBlockedProgramDeviceIds(list, routedProgramIds)
+        const present = list.length === 0 || list.some((d) => d.kind === "audiooutput" && d.deviceId === deviceId)
+        if (!present || !isValidSecondCueOutput(deviceId, blocked)) return null
+    } catch {
+        if (!isValidSecondCueOutput(deviceId)) return null
+    }
+
     if (cueCtx && cueRoutedDevice === deviceId && cueDestNode) {
         if (cueCtx.state === "suspended") await cueCtx.resume().catch(() => {})
         return cueCtx
@@ -92,10 +180,17 @@ async function ensureIsolatedCueSink(deviceId: string): Promise<AudioContext | n
     if (!AudioCtx) return null
     const ctx: AudioContext = new AudioCtx()
 
-    // Prefer AudioContext.setSinkId (Chromium/Electron); fall back to hidden <audio> with MediaStreamDestination + setSinkId
     if (typeof (ctx as any).setSinkId === "function") {
         try {
             await (ctx as any).setSinkId(deviceId)
+            ctx.addEventListener?.("sinkchange", () => {
+                if ((ctx as any).sinkId !== deviceId) void handleCueDeviceDisconnected("Audio sink changed — Click & Cues stopped.")
+            })
+            ctx.addEventListener?.("statechange", () => {
+                if (ctx.state === "closed" && get(bandState).cueClickRunning) {
+                    void handleCueDeviceDisconnected("Cue audio context closed — Click & Cues stopped.")
+                }
+            })
             cueCtx = ctx
             cueDestNode = ctx.destination
             cueRoutedDevice = deviceId
@@ -145,12 +240,22 @@ async function teardownCueSink() {
 }
 
 export async function setCueOutputDevice(deviceId: string) {
+    attachDeviceChangeGuard()
     stopCueClick()
     if (!isValidSecondCueOutput(deviceId)) {
         await teardownCueSink()
         bandState.update((s) => ({ ...s, cueDeviceId: "", cueError: "" }))
         return
     }
+    try {
+        const list = (await navigator.mediaDevices?.enumerateDevices?.()) || []
+        const blocked = getBlockedProgramDeviceIds(list, routedProgramIds)
+        if (!isValidSecondCueOutput(deviceId, blocked)) {
+            await teardownCueSink()
+            bandState.update((s) => ({ ...s, cueDeviceId: "", cueError: "That device is your program/default output. Pick a separate second output." }))
+            return
+        }
+    } catch {}
     bandState.update((s) => ({ ...s, cueDeviceId: deviceId, cueError: "" }))
 }
 
@@ -190,6 +295,10 @@ export async function startCueClick(bpm?: number, beats?: number): Promise<boole
     const tick = () => {
         const cur = get(bandState)
         if (!cur.cueClickRunning || !cueCtx || !cueDestNode) return
+        if (typeof (cueCtx as any).sinkId === "string" && (cueCtx as any).sinkId !== cur.cueDeviceId) {
+            void handleCueDeviceDisconnected("Audio sink changed — Click & Cues stopped.")
+            return
+        }
         const spb = 60 / cur.cueBpm
         while (cueNextTime < cueCtx.currentTime + 0.2) {
             const beatNum = cueBeatIdx
@@ -215,7 +324,6 @@ export function stopCueClick() {
     bandState.update((s) => ({ ...s, cueClickRunning: false, cueBeat: 0 }))
 }
 
-// Distinct vowel-formant synthesized voice cues routed strictly to the isolated second output
 const CUE_PROFILES: Record<string, Array<{ f1: number; f2: number; pitch: number; dur: number }>> = {
     intro: [{ f1: 300, f2: 2200, pitch: 220, dur: 0.14 }, { f1: 500, f2: 900, pitch: 196, dur: 0.18 }],
     verse: [{ f1: 520, f2: 1450, pitch: 210, dur: 0.24 }],
@@ -228,8 +336,8 @@ const CUE_PROFILES: Record<string, Array<{ f1: number; f2: number; pitch: number
 export async function playSectionCue(label: string): Promise<boolean> {
     const clean = String(label || "").trim()
     if (!clean) return false
+    if (!(await verifyCueDeviceStillValid())) return false
     const st = get(bandState)
-    if (!isValidSecondCueOutput(st.cueDeviceId)) return false
     const ctx = await ensureIsolatedCueSink(st.cueDeviceId)
     if (!ctx || !cueDestNode) return false
 
@@ -306,7 +414,6 @@ function buildPadVoice(ctx: AudioContext, key: PadKey, targetVol: number, fadeSe
     gain.gain.setValueAtTime(0.0001, now)
     gain.gain.linearRampToValueAtTime(Math.max(0.001, targetVol), now + Math.max(0.1, fadeSec))
 
-    // Warm ambient drone: sub octave + root + detuned root + fifth + upper octave
     const ratios: Array<{ mult: number; detune: number; type: OscillatorType; level: number }> = [
         { mult: 0.5, detune: 0, type: "sine", level: 0.35 },
         { mult: 1.0, detune: -5, type: "triangle", level: 0.25 },

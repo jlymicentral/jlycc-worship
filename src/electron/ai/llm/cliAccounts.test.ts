@@ -2,7 +2,8 @@ import fs from "fs"
 import os from "os"
 import path from "path"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { CLI_SPECS, CliAccountsManager } from "./cliAccounts"
+import { cliCommand } from "../../utils/aiCli"
+import { CLI_ACCOUNT_ORDER, CLI_SPECS, CliAccountsManager } from "./cliAccounts"
 
 const dirs: string[] = []
 function mkTmp() {
@@ -15,63 +16,73 @@ afterEach(() => {
     while (dirs.length) fs.rmSync(dirs.pop()!, { recursive: true, force: true })
 })
 
-describe("CliAccountsManager", () => {
-    it("enforces read-only/no-tools flags for every CLI provider", () => {
-        const codexArgs = CLI_SPECS.chatgpt.buildPromptArgs("codex", "hi", "/tmp/out.txt")
-        expect(codexArgs).toContain("-s")
-        expect(codexArgs).toContain("read-only")
-        expect(codexArgs).toContain("--ephemeral")
-        expect(codexArgs).toContain("--skip-git-repo-check")
+describe("CliAccountsManager (QA 109 regressions)", () => {
+    it("109-H1/H2/H4: disables Codex, removes gemini binary (keeps agy), and enforces strict tool-free flags for Claude", () => {
+        expect(CLI_ACCOUNT_ORDER).toEqual(["gemini", "claude"])
+        expect(CLI_ACCOUNT_ORDER).not.toContain("chatgpt")
+        expect(CLI_SPECS.chatgpt.binaries).toEqual([])
+        expect(CLI_SPECS.gemini.binaries).toEqual(["agy"])
 
-        const geminiArgs = CLI_SPECS.gemini.buildPromptArgs("gemini", "hi")
-        expect(geminiArgs).toContain("--approval-mode")
-        expect(geminiArgs).toContain("plan")
-
-        const agyArgs = CLI_SPECS.gemini.buildPromptArgs("agy", "hi")
+        const agyArgs = CLI_SPECS.gemini.buildPromptArgs("agy")
         expect(agyArgs).toContain("--mode")
         expect(agyArgs).toContain("plan")
         expect(agyArgs).toContain("--sandbox")
 
-        const claudeArgs = CLI_SPECS.claude.buildPromptArgs("claude", "hi")
+        const claudeArgs = CLI_SPECS.claude.buildPromptArgs("claude")
         expect(claudeArgs).toContain("-p")
         expect(claudeArgs).toContain("--tools")
         expect(claudeArgs[claudeArgs.indexOf("--tools") + 1]).toBe("")
+        expect(claudeArgs).toContain("--strict-mcp-config")
+        expect(claudeArgs).toContain("--setting-sources")
+        expect(claudeArgs[claudeArgs.indexOf("--setting-sources") + 1]).toBe("")
         expect(claudeArgs).toContain("--no-session-persistence")
     })
 
-    it("returns missing state with install steps when CLI is not installed", async () => {
-        const mgr = new CliAccountsManager(mkTmp(), () => null)
-        const res = await mgr.connect("chatgpt")
-        expect(res.ok).toBe(false)
-        expect(res.state).toBe("missing")
-        expect(res.installCmd).toContain("@openai/codex")
-    })
-
-    it("returns needs_login when test prompt fails with auth error", async () => {
-        const fakeExec = vi.fn(async () => ({ ok: false, stdout: "", stderr: "Failed to refresh token: 401 unauthorized" }))
-        const mgr = new CliAccountsManager(mkTmp(), (names) => ({ path: `/usr/bin/${names[0]}`, name: names[0] }), fakeExec)
-        const res = await mgr.connect("chatgpt")
-        expect(res.ok).toBe(false)
-        expect(res.state).toBe("needs_login")
-        expect(mgr.readConnected()).toEqual([])
-    })
-
-    it("saves only connected provider id (no tokens) after a passing test prompt and uses fallback order", async () => {
-        const dir = mkTmp()
-        const fakeExec = vi.fn(async (cli: string) => {
-            if (cli.includes("codex")) return { ok: false, stdout: "", stderr: "rate limited" }
+    it("109-H1/H3: runs in a fresh private empty directory and passes multi-line/quoted prompts via stdin (Windows .cmd safe)", async () => {
+        let seenCwd = ""
+        let seenStdin = ""
+        let seenArgs: string[] = []
+        const fakeExec = vi.fn(async (_cli: string, args: string[], opts: any) => {
+            seenArgs = args
+            seenCwd = opts.cwd
+            seenStdin = opts.stdin
+            expect(fs.existsSync(seenCwd)).toBe(true)
+            expect(fs.readdirSync(seenCwd)).toEqual([])
+            expect(seenCwd).not.toBe(os.tmpdir())
             return { ok: true, stdout: "OK", stderr: "" }
         })
+        const mgr = new CliAccountsManager(mkTmp(), (names) => ({ path: `C:\\Users\\x\\AppData\\Roaming\\npm\\${names[0]}.cmd`, name: names[0] }), fakeExec)
+        const res = await mgr.runPrompt("claude", { systemPrompt: 'Rule: "no tools"', prompt: "Line 1\nLine 2" })
+        expect(res.ok).toBe(true)
+        expect(seenStdin).toContain('Rule: "no tools"')
+        expect(seenStdin).toContain("Line 1\nLine 2")
+        // Args contain NO newlines or quotes so Windows .cmd cliCommand succeeds
+        expect(cliCommand("C:\\npm\\claude.cmd", seenArgs)).not.toBeNull()
+        // Private temp dir is cleaned up after run
+        expect(fs.existsSync(seenCwd)).toBe(false)
+    })
+
+    it("109-H2: rejects disabled Codex connect and runPrompt calls", async () => {
+        const mgr = new CliAccountsManager(mkTmp(), () => null)
+        expect((await mgr.connect("chatgpt")).ok).toBe(false)
+        expect((await mgr.runPrompt("chatgpt", { prompt: "hi" })).ok).toBe(false)
+    })
+
+    it("109-M1/M2: never launches Claude.ai login from app; returns native terminal hint", () => {
+        const mgr = new CliAccountsManager(mkTmp(), () => null)
+        const claudeLogin = mgr.launchLogin("claude")
+        expect(claudeLogin.ok).toBe(false)
+        expect(claudeLogin.message).toContain("claude auth login")
+    })
+
+    it("saves only connected provider id (no tokens) after passing test prompt", async () => {
+        const dir = mkTmp()
+        const fakeExec = vi.fn(async () => ({ ok: true, stdout: "OK", stderr: "" }))
         const mgr = new CliAccountsManager(dir, (names) => ({ path: `/usr/bin/${names[0]}`, name: names[0] }), fakeExec)
         const okClaude = await mgr.connect("claude")
         expect(okClaude.ok).toBe(true)
         expect(mgr.readConnected()).toEqual(["claude"])
-
-        // File contains ONLY the connected provider id, never tokens
-        const saved = fs.readFileSync(path.join(dir, "ai-cli-accounts.json"), "utf8")
-        expect(JSON.parse(saved)).toEqual({ connected: ["claude"] })
-
-        // completeAuto uses connected claude account
+        expect(JSON.parse(fs.readFileSync(path.join(dir, "ai-cli-accounts.json"), "utf8"))).toEqual({ connected: ["claude"] })
         const reply = await mgr.completeAuto({ prompt: "go next" })
         expect(reply?.text).toBe("OK")
         expect(reply?.providerUsed).toBe("anthropic")

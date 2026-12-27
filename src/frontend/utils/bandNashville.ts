@@ -67,3 +67,37 @@ export function formatMusicianText(text: string, options: { mode: MusicianViewMo
         return `[${transposeFullChord(token, netStep, preferSharps)}]`
     })
 }
+
+export function formatSlideWithChords(slide: any): string {
+    if (!slide?.items) return ""
+    const outLines: string[] = []
+    for (const item of slide.items) {
+        for (const line of item?.lines || []) {
+            const rawText = (line?.text || []).map((p: any) => String(p?.value || "")).join("")
+            const chords: Array<{ pos?: number; key?: string }> = Array.isArray(line?.chords) ? line.chords : []
+            if (!chords.length) {
+                if (rawText.trim()) outLines.push(rawText)
+                continue
+            }
+            const sorted = [...chords]
+                .filter((c) => c?.key)
+                .sort((a, b) => (Number(b.pos) || 0) - (Number(a.pos) || 0))
+            let merged = rawText
+            for (const c of sorted) {
+                const pos = Math.max(0, Math.min(merged.length, Number(c.pos) || 0))
+                merged = `${merged.slice(0, pos)}[${String(c.key).trim()}]${merged.slice(pos)}`
+            }
+            if (merged.trim()) outLines.push(merged)
+        }
+    }
+    return outLines.join("\n")
+}
+
+export function extractSongKey(show: any): string {
+    const direct = String(show?.meta?.key || show?.quickAccess?.metadata?.key || "").trim()
+    if (direct) return direct
+    for (const [k, v] of Object.entries(show?.meta || {})) {
+        if (k.toLowerCase() === "key" && typeof v === "string" && v.trim()) return v.trim()
+    }
+    return ""
+}

@@ -1,7 +1,9 @@
-// Own-account CLI detection, vendor-native login launch, and read-only/no-tools completion.
-// Strictly NEVER reads, parses, or stores vendor OAuth/login tokens; only invokes official CLI binaries.
+// Own-account CLI detection and strictly tool-free/read-only completion.
+// Strictly NEVER reads, parses, or stores vendor OAuth/login tokens; only invokes unmodified official CLI binaries.
+// Codex is disabled because `codex -s read-only` still allows shell execution and file reads outside the workspace.
+// `gemini` CLI is excluded per Google Gemini CLI Terms; `agy` (Antigravity CLI) is used for Google Gemini accounts.
 
-import { execFile, spawn } from "child_process"
+import { execFile } from "child_process"
 import fs from "fs"
 import os from "os"
 import path from "path"
@@ -15,58 +17,49 @@ interface CliSpec {
     binaries: string[]
     installCmd: string
     installUrl: string
-    loginArgs: (binName: string) => string[]
-    buildPromptArgs: (binName: string, prompt: string, outFile?: string) => string[]
+    loginHint: string
+    allowAppLoginLaunch: boolean
+    buildPromptArgs: (binName: string) => string[]
 }
 
-export const CLI_ACCOUNT_ORDER: CliAccountId[] = ["chatgpt", "gemini", "claude"]
+// Active order: Antigravity (Google) -> Claude Code (user-authenticated unmodified binary)
+export const CLI_ACCOUNT_ORDER: CliAccountId[] = ["gemini", "claude"]
 
 export const CLI_SPECS: Record<CliAccountId, CliSpec> = {
     chatgpt: {
         id: "chatgpt",
-        label: "ChatGPT",
-        subtitle: "Codex CLI · Sign in with ChatGPT",
-        binaries: ["codex"],
-        installCmd: "npm install -g @openai/codex",
-        installUrl: "https://developers.openai.com/codex/cli",
-        loginArgs: () => ["login"],
-        // Read-only sandbox, ephemeral session, no repo check, last message written to temp file
-        buildPromptArgs: (_bin, prompt, outFile) => [
-            "exec",
-            "-s",
-            "read-only",
-            "--skip-git-repo-check",
-            "--ephemeral",
-            "--color",
-            "never",
-            ...(outFile ? ["-o", outFile] : []),
-            prompt
-        ]
+        label: "ChatGPT (Disabled)",
+        subtitle: "Codex CLI disabled — read-only sandbox still allows shell/file reads",
+        binaries: [],
+        installCmd: "",
+        installUrl: "",
+        loginHint: "",
+        allowAppLoginLaunch: false,
+        buildPromptArgs: () => []
     },
     gemini: {
         id: "gemini",
-        label: "Gemini",
-        subtitle: "Gemini / Antigravity CLI · Google sign-in",
-        binaries: ["gemini", "agy"],
-        installCmd: "npm install -g @google/gemini-cli",
-        installUrl: "https://github.com/google-gemini/gemini-cli",
-        loginArgs: (bin) => (bin.startsWith("agy") ? ["login"] : []),
-        // Read-only plan mode (no edits, no shell commands)
-        buildPromptArgs: (bin, prompt) =>
-            bin.startsWith("agy")
-                ? ["--mode", "plan", "--sandbox", "--output-format", "text", "-p", prompt]
-                : ["--approval-mode", "plan", "--output-format", "text", "-p", prompt]
+        label: "Gemini (Antigravity)",
+        subtitle: "Antigravity CLI (agy) · Google sign-in",
+        binaries: ["agy"],
+        installCmd: "See Antigravity CLI docs",
+        installUrl: "https://antigravity.google",
+        loginHint: "Run `agy login` in your terminal, then click Connect.",
+        allowAppLoginLaunch: false,
+        // Prompt passed via stdin (safe for Windows .cmd with newlines/quotes); plan + sandbox read-only mode
+        buildPromptArgs: () => ["--mode", "plan", "--sandbox", "--output-format", "text", "-p", "Follow the prompt on stdin."]
     },
     claude: {
         id: "claude",
         label: "Claude",
-        subtitle: "Claude Code CLI · Claude account",
+        subtitle: "Unmodified Claude Code CLI · tool-free mode",
         binaries: ["claude"],
         installCmd: "npm install -g @anthropic-ai/claude-code",
         installUrl: "https://docs.anthropic.com/en/docs/claude-code/overview",
-        loginArgs: () => ["login"],
-        // Explicit no-tools non-interactive print mode
-        buildPromptArgs: (_bin, prompt) => ["-p", "--tools", "", "--output-format", "text", "--no-session-persistence", prompt]
+        loginHint: "Sign in to Claude Code in your own terminal (`claude auth login`), then click Connect.",
+        allowAppLoginLaunch: false,
+        // Strictly tool-free: disables built-ins, MCP servers, and user/project settings/hooks; prompt via stdin
+        buildPromptArgs: () => ["-p", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--output-format", "text", "--no-session-persistence"]
     }
 }
 
@@ -77,6 +70,7 @@ interface Env {
 }
 
 export function findCliBinary(names: string[], { env = process.env, home = os.homedir(), platform = process.platform }: Env = {}): { path: string; name: string } | null {
+    if (!names.length) return null
     const win = platform === "win32"
     const dirs = [
         ...(env.PATH || env.Path || "").split(path.delimiter),
@@ -99,7 +93,13 @@ export function findCliBinary(names: string[], { env = process.env, home = os.ho
     return null
 }
 
-function runExec(cliPath: string, args: string[], timeoutMs = 25000): Promise<{ ok: boolean; stdout: string; stderr: string }> {
+export interface ExecOpts {
+    stdin?: string
+    cwd?: string
+    timeoutMs?: number
+}
+
+function runExec(cliPath: string, args: string[], opts: ExecOpts = {}): Promise<{ ok: boolean; stdout: string; stderr: string }> {
     const cmd = cliCommand(cliPath, args)
     if (!cmd) return Promise.resolve({ ok: false, stdout: "", stderr: "Invalid CLI arguments" })
     return new Promise((resolve) => {
@@ -108,26 +108,25 @@ function runExec(cliPath: string, args: string[], timeoutMs = 25000): Promise<{ 
             cmd.args,
             {
                 shell: cmd.shell,
-                timeout: timeoutMs,
+                timeout: opts.timeoutMs ?? 25000,
                 maxBuffer: 1024 * 1024,
-                cwd: os.tmpdir(),
+                cwd: opts.cwd || os.tmpdir(),
                 windowsHide: true
             },
             (err, stdout, stderr) => {
                 resolve({ ok: !err, stdout: String(stdout || "").trim(), stderr: String(stderr || "").trim() })
             }
         )
-        child.stdin?.end()
+        if (child.stdin) {
+            if (opts.stdin) child.stdin.write(opts.stdin, "utf8")
+            child.stdin.end()
+        }
     })
 }
 
 async function checkLoggedIn(id: CliAccountId, bin: { path: string; name: string }): Promise<boolean> {
-    if (id === "chatgpt") {
-        const res = await runExec(bin.path, ["login", "status"], 6000)
-        return res.ok && /logged in/i.test(`${res.stdout}\n${res.stderr}`)
-    }
     if (id === "claude") {
-        const res = await runExec(bin.path, ["auth", "status"], 6000)
+        const res = await runExec(bin.path, ["auth", "status"], { timeoutMs: 6000 })
         if (!res.ok) return false
         try {
             return Boolean(JSON.parse(res.stdout)?.loggedIn)
@@ -135,23 +134,21 @@ async function checkLoggedIn(id: CliAccountId, bin: { path: string; name: string
             return /loggedIn["']?\s*:\s*true/i.test(res.stdout)
         }
     }
-    // gemini / agy: no non-invasive auth-status subcommand on gemini; agy has `usage`
     if (bin.name === "agy") {
-        const res = await runExec(bin.path, ["usage"], 6000)
+        const res = await runExec(bin.path, ["usage"], { timeoutMs: 6000 })
         return res.ok && !/not logged in|sign in|login required/i.test(`${res.stdout}\n${res.stderr}`)
     }
-    // gemini CLI installed; real test prompt confirms login
-    return true
+    return false
 }
 
-const AUTH_ERROR_RE = /not logged in|login|sign in|unauthorized|401|failed to refresh token|authentication|auth required|please log out/i
+const AUTH_ERROR_RE = /not logged in|unauthorized|401|failed to refresh token|authentication|auth required|please log out/i
 
 function buildCombinedPrompt(options: LLMCompletionOptions): string {
     const parts: string[] = []
     if (options.systemPrompt) parts.push(options.systemPrompt.trim())
     if (options.jsonSchema) parts.push("Return ONLY valid JSON matching the required schema, with no markdown fences or extra commentary.")
     parts.push(options.prompt.trim())
-    return parts.join("\n\n")
+    return parts.join("\n\n") + "\n"
 }
 
 function stripJsonFences(text: string): string {
@@ -187,7 +184,7 @@ export class CliAccountsManager {
     private writeConnected(list: CliAccountId[]) {
         try {
             fs.mkdirSync(this.dir, { recursive: true })
-            fs.writeFileSync(this.filePath(), JSON.stringify({ connected: [...new Set(list)] }))
+            fs.writeFileSync(this.filePath(), JSON.stringify({ connected: [...new Set(list.filter((id) => CLI_ACCOUNT_ORDER.includes(id)))] }))
         } catch {}
     }
 
@@ -206,7 +203,7 @@ export class CliAccountsManager {
                     installed,
                     loggedIn,
                     connected: installed && connectedSet.has(id),
-                    binaryName: found?.name || spec.binaries[0],
+                    binaryName: found?.name || spec.binaries[0] || "",
                     installCmd: spec.installCmd,
                     installUrl: spec.installUrl
                 }
@@ -214,68 +211,54 @@ export class CliAccountsManager {
         )
     }
 
+    // Never offers Claude.ai login or spawns headless interactive TTY logins; instructs user to sign in natively.
     launchLogin(id: CliAccountId): { ok: boolean; message: string } {
         const spec = CLI_SPECS[id]
-        const found = this.find(spec.binaries)
-        if (!found) return { ok: false, message: `${spec.label} CLI is not installed.` }
-        const args = spec.loginArgs(found.name)
-        try {
-            if (process.platform === "win32") {
-                const child = spawn("cmd.exe", ["/c", "start", "", found.path, ...args], { detached: true, stdio: "ignore", windowsHide: false })
-                child.unref()
-            } else if (process.platform === "darwin") {
-                const cmd = [found.path, ...args].map((a) => `'${a.replace(/'/g, "'\\''")}'`).join(" ")
-                const child = spawn("osascript", ["-e", `tell application "Terminal" to do script "${cmd}"`], { detached: true, stdio: "ignore" })
-                child.unref()
-            } else {
-                const child = spawn(found.path, args, { detached: true, stdio: "ignore", cwd: os.tmpdir() })
-                child.unref()
-            }
-            return { ok: true, message: `Opened ${spec.label} sign-in. Complete login, then click Connect again.` }
-        } catch (err: any) {
-            return { ok: false, message: err?.message || `Could not launch ${spec.label} login.` }
-        }
+        if (!spec || !CLI_ACCOUNT_ORDER.includes(id)) return { ok: false, message: "This CLI account is disabled." }
+        return { ok: false, message: spec.loginHint }
     }
 
     async runPrompt(id: CliAccountId, options: LLMCompletionOptions, timeoutMs = 25000): Promise<{ ok: boolean; text: string; error?: string; needsLogin?: boolean }> {
+        if (!CLI_ACCOUNT_ORDER.includes(id)) {
+            return { ok: false, text: "", error: "This CLI account is disabled for safety." }
+        }
         const spec = CLI_SPECS[id]
         const found = this.find(spec.binaries)
         if (!found) return { ok: false, text: "", error: `${spec.label} CLI is not installed.` }
 
-        const combined = buildCombinedPrompt(options)
-        let outFile: string | undefined
-        if (id === "chatgpt") {
-            outFile = path.join(os.tmpdir(), `mw-codex-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.txt`)
-        }
+        // H1: Run inside a brand-new private empty directory (0o700) so no planted hooks/settings in shared tmpdir can execute
+        const privDir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-cli-run-"))
         try {
-            const args = spec.buildPromptArgs(found.name, combined, outFile)
-            const res = await this.exec(found.path, args, timeoutMs)
-            let text = res.stdout
-            if (outFile && fs.existsSync(outFile)) {
-                const fileText = fs.readFileSync(outFile, "utf8").trim()
-                if (fileText) text = fileText
-            }
-            const errCombined = `${res.stderr}\n${res.stdout}`
-            if (!res.ok || !text || AUTH_ERROR_RE.test(res.stderr)) {
+            try {
+                fs.chmodSync(privDir, 0o700)
+            } catch {}
+            const combined = buildCombinedPrompt(options)
+            const args = spec.buildPromptArgs(found.name)
+            // H3: Always deliver prompt over stdin so Windows .cmd shims never reject newlines or quotes
+            const res = await this.exec(found.path, args, { stdin: combined, cwd: privDir, timeoutMs })
+            const text = res.stdout.trim()
+            if (!res.ok || !text) {
+                const errCombined = `${res.stderr}\n${res.stdout}`
                 const needsLogin = AUTH_ERROR_RE.test(errCombined)
                 return {
                     ok: false,
                     text: "",
                     needsLogin,
-                    error: needsLogin ? `${spec.label} is not signed in. Click Sign in and try again.` : (res.stderr || `${spec.label} did not return a response.`).slice(0, 200)
+                    error: needsLogin ? spec.loginHint : (res.stderr || `${spec.label} did not return a response.`).slice(0, 200)
                 }
             }
             return { ok: true, text: options.jsonSchema ? stripJsonFences(text) : text }
         } finally {
-            if (outFile) {
-                try {
-                    fs.rmSync(outFile, { force: true })
-                } catch {}
-            }
+            try {
+                fs.rmSync(privDir, { recursive: true, force: true })
+            } catch {}
         }
     }
 
     async connect(id: CliAccountId): Promise<{ ok: boolean; state: "connected" | "missing" | "needs_login" | "error"; message: string; installCmd?: string; installUrl?: string }> {
+        if (!CLI_ACCOUNT_ORDER.includes(id)) {
+            return { ok: false, state: "error", message: "This CLI account is disabled." }
+        }
         const spec = CLI_SPECS[id]
         const found = this.find(spec.binaries)
         if (!found) {
@@ -291,13 +274,13 @@ export class CliAccountsManager {
         const test = await this.runPrompt(id, { prompt: "Reply with exactly: OK" }, 25000)
         if (!test.ok) {
             if (test.needsLogin) {
-                return { ok: false, state: "needs_login", message: test.error || `Please sign in to ${spec.label} first.` }
+                return { ok: false, state: "needs_login", message: test.error || spec.loginHint }
             }
             return { ok: false, state: "error", message: test.error || `${spec.label} test prompt failed.` }
         }
 
         this.writeConnected([...this.readConnected(), id])
-        return { ok: true, state: "connected", message: `${spec.label} connected (read-only mode).` }
+        return { ok: true, state: "connected", message: `${spec.label} connected (tool-free read-only mode).` }
     }
 
     disconnect(id: CliAccountId): boolean {
@@ -309,7 +292,7 @@ export class CliAccountsManager {
         const connected = this.readConnected()
         for (const id of CLI_ACCOUNT_ORDER) {
             if (!connected.includes(id)) continue
-            const res = await this.runPrompt(id, options, 30000)
+            const res = await this.runPrompt(id, options, 25000)
             if (res.ok && res.text) {
                 const providerMap: Record<CliAccountId, "openai" | "google" | "anthropic"> = {
                     chatgpt: "openai",

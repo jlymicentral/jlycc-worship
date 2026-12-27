@@ -5,6 +5,7 @@ import { AudioPlayer } from "../../audio/audioPlayer"
 import { activeEdit, activePage, activePopup, activeStage, contextActive, customMessageCredits, drawSettings, focusMode, outLocked, outputCache, outputs, outputSlideCache, overlays, overlayTimers, playingAudio, playingMetronome, selected, slideTimers, topContextActive } from "../../stores"
 import { customActionActivation } from "../actions/actions"
 import { startMetronome } from "../drawer/audio/metronome"
+import { bandState, stopCueClick, stopPad } from "../drawer/audio/bandEngine"
 import { clone } from "../helpers/array"
 import { clearOverlayTimer, getAllActiveOutputIds, getAllActiveOutputs, isOutCleared, setOutput } from "../helpers/output"
 import { _show } from "../helpers/shows"
@@ -17,7 +18,8 @@ export function clearAll(button = false) {
     // reset slide cache on Escape
     outputSlideCache.set({})
 
-    const audioCleared = !Object.keys(get(playingAudio)).length && !get(playingMetronome)
+    const bandActive = get(bandState).padPlaying || get(bandState).cueClickRunning
+    const audioCleared = !Object.keys(get(playingAudio)).length && !get(playingMetronome) && !bandActive
     const allCleared = isOutCleared(null) && audioCleared
     if (allCleared) return
 
@@ -30,6 +32,8 @@ export function clearAll(button = false) {
     clearSlide(!keepLastSlide)
     clearOverlays()
     clearAudio("", { clearPlaylist: true, commonClear: true })
+    stopCueClick()
+    stopPad()
     clearTimers()
 }
 

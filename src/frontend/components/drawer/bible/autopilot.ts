@@ -116,9 +116,8 @@ export function isAutopilotPaused(now = Date.now()) {
     return now < get(autopilotPausedUntil)
 }
 
-// a real person touched the app: autopilot waits 30 s
+// a real person touched the app: autopilot waits 30 s (does NOT forget a held verse's return slide)
 export function pauseForManualAction(now = Date.now()) {
-    cancelHeldReturn()
     if (get(autopilotMode) === "off") return
     autopilotPausedUntil.set(now + MANUAL_PAUSE_MS)
     autopilotSuggestion.set(null)
@@ -274,8 +273,8 @@ function goBack(slide: NonNullable<OutSlide>, shown: string) {
         addLog({ kind: "return", label: "Back to the slide", status: "done" })
     })
 }
-// a fail-safe, Logo or Black screen is the operator stepping in
-for (const blocker of [failSafeActive, logoActive, blackoutActive]) blocker.subscribe((on) => on && cancelHeldReturn())
+// M3: fail-safe, Logo or Black block returnToPreacherSlide() while active, but do NOT forget the held preacher slide
+// (if the operator toggles Black/fail-safe on and off, Back to slide [Space] still works)
 
 async function handle(e: LiveEvent, dryRun = false) {
     const label = labelOf(e)

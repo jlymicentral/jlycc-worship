@@ -64,11 +64,6 @@
         }
     }
 
-    async function launchLogin(id: CliAccountId) {
-        const res = await requestMain(Main.AI_ACCOUNT_LOGIN, { id })
-        accountMsg = { ...accountMsg, [id]: res?.message || "Opened vendor sign-in." }
-    }
-
     async function disconnectAccount(id: CliAccountId) {
         await requestMain(Main.AI_ACCOUNT_DISCONNECT, { id })
         accountMsg = { ...accountMsg, [id]: "Disconnected." }
@@ -181,13 +176,13 @@
                         {busyAccount[acc.id] ? "Testing..." : "Connect"}
                     </button>
                 {/if}
-                {#if acc.installed && (!acc.loggedIn || accountState[acc.id] === "needs_login")}
-                    <button type="button" class="btn secondary" on:click={() => launchLogin(acc.id)}>Sign in</button>
-                {/if}
                 {#if !acc.installed || accountState[acc.id] === "missing"}
                     <button type="button" class="btn link" on:click={() => openUrl(acc.installUrl)}>Official installer</button>
                 {/if}
             </div>
+            {#if acc.installed && (!acc.loggedIn || accountState[acc.id] === "needs_login")}
+                <p class="hint">Sign in natively in your terminal ({acc.id === "claude" ? "claude auth login" : "agy login"}), then click <strong>Connect</strong>.</p>
+            {/if}
             {#if !acc.installed || accountState[acc.id] === "missing"}
                 <p class="hint">Install in terminal: <code>{acc.installCmd}</code> — then click <strong>Connect</strong>.</p>
             {/if}

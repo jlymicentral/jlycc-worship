@@ -495,10 +495,20 @@ describe("return to the sermon slide after the verse", () => {
 
     it.each([
         ["a click or key", () => pauseForManualAction()],
+        ["fail-safe toggled on and off", () => (failSafeActive.set(true), failSafeActive.set(false))],
+        ["Black toggled on and off", () => (blackoutActive.set(true), blackoutActive.set(false))]
+    ])("M3: %s keeps the held verse return slide intact", async (_name, act) => {
+        await speak("turn to John 3:16")
+        act()
+        expect(get(heldVerseReturn)).toEqual({ label: "Points" })
+        expect(returnToPreacherSlide()).toBe(true)
+        await wait(0)
+        expect(shown).toEqual(["John 3:16", "points#2"])
+    })
+
+    it.each([
         ["a slide changed from a phone or the API", () => put({ id: "points", layout: "l1", index: 3 })],
         ["another verse picked by hand", () => put({ id: "temp", scripture: { id: "kjv", reference: { book: 1, chapters: [1], verses: [[1]] } } })],
-        ["fail-safe", () => (failSafeActive.set(true), failSafeActive.set(false))],
-        ["Black", () => (blackoutActive.set(true), blackoutActive.set(false))],
         ["autopilot off", () => killAutopilot()]
     ])("%s cancels the return", async (_name, act) => {
         await speak("turn to John 3:16")

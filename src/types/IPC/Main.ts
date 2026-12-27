@@ -397,7 +397,7 @@ export interface MainSendPayloads {
     [Main.PRESENTER_STOP]: undefined
     [Main.PRESENTER_CREATE_LINK]: { label?: string; expiresInHours?: number } | undefined
     [Main.PRESENTER_REVOKE_LINK]: { id: string }
-    [Main.PRESENTER_UPDATE_LIVE]: { title?: string; currentSlide?: string; nextSlide?: string; itemText?: string; slideIndex?: number; totalSlides?: number }
+    [Main.PRESENTER_UPDATE_LIVE]: { title?: string; currentSlide?: string; nextSlide?: string; itemText?: string; songKey?: string; slideIndex?: number; totalSlides?: number }
 }
 
 export interface MainReturnPayloads {

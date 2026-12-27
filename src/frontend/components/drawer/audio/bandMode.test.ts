@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
-import { chordToNashville, formatMusicianText, transposeKeyName } from "../../../utils/bandNashville"
-import { isValidSecondCueOutput, keyFrequency, PAD_KEYS, playSectionCue, startCueClick } from "./bandEngine"
+import { get } from "svelte/store"
+import { chordToNashville, extractSongKey, formatMusicianText, formatSlideWithChords, transposeKeyName } from "../../../utils/bandNashville"
+import { bandState, filterSecondCueOutputs, getBlockedProgramDeviceIds, handleCueDeviceDisconnected, isValidSecondCueOutput, keyFrequency, PAD_KEYS, playSectionCue, startCueClick } from "./bandEngine"
 
 describe("Band Mode: musician chords / lyrics / Nashville / capo", () => {
     const sample = "[G]Amazing [C]grace how [G/B]sweet the [D]sound [Em7]that saved"
@@ -64,5 +65,50 @@ describe("Band Mode: isolated second-output click/cues and pad frequencies", () 
             expect(freqs[i]).toBeGreaterThan(freqs[i - 1])
         }
         expect(keyFrequency("Gb")).toBe(keyFrequency("F#"))
+    })
+
+    it("110-H1: blocks the real device behind default (shared groupId) and any routed program output", () => {
+        const devices = [
+            { kind: "audiooutput", deviceId: "default", groupId: "grp-pa", label: "Default" },
+            { kind: "audiooutput", deviceId: "pa-real-id", groupId: "grp-pa", label: "PA Speakers" },
+            { kind: "audiooutput", deviceId: "stream-bus", groupId: "grp-stream", label: "Stream Bus" },
+            { kind: "audiooutput", deviceId: "usb-iem", groupId: "grp-iem", label: "USB IEM" }
+        ]
+        const blocked = getBlockedProgramDeviceIds(devices, ["stream-bus"])
+        expect(isValidSecondCueOutput("pa-real-id", blocked)).toBe(false)
+        expect(isValidSecondCueOutput("stream-bus", blocked)).toBe(false)
+        expect(isValidSecondCueOutput("usb-iem", blocked)).toBe(true)
+        expect(filterSecondCueOutputs(devices, ["stream-bus"])).toEqual([{ deviceId: "usb-iem", label: "USB IEM" }])
+    })
+
+    it("110-C1: unplug/disconnect immediately stops click, clears device selection, and sets warning", async () => {
+        bandState.update((s) => ({ ...s, cueDeviceId: "usb-iem", cueClickRunning: true, cueBeat: 2, cueError: "" }))
+        await handleCueDeviceDisconnected("Second audio output was unplugged")
+        const st = get(bandState)
+        expect(st.cueClickRunning).toBe(false)
+        expect(st.cueDeviceId).toBe("")
+        expect(st.cueBeat).toBe(0)
+        expect(st.cueError).toContain("unplugged")
+    })
+
+    it("110-H2: interleaves line.chords inline as [Chord] and extracts songKey for musician Nashville/transpose", () => {
+        const slide = {
+            items: [
+                {
+                    lines: [
+                        {
+                            text: [{ value: "Amazing grace how sweet" }],
+                            chords: [
+                                { pos: 0, key: "G" },
+                                { pos: 8, key: "C" }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+        expect(formatSlideWithChords(slide)).toBe("[G]Amazing [C]grace how sweet")
+        expect(extractSongKey({ meta: { key: "G" } })).toBe("G")
+        expect(extractSongKey({ quickAccess: { metadata: { key: "Bb" } } })).toBe("Bb")
     })
 })
