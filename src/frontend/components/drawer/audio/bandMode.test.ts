@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { get } from "svelte/store"
 import { chordToNashville, extractSongKey, formatMusicianText, formatSlideWithChords, transposeKeyName } from "../../../utils/bandNashville"
-import { bandState, filterSecondCueOutputs, getBlockedProgramDeviceIds, handleCueDeviceDisconnected, isValidSecondCueOutput, keyFrequency, PAD_KEYS, playSectionCue, startCueClick } from "./bandEngine"
+import { bandState, filterSecondCueOutputs, getBlockedProgramDeviceIds, handleCueDeviceDisconnected, isValidSecondCueOutput, keyFrequency, PAD_KEYS, playSectionCue, setCueOutputDevice, startCueClick } from "./bandEngine"
 
 describe("Band Mode: musician chords / lyrics / Nashville / capo", () => {
     const sample = "[G]Amazing [C]grace how [G/B]sweet the [D]sound [Em7]that saved"
@@ -89,6 +89,89 @@ describe("Band Mode: isolated second-output click/cues and pad frequencies", () 
         expect(st.cueDeviceId).toBe("")
         expect(st.cueBeat).toBe(0)
         expect(st.cueError).toContain("unplugged")
+    })
+
+    it("110-C1: unplugging second output fires devicechange -> stops click, closes cue AudioContext, clears device, never auto-resumes", async () => {
+        const listeners: Record<string, Array<() => void>> = {}
+        let pluggedIn = true
+        const closedSpy = vi.fn(async () => {})
+        const setSinkIdSpy = vi.fn(async () => {})
+
+        class FakeAudioContext {
+            state = "running"
+            currentTime = 0
+            sinkId = "usb-iem"
+            destination = {}
+            setSinkId = setSinkIdSpy
+            close = closedSpy
+            resume = vi.fn(async () => {})
+            addEventListener = vi.fn()
+            createOscillator() {
+                return {
+                    type: "triangle",
+                    frequency: { setValueAtTime: vi.fn() },
+                    connect: vi.fn(),
+                    start: vi.fn(),
+                    stop: vi.fn()
+                }
+            }
+            createGain() {
+                return {
+                    gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+                    connect: vi.fn()
+                }
+            }
+        }
+
+        const fakeDevices = () =>
+            pluggedIn
+                ? [
+                      { kind: "audiooutput", deviceId: "default", groupId: "grp-pa", label: "Default" },
+                      { kind: "audiooutput", deviceId: "pa-real-id", groupId: "grp-pa", label: "PA" },
+                      { kind: "audiooutput", deviceId: "usb-iem", groupId: "grp-iem", label: "USB IEM" }
+                  ]
+                : [
+                      { kind: "audiooutput", deviceId: "default", groupId: "grp-pa", label: "Default" },
+                      { kind: "audiooutput", deviceId: "pa-real-id", groupId: "grp-pa", label: "PA" }
+                  ]
+
+        vi.stubGlobal("window", { AudioContext: FakeAudioContext })
+        vi.stubGlobal("navigator", {
+            mediaDevices: {
+                enumerateDevices: vi.fn(async () => fakeDevices()),
+                addEventListener: vi.fn((ev: string, fn: () => void) => {
+                    listeners[ev] = listeners[ev] || []
+                    listeners[ev].push(fn)
+                })
+            }
+        })
+
+        try {
+            await setCueOutputDevice("usb-iem")
+            expect(await startCueClick(120, 4)).toBe(true)
+            expect(setSinkIdSpy).toHaveBeenCalledWith("usb-iem")
+            expect(get(bandState).cueClickRunning).toBe(true)
+
+            // Simulate unplugging usb-iem
+            pluggedIn = false
+            for (const fn of listeners.devicechange || []) fn()
+            await new Promise((r) => setTimeout(r, 20))
+
+            const afterUnplug = get(bandState)
+            expect(afterUnplug.cueClickRunning).toBe(false)
+            expect(afterUnplug.cueDeviceId).toBe("")
+            expect(afterUnplug.cueError).toContain("unplugged")
+            expect(closedSpy).toHaveBeenCalled()
+
+            // Re-plugging usb-iem must NEVER auto-resume click
+            pluggedIn = true
+            for (const fn of listeners.devicechange || []) fn()
+            await new Promise((r) => setTimeout(r, 20))
+            expect(get(bandState).cueClickRunning).toBe(false)
+            expect(get(bandState).cueDeviceId).toBe("")
+        } finally {
+            vi.unstubAllGlobals()
+        }
     })
 
     it("110-H2: interleaves line.chords inline as [Chord] and extracts songKey for musician Nashville/transpose", () => {
