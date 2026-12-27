@@ -3,7 +3,7 @@ import path from "path"
 import { describe, expect, it } from "vitest"
 import { drawerTabs } from "../values/tabs"
 import { ACTIONS, type ActionId } from "./keymap"
-import { drawerTabKey, keyLabel, keyTip } from "./keytips"
+import { drawerTabKey, formatShortcut, keyLabel, keyTip, pageTabKey } from "./keytips"
 
 const read = (file: string) => fs.readFileSync(path.join("src/frontend", file), "utf8")
 const shortcuts = read("utils/shortcuts.ts")
@@ -26,24 +26,41 @@ describe("keys shown in tooltips", () => {
         }
     })
 
-    it("writes Ctrl as a caret and leaves other keys alone", () => {
-        expect(["Ctrl+C", "F6", "Esc"].map((k) => keyLabel(k))).toEqual(["^C", "F6", "Esc"])
-        expect(keyLabel("Ctrl+C", true)).toBe("Cmd + C")
+    it("formats Ctrl/Alt/Shift/Win text on Windows/Linux and mac symbols only on macOS", () => {
+        expect(["Ctrl+O", "Ctrl+Shift+Z", "Alt+F4", "Win+S", "F6", "esc"].map((k) => keyLabel(k, false))).toEqual(["Ctrl+O", "Ctrl+Shift+Z", "Alt+F4", "Win+S", "F6", "Esc"])
+        expect(formatShortcut("Ctrl+O", "win32")).toBe("Ctrl+O")
+        expect(formatShortcut("Ctrl+O", "linux")).toBe("Ctrl+O")
+        expect(formatShortcut("Ctrl+O", "darwin")).toBe("⌘O")
+        expect(formatShortcut("Ctrl+Shift+Z", "darwin")).toBe("⌘⇧Z")
+        expect(formatShortcut("Alt+F4", "darwin")).toBe("⌥F4")
+        expect(keyLabel("F6", true)).toBe("F6")
     })
 
-    it("library tabs follow the Ctrl+number handler", () => {
+    it("library tabs and page tabs follow their real handlers", () => {
         expect(shortcuts).toContain("drawerMenus[Number(e.key) - 1]")
         Object.keys(drawerTabs).forEach((id, i) => expect(drawerTabKey(id)).toBe(`Ctrl+${i + 1}`))
         expect(drawerTabKey("songs")).toBeUndefined()
         expect(keyTip("Media", drawerTabKey("media"))).toBe("Media [Ctrl+2]")
         expect(keyTip("Songs")).toBe("Songs")
+        expect(pageTabKey("show", false)).toBe("1")
+        expect(pageTabKey("edit", false)).toBe("2")
+        expect(pageTabKey("stage", false)).toBe("3")
+        expect(pageTabKey("draw", false)).toBe("4")
+        expect(pageTabKey("settings", false)).toBe("5")
+        expect(pageTabKey("show", true)).toBeUndefined()
+    })
+
+    it("Drawer has no duplicate bottom tab row", () => {
+        const drawer = read("components/drawer/Drawer.svelte")
+        expect(drawer).not.toContain("ew-tabs")
+        expect(drawer).not.toContain('class="ew-tab"')
     })
 
     // keys written straight into a title must be bound, and at most two keys
     it("no component or menu names a key the app does not handle", () => {
         const files = fs.readdirSync("src/frontend", { recursive: true }).map(String).filter((f) => f.endsWith(".svelte") || f.endsWith("contextMenus.ts"))
         const shown = files.flatMap((f) => [...read(f).matchAll(/\[((?:Ctrl\+(?:Arrow Left|Arrow Right|Enter|\\\\|.)|F\d|Esc|esc|Enter|Space|Arrow Left|Arrow Right|Alt|Shift)[^\]"{}$]*)\]/g)].map((m) => `${m[1].replace("\\\\", "\\").split(" = ")[0]} (${f})`))
-        const fixed = ["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "Space", "Arrow Left", "Arrow Right", "esc", "Esc", "Enter", "Ctrl+Enter", "Ctrl+Arrow Left", "Ctrl+Arrow Right", "Ctrl+B", "Ctrl+F", "Ctrl+I", "Ctrl+U", "Ctrl+R"]
+        const fixed = ["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "Space", "Arrow Left", "Arrow Right", "esc", "Esc", "Enter", "Ctrl+Enter", "Ctrl+Arrow Left", "Ctrl+Arrow Right", "Ctrl+B", "Ctrl+F", "Ctrl+I", "Ctrl+U", "Ctrl+R", "Ctrl+Y", "Ctrl+Z"]
         const known = new RegExp(`^(${[...fixed, ...Object.values(ACTIONS).map((a) => a.def)].filter(Boolean).map(escape).join("|")}) \\(`)
         expect(shown.length).toBeGreaterThan(20)
         expect(shown.filter((s) => !known.test(s))).toEqual([])

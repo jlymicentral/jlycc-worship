@@ -1,5 +1,6 @@
 <script lang="ts">
     import { currentKey, readKeymap, type Keymap } from "../../utils/keymap"
+    import { keyLabel } from "../../utils/keytips"
     import { AudioPlayer } from "../../audio/audioPlayer"
     import { cameraManager } from "../../media/cameraManager"
     import { getLinkedItemStatus } from "../edit/scripts/itemHelpers"
@@ -553,10 +554,7 @@
     function getShortcuts(shortcuts: string[] | undefined, map: Keymap) {
         if (!shortcuts?.length) return ""
 
-        let s = currentKey(shortcuts[0], map)
-        if ($os.platform === "darwin") s = s.replaceAll("Ctrl", "Cmd").replaceAll("Alt", "Option")
-
-        return s
+        return keyLabel(currentKey(shortcuts[0], map), $os.platform === "darwin")
     }
 
     $: customStyle = id === "uppercase" ? "text-transform: uppercase;" : id === "lowercase" ? "text-transform: lowercase;" : ""

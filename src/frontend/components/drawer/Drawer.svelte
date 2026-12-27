@@ -235,8 +235,16 @@
     $: if ($activeShow?.type === undefined || $activeShow?.type === "show") previousShow.set(JSON.stringify($activeShow))
 
     let moreOpen = false
+    function ensureDrawerOpen() {
+        if ($drawer.height <= minHeight) {
+            drawer.set({ height: storeHeight === null || storeHeight < DEFAULT_DRAWER_HEIGHT ? DEFAULT_DRAWER_HEIGHT : storeHeight, stored: null })
+            if ($activePage === "edit") drawerOpenedInEdit.set(true)
+        }
+    }
+
     function openEwTab(tab: (typeof ewPrimaryTabs)[number]) {
         moreOpen = false
+        ensureDrawerOpen()
         const newId = tab.drawerTab as DrawerTabIds
         activeTab = newId
         setTimeout(() => {
@@ -251,12 +259,18 @@
 
     function openMoreTab(id: DrawerTabIds) {
         moreOpen = false
+        ensureDrawerOpen()
         activeTab = id
         setTimeout(() => {
             activeDrawerTab.set(id)
             setTimeout(() => (document.activeElement as any)?.blur(), 10)
         }, 10)
     }
+
+    $: activeDrawerLabel =
+        ewPrimaryTabs.find((t) => t.id === activePrimaryId)?.label ||
+        ewMoreTabs.find((t) => t.id === activeTab)?.label ||
+        activeTab
 
     $: activeSubTab = $drawerTabsData?.shows?.activeSubTab
     $: activePrimaryId =
@@ -320,7 +334,7 @@
 
 <!-- <Resizeable id="drawer" side="bottom" minWidth={50}> -->
 <section class="drawer" style="height: {height}px">
-    {#if $activePage !== "show"}
+    {#if $activePage !== "show" || height <= minHeight}
     <div
         class="top context #drawer_top"
         on:mousedown={mousedown}
@@ -329,35 +343,29 @@
             // does not work and prevents search input keys
         }}
     >
-        <span class="tabs ew-tabs">
-            {#each ewPrimaryTabs as tab}
-                <button
-                    type="button"
-                    id={tab.id}
-                    data-title={tab.subTab ? "" : keyTip(tab.label, drawerTabKey(tab.drawerTab))}
-                    class="ew-tab"
-                    class:active={activePrimaryId === tab.id}
-                    on:click={() => openEwTab(tab)}
-                    on:dblclick={closeDrawer}
-                >
-                    {tab.label}
-                </button>
-            {/each}
+        <span class="drawer-handle" data-title="Toggle library drawer for dragging to slides [Ctrl+D]" on:dblclick={closeDrawer}>
+            {height <= minHeight ? "▸" : "▾"} Library · {activeDrawerLabel}
         </span>
 
         <div class="ew-tab-actions">
-            <button type="button" class="ew-tab-icon" title="Add new item" on:click={quickAddActive}>
+            <button type="button" class="ew-tab-icon" data-title="Add new item" on:click={quickAddActive}>
                 <Icon id="add" size={1.0} white />
             </button>
             <div class="ew-more-wrap">
-                <button type="button" class="ew-tab-more" class:active={moreOpen} title="More library tools (Audio, Overlays, Calendar, Functions)" on:click={(e) => {
-                    moreBelow = e.currentTarget.getBoundingClientRect().top < ewMoreTabs.length * 30 + 20
+                <button type="button" class="ew-tab-more" class:active={moreOpen} data-title="Switch library drawer" on:click={(e) => {
+                    moreBelow = e.currentTarget.getBoundingClientRect().top < (ewPrimaryTabs.length + ewMoreTabs.length) * 30 + 20
                     moreOpen = !moreOpen
                 }}>
                     More ▾
                 </button>
                 {#if moreOpen}
                     <div class="ew-more-menu" class:below={moreBelow} role="menu">
+                        {#each ewPrimaryTabs as tab}
+                            <button type="button" role="menuitem" data-title={tab.subTab ? tab.label : keyTip(tab.label, drawerTabKey(tab.drawerTab))} class:active={activePrimaryId === tab.id} on:click={() => openEwTab(tab)}>
+                                <span>{tab.label}</span>
+                            </button>
+                        {/each}
+                        <div class="ew-more-sep" />
                         {#each ewMoreTabs as mt}
                             <button type="button" role="menuitem" data-title={keyTip(mt.label, drawerTabKey(mt.id))} class:active={activeTab === mt.id} on:click={() => openMoreTab(mt.id)}>
                                 <Icon id={mt.icon} size={0.9} white />
@@ -376,23 +384,23 @@
             <div class="ew-left-pane">
                 <div class="ew-search-box">
                     <Icon id="search" size={0.85} white />
-                    <input bind:this={searchElem} class="ew-search-input search edit drawer_search" type="text" placeholder="Search" bind:value={searchValue} on:input={search} on:keydown={searchKeydown} use:selectTextOnFocus />
+                    <input bind:this={searchElem} class="ew-search-input search edit drawer_search" type="text" placeholder="Search" data-title="Search library [Ctrl+F]" bind:value={searchValue} on:input={search} on:keydown={searchKeydown} use:selectTextOnFocus />
                     {#if searchValue.length}
-                        <button type="button" class="ew-search-clear" title="Clear search" on:click={() => { searchValue = ""; searchElem?.focus() }}>×</button>
+                        <button type="button" class="ew-search-clear" data-title="Clear search [Esc]" on:click={() => { searchValue = ""; searchElem?.focus() }}>×</button>
                     {/if}
                     {#if $activePage === "show"}
-                        <button type="button" class="ew-tab-icon" title="Add new item" on:click={quickAddActive}>
+                        <button type="button" class="ew-tab-icon" data-title="Add new item" on:click={quickAddActive}>
                             <Icon id="add" size={0.9} white />
                         </button>
                         <div class="ew-more-wrap">
-                            <button type="button" class="ew-tab-more" class:active={moreOpen} title="More library tools" on:click={(e) => {
+                            <button type="button" class="ew-tab-more" class:active={moreOpen} data-title="More library tools" on:click={(e) => {
                                 moreBelow = true
                                 moreOpen = !moreOpen
                             }}>⋯</button>
                             {#if moreOpen}
                                 <div class="ew-more-menu below" role="menu">
                                     {#each ewMoreTabs as mt}
-                                        <button type="button" role="menuitem" class:active={activeTab === mt.id} on:click={() => openMoreTab(mt.id)}>
+                                        <button type="button" role="menuitem" data-title={keyTip(mt.label, drawerTabKey(mt.id))} class:active={activeTab === mt.id} on:click={() => openMoreTab(mt.id)}>
                                             <Icon id={mt.icon} size={0.9} white />
                                             <span>{mt.label}</span>
                                         </button>
@@ -453,32 +461,23 @@
         cursor: ns-resize;
     }
 
-    .top .tabs.ew-tabs {
-        display: flex;
-        align-items: stretch;
-        overflow-x: auto;
-        overflow-y: hidden;
-        padding-left: 2px;
-    }
-    .ew-tab {
-        padding: 0 14px;
-        height: 100%;
-        border: none;
-        border-bottom: 2px solid transparent;
-        background: transparent;
-        color: var(--text-muted);
-        font: inherit;
+    .drawer-handle {
+        display: inline-flex;
+        align-items: center;
+        padding: 0 12px;
         font-size: 12px;
-        font-weight: bold;
+        font-weight: 600;
+        color: var(--text-muted);
         cursor: pointer;
-        white-space: nowrap;
+        user-select: none;
     }
-    .ew-tab:hover {
+    .drawer-handle:hover {
         color: var(--text);
     }
-    .ew-tab.active {
-        color: var(--text);
-        border-bottom-color: var(--secondary);
+    .ew-more-sep {
+        height: 1px;
+        background: var(--line);
+        margin: 3px 4px;
     }
 
     .ew-tab-actions {

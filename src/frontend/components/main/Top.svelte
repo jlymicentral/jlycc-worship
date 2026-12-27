@@ -6,7 +6,8 @@
     import { openMenuFor, rememberMenuTarget } from "../../utils/buttonMenu"
     import { slide } from "svelte/transition"
     import { hasAlertsUpdate } from "../../../electron/updateLogic"
-    import { activeEdit, activePage, activePopup, activeProfile, activeProject, activeShow, cloudUsers, dictionary, disabledServers, outLocked, outputDisplay, outputs, profiles, projects, projectView, saved, settingsTab } from "../../stores"
+    import { activeEdit, activePage, activePopup, activeProfile, activeProject, activeShow, cloudUsers, dictionary, disabledServers, outLocked, outputDisplay, outputs, profiles, projects, projectView, saved, settingsTab, special } from "../../stores"
+    import { keyTip, pageTabKey } from "../../utils/keytips"
     import { listenUpdateStatus, updateStatus } from "../../utils/updateStatus"
     import { getCloudUsers } from "../../utils/cloudSync"
     import { translateText } from "../../utils/language"
@@ -214,13 +215,13 @@
         <LineIcon id={$outLocked ? "lock" : "unlock"} />
     </button>
     <HelpGuide showButton={!isWindows} />
-    <button type="button" class="tb-btn icon-only" data-title="Settings" disabled={settingsDisabled} on:click={openSettings}>
+    <button type="button" class="tb-btn icon-only" data-title={keyTip("Settings", pageTabKey("settings", !!$special.numberKeys))} disabled={settingsDisabled} on:click={openSettings}>
         <LineIcon id="settings" />
     </button>
-    <button type="button" class="tb-btn icon-only" data-title="Undo" on:click={() => undo()}>
+    <button type="button" class="tb-btn icon-only" data-title="Undo [Ctrl+Z]" on:click={() => undo()}>
         <LineIcon id="undo" />
     </button>
-    <button type="button" class="tb-btn icon-only" data-title="Redo" on:click={() => redo()}>
+    <button type="button" class="tb-btn icon-only" data-title="Redo [Ctrl+Y]" on:click={() => redo()}>
         <LineIcon id="redo" />
     </button>
     {#if !isWindows}

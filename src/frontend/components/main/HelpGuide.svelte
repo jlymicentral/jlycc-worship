@@ -51,7 +51,7 @@
         <section bind:this={dialog} role="dialog" aria-modal="true" aria-label="Help">
             <header>
                 <b>How to use My Worship</b>
-                <button type="button" aria-label="Close help" on:click={close}>×</button>
+                <button type="button" aria-label="Close help" data-title="Close help [Esc]" on:click={close}>×</button>
             </header>
             <input bind:this={input} type="search" placeholder="Search help" aria-label="Search help" bind:value={query} />
             <div class="list">

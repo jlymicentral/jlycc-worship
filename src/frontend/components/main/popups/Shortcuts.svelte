@@ -1,101 +1,79 @@
 <script>
     import { os, special } from "../../../stores"
     import { currentKey, readKeymap } from "../../../utils/keymap"
+    import { keyLabel } from "../../../utils/keytips"
     import { translateText } from "../../../utils/language"
     import HRule from "../../input/HRule.svelte"
 
-    const ctrl = $os.platform === "darwin" ? "cmd" : "ctrl"
-
     const shortcuts = {
-        "actions.selectAll": `${ctrl} + a`,
-        "edit._title_bold": `${ctrl} + b`,
-        "actions.copy": `${ctrl} + c`,
-        "actions.duplicate": `${ctrl} + d`,
-        "actions.toggle_drawer": `${ctrl} + d`,
-        "actions.export": `${ctrl} + e`,
-        "main.search": `${ctrl} + f`,
-        "actions.find_replace": `${ctrl} + f`, // only in editor
-        "main.quick_search": `${ctrl} + g`,
-        "popup.history": `${ctrl} + h`,
-        "edit._title_italic": `${ctrl} + i`,
-        "actions.import": `${ctrl} + i`,
-        // "": `${ctrl} + j`,
-        // "": `${ctrl} + k`,
-        "preview._lock": `${ctrl} + l`,
-        "actions.mute": `${ctrl} + m`,
-        "new.create": `${ctrl} + n`,
-        "actions.toggle_output_windows": `${ctrl} + o`,
-        // "new.project": `${ctrl} + p`,
-        // "this_is_default_mac_close!": `${ctrl} + q`,
-        "preview._update": `${ctrl} + r`,
-        "actions.save": `${ctrl} + s`,
-        "actions.toggle_panels": `${ctrl} + t`,
-        "edit._title_underline": `${ctrl} + u`,
-        "actions.paste": `${ctrl} + v`,
-        // "": `${ctrl} + w`, // closing something
-        "actions.cut": `${ctrl} + x`,
-        "actions.redo": `${ctrl} + y`, // or Ctrl+Shift+Z
-        "actions.undo": `${ctrl} + z`,
-        "popup.shortcuts": `${ctrl} + /`,
+        "actions.selectAll": "Ctrl+A",
+        "edit._title_bold": "Ctrl+B",
+        "actions.copy": "Ctrl+C",
+        "actions.duplicate": "Ctrl+D",
+        "actions.toggle_drawer": "Ctrl+D",
+        "actions.export": "Ctrl+E",
+        "main.search": "Ctrl+F",
+        "actions.find_replace": "Ctrl+F", // only in editor
+        "main.quick_search": "Ctrl+G",
+        "popup.history": "Ctrl+H",
+        "edit._title_italic": "Ctrl+I",
+        "actions.import": "Ctrl+I",
+        "preview._lock": "Ctrl+L",
+        "actions.mute": "Ctrl+M",
+        "new.create": "Ctrl+N",
+        "actions.toggle_output_windows": "Ctrl+O",
+        "preview._update": "Ctrl+R",
+        "actions.save": "Ctrl+S",
+        "actions.toggle_panels": "Ctrl+T",
+        "edit._title_underline": "Ctrl+U",
+        "actions.paste": "Ctrl+V",
+        "actions.cut": "Ctrl+X",
+        "actions.redo": "Ctrl+Y", // or Ctrl+Shift+Z
+        "actions.undo": "Ctrl+Z",
+        "popup.shortcuts": "Ctrl+/",
 
         shift: "SEPARATOR",
 
-        "actions.focus_mode": `${ctrl} + \``,
-        // "new.show": `${ctrl} + shift + n`, // normally Ctrl+n
-        "show.change_view": `${ctrl} + ,`,
+        "actions.focus_mode": "Ctrl+`",
+        "show.change_view": "Ctrl+,",
 
-        "Show Import from Clipboard": `${ctrl} + ]`,
+        "Show Import from Clipboard": "Ctrl+]",
 
-        "actions.cut_in_half": `${ctrl} + \\`,
-        // "actions.delete": "del / backspace",
+        "actions.cut_in_half": "Ctrl+\\",
 
         clear: "SEPARATOR",
 
-        "actions.remove_selection": "esc",
-        "clear.all": "esc",
-        // "clear.all": ".",
-        "clear.background": "f1",
-        "actions.rename": "f2",
-        "clear.slide": "f2",
-        "clear.overlays": "f3",
-        "clear.audio": "f4",
-        // "preview._next_slide": "f5",
-        // "preview._next_slide": "Arrow Right",
-
-        // "clear.nextTimer": "f5",
-        // "from start": "f5",
-        // MAC: cmd + shift + f
-        // "main.quick_search": "f8",
+        "actions.remove_selection": "Esc",
+        "clear.all": "Esc",
+        "clear.background": "F1",
+        "actions.rename": "F2",
+        "clear.slide": "F2",
+        "clear.overlays": "F3",
+        "clear.audio": "F4",
         // F11 does not mean fullscreen on macOS (shortcuts.ts)
-        ...($os.platform === "darwin" ? {} : { "actions.fullscreen": "f11" }),
-
-        // presenterKeys: "SEPARATOR",
+        ...($os.platform === "darwin" ? {} : { "actions.fullscreen": "F11" }),
 
         num: "SEPARATOR",
 
         // arrow keys, space, tabs, enter, ...
-        "actions.change_tab": "num",
-        "actions.change_drawer_tab": `${ctrl} + num`,
+        "actions.change_tab": "1-5",
+        "actions.change_drawer_tab": "Ctrl+1-8",
         "actions.change_slide": "← / →",
-        // "preview._next_slide": "→ / PgDn", // space / f5
-        // "preview._previous_slide": "← / PgUp",
         "actions.change_project_item": "↑ / ↓",
-        "actions.change_drawer_item": `${ctrl} + ← / →`,
-        "actions.change_drawer_category": `${ctrl} + ↑ / ↓`,
+        "actions.change_drawer_item": "Ctrl+← / →",
+        "actions.change_drawer_category": "Ctrl+↑ / ↓",
 
         "tabs.search_tip": "SEPARATOR",
 
-        "context.addToProject": `Enter`,
-        "media.play": `${ctrl} + Enter`
+        "context.addToProject": "Enter",
+        "media.play": "Ctrl+Enter"
     }
 
     // rows that follow the user's keys (text formatting keys are fixed)
     $: map = readKeymap($special.keymap)
     function bound(id, shortcut) {
-        if (id.startsWith("edit._title")) return shortcut
-        const combo = shortcut.replace(`${ctrl} + `, "Ctrl+").replace(/.$/, (c) => c.toUpperCase())
-        const now = currentKey(combo, map)
-        return now === combo ? shortcut : now.replace("Ctrl+", `${ctrl} + `)
+        const resolved = id.startsWith("edit._title") ? shortcut : currentKey(shortcut, map)
+        return keyLabel(resolved, $os.platform === "darwin")
     }
 </script>
 
@@ -137,7 +115,6 @@
 
         font-size: 0.9em;
         text-align: center;
-        text-transform: uppercase;
 
         padding: 4px 10px;
         min-width: 160px;

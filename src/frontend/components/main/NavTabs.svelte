@@ -1,6 +1,8 @@
 <script lang="ts">
     import { activePage, activePopup, activeProject, mainView, os, projects, projectView, quickSearchActive, showRecentlyUsedProjects, special } from "../../stores"
     import { activeNavTab, openDrawerView, openNavTab, type NavTab } from "../../utils/nav"
+    import { ACTIONS } from "../../utils/keymap"
+    import { drawerTabKey, keyTip, pageTabKey } from "../../utils/keytips"
     import { menuTarget, openMenuFor } from "../../utils/buttonMenu"
     import { newToast } from "../../utils/common"
     import { history } from "../helpers/history"
@@ -13,6 +15,12 @@
         { id: "media", label: "Media" },
         { id: "stage", label: "Stage layouts" }
     ]
+
+    function tabTip(id: Exclude<NavTab, "more_drawer">, label: string, numberKeysForSlides: boolean): string {
+        if (id === "show" || id === "stage") return keyTip(label, pageTabKey(id, numberKeysForSlides))
+        if (id === "scripture" || id === "media") return keyTip(label, drawerTabKey(id))
+        return label
+    }
 
     let moreOpen = false
     $: active = activeNavTab($activePage, $mainView)
@@ -55,36 +63,36 @@
 
 <nav aria-label="Main">
     {#each tabs as tab}
-        <button type="button" data-tab={tab.id} class:active={active === tab.id} aria-current={active === tab.id ? "page" : undefined} on:click={() => open(tab.id)}>
+        <button type="button" data-tab={tab.id} data-title={tabTip(tab.id, tab.label, !!$special.numberKeys)} class:active={active === tab.id} aria-current={active === tab.id ? "page" : undefined} on:click={() => open(tab.id)}>
             <LineIcon id={tab.id} />
             {tab.label}
         </button>
     {/each}
 
     <div class="more-wrap" role="none" on:click|stopPropagation>
-        <button type="button" class="more-trigger" class:active={active === "more_drawer" || $activePage === "edit" || $activePage === "draw"} aria-expanded={moreOpen} on:click={() => (moreOpen = !moreOpen)}>
+        <button type="button" class="more-trigger" data-title="More views and tools" class:active={active === "more_drawer" || $activePage === "edit" || $activePage === "draw"} aria-expanded={moreOpen} on:click={() => (moreOpen = !moreOpen)}>
             <LineIcon id="more" />
             More
         </button>
         {#if moreOpen}
             <div class="more-menu" role="menu">
-                <button type="button" role="menuitem" on:click={() => openMoreDrawer("shows", "presentation")}>Presentations</button>
-                <button type="button" role="menuitem" on:click={() => openMoreDrawer("templates")}>Themes</button>
-                <button type="button" role="menuitem" on:click={() => openMoreDrawer("overlays")}>Overlays</button>
-                <button type="button" role="menuitem" on:click={() => openMoreDrawer("calendar")}>Calendar</button>
-                <button type="button" role="menuitem" on:click={() => openMoreDrawer("functions")}>Functions (Timers · Actions · Variables)</button>
-                <button type="button" role="menuitem" on:click={() => openMoreDrawer("audio")}>Audio</button>
-                <button type="button" role="menuitem" on:click={() => { moreOpen = false; activePopup.set("reports") }}>Reports</button>
-                <button type="button" role="menuitem" on:click={() => { moreOpen = false; activePopup.set("views") }}>Views</button>
+                <button type="button" role="menuitem" data-title="Presentations" on:click={() => openMoreDrawer("shows", "presentation")}>Presentations</button>
+                <button type="button" role="menuitem" data-title={keyTip("Themes", drawerTabKey("templates"))} on:click={() => openMoreDrawer("templates")}>Themes</button>
+                <button type="button" role="menuitem" data-title={keyTip("Overlays", drawerTabKey("overlays"))} on:click={() => openMoreDrawer("overlays")}>Overlays</button>
+                <button type="button" role="menuitem" data-title={keyTip("Calendar", drawerTabKey("calendar"))} on:click={() => openMoreDrawer("calendar")}>Calendar</button>
+                <button type="button" role="menuitem" data-title={keyTip("Functions (Timers · Actions · Variables)", drawerTabKey("functions"))} on:click={() => openMoreDrawer("functions")}>Functions (Timers · Actions · Variables)</button>
+                <button type="button" role="menuitem" data-title={keyTip("Audio", drawerTabKey("audio"))} on:click={() => openMoreDrawer("audio")}>Audio</button>
+                <button type="button" role="menuitem" data-title="Reports" on:click={() => { moreOpen = false; activePopup.set("reports") }}>Reports</button>
+                <button type="button" role="menuitem" data-title="Views" on:click={() => { moreOpen = false; activePopup.set("views") }}>Views</button>
                 <div class="sep" />
-                <button type="button" role="menuitem" on:click={() => { moreOpen = false; activePage.set("edit") }}>Edit slide</button>
-                <button type="button" role="menuitem" on:click={() => { moreOpen = false; activePage.set("draw") }}>Draw</button>
+                <button type="button" role="menuitem" data-title={keyTip("Edit slide", pageTabKey("edit", !!$special.numberKeys))} on:click={() => { moreOpen = false; activePage.set("edit") }}>Edit slide</button>
+                <button type="button" role="menuitem" data-title={keyTip("Draw", pageTabKey("draw", !!$special.numberKeys))} on:click={() => { moreOpen = false; activePage.set("draw") }}>Draw</button>
                 <div class="sep" />
-                <button type="button" role="menuitem" data-action="newProject" on:click={handleNewProject}>New project</button>
-                <button type="button" role="menuitem" on:click={() => { moreOpen = false; activePopup.set("import") }}>Open / Import</button>
-                <button type="button" role="menuitem" on:click={() => { moreOpen = false; quickSearchActive.set(true) }}>Quick Search</button>
-                <button type="button" role="menuitem" class="menus" on:click={(e) => handleOptions(e.currentTarget)}>Options</button>
-                <button type="button" role="menuitem" on:click={() => { moreOpen = false; special.update((a) => ({ ...a, programmeWindow: { ...a.programmeWindow, open: !a.programmeWindow?.open } })) }}>Programme window</button>
+                <button type="button" role="menuitem" data-action="newProject" data-title="New project" on:click={handleNewProject}>New project</button>
+                <button type="button" role="menuitem" data-title={keyTip("Open / Import", ACTIONS.import.def)} on:click={() => { moreOpen = false; activePopup.set("import") }}>Open / Import</button>
+                <button type="button" role="menuitem" data-title={keyTip("Quick Search", ACTIONS.quickSearch.def)} on:click={() => { moreOpen = false; quickSearchActive.set(true) }}>Quick Search</button>
+                <button type="button" role="menuitem" class="menus" data-title="Options for selected item" on:click={(e) => handleOptions(e.currentTarget)}>Options</button>
+                <button type="button" role="menuitem" data-title="Toggle Programme window" on:click={() => { moreOpen = false; special.update((a) => ({ ...a, programmeWindow: { ...a.programmeWindow, open: !a.programmeWindow?.open } })) }}>Programme window</button>
             </div>
         {/if}
     </div>

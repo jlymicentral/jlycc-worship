@@ -54,6 +54,5 @@
         color: var(--accent);
         font-size: 0.85em;
         font-weight: bold;
-        text-transform: uppercase;
     }
 </style>

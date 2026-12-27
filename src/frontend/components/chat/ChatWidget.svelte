@@ -55,7 +55,7 @@
                     </div>
 
                     <div class="header-actions">
-                        <MaterialButton class="popup-close" icon="close" iconSize={1.2} title="actions.close" style="padding: 8px;" on:click={toggleChat} />
+                        <MaterialButton class="popup-close" icon="close" iconSize={1.2} title="actions.close [Esc]" style="padding: 8px;" on:click={toggleChat} />
                     </div>
                 </div>
 
