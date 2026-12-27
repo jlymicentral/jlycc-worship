@@ -16,6 +16,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { browseLanServices, getLocalIPs, publishPort, unpublishPort } from "./bonjour"
+import { LAN_CONTROL_FEATURE_ENABLED } from "../../types/featureFlags"
 
 export type LanCommandAction = "next_slide" | "previous_slide" | "black" | "clear" | "play_song" | "play_bible"
 
@@ -172,11 +173,15 @@ export class LanControlManager {
     constructor(
         private dir: string,
         private onCommand: (cmd: LanCommandPayload) => void = () => {},
-        private options: { port?: number; enableBonjour?: boolean; localName?: string; localId?: string; approvalTimeoutMs?: number } = {}
+        private options: { port?: number; enableBonjour?: boolean; localName?: string; localId?: string; approvalTimeoutMs?: number; featureEnabled?: boolean } = {}
     ) {
         if (options.localName) this.localName = options.localName
         if (options.localId) this.localId = options.localId
         this.state = this.loadState()
+    }
+
+    private isFeatureEnabled(): boolean {
+        return this.options.featureEnabled ?? LAN_CONTROL_FEATURE_ENABLED
     }
 
     private filePath() {
@@ -204,7 +209,7 @@ export class LanControlManager {
     }
 
     async start(): Promise<{ port: number }> {
-        if (!this.state.enabled) return { port: 0 }
+        if (!this.isFeatureEnabled() || !this.state.enabled) return { port: 0 }
         if (this.server) return { port: this.port }
 
         const listenPort = this.options.port !== undefined ? this.options.port : DEFAULT_LAN_CONTROL_PORT
@@ -269,6 +274,10 @@ export class LanControlManager {
     }
 
     async setEnabled(enabled: boolean): Promise<LanControlStatus> {
+        if (!this.isFeatureEnabled()) {
+            await this.stop()
+            return this.getStatus()
+        }
         this.state.enabled = Boolean(enabled)
         this.saveState()
         if (this.state.enabled) await this.start()
@@ -277,7 +286,7 @@ export class LanControlManager {
     }
 
     openPairing(durationMs = PAIRING_WINDOW_MS): LanControlStatus {
-        if (!this.state.enabled) return this.getStatus()
+        if (!this.isFeatureEnabled() || !this.state.enabled) return this.getStatus()
         this.pairingOpenUntil = Date.now() + Math.max(5000, durationMs)
         return this.getStatus()
     }
@@ -497,6 +506,21 @@ export class LanControlManager {
     }
 
     getStatus(): LanControlStatus {
+        if (!this.isFeatureEnabled()) {
+            return {
+                enabled: false,
+                localId: this.localId,
+                localName: this.localName,
+                pin: "",
+                port: 0,
+                pairingOpen: false,
+                pairingRemainingSec: 0,
+                outgoingPairingSas: {},
+                peers: [],
+                trustedPeers: [],
+                pendingApprovals: []
+            }
+        }
         const merged = new Map<string, LanPeer>()
         for (const [id, saved] of Object.entries(this.state.outboundSecrets)) {
             merged.set(id, { id, name: saved.name, ip: saved.ip, port: saved.port, paired: true, lastSeen: 0 })
@@ -527,6 +551,7 @@ export class LanControlManager {
     }
 
     async pairPeer(peerId: string): Promise<{ ok: boolean; sas?: string; error?: string }> {
+        if (!this.isFeatureEnabled()) return { ok: false, error: "LAN control is disabled in this release." }
         const peer = this.discovered.get(peerId) || this.state.outboundSecrets[peerId]
         if (!peer) return { ok: false, error: "PC not found on LAN." }
         try {
@@ -580,6 +605,7 @@ export class LanControlManager {
     }
 
     async sendCommand(peerId: string, cmd: LanCommandPayload): Promise<{ ok: boolean; error?: string }> {
+        if (!this.isFeatureEnabled()) return { ok: false, error: "LAN control is disabled in this release." }
         const saved = this.state.outboundSecrets[peerId]
         if (!saved) return { ok: false, error: "Pair with this PC first." }
         const rawBody = JSON.stringify(cmd)

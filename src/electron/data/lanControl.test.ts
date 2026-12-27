@@ -1,10 +1,21 @@
 import crypto from "node:crypto"
 import fs from "node:fs"
+import net from "node:net"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
-vi.mock("./bonjour", () => ({ browseLanServices: () => () => {}, getLocalIPs: () => ["127.0.0.1"], publishPort: () => {}, unpublishPort: () => {} }))
-import { computePairingSas, LAN_MDNS_TYPE, LanControlManager, type LanCommandPayload } from "./lanControl"
+const publishPortMock = vi.fn()
+const browseLanServicesMock = vi.fn(() => () => {})
+const unpublishPortMock = vi.fn()
+vi.mock("./bonjour", () => ({
+    browseLanServices: (...args: any[]) => browseLanServicesMock(...args),
+    getLocalIPs: () => ["127.0.0.1"],
+    publishPort: (...args: any[]) => publishPortMock(...args),
+    unpublishPort: (...args: any[]) => unpublishPortMock(...args)
+}))
+import { LAN_CONTROL_FEATURE_ENABLED } from "../../types/featureFlags"
+import { searchHelp } from "../../frontend/utils/helpContent"
+import { computePairingSas, DEFAULT_LAN_CONTROL_PORT, LAN_MDNS_TYPE, LanControlManager, type LanCommandPayload } from "./lanControl"
 
 const dirs: string[] = []
 const managers: LanControlManager[] = []
@@ -20,14 +31,54 @@ afterEach(async () => {
     while (dirs.length) fs.rmSync(dirs.pop()!, { recursive: true, force: true })
 })
 
-describe("LanControlManager (QA Round-2 C1, H1, H2, LOW 1/2 attack regressions)", () => {
+describe("LanControlManager (0.9.11 B1 build-time off switch + preserved LAN code)", () => {
+    it("0911-B1: build-time flag is OFF; even with enabled:true in lan-control.json, port 5519 stays closed, mDNS is never advertised, and help text is hidden", async () => {
+        expect(LAN_CONTROL_FEATURE_ENABLED).toBe(false)
+        publishPortMock.mockClear()
+        browseLanServicesMock.mockClear()
+
+        const dir = mkTmp()
+        fs.writeFileSync(path.join(dir, "lan-control.json"), JSON.stringify({ enabled: true, trustedInbound: {}, outboundSecrets: {} }))
+
+        const mgr = new LanControlManager(dir, () => {}, { port: DEFAULT_LAN_CONTROL_PORT, enableBonjour: true, localId: "pc-off", localName: "Off PC" })
+        managers.push(mgr)
+
+        expect((await mgr.start()).port).toBe(0)
+        expect(mgr.getStatus().enabled).toBe(false)
+        expect(mgr.getStatus().port).toBe(0)
+
+        // Calling setEnabled(true) or openPairing() also refuses to open the port or advertise mDNS
+        const toggled = await mgr.setEnabled(true)
+        expect(toggled.enabled).toBe(false)
+        expect(toggled.port).toBe(0)
+        expect(mgr.openPairing().pairingOpen).toBe(false)
+        expect(publishPortMock).not.toHaveBeenCalled()
+        expect(browseLanServicesMock).not.toHaveBeenCalled()
+
+        // Verify port 5519 is actually closed (TCP connect must fail)
+        const connectErr = await new Promise<string>((resolve) => {
+            const sock = net.createConnection({ host: "127.0.0.1", port: DEFAULT_LAN_CONTROL_PORT })
+            sock.once("connect", () => {
+                sock.destroy()
+                resolve("OPEN")
+            })
+            sock.once("error", (err: NodeJS.ErrnoException) => resolve(err.code || err.message))
+        })
+        expect(connectErr).toBe("ECONNREFUSED")
+
+        // Guide text is hidden when flag is OFF
+        expect(searchHelp("LAN Control")).toEqual([])
+        expect(searchHelp("LAN PCs")).toEqual([])
+        expect(searchHelp("5519")).toEqual([])
+    })
+
     it("Round-2 C1: X25519 + 6-digit SAS from BOTH public keys matches on both screens; MITM key swap changes SAS", async () => {
         const dirA = mkTmp()
         const dirB = mkTmp()
         const received: LanCommandPayload[] = []
 
-        const pcA = new LanControlManager(dirA, () => {}, { port: 0, enableBonjour: false, localId: "pc-a", localName: "Booth PC" })
-        const pcB = new LanControlManager(dirB, (cmd) => received.push(cmd), { port: 0, enableBonjour: false, localId: "pc-b", localName: "Stage PC", approvalTimeoutMs: 5000 })
+        const pcA = new LanControlManager(dirA, () => {}, { port: 0, enableBonjour: false, localId: "pc-a", localName: "Booth PC", featureEnabled: true })
+        const pcB = new LanControlManager(dirB, (cmd) => received.push(cmd), { port: 0, enableBonjour: false, localId: "pc-b", localName: "Stage PC", approvalTimeoutMs: 5000, featureEnabled: true })
         managers.push(pcA, pcB)
 
         // Default OFF
@@ -76,8 +127,8 @@ describe("LanControlManager (QA Round-2 C1, H1, H2, LOW 1/2 attack regressions)"
         const dirB = mkTmp()
         const received: LanCommandPayload[] = []
 
-        const pcA = new LanControlManager(dirA, () => {}, { port: 0, enableBonjour: false, localId: "pc-a", localName: "Booth PC" })
-        const pcB = new LanControlManager(dirB, (cmd) => received.push(cmd), { port: 0, enableBonjour: false, localId: "pc-b", localName: "Stage PC", approvalTimeoutMs: 5000 })
+        const pcA = new LanControlManager(dirA, () => {}, { port: 0, enableBonjour: false, localId: "pc-a", localName: "Booth PC", featureEnabled: true })
+        const pcB = new LanControlManager(dirB, (cmd) => received.push(cmd), { port: 0, enableBonjour: false, localId: "pc-b", localName: "Stage PC", approvalTimeoutMs: 5000, featureEnabled: true })
         managers.push(pcA, pcB)
 
         await pcA.setEnabled(true)

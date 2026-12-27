@@ -1,4 +1,5 @@
 import { writable } from "svelte/store"
+import { LAN_CONTROL_FEATURE_ENABLED } from "../../types/featureFlags"
 // Text of the in-app Help guide. English only; bundled, so it works offline (0 tokens, no network).
 export interface HelpSection {
   title: string;
@@ -125,15 +126,19 @@ export const helpSections: HelpSection[] = [
       "Updates never restart the app while something is on screen.",
     ],
   },
-  {
-    title: "LAN PCs: control another My Worship PC",
-    steps: [
-      "LAN Control is OFF by default. Turn it ON in Settings > Connection on both PCs on a trusted church LAN.",
-      "Click Open Pairing on the target PC, enter the 6-digit PIN on the other PC, then click Approve on the target PC.",
-      "Use one-click buttons to control slides, songs, Bible verses, Black, or Clear, or Revoke trusted PCs anytime.",
-      "For full mouse and keyboard sharing across two Windows PCs, install Microsoft Mouse Without Borders (free from Microsoft PowerToys).",
-    ],
-  },
+  ...(LAN_CONTROL_FEATURE_ENABLED
+    ? [
+        {
+          title: "LAN PCs: control another My Worship PC",
+          steps: [
+            "LAN Control is OFF by default. Turn it ON in Settings > Connection on both PCs on a trusted church LAN.",
+            "Click Open Pairing on the target PC, enter the 6-digit PIN on the other PC, then click Approve on the target PC.",
+            "Use one-click buttons to control slides, songs, Bible verses, Black, or Clear, or Revoke trusted PCs anytime.",
+            "For full mouse and keyboard sharing across two Windows PCs, install Microsoft Mouse Without Borders (free from Microsoft PowerToys).",
+          ],
+        },
+      ]
+    : []),
   {
     title: "Settings",
     steps: [

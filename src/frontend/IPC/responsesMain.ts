@@ -2,6 +2,7 @@ import { get } from "svelte/store"
 import { uid } from "uid"
 import type { ContentProviderId } from "../../electron/contentProviders/base/types"
 import type { ToMainSendPayloads } from "../../types/IPC/ToMain"
+import { LAN_CONTROL_FEATURE_ENABLED } from "../../types/featureFlags"
 import { ToMain } from "../../types/IPC/ToMain"
 import type { Project } from "../../types/Projects"
 import type { Show, Slide } from "../../types/Show"
@@ -696,7 +697,7 @@ export const mainResponses: MainResponses = {
     [ToMain.AI_TRANSCRIPT]: (data) => Transcript.push(data),
     // LAN PC-to-PC control
     [ToMain.LAN_COMMAND]: (cmd) => {
-        if (!cmd || get(outLocked)) return
+        if (!LAN_CONTROL_FEATURE_ENABLED || !cmd || get(outLocked)) return
         if (cmd.action === "next_slide") OutputHelper.advanceOutputs("next")
         else if (cmd.action === "previous_slide") OutputHelper.advanceOutputs("previous")
         else if (cmd.action === "black") toggleBlackout()

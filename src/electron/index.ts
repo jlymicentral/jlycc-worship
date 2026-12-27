@@ -6,6 +6,7 @@ import { BrowserWindow, Menu, app, ipcMain, powerSaveBlocker, protocol, screen }
 import { AUDIO, BLACKMAGIC, CLOUD, EXPORT, MAIN, NDI, OMT, OUTPUT, STARTUP } from "../types/Channels"
 import { Main } from "../types/IPC/Main"
 import { ToMain } from "../types/IPC/ToMain"
+import { LAN_CONTROL_FEATURE_ENABLED } from "../types/featureFlags"
 import { getLanControlManager } from "./data/lanControl"
 import { sendToMain } from "./IPC/main"
 import type { Dictionary } from "../types/Settings"
@@ -118,8 +119,10 @@ app.on("ready", async () => {
     scheduleGpuHealthCheck()
     await startApp()
     requestHeaders()
-    // Auto-discover & advertise LAN My Worship PCs on app open (respects saved off-switch)
-    void getLanControlManager(app.getPath("userData"), (cmd) => sendToMain(ToMain.LAN_COMMAND, cmd)).start().catch(() => {})
+    // Auto-discover & advertise LAN My Worship PCs on app open (gated behind build-time flag)
+    if (LAN_CONTROL_FEATURE_ENABLED) {
+        void getLanControlManager(app.getPath("userData"), (cmd) => sendToMain(ToMain.LAN_COMMAND, cmd)).start().catch(() => {})
+    }
 })
 
 // diagnostic: dump Chromium's GPU feature status (same fields as chrome://gpu) plus GL
