@@ -8,6 +8,7 @@ import { sendMain } from "../../IPC/main"
 import { connections, special } from "../../stores"
 import { send } from "../../utils/request"
 import { autoClearMs, createAutoClear } from "./quickMessageTimer"
+import { trimVoiceForSync } from "./voiceNote"
 
 export const chatMessages = writable<ChatMessage[]>([])
 export const stageChatMessages = writable<ChatMessage[]>([])
@@ -37,7 +38,7 @@ export const unreadChatCount = derived(operatorChatMessages, (list) => list.filt
 
 function syncTeamChat() {
     if (get(teamAccessActive)) {
-        send(STAGE, ["TEAM_CHAT_SYNC"], get(chatMessages))
+        send(STAGE, ["TEAM_CHAT_SYNC"], trimVoiceForSync(get(chatMessages)))
     }
 }
 

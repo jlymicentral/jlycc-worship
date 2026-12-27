@@ -8,7 +8,10 @@
     import Layouts from "../slide/Layouts.svelte"
     import Slides from "../show/Slides.svelte"
     import MakeSong from "./MakeSong.svelte"
+    import SongYtRef from "./SongYtRef.svelte"
     import { makingSong } from "./songsView"
+
+    let ytRefComp: SongYtRef | null = null
 
     $: id = !$activeShow?.type || $activeShow.type === "show" ? $activeShow?.id || "" : ""
     $: song = $shows[id]
@@ -33,11 +36,15 @@
         {#if song}
             <div class="actions">
                 <button type="button" on:click={addToService}>+ Add to Service</button>
-                <button type="button" class="golive" data-title={keyTip("Go Live / Next Slide", ACTIONS.goLive.def)} disabled={$outLocked} on:click={() => startShow(id)}>&#9654; Go Live</button>
+                <button type="button" class="golive" data-title={keyTip("Go Live / Next Slide", ACTIONS.goLive.def)} disabled={$outLocked} on:click={() => { ytRefComp?.stopPreview(); startShow(id) }}>&#9654; Go Live</button>
                 <button type="button" on:click={edit}>Edit</button>
             </div>
         {/if}
     </div>
+
+    {#if song && !$makingSong}
+        <SongYtRef bind:this={ytRefComp} showId={id} songTitle={song.name} />
+    {/if}
 
     {#if $makingSong}
         <MakeSong />
