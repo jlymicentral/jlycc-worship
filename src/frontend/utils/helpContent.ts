@@ -1,5 +1,5 @@
 import { writable } from "svelte/store"
-// Text of the in-app Help guide. English only; bundled, so it works offline.
+// Text of the in-app Help guide. English only; bundled, so it works offline (0 tokens, no network).
 export interface HelpSection {
   title: string;
   steps: string[];
@@ -19,33 +19,77 @@ export const helpSections: HelpSection[] = [
     title: "Songs: find or add a song",
     steps: [
       "Press Songs at the top.",
-      "Search by title, or press New song and paste the lyrics.",
+      "Search by title or lyrics, or press New song and paste the lyrics.",
       "Press Add to Service to put it in the project, or Go Live to show it now.",
     ],
   },
   {
     title: "Scripture: show a Bible verse",
     steps: [
-      "Press Scripture at the top.",
-      "Pick the Bible, book, chapter and verse, or type a reference in the search box.",
-      "Click the verse to show it. The live column stays on the right.",
+      "Open the Scripture tab, pick a version tab (KJV, ADB1905, BSB, WEB, RV1909), and type a reference like John 3:16.",
+      "Double-click any verse in the list (or press Enter in the reference box) to send it live.",
+      "Press Ctrl+B from anywhere to jump to a verse fast; use arrows to step verses and Tab to switch versions.",
+    ],
+  },
+  {
+    title: "Voice verse hold (Autopilot)",
+    steps: [
+      "Turn on Listen / Autopilot in the toolbar so heard Bible references or quoted verses go live automatically.",
+      "A heard verse stays on screen (holds) instead of auto-returning to the preacher slide.",
+      "Press Space or click Back to slide to return to the preacher slide; a newer heard verse replaces the current one.",
+      "Say next verse, previous verse, or in KJV / can I get NLT to step or switch to an installed Bible version.",
+    ],
+  },
+  {
+    title: "Live column: Go Live, Black, Clear, Fail-safe",
+    steps: [
+      "Go Live sends the selected slide; the arrows move to the previous or next slide.",
+      "Black hides the screen and Fail-safe shows your backup logo. Press the same button again to go back.",
+      "Logo removes the slide and background. Clear removes the slide and overlays.",
+      "Lock prevents accidental changes to the live output.",
+    ],
+  },
+  {
+    title: "Local command words (0 tokens, offline)",
+    steps: [
+      "In the AI Command box, type next or back to step slides, or black / clear to hide or clear the screen.",
+      "Type a Bible reference like John 3:16 or Romans 8:35 to preview, then press Enter to Go Live.",
+      "Type a song title to preview that song, or countdown 5 to preview a 5-minute timer.",
+      "Type share team to open Team chat with a 6-digit code. All local commands cost 0 tokens.",
+    ],
+  },
+  {
+    title: "Team chat",
+    steps: [
+      "Open Team chat from the toolbar or type share team in the AI Command box.",
+      "Share the 6-digit code with media volunteers on the same local network.",
+      "Volunteers can message the booth without touching the live projector screen.",
+    ],
+  },
+  {
+    title: "Share to musicians (band share)",
+    steps: [
+      "Press Share to musicians in the live column.",
+      "Add your device key the first time, in Settings then Share.",
+      "Musicians scan the code or open the link to follow the words and chords on their phone.",
+      "Stop sharing when the service ends.",
+    ],
+  },
+  {
+    title: "How to connect AI (Own Account or Free API Key)",
+    steps: [
+      "Click Connect AI in the AI Command box to use natural-language commands.",
+      "Option 1 (Your Own Account): connect ChatGPT (codex CLI), Gemini (gemini/agy CLI), or Claude (claude CLI) in read-only mode.",
+      "Option 2 (Free API Key): connect Google AI Studio or OpenRouter as an automatic fallback.",
+      "Without either, My Worship runs in Manual mode (0 tokens) with local commands and this offline guide.",
     ],
   },
   {
     title: "Media: pictures and videos",
     steps: [
       "Press Media at the top.",
-      "Add a folder or import files.",
+      "Add a folder, import files, or pick from Default backgrounds.",
       "Click a picture or video to show it.",
-    ],
-  },
-  {
-    title: "Live column: what is on screen",
-    steps: [
-      "Go Live sends the selected slide.",
-      "The arrows move to the previous or next slide.",
-      "Black hides the screen and Fail-safe shows your backup logo. Press the same button again to go back.",
-      "Logo removes the slide and background. Clear removes the slide and overlays.",
     ],
   },
   {
@@ -54,15 +98,6 @@ export const helpSections: HelpSection[] = [
       "When Auto Fire is on, a mouse click on a song in your service or on a Bible verse shows it at once.",
       "Turn it off in Settings > General if you want to check first.",
       "With it off, nothing is shown until you press Go Live.",
-    ],
-  },
-  {
-    title: "Share to musicians (phone)",
-    steps: [
-      "Press Share to musicians in the live column.",
-      "Add your device key the first time, in Settings then Share.",
-      "Musicians scan the code or open the link to follow the words and chords.",
-      "Stop sharing when the service ends.",
     ],
   },
   {
@@ -108,5 +143,5 @@ export function searchHelp(query: string) {
   });
 }
 
-// the Windows menu bar opens the guide from its Help menu
+// the Windows menu bar and AI Command manual mode open the guide
 export const helpGuideOpen = writable(false)

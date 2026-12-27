@@ -16,7 +16,7 @@ import type { _store } from "../../electron/data/store"
 import type { EncoderDetection } from "../../electron/streaming/encoderDetection"
 import type { TimecodeMode } from "../../electron/timecode/timecode"
 import type { PerformanceMetrics } from "../../electron/utils/performance"
-import type { AIProviderId, AiKeyStatus, AiSetupOptions, EngineStatus, LLMCompleteResponse } from "../ai/Ai"
+import type { AIProviderId, AiKeyStatus, AiSetupOptions, CliAccountConnectResult, CliAccountId, CliAccountStatus, EngineStatus, LLMCompleteResponse } from "../ai/Ai"
 import type { SttEngineOptions } from "../ai/AiSettings"
 import type { ErrorLog, FileFolder, LessonsData, LyricSearchResult, MainFilePaths, Media, MediaCodecInfo, OS, SpotifyState, Subtitle } from "../Main"
 import type { Output } from "../Output"
@@ -145,6 +145,10 @@ export enum Main {
     AI_CLI_CONNECT = "AI_CLI_CONNECT",
     AI_CLI_DISCONNECT = "AI_CLI_DISCONNECT",
     AI_CLI_DECLINE = "AI_CLI_DECLINE",
+    AI_ACCOUNTS_STATUS = "AI_ACCOUNTS_STATUS",
+    AI_ACCOUNT_CONNECT = "AI_ACCOUNT_CONNECT",
+    AI_ACCOUNT_LOGIN = "AI_ACCOUNT_LOGIN",
+    AI_ACCOUNT_DISCONNECT = "AI_ACCOUNT_DISCONNECT",
     AI_FIND_SONG = "AI_FIND_SONG",
     YT_SEARCH_SONGS = "YT_SEARCH_SONGS",
     YT_EXTRACT_LYRICS = "YT_EXTRACT_LYRICS",
@@ -301,6 +305,10 @@ export interface MainSendPayloads {
     [Main.AI_CLI_CONNECT]: { url: string; key: string; apiWasOff: boolean }
     [Main.AI_CLI_DISCONNECT]: undefined
     [Main.AI_CLI_DECLINE]: undefined
+    [Main.AI_ACCOUNTS_STATUS]: undefined
+    [Main.AI_ACCOUNT_CONNECT]: { id: CliAccountId }
+    [Main.AI_ACCOUNT_LOGIN]: { id: CliAccountId }
+    [Main.AI_ACCOUNT_DISCONNECT]: { id: CliAccountId }
     [Main.AI_FIND_SONG]: { query: string }
     [Main.YT_SEARCH_SONGS]: { query: string }
     [Main.YT_EXTRACT_LYRICS]: { url: string }
@@ -401,6 +409,10 @@ export interface MainReturnPayloads {
     [Main.AI_CLI_CONNECT]: Promise<boolean>
     [Main.AI_CLI_DISCONNECT]: Promise<{ ok: boolean; apiWasOff: boolean }>
     [Main.AI_CLI_DECLINE]: void
+    [Main.AI_ACCOUNTS_STATUS]: Promise<CliAccountStatus[]>
+    [Main.AI_ACCOUNT_CONNECT]: Promise<CliAccountConnectResult>
+    [Main.AI_ACCOUNT_LOGIN]: { ok: boolean; message: string }
+    [Main.AI_ACCOUNT_DISCONNECT]: boolean
     [Main.AI_FIND_SONG]: Promise<AiSongResult>
     [Main.YT_SEARCH_SONGS]: Promise<{ ok: boolean; results?: { videoId: string; title: string; channel: string; duration: string; thumbnail: string; url: string }[]; error?: string }>
     [Main.YT_EXTRACT_LYRICS]: Promise<{ ok: boolean; videoId?: string; title?: string; channel?: string; lyrics?: string; source?: "captions" | "gemini"; error?: string }>

@@ -104,10 +104,10 @@ const DIGIT: Record<string, string> = { one: "1 ", two: "2 ", three: "3 " }
 const numbered = (text: string, pattern: RegExp) => text.replace(pattern, (_, n: string) => DIGIT[n])
 
 const STEP = /(next|susunod|sunod|previous|naunang|nakaraang|nakaraan)( na)? (ver|verse|talata|bersikulo)$/
-const VERSIONS = "kjv|king james|tagalog|filipino|english|ingles|adb|ang dating biblia|niv|nlt|esv|nkjv|nasb|amp|msg|message|web|asv|(?:ta|to|da) ?g[ao]l[ao][gk]?"
+const VERSIONS = "kjv|king james|tagalog|filipino|english|ingles|adb|adb1905|ang dating biblia|bsb|berean|rv1909|reina valera|rvr|niv|nlt|esv|nkjv|nasb|amp|msg|message|web|world english|asv|csb|hcsb|mbb|mbbtag|magandang balita|(?:ta|to|da) ?g[ao]l[ao][gk]?"
 const VERSION = new RegExp(`(?:^| )(?:(?:can|could) (?:i|we) (?:get|have|see)|give me|read (?:it|that) in|basahin (?:natin|po natin) sa|sa|in)(?: the| ang)? (${VERSIONS})(?: version| translation| please| po)*$`)
 const FILLER = /^(ok|okay|and|so|alright|now|please|po|ang|yung|then|amen|next|sige)$/
-const NAMED: Record<string, string> = { "king james": "kjv", filipino: "tagalog", adb: "tagalog", "ang dating biblia": "tagalog", ingles: "english" }
+const NAMED: Record<string, string> = { "king james": "kjv", filipino: "tagalog", adb: "tagalog", adb1905: "tagalog", "ang dating biblia": "tagalog", ingles: "english", berean: "bsb", "reina valera": "rv1909", rvr: "rv1909", "world english": "web", message: "msg", mbb: "mbbtag", "magandang balita": "mbbtag" }
 
 export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typeof createQuoteIndex> | null }) {
     let quotes = options.quotes || null

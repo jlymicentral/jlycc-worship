@@ -10,11 +10,11 @@ let layoutRefs: any[] = []
 vi.mock("../../helpers/shows", () => ({ _show: () => ({ layouts: () => ({ ref: () => [layoutRefs] }) }) }))
 vi.mock("../../../utils/common", () => ({ newToast: vi.fn() }))
 
-import { activeProject, activeScripture, ai, categories, outputs, projects, shows, showsCache } from "../../../stores"
+import { activeProject, activeScripture, ai, categories, outLocked, outputs, projects, shows, showsCache } from "../../../stores"
 import { blackoutActive, failSafeActive } from "../../output/failSafe"
 import { selectSlideByIndex } from "../../actions/apiHelper"
 import { bibleFastAllVerses, bibleFastEnter } from "./bibleFast"
-import { acceptSuggestion, autopilotIngest, autopilotLog, autopilotMode, autopilotPausedUntil, autopilotReplay, autopilotSuggestion, isAutopilotPaused, killAutopilot, pauseForManualAction, restoreAutopilotMode, setAutopilotMode, undoLogEntry } from "./autopilot"
+import { acceptSuggestion, autopilotIngest, autopilotLog, autopilotMode, autopilotPausedUntil, autopilotReplay, autopilotSuggestion, heldVerseReturn, isAutopilotPaused, killAutopilot, pauseForManualAction, restoreAutopilotMode, returnToPreacherSlide, setAutopilotMode, undoLogEntry } from "./autopilot"
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
 let clock = 1000
@@ -25,6 +25,7 @@ beforeEach(() => {
     clock += 1000 // a new reference is never inside the repeat window of the last test
     failSafeActive.set(false)
     blackoutActive.set(false)
+    outLocked.set(false)
     setAutopilotMode("off")
     autopilotLog.set([])
     autopilotPausedUntil.set(0)
@@ -456,46 +457,40 @@ describe("return to the sermon slide after the verse", () => {
         vi.mocked(bibleFastAllVerses).mockResolvedValue(null)
     })
 
-    it("read aloud: goes back 10 s after the words stop matching, silence included", async () => {
+    it("heard verse goes live and HOLDS: no auto-return on timer, operator click/Space returns", async () => {
         await speak("turn to John 3:16")
-        await wait(8000)
-        await speak("for God so loved")
-        await wait(8000)
-        await speak("the world that he gave")
-        await speak("now what does that mean for us")
-        await wait(9000)
+        await speak("for God so loved the world")
+        await wait(60_000)
         expect(slide().id).toBe("temp")
-        await wait(1000)
-        expect(shown).toEqual(["John 3:16", "points#2"])
-    })
-
-    it("a range: words of its second verse count as reading", async () => {
-        await speak("turn to John 3:16 to 17")
-        await wait(25_000)
-        await speak("to condemn the world")
-        await wait(9000)
-        expect(shown).toEqual(["John 3:16-17"])
-        await wait(1000)
-        expect(shown).toEqual(["John 3:16-17", "points#2"])
-    })
-
-    it("never read: goes back after 30 s", async () => {
-        await speak("turn to John 3:16")
-        await speak("think about your own family for a moment")
-        await wait(29_000)
         expect(shown).toEqual(["John 3:16"])
-        await wait(1000)
+        expect(get(heldVerseReturn)).toEqual({ label: "Points" })
+        expect(returnToPreacherSlide()).toBe(true)
+        await wait(0)
         expect(shown).toEqual(["John 3:16", "points#2"])
+        expect(get(heldVerseReturn)).toBeNull()
     })
 
-    it("a second verse replaces the first and still returns to the first slide", async () => {
+    it("a second heard verse replaces the first and still returns to the first slide on operator return", async () => {
         await speak("turn to John 3:16")
         await wait(20_000)
         await speak("turn to John 3:18")
-        await wait(29_000)
+        await wait(60_000)
         expect(shown).toEqual(["John 3:16", "John 3:18"])
-        await wait(1000)
+        expect(returnToPreacherSlide()).toBe(true)
+        await wait(0)
         expect(shown).toEqual(["John 3:16", "John 3:18", "points#2"])
+    })
+
+    it("output lock blocks returning to the preacher slide without destroying the hold", async () => {
+        await speak("turn to John 3:16")
+        outLocked.set(true)
+        expect(returnToPreacherSlide()).toBe(false)
+        await wait(0)
+        expect(shown).toEqual(["John 3:16"])
+        outLocked.set(false)
+        expect(returnToPreacherSlide()).toBe(true)
+        await wait(0)
+        expect(shown).toEqual(["John 3:16", "points#2"])
     })
 
     it.each([
@@ -508,7 +503,8 @@ describe("return to the sermon slide after the verse", () => {
     ])("%s cancels the return", async (_name, act) => {
         await speak("turn to John 3:16")
         act()
-        await wait(60_000)
+        expect(returnToPreacherSlide()).toBe(false)
+        await wait(0)
         expect(shown).toEqual(["John 3:16"])
     })
 
@@ -531,7 +527,8 @@ describe("return to the sermon slide after the verse", () => {
             shown.length = 0
         }
         const staysUp = async (t: number) => {
-            await wait(30_000)
+            expect(returnToPreacherSlide()).toBe(true)
+            await wait(0)
             expect(shown).toEqual(["John 3:16", "points#2"])
             await hear("please be seated", t)
             await hear("turn to your neighbor", t + 100)

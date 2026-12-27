@@ -5,6 +5,7 @@
     import type { VerseReference } from "json-bible/lib/reference"
     import { onMount } from "svelte"
     import { defaultBibleBookNames } from "../../../converters/bibleReference"
+    import { parseBibleQuery } from "../../../converters/bibleQuery"
     import { activeEdit, activeScripture, activeTriggerFunction, customScriptureBooks, notFound, openScripture, outLocked, outputs, resized, scriptureHistory, scriptureMode, scriptureSettings, scriptures, selected, special } from "../../../stores"
     import { escapeRegExp, wait } from "../../../utils/common"
     import { translateText } from "../../../utils/language"
@@ -1062,9 +1063,97 @@
         const offsets = $scriptures[activeScriptureId]?.collection?.offsets || {}
         return offsets[offsetId] || 0
     }
+    // EasyWorship 7 Bible drawer bar: version tabs + instant reference search
+    let ewRefQuery = ""
+    $: ewVersionTabs = Object.entries($scriptures)
+        .filter(([, s]) => s && !s.api)
+        .map(([id, s]) => ({
+            id,
+            name: s.customName || s.name || id,
+            short: getShortBibleName(s.customName || s.name || id)
+        }))
+    $: ewShortVersion = getShortBibleName(previewBibleData?.name || "")
+    $: ewBookName = data[previewBibleId]?.bookData?.name || ""
+    $: ewChapterNum = activeReference.chapters?.[0] || ""
+
+    function onEwRefInput() {
+        const q = parseBibleQuery(ewRefQuery)
+        if (q) {
+            contentSearchResults = null
+            openBook(q.book, [q.chapter], [q.verses.length ? q.verses : [1]])
+        }
+    }
+
+    async function onEwRefKeydown(e: KeyboardEvent) {
+        if (e.key === "Escape") {
+            ewRefQuery = ""
+            resetContentSearch()
+            return
+        }
+        if (e.key !== "Enter") return
+        e.preventDefault()
+        e.stopPropagation()
+        const q = parseBibleQuery(ewRefQuery)
+        if (q) {
+            contentSearchResults = null
+            await openBook(q.book, [q.chapter], [q.verses.length ? q.verses : [1]])
+            if (!$outLocked) setTimeout(() => playScripture(), 20)
+            return
+        }
+        if (ewRefQuery.trim().length >= 3) {
+            contentSearchValue = ewRefQuery.trim()
+            await searchInBible()
+        }
+    }
+
+    function selectVersionTab(id: string) {
+        if (!id || id === activeScriptureId) return
+        setDrawerTabData("scripture", id)
+    }
 </script>
 
 <svelte:window on:keydown={keydown} on:mouseup={mouseup} />
+
+<div class="ew-bible-bar" data-testid="ew-bible-bar">
+    <div class="ew-ref-wrap">
+        <input
+            type="text"
+            class="ew-ref-input"
+            data-testid="ew-bible-ref-input"
+            bind:value={ewRefQuery}
+            on:input={onEwRefInput}
+            on:keydown={onEwRefKeydown}
+            placeholder="John 3:16 · Romans 8:35 · Juan 3:16"
+            aria-label="Bible reference search"
+            spellcheck="false"
+            autocomplete="off"
+        />
+        <span class="ew-ref-badge">Ref</span>
+    </div>
+
+    {#if ewVersionTabs.length}
+        <div class="ew-version-tabs" role="tablist" aria-label="Bible versions" data-testid="ew-bible-version-tabs">
+            {#each ewVersionTabs as tab}
+                <button
+                    type="button"
+                    role="tab"
+                    class="ew-version-tab"
+                    class:active={tab.id === activeScriptureId}
+                    aria-selected={tab.id === activeScriptureId}
+                    title={tab.name}
+                    on:click={() => selectVersionTab(tab.id)}
+                >
+                    {tab.short}
+                </button>
+            {/each}
+        </div>
+    {/if}
+
+    <div class="ew-bar-actions">
+        <button type="button" class="ew-action-btn" on:click={() => createScriptureShow()} title="Add verse to service">+ Service</button>
+        <button type="button" class="ew-action-btn live" disabled={$outLocked} on:click={() => playScripture()} title="Send selected verse live">Go Live</button>
+    </div>
+</div>
 
 <div class="scroll" style="flex: 1;overflow-y: auto;">
     <div class="main scripture">
@@ -1177,6 +1266,13 @@
                         {/if}
 
                         {#if splittedVerses.length}
+                            {#if $scriptureMode !== "grid"}
+                                <div class="ew-verse-header" aria-hidden="true">
+                                    <span class="ew-col-ver">Version</span>
+                                    <span class="ew-col-ref">Reference</span>
+                                    <span class="ew-col-txt">Scripture</span>
+                                </div>
+                            {/if}
                             {#each splittedVerses as content}
                                 {@const { id, subverse, endNumber } = getVerseIdParts(content.id)}
                                 {@const showSplitSuffix = $scriptureSettings.splitLongVersesSuffix}
@@ -1199,12 +1295,17 @@
                                     on:mousedown={(e) => openVerse(updateVersesSelection(e, content.id))}
                                     on:click={(e) => openVerse(updateVersesSelection(e, content.id, true))}
                                     on:click={(e) => (isActiveInOutput && !e.ctrlKey && !e.metaKey ? playScripture() : fireVerse(e))}
-                                    on:dblclick={(e) => (isActiveInOutput && !e.ctrlKey && !e.metaKey ? false : playScripture())}
+                                    on:dblclick={() => { if (!$outLocked) playScripture() }}
                                     role="none"
                                 >
-                                    <span class="v" style={endNumber && subverse && showSuffixInPicker ? "width: 60px;" : ""}
-                                        >{verseLabel.base}{#if verseLabel.suffix}<span style="padding: 0;color: var(--text);opacity: 0.5;font-size: 0.8em;">{verseLabel.suffix}</span>{/if}</span
-                                    >
+                                    {#if $scriptureMode !== "grid"}
+                                        <span class="ew-row-ver">{ewShortVersion}</span>
+                                        <span class="ew-row-ref">{ewBookName} {ewChapterNum}:{verseLabel.base}{#if verseLabel.suffix}<span style="padding: 0;color: var(--text);opacity: 0.5;font-size: 0.8em;">{verseLabel.suffix}</span>{/if}</span>
+                                    {:else}
+                                        <span class="v" style={endNumber && subverse && showSuffixInPicker ? "width: 60px;" : ""}
+                                            >{verseLabel.base}{#if verseLabel.suffix}<span style="padding: 0;color: var(--text);opacity: 0.5;font-size: 0.8em;">{verseLabel.suffix}</span>{/if}</span
+                                        >
+                                    {/if}
 
                                     {#if $scriptureMode !== "grid"}
                                         {#if isCollection && $scriptureSettings.showAllVersions}
@@ -1329,6 +1430,136 @@
 {/if}
 
 <style>
+    .ew-bible-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 10px;
+        background: var(--primary-darker);
+        border-bottom: 1px solid var(--primary-lighter);
+        flex-wrap: wrap;
+        flex-shrink: 0;
+    }
+    .ew-ref-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+        min-width: 210px;
+        flex: 0 1 260px;
+    }
+    .ew-ref-input {
+        width: 100%;
+        height: 28px;
+        padding: 0 38px 0 10px;
+        border-radius: 5px;
+        border: 1px solid var(--primary-lighter);
+        background: var(--primary-darkest);
+        color: var(--text);
+        font-size: 12.5px;
+    }
+    .ew-ref-badge {
+        position: absolute;
+        right: 6px;
+        font-size: 10px;
+        font-weight: 700;
+        padding: 1px 5px;
+        border-radius: 3px;
+        background: var(--primary-lighter);
+        color: var(--secondary);
+        pointer-events: none;
+    }
+    .ew-version-tabs {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        overflow-x: auto;
+        flex: 1;
+        min-width: 120px;
+    }
+    .ew-version-tab {
+        height: 26px;
+        padding: 0 9px;
+        border-radius: 4px;
+        border: 1px solid var(--primary-lighter);
+        background: var(--primary);
+        color: var(--text);
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        opacity: 0.8;
+    }
+    .ew-version-tab.active {
+        background: var(--secondary);
+        border-color: var(--secondary);
+        color: #fff;
+        opacity: 1;
+    }
+    .ew-bar-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-left: auto;
+    }
+    .ew-action-btn {
+        height: 26px;
+        padding: 0 10px;
+        border-radius: 4px;
+        border: 1px solid var(--primary-lighter);
+        background: var(--primary-lighter);
+        color: var(--text);
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+    .ew-action-btn.live {
+        background: #1d7a43;
+        border-color: #22c55e;
+        color: #fff;
+    }
+    .ew-action-btn:disabled {
+        opacity: 0.45;
+        cursor: default;
+    }
+    .ew-verse-header {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center;
+        gap: 10px;
+        padding: 5px 10px;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        opacity: 0.65;
+        border-bottom: 1px solid var(--primary-lighter);
+        background: var(--primary-darker);
+        position: sticky;
+        top: 0;
+        z-index: 2;
+    }
+    .ew-col-ver, .ew-row-ver {
+        width: 58px;
+        flex-shrink: 0;
+        font-weight: 700;
+        opacity: 0.8;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .ew-col-ref, .ew-row-ref {
+        width: 135px;
+        flex-shrink: 0;
+        color: var(--secondary);
+        font-weight: 600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .ew-col-txt {
+        flex: 1;
+    }
     .main {
         display: flex;
         height: 100%;

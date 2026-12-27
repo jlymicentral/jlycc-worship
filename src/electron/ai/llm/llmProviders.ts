@@ -1,5 +1,6 @@
 import type { AIProviderId, LLMCompleteResponse, LLMCompletionOptions } from "../../../types/ai/Ai"
 import { getAiKey } from "../setup/aiKeys"
+import { getCliAccountsManager } from "./cliAccounts"
 import { createProviderRouter, normalizeProviderId } from "./providerRouter"
 import { anthropicProvider } from "./providers/anthropic"
 import { googleProvider } from "./providers/google"
@@ -27,8 +28,13 @@ export function clearProviderCooldown(id: AIProviderId) {
 }
 
 export async function completeLLM(data: { providerId?: AIProviderId | "auto" | string; model?: string; paid?: boolean; options: LLMCompletionOptions }): Promise<LLMCompleteResponse> {
+    const normalized = normalizeProviderId(data.providerId)
+    if (normalized === "auto") {
+        const cliRes = await getCliAccountsManager().completeAuto(data.options)
+        if (cliRes) return cliRes
+    }
     return router.complete({
-        providerId: normalizeProviderId(data.providerId),
+        providerId: normalized,
         model: data.model,
         paid: data.paid,
         options: data.options

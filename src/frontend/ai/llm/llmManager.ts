@@ -1,5 +1,5 @@
 import { get, writable, type Writable } from "svelte/store"
-import type { AIProviderId, AiKeyStatus, MatchResult } from "../../../types/ai/Ai"
+import type { AIProviderId, AiKeyStatus, CliAccountStatus, MatchResult } from "../../../types/ai/Ai"
 import { Main } from "../../../types/IPC/Main"
 import { requestMain } from "../../IPC/main"
 import { activePopup, ai } from "../../stores"
@@ -24,6 +24,7 @@ export interface ChatSendOptions {
 
 export const chatSessions: Writable<Record<string, ChatMessage[]>> = writable({})
 export const lastProviderUsed: Writable<{ provider?: AIProviderId; model?: string; switchedFrom?: AIProviderId }> = writable({})
+export const aiAccountStatus: Writable<CliAccountStatus[]> = writable([])
 export const aiKeyStatus: Writable<AiKeyStatus> = writable({
     google: false,
     openrouter: false,
@@ -34,8 +35,14 @@ export const aiKeyStatus: Writable<AiKeyStatus> = writable({
     encryptionAvailable: true
 })
 
+export async function refreshAiAccounts(): Promise<CliAccountStatus[]> {
+    const res = await requestMain(Main.AI_ACCOUNTS_STATUS)
+    if (Array.isArray(res)) aiAccountStatus.set(res)
+    return get(aiAccountStatus)
+}
+
 export async function refreshAiKeyStatus(): Promise<AiKeyStatus> {
-    const res = await requestMain(Main.AI_KEY_STATUS)
+    const [res] = await Promise.all([requestMain(Main.AI_KEY_STATUS), refreshAiAccounts().catch(() => [])])
     if (res) aiKeyStatus.set(res)
     return get(aiKeyStatus)
 }

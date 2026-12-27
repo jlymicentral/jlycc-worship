@@ -13,8 +13,9 @@
     import { API_ACTIONS } from "../../components/actions/api"
     import { openTeamAccess } from "../../components/chat/teamChatStore"
     import { COMMAND_LLM_SCHEMA, COMMAND_LLM_SYSTEM_PROMPT, parseLocalCommand, validateAiCommand, type LocalCommand } from "../command/commandParser"
-    import { aiKeyStatus, lastProviderUsed, openAiConnectSafely, refreshAiKeyStatus } from "../llm/llmManager"
+    import { aiAccountStatus, aiKeyStatus, lastProviderUsed, openAiConnectSafely, refreshAiKeyStatus } from "../llm/llmManager"
     import { reportFailure } from "../failureStore"
+    import { helpGuideOpen } from "../../utils/helpContent"
 
     const PREVIEW_COOLDOWN_MS = 400
     const PREVIEW_TTL_MS = 30_000
@@ -28,7 +29,9 @@
     let previewExpiryTimer: ReturnType<typeof setTimeout> | null = null
 
     $: keyStatus = $aiKeyStatus
-    $: providerBadge = lastModelBadge || (keyStatus.google ? "Google AI" : keyStatus.openrouter ? "OpenRouter" : "Local")
+    $: connectedAccount = $aiAccountStatus.find((a) => a.connected) || null
+    $: hasAiConnected = Boolean(connectedAccount || keyStatus.google || keyStatus.openrouter)
+    $: providerBadge = lastModelBadge || (connectedAccount ? connectedAccount.label : keyStatus.google ? "Google AI" : keyStatus.openrouter ? "OpenRouter" : "Manual · 0 tokens")
     $: cmdCountdown = ($activeTimers || []).find((t) => t.id === "mw_cmd_countdown") || null
 
     function formatCountdown(sec: number): string {
@@ -201,14 +204,15 @@
             return
         }
 
-        // 2. Otherwise use AI model (H2: respect explicit "none" provider; H1: free providers only on auto)
-        if ($ai?.llm?.provider === "none") {
-            statusLine = "Cloud AI is set to None in Settings."
+        // 2. Otherwise use AI model (own account -> free API key; otherwise manual 0-token mode)
+        if ($ai?.llm?.provider === "none" && !connectedAccount) {
+            statusLine = "AI is off. Use local commands or open How to use."
             return
         }
         const keys = await refreshAiKeyStatus()
-        if (!keys.google && !keys.openrouter) {
-            statusLine = "Connect free AI for natural-language commands."
+        const activeAccount = $aiAccountStatus.find((a) => a.connected)
+        if (!activeAccount && !keys.google && !keys.openrouter) {
+            statusLine = "Manual mode (0 tokens): use local commands, How to use, or Connect AI."
             return
         }
 
@@ -273,7 +277,8 @@
         <span class="cmd-title">AI Command</span>
         <span class="cmd-badge" title="Active command engine">{providerBadge}</span>
         <div class="cmd-actions">
-            {#if !keyStatus.google && !keyStatus.openrouter}
+            {#if !hasAiConnected}
+                <button type="button" class="cmd-guide" data-testid="command-how-to-use" on:click={() => helpGuideOpen.set(true)}>How to use</button>
                 <button type="button" class="cmd-connect" on:click={() => openAiConnectSafely()}>Connect AI</button>
             {/if}
         </div>
@@ -340,7 +345,7 @@
         opacity: 0.85;
     }
     .cmd-actions { margin-left: auto; display: flex; align-items: center; gap: 5px; }
-    .cmd-connect, .go-btn, .cancel-btn {
+    .cmd-connect, .cmd-guide, .go-btn, .cancel-btn {
         font-size: 10.5px;
         font-weight: 600;
         padding: 2px 7px;
@@ -351,6 +356,7 @@
         cursor: pointer;
     }
     .cmd-connect { border-color: var(--secondary); background: transparent; }
+    .cmd-guide { background: var(--primary-darker); }
     .preview-card {
         display: flex;
         align-items: center;

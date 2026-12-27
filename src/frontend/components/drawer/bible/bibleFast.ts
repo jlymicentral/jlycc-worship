@@ -134,7 +134,15 @@ export function bibleFastSync(active: { id?: string; reference?: { book: number 
     return true
 }
 
-const VERSION_NAMES: Record<string, RegExp> = { kjv: /king james|\bkjv\b/i, tagalog: /dating biblia|tagalog|\badb/i, english: /king james|english|\bkjv\b/i }
+const VERSION_NAMES: Record<string, RegExp> = {
+    kjv: /king james|\bkjv\b/i,
+    tagalog: /dating biblia|tagalog|\badb/i,
+    english: /king james|english|\bkjv\b/i,
+    bsb: /berean|\bbsb\b/i,
+    web: /world english|\bweb\b/i,
+    rv1909: /reina.?valera|\brv1909\b|\brvr\b/i,
+    mbbtag: /magandang balita|\bmbb/i
+}
 
 // same verse in another INSTALLED Bible; returns why not, or "" when done
 export async function bibleFastVersion(want: string): Promise<string> {

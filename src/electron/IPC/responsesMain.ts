@@ -14,6 +14,7 @@ import { AiCli, stableMcp, findClaude } from "../utils/aiCli"
 import { findSong } from "../utils/aiSong"
 import { extractYouTubeLyrics, searchYouTubeSongs } from "../ai/youtubeSong"
 import { completeLLM, fetchProviderModels } from "../ai/llm/llmProviders"
+import { getCliAccountsManager } from "../ai/llm/cliAccounts"
 import { getAiKeyStatus, setAiKey } from "../ai/setup/aiKeys"
 import { connectOpenRouterOAuth } from "../ai/setup/openrouterOAuth"
 import { aiHandleLocalSetup, LocalModelManager } from "../ai/setup/LocalModelManager"
@@ -213,6 +214,11 @@ export const mainResponses: MainResponses = {
     [Main.AI_CLI_CONNECT]: ({ url, key, apiWasOff }) => aiCli().connect({ ...stableMcp(mcpScriptPath(), app.getPath("userData")), url, key }, apiWasOff),
     [Main.AI_CLI_DISCONNECT]: () => aiCli().disconnect(),
     [Main.AI_CLI_DECLINE]: () => aiCli().decline(),
+    // AI Own-Account CLIs (ChatGPT codex, Gemini/agy, Claude) — read-only/no-tools, never reads tokens
+    [Main.AI_ACCOUNTS_STATUS]: () => getCliAccountsManager(app.getPath("userData")).detectAll(),
+    [Main.AI_ACCOUNT_CONNECT]: ({ id }) => getCliAccountsManager(app.getPath("userData")).connect(id),
+    [Main.AI_ACCOUNT_LOGIN]: ({ id }) => getCliAccountsManager(app.getPath("userData")).launchLogin(id),
+    [Main.AI_ACCOUNT_DISCONNECT]: ({ id }) => getCliAccountsManager(app.getPath("userData")).disconnect(id),
     [Main.AI_FIND_SONG]: ({ query }) => findSong(findClaude(), String(query || "")),
     [Main.API_TRIGGER]: (data) => apiReturnData(data),
     [Main.EMIT_OSC]: (data) => emitOSC(data),
@@ -379,7 +385,10 @@ export const mainResponses: MainResponses = {
     [Main.AI_SET_KEY]: (data) => setAiKey(data),
     [Main.AI_KEY_STATUS]: () => Promise.resolve(getAiKeyStatus()),
     [Main.AI_OPENROUTER_OAUTH]: () => connectOpenRouterOAuth(),
-    [Main.AI_LLM_COMPLETE]: (data) => completeLLM(data),
+    [Main.AI_LLM_COMPLETE]: (data) => {
+        getCliAccountsManager(app.getPath("userData"))
+        return completeLLM(data)
+    },
     [Main.YT_SEARCH_SONGS]: (data) => searchYouTubeSongs(data?.query || ""),
     [Main.YT_EXTRACT_LYRICS]: (data) => extractYouTubeLyrics(data?.url || ""),
     // Presenter Share (default OFF until started in Settings > Share)

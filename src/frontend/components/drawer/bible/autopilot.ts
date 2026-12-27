@@ -4,7 +4,7 @@ import { clearAll } from "../../output/clear"
 import { selectSlideByIndex } from "../../actions/apiHelper"
 import { loadShows } from "../../helpers/setShow"
 import { _show } from "../../helpers/shows"
-import { activeProject, ai, categories, outputs, projects, shows, showsCache } from "../../../stores"
+import { activeProject, ai, categories, outLocked, outputs, projects, shows, showsCache } from "../../../stores"
 import { newToast } from "../../../utils/common"
 import { isSongShow } from "../../../show/twoLines"
 import { createAutopilot, toDetectFn, type AutopilotEvent, type SongInput } from "./autopilotCore"
@@ -43,6 +43,7 @@ export const autopilotPausedUntil = writable(0)
 export const autopilotLog = writable<AutopilotLogEntry[]>([])
 export const autopilotSuggestion = writable<AutopilotSuggestion | null>(null)
 export const autopilotPanelOpen = writable(false)
+export const heldVerseReturn = writable<{ label: string } | null>(null)
 
 // the brain follows songs; verses and commands come from the voice module, which joins the streamed words
 const brain = createAutopilot({ detect: () => null })
@@ -71,12 +72,17 @@ export function labelOf(e: LiveEvent): string {
     return "Clear the screen"
 }
 
+function cancelHeldReturn() {
+    verseReturn.cancel()
+    heldVerseReturn.set(null)
+}
+
 export function setAutopilotMode(mode: AutopilotMode) {
     autopilotMode.set(mode)
     autopilotSuggestion.set(null)
     lastActionSig = null
     cancelHeld()
-    verseReturn.cancel()
+    cancelHeldReturn()
     if (mode === "off") return
     if (get(ai).autopilotMode !== mode) ai.update((a) => ({ ...a, autopilotMode: mode }))
     autopilotPausedUntil.set(0)
@@ -112,7 +118,7 @@ export function isAutopilotPaused(now = Date.now()) {
 
 // a real person touched the app: autopilot waits 30 s
 export function pauseForManualAction(now = Date.now()) {
-    verseReturn.cancel()
+    cancelHeldReturn()
     if (get(autopilotMode) === "off") return
     autopilotPausedUntil.set(now + MANUAL_PAUSE_MS)
     autopilotSuggestion.set(null)
@@ -208,8 +214,8 @@ async function perform(e: LiveEvent) {
     return addLog({ kind: "clear", label: labelOf(e), status: "done" })
 }
 
-// nothing may change behind a fail-safe logo or a Black screen
-const screensBlocked = () => (get(failSafeActive) ? "fail-safe is on" : get(logoActive) ? "Logo is on" : get(blackoutActive) ? "Black is on" : "")
+// nothing may change behind a fail-safe logo, Black screen, or locked output
+const screensBlocked = () => (get(outLocked) ? "output is locked" : get(failSafeActive) ? "fail-safe is on" : get(logoActive) ? "Logo is on" : get(blackoutActive) ? "Black is on" : "")
 
 // verse and clear from one transcript line run one after the other, never in parallel
 let queue: Promise<unknown> = Promise.resolve()
@@ -234,19 +240,34 @@ function verseText(s: OutSlide) {
         .join(" ")
 }
 
-// a verse just went out over `prev`: remember the sermon slide to go back to. A second verse keeps the first slide.
+// a verse just went out over `prev`: remember the sermon slide to return to on operator click or Space. A second verse keeps the first slide.
 function armReturn(prev: OutSlide, read: boolean) {
     const waiting = verseReturn.current()
-    verseReturn.cancel()
+    cancelHeldReturn()
     const now = currentOutSlide()
     if (get(autopilotMode) !== "auto" || now?.id !== "temp") return
     const show = get(shows)[prev?.id || ""]
     const slide = waiting && waiting.shown === screenKey(prev) ? waiting.target : show && !show.reference?.type && prev?.index !== undefined && !isSong(prev.id!) ? prev : null
-    if (slide) verseReturn.arm(slide, screenKey(now), verseText(now), read, goBack)
+    if (slide) {
+        verseReturn.arm(slide, screenKey(now), verseText(now), read, goBack)
+        heldVerseReturn.set({ label: get(shows)[slide.id || ""]?.name || "Preacher slide" })
+    }
+}
+
+export function returnToPreacherSlide(): boolean {
+    const waiting = verseReturn.current()
+    if (!waiting) return false
+    if (screensBlocked()) return false
+    if (screenKey(currentOutSlide()) !== waiting.shown) {
+        cancelHeldReturn()
+        return false
+    }
+    heldVerseReturn.set(null)
+    return verseReturn.trigger()
 }
 
 function goBack(slide: NonNullable<OutSlide>, shown: string) {
-    if (get(autopilotMode) !== "auto" || screensBlocked() || isAutopilotPaused() || screenKey(currentOutSlide()) !== shown) return
+    if (screensBlocked() || screenKey(currentOutSlide()) !== shown) return
     void enqueue(async () => {
         await selectSlideByIndex({ showId: slide.id!, layoutId: slide.layout, index: slide.index! })
         restoredSig = sig(currentOutSlide())
@@ -254,7 +275,7 @@ function goBack(slide: NonNullable<OutSlide>, shown: string) {
     })
 }
 // a fail-safe, Logo or Black screen is the operator stepping in
-for (const blocker of [failSafeActive, logoActive, blackoutActive]) blocker.subscribe((on) => on && verseReturn.cancel())
+for (const blocker of [failSafeActive, logoActive, blackoutActive]) blocker.subscribe((on) => on && cancelHeldReturn())
 
 async function handle(e: LiveEvent, dryRun = false) {
     const label = labelOf(e)
@@ -337,7 +358,7 @@ export function dismissSuggestion() {
 }
 
 export function undoLogEntry(id: number) {
-    verseReturn.cancel()
+    cancelHeldReturn()
     autopilotLog.update((a) =>
         a.map((e) => {
             if (e.id !== id || !e.undo || e.status !== "done") return e
@@ -376,8 +397,15 @@ export function autopilotStatus() {
 // manual override: only real (trusted) input counts, never the keys that drive autopilot itself
 export function watchManualInput(target: Window = window) {
     const ignore = (e: Event) => !e.isTrusted || !!(e.target as HTMLElement | null)?.closest?.("[data-autopilot]")
+    const isTypingTarget = (el: HTMLElement | null) => !!el?.closest?.("input, textarea, select, [contenteditable]")
     const key = (e: KeyboardEvent) => {
         if (ignore(e) || ["Shift", "Control", "Alt", "Meta", "F7", "F9"].includes(e.key)) return
+        if (e.key === " " && verseReturn.current() && !isTypingTarget(e.target as HTMLElement | null)) {
+            e.preventDefault()
+            e.stopPropagation()
+            returnToPreacherSlide()
+            return
+        }
         pauseForManualAction()
     }
     const click = (e: Event) => ignore(e) || pauseForManualAction()
