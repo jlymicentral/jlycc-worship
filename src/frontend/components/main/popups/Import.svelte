@@ -1,7 +1,9 @@
 <script lang="ts">
+    import { onDestroy } from "svelte"
     import { Main } from "../../../../types/IPC/Main"
+    import { ToMain } from "../../../../types/IPC/ToMain"
     import { importFromClipboard } from "../../../converters/importHelpers"
-    import { sendMain } from "../../../IPC/main"
+    import { destroyMain, receiveToMain, sendMain } from "../../../IPC/main"
     import { activePopup, alertMessage, os, popupData } from "../../../stores"
     import { translateText } from "../../../utils/language"
     import { presentationExtensions } from "../../../values/extensions"
@@ -110,14 +112,31 @@
     // }
 
     let openedPage = ""
+
+    const EW_BROWSE_CHANNEL = "EASYWORSHIP_BROWSE"
+    const ewFolderListener = receiveToMain(ToMain.OPEN_FOLDER2, (data) => {
+        if (data.channel !== EW_BROWSE_CHANNEL || !data.path) return
+        sendMain(Main.IMPORT_FILES, { id: "easyworship_auto", paths: [data.path] })
+    })
+    onDestroy(() => destroyMain(ewFolderListener))
+
+    function browseEasyWorship() {
+        sendMain(Main.OPEN_FOLDER, { channel: EW_BROWSE_CHANNEL, title: "Select EasyWorship folder" })
+    }
 </script>
 
 <!-- one click: finds the EasyWorship song databases on this computer and imports them -->
-{#if !openedPage && mode !== "project" && $os.platform === "win32"}
-    <MaterialButton variant="outlined" style="justify-content: start;width: 100%;min-height: 50px;margin-bottom: 8px;" on:click={() => sendMain(Main.IMPORT_FILES, { id: "easyworship_auto", paths: [] })}>
-        <Icon id="download" size={1.6} white />
-        <p>Import from EasyWorship 7 (automatic)</p>
-    </MaterialButton>
+{#if !openedPage && mode !== "project"}
+    <div style="display: flex;gap: 8px;margin-bottom: 8px;">
+        <MaterialButton variant="outlined" style="justify-content: start;flex: 1;min-height: 50px;" on:click={() => sendMain(Main.IMPORT_FILES, { id: "easyworship_auto", paths: [] })}>
+            <Icon id="download" size={1.6} white />
+            <p>Import from EasyWorship 7 (automatic)</p>
+        </MaterialButton>
+        <MaterialButton variant="outlined" style="min-height: 50px;padding: 0 18px;" on:click={browseEasyWorship}>
+            <Icon id="folder" size={1.3} white />
+            <p>Browse...</p>
+        </MaterialButton>
+    </div>
 {/if}
 
 {#if openedPage === "powerpoint"}

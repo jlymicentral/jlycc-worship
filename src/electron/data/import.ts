@@ -12,7 +12,7 @@ import { pptToShow } from "../output/ppt/pptToShow"
 import { asyncPool, doesPathExist, getDataFolderPath, getExtension, readFileAsync, readFileBufferAsync, toUnix } from "../utils/files"
 import { detectFileType } from "./bibleDetecter"
 import { readSqliteCopy, readSqliteTables } from "./readSqliteTables"
-import { easyWorshipRoots, findEasyWorshipFolder, findEasyWorshipFolders } from "./easyworshipFolders"
+import { easyWorshipRoots, findEasyWorshipFolders, findEasyWorshipUnder } from "./easyworshipFolders"
 import { filePathHashCode } from "./thumbnails"
 import { decompressZip, decompressZipStream, isZip } from "./zip"
 
@@ -86,10 +86,14 @@ const specialImports = {
 
 // one click: find the EasyWorship databases on this computer and import both
 function findEasyWorshipFiles(folder?: string, quiet = false): string[] {
-    const manual = folder ? findEasyWorshipFolder(folder) : null
-    const found = manual ? [manual] : findEasyWorshipFolders(easyWorshipRoots(process.env, app.getPath("documents")))
+    const found = folder ? findEasyWorshipUnder(folder) : findEasyWorshipFolders(easyWorshipRoots(process.env, app.getPath("documents")))
     if (!found.length) {
-        if (!quiet) sendToMain(ToMain.ALERT, "No EasyWorship songs were found on this computer. Use Import > EasyWorship and pick SongWords.db by hand.")
+        if (!quiet) {
+            const msg = folder
+                ? `No SongWords.db file was found in "${folder}". Choose EasyWorship's Data folder (or a parent folder like Softouch or EasyWorship).`
+                : "No EasyWorship SongWords.db was found on this computer. Click Browse... to choose EasyWorship's folder."
+            sendToMain(ToMain.ALERT, msg)
+        }
         return []
     }
     // the newest database is the one in use

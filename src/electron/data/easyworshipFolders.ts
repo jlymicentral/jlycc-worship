@@ -33,6 +33,33 @@ export function findEasyWorshipFolder(dir: string): EwFolder | null {
     return words ? { dir, words, songs: findFile(dir, ["songs.db"]) } : null
 }
 
+// bounded-depth search from a user-chosen folder (Data, Databases, EasyWorship, Softouch, USB copy, etc.)
+export function findEasyWorshipUnder(root: string, maxDepth = 7, maxDirs = 5000): EwFolder[] {
+    if (!root) return []
+    const result: EwFolder[] = []
+    const queue: { dir: string; depth: number }[] = [{ dir: root, depth: 0 }]
+    let visited = 0
+
+    while (queue.length && visited < maxDirs) {
+        const { dir, depth } = queue.shift()!
+        visited++
+
+        const hit = findEasyWorshipFolder(dir)
+        if (hit) {
+            result.push(hit)
+            continue
+        }
+
+        if (depth >= maxDepth) continue
+        for (const name of listDirs(dir)) {
+            if (name.startsWith(".") || name === "node_modules") continue
+            queue.push({ dir: path.join(dir, name), depth: depth + 1 })
+        }
+    }
+
+    return result
+}
+
 // roots: folders that may hold "Softouch" (Documents, OneDrive Documents, Public Documents, ProgramData)
 export function findEasyWorshipFolders(roots: string[]): EwFolder[] {
     const result: EwFolder[] = []

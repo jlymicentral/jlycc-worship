@@ -4,7 +4,7 @@ import os from "os"
 import path from "path"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { looksLikeGroupLabel, readEwSongs, splitEwSlides } from "../../frontend/converters/ewSongs"
-import { easyWorshipRoots, findEasyWorshipFolder, findEasyWorshipFolders } from "./easyworshipFolders"
+import { easyWorshipRoots, findEasyWorshipFolder, findEasyWorshipFolders, findEasyWorshipUnder } from "./easyworshipFolders"
 import { readSqliteCopy, readSqliteTables } from "./readSqliteTables"
 
 // synthetic EasyWorship 6/7 databases: Songs.db table "song", SongWords.db table "word" (RTF)
@@ -144,5 +144,31 @@ describe("EasyWorship folder finder", () => {
         const roots = easyWorshipRoots({ USERPROFILE: "C:\\Users\\Ana Reyes", PUBLIC: "C:\\Users\\Public", ProgramData: "C:\\ProgramData" } as any, "D:\\Docs")
         expect(roots[0]).toBe("D:\\Docs")
         expect(roots.length).toBe(5)
+    })
+
+    it("finds SongWords.db from Data, Softouch, EasyWorship, or a USB parent folder within bounded depth", () => {
+        const usb = fs.mkdtempSync(path.join(os.tmpdir(), "ew-usb-"))
+        const softouch = path.join(usb, "Softouch")
+        const ew = path.join(softouch, "EasyWorship")
+        const data = path.join(ew, "Default", "v6.1", "Databases", "Data")
+        fs.mkdirSync(data, { recursive: true })
+        fs.writeFileSync(path.join(data, "SongWords.db"), "")
+        fs.writeFileSync(path.join(data, "Songs.db"), "")
+
+        const expected = [{ dir: data, words: path.join(data, "SongWords.db"), songs: path.join(data, "Songs.db") }]
+        expect(findEasyWorshipUnder(data)).toEqual(expected)
+        expect(findEasyWorshipUnder(ew)).toEqual(expected)
+        expect(findEasyWorshipUnder(softouch)).toEqual(expected)
+        expect(findEasyWorshipUnder(usb)).toEqual(expected)
+
+        // depth bound stops before reaching Data (usb -> Softouch -> EasyWorship -> Default -> v6.1 -> Databases -> Data is depth 6)
+        expect(findEasyWorshipUnder(usb, 3)).toEqual([])
+
+        // folder with no SongWords.db returns empty
+        const empty = fs.mkdtempSync(path.join(os.tmpdir(), "ew-empty-"))
+        expect(findEasyWorshipUnder(empty)).toEqual([])
+
+        fs.rmSync(usb, { recursive: true, force: true })
+        fs.rmSync(empty, { recursive: true, force: true })
     })
 })
