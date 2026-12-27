@@ -45,6 +45,12 @@ export interface Show {
         // template: string
         tags?: string[]
     }
+    youtubeRef?: {
+        url: string
+        title?: string
+        channel?: string
+        confirmed: boolean
+    }
     meta: {
         number?: string
         title?: string

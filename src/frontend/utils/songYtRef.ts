@@ -1,10 +1,18 @@
-// Per-song YouTube reference link helpers (operator-only, strictly muted preview, never auto-confirmed).
+// Per-song YouTube reference link helpers (stored on show.youtubeRef, NEVER in show.meta so it never prints on program output).
+// Opens in system browser only (no embedded player that could be unmuted onto program/PA output).
 
 export interface SongYtRef {
     url: string
     videoId: string
     title: string
     channel: string
+    confirmed: boolean
+}
+
+export interface StoredSongYtRef {
+    url: string
+    title?: string
+    channel?: string
     confirmed: boolean
 }
 
@@ -24,45 +32,31 @@ export function buildCanonicalYtUrl(videoId: string): string {
     return id ? `https://www.youtube.com/watch?v=${id}` : ""
 }
 
-// Always mute=1 on youtube-nocookie.com: Electron cannot setSinkId on cross-origin iframes,
-// so operator preview stays strictly muted and can NEVER bleed into PA / program / stream.
-export function buildMutedEmbedUrl(videoId: string): string {
-    const id = parseYoutubeVideoId(videoId)
-    if (!id) return ""
-    return `https://www.youtube-nocookie.com/embed/${id}?mute=1&autoplay=0&controls=1&rel=0&modestbranding=1`
-}
-
-export function readSongYtRef(meta: Record<string, any> | null | undefined): SongYtRef | null {
-    if (!meta || typeof meta !== "object") return null
-    const videoId = parseYoutubeVideoId(meta.youtubeRefUrl || "")
+// Reads from top-level show.youtubeRef (never writes to show.meta)
+export function readSongYtRef(show: { youtubeRef?: StoredSongYtRef | null } | null | undefined): SongYtRef | null {
+    const raw = show?.youtubeRef
+    if (!raw || typeof raw !== "object") return null
+    const videoId = parseYoutubeVideoId(raw.url || "")
     if (!videoId) return null
     return {
         url: buildCanonicalYtUrl(videoId),
         videoId,
-        title: String(meta.youtubeRefTitle || "").trim(),
-        channel: String(meta.youtubeRefChannel || "").trim(),
-        confirmed: meta.youtubeRefConfirmed === "1" || meta.youtubeRefConfirmed === true
+        title: String(raw.title || "").trim(),
+        channel: String(raw.channel || "").trim(),
+        confirmed: raw.confirmed === true
     }
 }
 
-export function writeSongYtRefMeta(
-    meta: Record<string, any> | null | undefined,
+export function buildStoredSongYtRef(
     ref: { url: string; title?: string; channel?: string; confirmed: boolean } | null
-): Record<string, any> {
-    const next = { ...(meta || {}) }
-    if (!ref) {
-        delete next.youtubeRefUrl
-        delete next.youtubeRefTitle
-        delete next.youtubeRefChannel
-        delete next.youtubeRefConfirmed
-        return next
-    }
+): StoredSongYtRef | undefined {
+    if (!ref) return undefined
     const videoId = parseYoutubeVideoId(ref.url)
-    if (!videoId) return next
-    next.youtubeRefUrl = buildCanonicalYtUrl(videoId)
-    next.youtubeRefTitle = String(ref.title || "").trim().slice(0, 160)
-    next.youtubeRefChannel = String(ref.channel || "").trim().slice(0, 100)
-    // Never auto-confirmed: must be explicitly set true by operator action
-    next.youtubeRefConfirmed = ref.confirmed ? "1" : "0"
-    return next
+    if (!videoId) return undefined
+    return {
+        url: buildCanonicalYtUrl(videoId),
+        title: String(ref.title || "").trim().slice(0, 160),
+        channel: String(ref.channel || "").trim().slice(0, 100),
+        confirmed: Boolean(ref.confirmed)
+    }
 }

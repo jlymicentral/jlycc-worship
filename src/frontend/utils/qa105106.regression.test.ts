@@ -6,7 +6,7 @@ vi.mock("../components/helpers/setShow", () => ({ setQuickAccessMetadata: (s: an
 vi.mock("../components/helpers/show", () => ({ checkName: (n: string) => n }))
 vi.mock("../show/twoLines", () => ({ prepareSongShow: (s: any) => s }))
 import { trimVoiceForSync } from "../components/chat/voiceNote"
-import { buildMutedEmbedUrl, parseYoutubeVideoId, readSongYtRef, writeSongYtRefMeta } from "./songYtRef"
+import { buildStoredSongYtRef, parseYoutubeVideoId, readSongYtRef } from "./songYtRef"
 import { detectRepeatedSections, normalizeTitleKey } from "./ytSongLyrics"
 
 describe("QA 105/106 regressions", () => {
@@ -26,11 +26,14 @@ describe("QA 105/106 regressions", () => {
         expect(teamJs).toContain('window.addEventListener("blur"')
     })
 
-    it("H2: LiveChatDock defaults voice autoplay to muted, persists choice, and marks existing notes seen on mount", () => {
+    it("112-H2: LiveChatDock initializes lastAutoPlayedId synchronously before $: autoplay block so remount never replays old voice notes", () => {
         const dock = fs.readFileSync("src/frontend/components/chat/LiveChatDock.svelte", "utf8")
         expect(dock).toContain("mw_team_voice_muted")
         expect(dock).toContain('localStorage.getItem(VOICE_MUTE_KEY) !== "0"')
-        expect(dock).toContain("if (existingVoice) lastAutoPlayedId = existingVoice.id")
+        const initIdx = dock.indexOf("let lastAutoPlayedId = [...get(operatorChatMessages)]")
+        const reactiveIdx = dock.indexOf("if (incomingVoice && incomingVoice.id !== lastAutoPlayedId)")
+        expect(initIdx).toBeGreaterThan(-1)
+        expect(reactiveIdx).toBeGreaterThan(initIdx)
     })
 
     it("H3: trimVoiceForSync caps synced audio bytes/clips well below 8 MB while preserving all chat text", () => {
@@ -80,17 +83,27 @@ describe("QA 105/106 regressions", () => {
         }
     })
 
-    it("M2: per-song YouTube reference validates ID, enforces muted nocookie embed, and never auto-confirms", () => {
+    it("112-C1 & 112-H1: YouTube reference has no embedded iframe player, stores on show.youtubeRef (never show.meta), and joinMetadata excludes any legacy youtubeRef* keys", () => {
         expect(parseYoutubeVideoId("https://youtu.be/dQw4w9WgXcQ")).toBe("dQw4w9WgXcQ")
         expect(parseYoutubeVideoId("javascript:alert(1)")).toBe("")
-        expect(buildMutedEmbedUrl("dQw4w9WgXcQ")).toBe(
-            "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?mute=1&autoplay=0&controls=1&rel=0&modestbranding=1"
-        )
-        const meta = writeSongYtRefMeta({}, { url: "https://youtu.be/dQw4w9WgXcQ", title: "Test", channel: "Chan", confirmed: false })
-        const readBack = readSongYtRef(meta)
-        expect(readBack).toMatchObject({ videoId: "dQw4w9WgXcQ", title: "Test", channel: "Chan", confirmed: false })
-        const confirmed = readSongYtRef(writeSongYtRefMeta(meta, { url: "https://youtu.be/dQw4w9WgXcQ", title: "Test", channel: "Chan", confirmed: true }))
-        expect(confirmed?.confirmed).toBe(true)
+
+        // 112-C1: no embedded iframe in SongYtRef.svelte — opens in system browser only
+        const comp = fs.readFileSync("src/frontend/components/songs/SongYtRef.svelte", "utf8")
+        expect(comp).not.toContain("<iframe")
+        expect(comp).toContain("sendMain(Main.URL, url)")
+
+        // 112-H1: stored on top-level show.youtubeRef, leaving show.meta completely untouched
+        const stored = buildStoredSongYtRef({ url: "https://youtu.be/dQw4w9WgXcQ", title: "Test", channel: "Chan", confirmed: false })
+        const show = { meta: { title: "Song", author: "Artist" }, youtubeRef: stored }
+        expect(readSongYtRef(show)).toMatchObject({ videoId: "dQw4w9WgXcQ", title: "Test", channel: "Chan", confirmed: false })
+        expect(Object.keys(show.meta)).toEqual(["title", "author"])
+
+        const confirmed = buildStoredSongYtRef({ url: "https://youtu.be/dQw4w9WgXcQ", title: "Test", channel: "Chan", confirmed: true })
+        expect(readSongYtRef({ youtubeRef: confirmed })?.confirmed).toBe(true)
+
+        // Defense in depth: joinMetadata excludes any legacy youtubeRef* keys
+        const outputTs = fs.readFileSync("src/frontend/components/helpers/output.ts", "utf8")
+        expect(outputTs).toContain('!k.startsWith("youtubeRef")')
     })
 
     it("M3: MakeSong updates title and artist when picking a second video", () => {

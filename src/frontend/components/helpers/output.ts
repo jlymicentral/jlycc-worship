@@ -2103,8 +2103,9 @@ export function getMetadata(show: Show | undefined, currentStyle: Styles, outSli
     return items
 }
 export function joinMetadata(metadata: { [key: string]: string }, divider = "; ") {
-    return Object.values(metadata)
-        .filter((a: string) => a.length)
+    return Object.entries(metadata)
+        .filter(([k, v]) => !k.startsWith("youtubeRef") && typeof v === "string" && v.length)
+        .map(([, v]) => v)
         .join(divider)
 }
 

@@ -1,5 +1,6 @@
 <script lang="ts">
     import { onDestroy, onMount } from "svelte"
+    import { get } from "svelte/store"
     import type { VoiceNote } from "../../../types/Chat"
     import { os, special } from "../../stores"
     import { makeQrDataUrl } from "../../utils/qr"
@@ -20,7 +21,8 @@
     let recPending = false
     let recElapsedMs = 0
     let playingVoiceId = ""
-    let lastAutoPlayedId = ""
+    // H2: Initialize synchronously BEFORE the $: autoplay block runs so remounting after page switch never replays an old voice note
+    let lastAutoPlayedId = [...get(operatorChatMessages)].reverse().find((m) => m.direction === "incoming" && m.voice?.audio)?.id || ""
     let activeAudio: HTMLAudioElement | null = null
     let recorder: MediaRecorder | null = null
     let recStream: MediaStream | null = null
@@ -41,9 +43,6 @@
     $: displayCode = $teamShareState.code || (webStatus?.pin && /^\d{6}$/.test(webStatus.pin) ? webStatus.pin : "")
 
     onMount(() => {
-        // H2: Mark existing voice notes as seen on mount so remounting (Stage/focus mode) never replays old notes
-        const existingVoice = [...$operatorChatMessages].reverse().find((m) => m.direction === "incoming" && m.voice?.audio)
-        if (existingVoice) lastAutoPlayedId = existingVoice.id
         // H1: Rehydrate active Team Chat share state after page switches / focus mode
         void syncTeamAccessStatus()
     })
