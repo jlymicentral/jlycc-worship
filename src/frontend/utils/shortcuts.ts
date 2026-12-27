@@ -17,6 +17,7 @@ import { getFirstActiveOutput, refreshOut, setOutput, startFolderTimer, toggleOu
 import { OutputHelper } from "../components/helpers/OutputHelper"
 import { VideoPlayer } from "../components/media/video/videoPlayer"
 import { clearAll, clearBackground, clearSlide } from "../components/output/clear"
+import { chatOpen } from "../components/chat/chat"
 import { getRecentlyUsedProjects, openProject } from "../components/show/project"
 import { importFromClipboard } from "../converters/importHelpers"
 import { addSection } from "../converters/project"
@@ -389,6 +390,8 @@ export const previewShortcuts = {
     // presenter controller keys
     Escape: () => {
         // WIP if (allCleared) fullscreen = false
+        const hasDrawerSearch = typeof document !== "undefined" && !!document.querySelector<HTMLInputElement>(".drawer_search")?.value
+        if (get(chatOpen) || hasDrawerSearch) return
 
         setTimeout(clearAll)
     },

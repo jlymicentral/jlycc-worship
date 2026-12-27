@@ -9,12 +9,10 @@ import { clone } from "../helpers/array"
 import { clearOverlayTimer, getAllActiveOutputIds, getAllActiveOutputs, isOutCleared, setOutput } from "../helpers/output"
 import { _show } from "../helpers/shows"
 import { getActiveTimelinePlayback } from "../timeline/TimelinePlayback"
-import { chatOpen } from "../chat/chat"
 
 export function clearAll(button = false) {
     if (get(outLocked)) return
-    const hasDrawerSearch = typeof document !== "undefined" && !!document.querySelector<HTMLInputElement>(".drawer_search")?.value
-    if (!button && (get(activePopup) || get(chatOpen) || hasDrawerSearch || (get(selected).id && get(selected).id !== "scripture") || (get(activePage) === "edit" && get(activeEdit).items.length) || get(activeStage).items.length || get(contextActive) || get(topContextActive))) return
+    if (!button && (get(activePopup) || (get(selected).id && get(selected).id !== "scripture") || (get(activePage) === "edit" && get(activeEdit).items.length) || get(activeStage).items.length || get(contextActive) || get(topContextActive))) return
 
     // reset slide cache on Escape
     outputSlideCache.set({})
