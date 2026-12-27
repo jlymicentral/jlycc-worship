@@ -1,7 +1,7 @@
 import { safeStorage } from "electron"
 import type { AIProviderId, AiKeyStatus } from "../../../types/ai/Ai"
 import { getStoreValue, setStoreValue } from "../../data/store"
-import { getLLMProvider } from "../llm/llmProviders"
+import { clearProviderCooldown, getLLMProvider } from "../llm/llmProviders"
 
 interface EncryptedSecret {
     enc: "safeStorage"
@@ -101,5 +101,6 @@ export async function setAiKey(data: { providerId: AIProviderId; key: string }):
 
     aiProviders[data.providerId] = encrypted
     setStoreValue({ file: "ACCESS", key: "secrets", value: { ...secrets, aiProviders } })
+    clearProviderCooldown(data.providerId)
     return { ok: true }
 }

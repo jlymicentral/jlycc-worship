@@ -115,5 +115,9 @@ export function createProviderRouter(runner: ProviderRunner, opts: RouterOptions
         return { text: "", error: lastError || "All AI providers failed" }
     }
 
-    return { complete, isCooling }
+    function clearCooldown(id: AIProviderId) {
+        delete coolUntil[id]
+    }
+
+    return { complete, isCooling, clearCooldown }
 }

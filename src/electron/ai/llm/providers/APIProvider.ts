@@ -34,17 +34,21 @@ export abstract class APIModel {
         const status = e?.response?.status
         if (typeof status === "number") {
             const errorData = e?.response?.data?.error
-            const message = typeof errorData === "string" ? errorData : errorData?.message || e?.response?.data?.message
-            if (message) return new Error(message)
+            const rawMsg = typeof errorData === "string" ? errorData : errorData?.message || e?.response?.data?.message
+            const detail = typeof rawMsg === "string" ? rawMsg.trim().slice(0, 220) : ""
 
-            if (status === 401) return new Error("Invalid API key")
-            if (status === 403) return new Error("Access forbidden")
-            if (status === 404) return new Error("Model not found")
-            if (status === 429) return new Error("Rate limit exceeded")
-            if (status >= 500) return new Error("Server error")
+            if (status === 401) return new Error(detail ? `Invalid API key: ${detail}` : "Invalid API key")
+            if (status === 403) return new Error(detail ? `Access denied: ${detail}` : "Access denied by provider")
+            if (status === 404) return new Error(detail ? `Model not found: ${detail}` : "Model not found")
+            if (status === 429) return new Error(detail ? `Quota or rate limit exceeded: ${detail}` : "Quota or rate limit exceeded")
+            if (status >= 500) return new Error(detail ? `Provider server error: ${detail}` : "Provider server error")
+            if (detail) return new Error(detail)
             return new Error(`HTTP ${status}`)
         }
 
+        if (e?.cause?.code && ["ENOTFOUND", "ECONNREFUSED", "EAI_AGAIN"].includes(e.cause.code)) {
+            return new Error("Could not reach the AI provider. Check your internet connection.")
+        }
         if (err instanceof Error) return err
         return new Error(e?.message || "Network error")
     }

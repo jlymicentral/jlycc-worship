@@ -249,25 +249,27 @@ async function handleShows(obj, _data, initializing) {
     const projectImport = obj.newData?.projectImport === true
     if (obj.oldData?.replace) replace = deleting = true
 
-    if (replace && initializing) obj.oldData = { data: clone(obj.newData.data) }
+    if (replace && initializing) obj.oldData = { data: showsList.map(({ id }) => ({ id })) }
 
     if (!deleting) {
+        const seenNames = new Set<string>()
+        const currentDeleted = get(deletedShows)
+        const deletedNamesToRemove = new Set<string>()
+
         showsList.forEach(({ show }, i) => {
             if (!show) return
             let name = show.name
             if (!name) return
             let number = 1
-            while (showsList.find((a: any, index: number) => a.show?.name === (number > 1 ? name + " " + number : name) && index !== i)) number++
+            while (seenNames.has(number > 1 ? name + " " + number : name)) number++
             name = number > 1 ? name + " " + number : name
+            seenNames.add(name)
             showsList[i].show.name = name
-            const deletedIndex = get(deletedShows).findIndex((a) => a.name === name)
-            if (deletedIndex > -1) {
-                deletedShows.update((a) => {
-                    a.splice(deletedIndex, 1)
-                    return a
-                })
-            }
+            if (currentDeleted.length) deletedNamesToRemove.add(name)
         })
+        if (deletedNamesToRemove.size) {
+            deletedShows.update((a) => a.filter((d) => !deletedNamesToRemove.has(d.name)))
+        }
         notFound.set({ show: [], bible: [] })
     }
 
@@ -297,7 +299,7 @@ async function handleShows(obj, _data, initializing) {
                 if (projectImport && get(shows)[id]?.locked) return
                 if (initializing && !projectImport && get(shows)[id]?.timestamps?.modified && show.timestamps?.modified && get(shows)[id].timestamps.modified! > show.timestamps.modified) return
                 if (replace) {
-                    if (initializing) obj.oldData.data[i].show = clone(a[id])
+                    if (initializing && a[id]) obj.oldData.data[i].show = clone(a[id])
                     a[id] = { ...a[id], ...show }
                     saveTextCache(id, a[id])
                     const oldName = get(shows)[id]?.name
@@ -311,6 +313,7 @@ async function handleShows(obj, _data, initializing) {
         return a
     })
 
+    const deletedIdsToRemove = new Set<string>()
     shows.update((a) => {
         showsList.forEach(({ show, id }, i) => {
             if (deleting && !replace) {
@@ -321,7 +324,7 @@ async function handleShows(obj, _data, initializing) {
                 return
             }
             if (!show) return
-            deletedShows.set(get(deletedShows).filter((deleted) => deleted.id !== id))
+            deletedIdsToRemove.add(id)
             const oldModified = a[id]?.timestamps?.modified || 0
             const newModified = show.timestamps?.modified || 0
             if (initializing && newModified && oldModified > newModified) return
@@ -345,6 +348,9 @@ async function handleShows(obj, _data, initializing) {
         })
         return a
     })
+    if (deletedIdsToRemove.size && get(deletedShows).length) {
+        deletedShows.update((a) => a.filter((d) => !deletedIdsToRemove.has(d.id)))
+    }
 
     const renamedIds = Object.keys(rename)
     if (renamedIds.length) {

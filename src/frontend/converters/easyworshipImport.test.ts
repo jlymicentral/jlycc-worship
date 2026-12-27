@@ -16,7 +16,7 @@ vi.mock("../components/edit/scripts/textStyle", () => ({
             .join("")
 }))
 vi.mock("../components/helpers/setShow", () => ({ setQuickAccessMetadata: (show: any) => show }))
-vi.mock("../components/helpers/show", () => ({ checkName: (name: string) => name, getGlobalGroup: () => "" }))
+vi.mock("../components/helpers/show", () => ({ checkName: (name: string) => name, formatToFileName: (name: string) => name, getGlobalGroup: () => "" }))
 vi.mock("./txt", () => ({ trimNameFromString: (t: string) => t }))
 vi.mock("./../classes/Show", () => ({
     ShowObj: class {

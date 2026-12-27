@@ -4,7 +4,6 @@ import { APIModel, buildMessages, type ModelOption } from "./APIProvider"
 
 const API_URL = "https://openrouter.ai/api/v1/chat/completions"
 const MODELS_URL = "https://openrouter.ai/api/v1/models"
-const AUTH_KEY_URL = "https://openrouter.ai/api/v1/auth/key"
 
 export const OPENROUTER_DEFAULT_MODEL = "openrouter/free"
 
@@ -36,9 +35,15 @@ class OpenRouterProvider extends APIModel {
         }
     }
 
-    async testConnection(apiKey: string, _model: string) {
-        if (!apiKey.trim()) return { ok: false as const, error: "Missing API key" }
-        return this.testEndpoint(AUTH_KEY_URL, this.getHeaders(apiKey.trim()), "GET")
+    async testConnection(apiKey: string, model: string) {
+        const key = (apiKey || "").trim()
+        if (!key) return { ok: false as const, error: "Missing API key" }
+        try {
+            await this.complete(key, model || this.fallbackModel, { prompt: "Reply OK", maxTokens: 32, temperature: 0 })
+            return { ok: true as const }
+        } catch (err: any) {
+            return { ok: false as const, error: this.toLLMError(err).message }
+        }
     }
 
     async complete(apiKey: string, model: string, options: LLMCompletionOptions): Promise<string> {

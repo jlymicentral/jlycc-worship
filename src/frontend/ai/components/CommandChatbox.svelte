@@ -215,14 +215,19 @@
         busy = true
         statusLine = "Thinking..."
         try {
-            const response = await requestMain(Main.AI_LLM_COMPLETE, {
-                providerId: "auto",
-                options: {
-                    systemPrompt: COMMAND_LLM_SYSTEM_PROMPT,
-                    jsonSchema: COMMAND_LLM_SCHEMA,
-                    prompt: text
-                }
-            })
+            const response = await requestMain(
+                Main.AI_LLM_COMPLETE,
+                {
+                    providerId: "auto",
+                    options: {
+                        systemPrompt: COMMAND_LLM_SYSTEM_PROMPT,
+                        jsonSchema: COMMAND_LLM_SCHEMA,
+                        prompt: text
+                    }
+                },
+                undefined,
+                30000
+            )
 
             if (response?.error || !response?.text) {
                 statusLine = response?.error || "AI request failed."

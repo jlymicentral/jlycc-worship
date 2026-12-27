@@ -39,9 +39,10 @@
         busyGoogle = true
         googleMsg = "Testing key..."
         try {
-            const res = await requestMain(Main.AI_SET_KEY, { providerId: "google", key })
+            const res = await requestMain(Main.AI_SET_KEY, { providerId: "google", key }, undefined, 30000)
             if (res?.ok) {
                 geminiKey = ""
+                if ($ai?.llm?.provider === "none") ai.update((a) => ({ ...a, llm: { ...(a.llm || {}), provider: "google" } }))
                 googleMsg = "Connected to Google AI Studio."
                 newToast("Google AI Studio connected")
                 await refreshStatus()
@@ -78,9 +79,10 @@
         busyOpenRouter = true
         openrouterMsg = "Testing key..."
         try {
-            const res = await requestMain(Main.AI_SET_KEY, { providerId: "openrouter", key })
+            const res = await requestMain(Main.AI_SET_KEY, { providerId: "openrouter", key }, undefined, 30000)
             if (res?.ok) {
                 openrouterKey = ""
+                if ($ai?.llm?.provider === "none") ai.update((a) => ({ ...a, llm: { ...(a.llm || {}), provider: "openrouter" } }))
                 openrouterMsg = "Connected to OpenRouter."
                 newToast("OpenRouter connected")
                 await refreshStatus()

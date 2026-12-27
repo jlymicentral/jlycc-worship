@@ -3,7 +3,7 @@ import { uid } from "uid"
 import { DEFAULT_ITEM_STYLE } from "../components/edit/scripts/itemHelpers"
 import { getSlidesText } from "../components/edit/scripts/textStyle"
 import { setQuickAccessMetadata } from "../components/helpers/setShow"
-import { checkName, getGlobalGroup } from "../components/helpers/show"
+import { formatToFileName, getGlobalGroup } from "../components/helpers/show"
 import { newToast } from "../utils/common"
 import { translateText } from "../utils/language"
 import { ShowObj } from "./../classes/Show"
@@ -22,6 +22,12 @@ export function convertEasyWorship(data: any) {
     const { songs, failed } = readEwSongs(data, (line) => !!getGlobalGroup(line))
     const songsCount = songs.length
 
+    const existingShows = get(shows) || {}
+    const usedNames = new Set<string>(Object.values(existingShows).map((s) => (s?.name || "").toLowerCase()).filter(Boolean))
+    const unnamedLabel = translateText("main.unnamed")
+    const defaultLayoutName = translateText("example.default")
+    const CHUNK_SIZE = 50
+
     let i = 0
     let skipped = 0
     let failedShows = failed
@@ -29,31 +35,44 @@ export function convertEasyWorship(data: any) {
     const tempShows: any[] = []
 
     if (!songsCount) return finish()
+    activePopup.set("alert")
     asyncLoop()
 
-    function asyncLoop() {
-        const song = songs[i]
-        const percentage: string = ((i / songsCount) * 100).toFixed()
-        activePopup.set("alert")
-        alertMessage.set(importingText + " " + String(i) + "/" + String(songsCount) + " (" + percentage + "%)" + "<br>" + song.title)
+    function uniqueShowName(rawName: string): string {
+        let name = formatToFileName(rawName && typeof rawName === "string" ? rawName : unnamedLabel)
+        if (!name) name = formatToFileName(unnamedLabel) || "Unnamed"
+        if (usedNames.has(name.toLowerCase())) name = name.replace(/\s+\d+$/, "")
+        const baseLower = name.toLowerCase()
+        let num = 1
+        while (usedNames.has(num > 1 ? `${baseLower} ${num}` : baseLower)) num++
+        const finalName = (num > 1 ? `${name} ${num}` : name).trim()
+        usedNames.add(finalName.toLowerCase())
+        return finalName
+    }
 
-        // a bad song must not stop the rest
-        try {
-            if (get(shows)[song.key]) skipped++ // already imported before
-            else {
-                const tempShow = buildShow(song)
-                if (tempShow) tempShows.push(tempShow)
-                else failedShows++
+    function asyncLoop() {
+        const end = Math.min(i + CHUNK_SIZE, songsCount)
+        const percentage: string = ((i / songsCount) * 100).toFixed()
+        alertMessage.set(importingText + " " + String(i) + "/" + String(songsCount) + " (" + percentage + "%)" + "<br>" + songs[i].title)
+
+        for (; i < end; i++) {
+            const song = songs[i]
+            // a bad song must not stop the rest
+            try {
+                if (existingShows[song.key]) skipped++ // already imported before
+                else {
+                    const tempShow = buildShow(song)
+                    if (tempShow) tempShows.push(tempShow)
+                    else failedShows++
+                }
+            } catch (err) {
+                console.error(err)
+                failedShows++
             }
-        } catch (err) {
-            console.error(err)
-            failedShows++
         }
 
-        if (i + 1 < songsCount) {
-            i++
-            requestAnimationFrame(asyncLoop)
-        } else finish()
+        if (i < songsCount) requestAnimationFrame(asyncLoop)
+        else finish()
     }
 
     function buildShow(song: EwSong) {
@@ -65,9 +84,9 @@ export function convertEasyWorship(data: any) {
 
         const { slides, layout }: any = createSlides(song.slides)
         show.slides = slides
-        show.layouts = { [layoutID]: { name: translateText("example.default"), notes: song.notes, slides: layout } }
+        show.layouts = { [layoutID]: { name: defaultLayoutName, notes: song.notes, slides: layout } }
         const allText = trimNameFromString(getSlidesText(slides))
-        show.name = checkName(song.title || allText || song.key, song.key)
+        show.name = uniqueShowName(song.title || allText || song.key)
         show.settings.template = "default"
 
         return allText.length ? { id: song.key, show } : null

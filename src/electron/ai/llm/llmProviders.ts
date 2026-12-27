@@ -22,6 +22,10 @@ const router = createProviderRouter({
     complete: (id, model, options) => llmProviders[id].complete(getAiKey(id), model, options)
 })
 
+export function clearProviderCooldown(id: AIProviderId) {
+    router.clearCooldown(id)
+}
+
 export async function completeLLM(data: { providerId?: AIProviderId | "auto" | string; model?: string; paid?: boolean; options: LLMCompletionOptions }): Promise<LLMCompleteResponse> {
     return router.complete({
         providerId: normalizeProviderId(data.providerId),

@@ -37,9 +37,25 @@ class GoogleProvider extends APIModel {
     }
 
     async testConnection(apiKey: string, model: string) {
-        const first = await this.testEndpoint(`${API_BASE}/${encodeURIComponent(model || this.fallbackModel)}`, this.getHeaders(apiKey), "GET")
-        if (first.ok || model) return first
-        return this.testEndpoint(`${API_BASE}/${encodeURIComponent(this.altModel)}`, this.getHeaders(apiKey), "GET")
+        const key = (apiKey || "").trim()
+        if (!key) return { ok: false as const, error: "Missing API key" }
+
+        const probe = { prompt: "Reply OK", maxTokens: 256, temperature: 0 }
+        try {
+            await this.complete(key, model || this.fallbackModel, probe)
+            return { ok: true as const }
+        } catch (err: any) {
+            const msg = this.toLLMError(err).message
+            if (!model && /model not found|not found|404|unsupported/i.test(msg)) {
+                try {
+                    await this.complete(key, this.altModel, probe)
+                    return { ok: true as const }
+                } catch (altErr: any) {
+                    return { ok: false as const, error: this.toLLMError(altErr).message }
+                }
+            }
+            return { ok: false as const, error: msg }
+        }
     }
 
     async complete(apiKey: string, model: string, options: LLMCompletionOptions): Promise<string> {
