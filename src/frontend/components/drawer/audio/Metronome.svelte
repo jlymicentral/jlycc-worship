@@ -15,6 +15,7 @@
     import SelectElem from "../../system/SelectElem.svelte"
     import MetronomeInputs from "./MetronomeInputs.svelte"
     import MetronomeVisualizer from "./MetronomeVisualizer.svelte"
+    import BandMode from "./BandMode.svelte"
     import { toggleMetronome, updateMetronome } from "./metronome"
 
     function playPause() {
@@ -87,6 +88,8 @@
             <MetronomeVisualizer />
         </div>
     </div>
+
+    <BandMode />
 
     <!-- TODO: last used values, click to play with preset values -->
 {/if}

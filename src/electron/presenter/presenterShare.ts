@@ -28,6 +28,7 @@ export interface PresenterLiveSnapshot {
     currentSlide: string
     nextSlide: string
     itemText: string
+    songKey?: string
     slideIndex: number
     totalSlides: number
     updatedAt: number
@@ -109,6 +110,7 @@ export function sanitizeLiveSnapshot(raw: Partial<PresenterLiveSnapshot> | null 
         currentSlide: sanitizeSlideText(src.currentSlide),
         nextSlide: sanitizeSlideText(src.nextSlide),
         itemText: sanitizeSlideText(src.itemText),
+        songKey: sanitizeSlideText(src.songKey || "").slice(0, 12) || undefined,
         slideIndex: Number.isInteger(src.slideIndex) ? Number(src.slideIndex) : -1,
         totalSlides: Number.isInteger(src.totalSlides) && Number(src.totalSlides) >= 0 ? Number(src.totalSlides) : 0,
         updatedAt: nowMs
@@ -320,6 +322,12 @@ export function renderPresenterHtml(payload: PresenterPagePayload, token: string
     .current-text { font-size:clamp(28px, 5vw, 48px); line-height:1.25; font-weight:600; white-space:pre-wrap; word-break:break-word; color:#ffffff; margin:0; }
     .next-text { font-size:clamp(18px, 3vw, 26px); line-height:1.35; white-space:pre-wrap; word-break:break-word; color:#cbd5e1; margin:0; }
     .full-text { font-size:16px; line-height:1.55; white-space:pre-wrap; word-break:break-word; color:#94a3b8; margin:0; }
+    .band-bar { background:#0d111a; border-bottom:1px solid var(--border); padding:8px 18px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; font-size:12px; }
+    .band-group { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+    .band-btn { background:#182030; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:4px 9px; font-size:12px; font-weight:600; cursor:pointer; }
+    .band-btn.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+    .band-val { min-width:44px; text-align:center; font-weight:700; color:#93c5fd; }
+    .chord-tag { color:#facc15; font-weight:800; }
     .hidden { display:none; }
   </style>
 </head>
@@ -331,6 +339,23 @@ export function renderPresenterHtml(payload: PresenterPagePayload, token: string
     </div>
     <span class="live-pill"><span class="live-dot"></span><span id="p-conn">Live</span></span>
   </header>
+  <div class="band-bar" aria-label="Musician controls">
+    <div class="band-group" role="group" aria-label="View mode">
+      <button type="button" class="band-btn active" data-mode="chords">Chords</button>
+      <button type="button" class="band-btn" data-mode="lyrics">Lyrics</button>
+      <button type="button" class="band-btn" data-mode="nashville">Nashville</button>
+    </div>
+    <div class="band-group">
+      <span>Transpose:</span>
+      <button type="button" class="band-btn" id="b-tr-dn">−</button>
+      <span class="band-val" id="b-tr-val">0</span>
+      <button type="button" class="band-btn" id="b-tr-up">+</button>
+      <span style="margin-left:6px;">Capo:</span>
+      <button type="button" class="band-btn" id="b-capo-dn">−</button>
+      <span class="band-val" id="b-capo-val">0</span>
+      <button type="button" class="band-btn" id="b-capo-up">+</button>
+    </div>
+  </div>
   <main>
     <h1 class="item-title" id="p-title">${safeTitle}</h1>
     <section class="slide-card current">
@@ -349,7 +374,62 @@ export function renderPresenterHtml(payload: PresenterPagePayload, token: string
   <script nonce="${escapeHtml(nonce)}">
     (function () {
       const BASE = ${JSON.stringify(safeBasePath)};
+      const CACHE_KEY = "mw_band_last_set";
+      const PREF_KEY = "mw_band_prefs";
       let state = ${bootstrapJson};
+      const SHARP = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+      const FLAT = ["C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"];
+      const ENH = {Db:"C#",Eb:"D#",Gb:"F#",Ab:"G#",Bb:"A#","C#":"Db","D#":"Eb","F#":"Gb","G#":"Ab","A#":"Bb"};
+      const DEG = ["1","b2","2","b3","3","4","#4","5","b6","6","b7","7"];
+      const CHORD_RE = /\\[([A-G][b#\\u266d\\u266f]?(?:maj|min|m|aug|dim|sus|add|\\d|\\(|\\)|\\/[A-G][b#\\u266d\\u266f]?)*)\\]/g;
+
+      let prefs = { mode: "chords", transpose: 0, capo: 0 };
+      try {
+        const saved = JSON.parse(localStorage.getItem(PREF_KEY) || "null");
+        if (saved && typeof saved === "object") prefs = { mode: saved.mode || "chords", transpose: Number(saved.transpose) || 0, capo: Number(saved.capo) || 0 };
+      } catch {}
+      function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch {} }
+
+      function noteSemi(k) {
+        const m = String(k || "").trim().match(/^([A-G][b#\\u266d\\u266f]?)/i);
+        if (!m) return -1;
+        const r = m[1].charAt(0).toUpperCase() + m[1].slice(1).replace(/\\u266d/g,"b").replace(/\\u266f/g,"#");
+        let i = SHARP.indexOf(r);
+        if (i === -1) i = FLAT.indexOf(r);
+        if (i === -1 && ENH[r]) i = SHARP.indexOf(ENH[r]);
+        return i;
+      }
+      function trPart(part, step, sharp) {
+        const m = part.match(/^([A-G][b#\\u266d\\u266f]?)(.*)$/);
+        if (!m) return part;
+        const i = noteSemi(m[1]);
+        if (i === -1) return part;
+        return (sharp ? SHARP : FLAT)[(i + step + 120) % 12] + m[2];
+      }
+      function trChord(ch, step, sharp) {
+        if (ch.includes("/")) { const p = ch.split("/"); return trPart(p[0], step, sharp) + "/" + trPart(p[1], step, sharp); }
+        return trPart(ch, step, sharp);
+      }
+      function toNash(ch, keySemi) {
+        if (keySemi === -1) return ch;
+        const one = (p) => { const m = p.match(/^([A-G][b#\\u266d\\u266f]?)(.*)$/); if (!m) return p; const i = noteSemi(m[1]); return i === -1 ? p : DEG[(i - keySemi + 12) % 12] + m[2]; };
+        if (ch.includes("/")) { const p = ch.split("/"); return one(p[0]) + "/" + one(p[1]); }
+        return one(ch);
+      }
+      function formatText(raw, songKey) {
+        const s = String(raw || "");
+        const net = prefs.transpose - prefs.capo;
+        const sharp = net >= 0;
+        const baseKey = noteSemi(songKey || "C");
+        const effKey = baseKey === -1 ? 0 : (baseKey + prefs.transpose + 120) % 12;
+        return s.replace(CHORD_RE, (m, tok) => {
+          if (tok.length > 10 || /[a-z]{4,}/i.test(tok.replace(/^[A-G][b#\\u266d\\u266f]?(?:maj|min|aug|dim|sus|add)/i, ""))) return m;
+          if (prefs.mode === "lyrics") return "";
+          if (prefs.mode === "nashville") return "[" + toNash(trChord(tok, prefs.transpose, true), effKey) + "]";
+          return "[" + trChord(tok, net, sharp) + "]";
+        });
+      }
+
       const elMeta = document.getElementById("p-meta");
       const elConn = document.getElementById("p-conn");
       const elTitle = document.getElementById("p-title");
@@ -359,9 +439,19 @@ export function renderPresenterHtml(payload: PresenterPagePayload, token: string
       const elNextCard = document.getElementById("p-next-card");
       const elFull = document.getElementById("p-full");
       const elFullCard = document.getElementById("p-full-card");
+      const elTrVal = document.getElementById("b-tr-val");
+      const elCapoVal = document.getElementById("b-capo-val");
+      const modeBtns = document.querySelectorAll("[data-mode]");
+
+      function syncControls() {
+        modeBtns.forEach((b) => b.classList.toggle("active", b.getAttribute("data-mode") === prefs.mode));
+        elTrVal.textContent = (prefs.transpose > 0 ? "+" : "") + prefs.transpose;
+        elCapoVal.textContent = String(prefs.capo);
+      }
 
       function render(s) {
         if (!s || !s.live) return;
+        const k = s.live.songKey || "C";
         elMeta.textContent = s.remainingText || "";
         elTitle.textContent = s.live.title || "Waiting for live slide…";
         if (s.live.totalSlides > 0 && s.live.slideIndex >= 0) {
@@ -369,20 +459,35 @@ export function renderPresenterHtml(payload: PresenterPagePayload, token: string
         } else {
           elCounter.textContent = "";
         }
-        elCurrent.textContent = s.live.currentSlide || "—";
+        elCurrent.textContent = formatText(s.live.currentSlide || "—", k);
         if (s.live.nextSlide) {
-          elNext.textContent = s.live.nextSlide;
+          elNext.textContent = formatText(s.live.nextSlide, k);
           elNextCard.classList.remove("hidden");
         } else {
           elNextCard.classList.add("hidden");
         }
         if (s.live.itemText) {
-          elFull.textContent = s.live.itemText;
+          elFull.textContent = formatText(s.live.itemText, k);
           elFullCard.classList.remove("hidden");
         } else {
           elFullCard.classList.add("hidden");
         }
       }
+
+      modeBtns.forEach((b) => b.addEventListener("click", () => { prefs.mode = b.getAttribute("data-mode"); savePrefs(); syncControls(); render(state); }));
+      document.getElementById("b-tr-dn").addEventListener("click", () => { prefs.transpose = Math.max(-6, prefs.transpose - 1); savePrefs(); syncControls(); render(state); });
+      document.getElementById("b-tr-up").addEventListener("click", () => { prefs.transpose = Math.min(6, prefs.transpose + 1); savePrefs(); syncControls(); render(state); });
+      document.getElementById("b-capo-dn").addEventListener("click", () => { prefs.capo = Math.max(0, prefs.capo - 1); savePrefs(); syncControls(); render(state); });
+      document.getElementById("b-capo-up").addEventListener("click", () => { prefs.capo = Math.min(11, prefs.capo + 1); savePrefs(); syncControls(); render(state); });
+
+      try {
+        if (!state.live.title) {
+          const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+          if (cached && cached.live) state = cached;
+        } else {
+          localStorage.setItem(CACHE_KEY, JSON.stringify(state));
+        }
+      } catch {}
 
       async function poll() {
         try {
@@ -393,20 +498,22 @@ export function renderPresenterHtml(payload: PresenterPagePayload, token: string
             return;
           }
           if (!res.ok) {
-            elConn.textContent = "Offline";
+            elConn.textContent = "Offline · cached";
             return;
           }
           const data = await res.json();
           if (data && data.ok && data.state) {
             state = data.state;
+            try { localStorage.setItem(CACHE_KEY, JSON.stringify(state)); } catch {}
             elConn.textContent = "Live";
             render(state);
           }
         } catch {
-          elConn.textContent = "Offline";
+          elConn.textContent = "Offline · cached";
         }
       }
 
+      syncControls();
       render(state);
       setInterval(poll, 1500);
     })();
