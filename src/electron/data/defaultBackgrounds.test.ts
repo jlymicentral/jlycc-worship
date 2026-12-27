@@ -22,6 +22,7 @@ describe("default backgrounds", () => {
         expect(manifest.length).toBe(350)
         expect(new Set(manifest.map((a) => a.drive)).size).toBe(350)
         expect(new Set(manifest.map((a) => a.source)).size).toBe(350)
+        expect(new Set(manifest.map((a) => a.name)).size).toBe(350)
         // these have text burned into the video (disclaimer, "Stay warm", subscribe banner)
         expect(manifest.filter((a) => ["bg-023", "bg-060", "bg-107"].includes(a.id))).toEqual([])
         for (const a of manifest) {

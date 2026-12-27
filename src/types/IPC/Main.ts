@@ -323,7 +323,7 @@ export interface MainSendPayloads {
     [Main.AI_ACCOUNT_DISCONNECT]: { id: CliAccountId }
     [Main.LAN_CONTROL_STATUS]: undefined
     [Main.LAN_CONTROL_TOGGLE]: { enabled: boolean }
-    [Main.LAN_CONTROL_PAIR]: { peerId: string; pin: string }
+    [Main.LAN_CONTROL_PAIR]: { peerId: string; pin?: string }
     [Main.LAN_CONTROL_SEND]: { peerId: string; cmd: LanCommandPayload }
     [Main.LAN_CONTROL_UNPAIR]: { peerId: string }
     [Main.LAN_CONTROL_PAIRING_OPEN]: undefined

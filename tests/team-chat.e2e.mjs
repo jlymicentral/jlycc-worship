@@ -157,7 +157,7 @@ test.before(async () => {
     await button("\\+ New song").click()
     await w.getByPlaceholder("Song title").fill("zz Team Song")
     await w.getByPlaceholder(/Paste or edit lyrics/).fill("[Verse]\nSlide one praise line\n\n[Chorus]\nSlide two chorus line")
-    await button("Save Song").click()
+    await button("\\+ Save Song").click()
     await sleep(1500)
     await w.getByText("zz Team Song", { exact: true }).first().click()
     await sleep(1000)

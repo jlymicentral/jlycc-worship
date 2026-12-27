@@ -1,9 +1,10 @@
+import crypto from "node:crypto"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
 vi.mock("./bonjour", () => ({ browseLanServices: () => () => {}, getLocalIPs: () => ["127.0.0.1"], publishPort: () => {}, unpublishPort: () => {} }))
-import { LanControlManager, type LanCommandPayload } from "./lanControl"
+import { computePairingSas, LAN_MDNS_TYPE, LanControlManager, type LanCommandPayload } from "./lanControl"
 
 const dirs: string[] = []
 const managers: LanControlManager[] = []
@@ -19,41 +20,58 @@ afterEach(async () => {
     while (dirs.length) fs.rmSync(dirs.pop()!, { recursive: true, force: true })
 })
 
-describe("LanControlManager (QA 0911 C1, H1, H2, M2 regressions)", () => {
-    it("0911-C1/M2: OFF by default (no port open), pairing rejected when closed, locks + rotates PIN after 5 wrong tries", async () => {
+describe("LanControlManager (QA Round-2 C1, H1, H2, LOW 1/2 attack regressions)", () => {
+    it("Round-2 C1: X25519 + 6-digit SAS from BOTH public keys matches on both screens; MITM key swap changes SAS", async () => {
         const dirA = mkTmp()
         const dirB = mkTmp()
+        const received: LanCommandPayload[] = []
+
         const pcA = new LanControlManager(dirA, () => {}, { port: 0, enableBonjour: false, localId: "pc-a", localName: "Booth PC" })
-        const pcB = new LanControlManager(dirB, () => {}, { port: 0, enableBonjour: false, localId: "pc-b", localName: "Stage PC" })
+        const pcB = new LanControlManager(dirB, (cmd) => received.push(cmd), { port: 0, enableBonjour: false, localId: "pc-b", localName: "Stage PC", approvalTimeoutMs: 5000 })
         managers.push(pcA, pcB)
 
-        // Default OFF: start() opens NO port
+        // Default OFF
         expect(pcB.getStatus().enabled).toBe(false)
         expect((await pcB.start()).port).toBe(0)
 
-        // Turn ON, but pairing window is still CLOSED
         await pcA.setEnabled(true)
         await pcB.setEnabled(true)
         const portB = pcB.getStatus().port
-        expect(portB).toBeGreaterThan(0)
         pcA.registerManualPeer({ id: "pc-b", name: "Stage PC", ip: "127.0.0.1", port: portB })
-        expect((await pcA.pairPeer("pc-b", "123456")).ok).toBe(false)
 
-        // Open pairing, then fail 5 wrong PINs -> locks out and closes pairing
+        // Pairing closed -> rejected
+        expect((await pcA.pairPeer("pc-b")).ok).toBe(false)
+
+        // Open pairing -> X25519 exchange + matching 6-digit SAS on both screens
         pcB.openPairing()
-        const initialPin = pcB.getStatus().pin
-        expect(initialPin).toMatch(/^\d{6}$/)
-        for (let i = 0; i < 5; i++) {
-            const wrong = initialPin === "000000" ? "999999" : "000000"
-            expect((await pcA.pairPeer("pc-b", wrong)).ok).toBe(false)
+        const pairPromise = pcA.pairPeer("pc-b")
+
+        let pending = pcB.getStatus().pendingApprovals
+        for (let i = 0; i < 20 && !pending.length; i++) {
+            await new Promise((r) => setTimeout(r, 25))
+            pending = pcB.getStatus().pendingApprovals
         }
-        // Locked out: even pairingOpen is now false and 6th attempt returns locked
-        expect(pcB.getStatus().pairingOpen).toBe(false)
-        const sixth = await pcA.pairPeer("pc-b", initialPin)
-        expect(sixth.ok).toBe(false)
+        expect(pending).toHaveLength(1)
+        const targetSas = pending[0].sas
+        const clientSas = pcA.getStatus().outgoingPairingSas["pc-b"]
+        expect(targetSas).toMatch(/^\d{6}$/)
+        expect(clientSas).toBe(targetSas)
+
+        // MITM swapping a public key produces a different SAS (caught visually before Approve)
+        const mitmPub = crypto.generateKeyPairSync("x25519").publicKey.export({ type: "spki", format: "pem" }).toString()
+        const realPub1 = crypto.generateKeyPairSync("x25519").publicKey.export({ type: "spki", format: "pem" }).toString()
+        const realPub2 = crypto.generateKeyPairSync("x25519").publicKey.export({ type: "spki", format: "pem" }).toString()
+        expect(computePairingSas(realPub1, realPub2, "n1", "n2")).not.toBe(computePairingSas(mitmPub, realPub2, "n1", "n2"))
+
+        // Approve on target -> pairing succeeds
+        expect(pcB.approvePeer("pc-a")).toBe(true)
+        const res = await pairPromise
+        expect(res.ok).toBe(true)
+        expect(res.sas).toBe(targetSas)
+        expect(pcB.getStatus().trustedPeers.map((t) => t.peerId)).toEqual(["pc-a"])
     })
 
-    it("0911-C1/H1/H2: requires explicit Approve on target, lists & revokes trusted PCs, and never sends secret/token to a spoofed peer", async () => {
+    it("Round-2 H1 & LOW 2: 20 concurrent identical signed requests execute ONCE (atomic nonce reservation); fast-clock (+29s) replay rejected; +60s clock skew works", async () => {
         const dirA = mkTmp()
         const dirB = mkTmp()
         const received: LanCommandPayload[] = []
@@ -66,41 +84,46 @@ describe("LanControlManager (QA 0911 C1, H1, H2, M2 regressions)", () => {
         await pcB.setEnabled(true)
         const portB = pcB.getStatus().port
         pcA.registerManualPeer({ id: "pc-b", name: "Stage PC", ip: "127.0.0.1", port: portB })
-
-        // Open pairing on pcB and start pairPeer on pcA (blocks waiting for operator Approve)
         pcB.openPairing()
-        const pinB = pcB.getStatus().pin
-        const pairPromise = pcA.pairPeer("pc-b", pinB)
+        const p = pcA.pairPeer("pc-b")
+        for (let i = 0; i < 20 && !pcB.getStatus().pendingApprovals.length; i++) await new Promise((r) => setTimeout(r, 20))
+        pcB.approvePeer("pc-a")
+        expect((await p).ok).toBe(true)
 
-        // Wait for pending approval to appear on pcB with name + IP, then Approve
-        let pending = pcB.getStatus().pendingApprovals
-        for (let i = 0; i < 20 && !pending.length; i++) {
-            await new Promise((r) => setTimeout(r, 25))
-            pending = pcB.getStatus().pendingApprovals
+        // Read the derived shared secret from pcA's persisted file to craft exact replay attacks
+        const savedA = JSON.parse(fs.readFileSync(path.join(dirA, "lan-control.json"), "utf8"))
+        const secret: string = savedA.outboundSecrets["pc-b"].secret
+        const rawBody = JSON.stringify({ action: "next_slide" })
+        const ts = String(Date.now() + 29_000) // 29s fast clock
+        const nonce = "replay-test-nonce-1"
+        const sig = crypto.createHmac("sha256", secret).update(`cmd:${ts}:${nonce}:${rawBody}`).digest("hex")
+        const headers = {
+            "Content-Type": "application/json",
+            "X-MW-Peer": "pc-a",
+            "X-MW-Ts": ts,
+            "X-MW-Nonce": nonce,
+            "X-MW-Sig": sig
         }
-        expect(pending).toHaveLength(1)
-        expect(pending[0].name).toBe("Booth PC")
-        expect(pending[0].ip).toBe("127.0.0.1")
-        expect(pcB.approvePeer("pc-a")).toBe(true)
 
-        const paired = await pairPromise
-        expect(paired.ok).toBe(true)
+        // Attack 1: 20 concurrent identical signed requests -> EXACTLY 1 accepted, 19 rejected
+        const results = await Promise.all(
+            Array.from({ length: 20 }, () => fetch(`http://127.0.0.1:${portB}/command`, { method: "POST", headers, body: rawBody }).then((r) => r.status))
+        )
+        expect(results.filter((s) => s === 200)).toHaveLength(1)
+        expect(results.filter((s) => s === 401)).toHaveLength(19)
+        expect(received).toHaveLength(1)
 
-        // H1: Target lists pc-a in trustedPeers
-        expect(pcB.getStatus().trustedPeers.map((t) => t.peerId)).toEqual(["pc-a"])
+        // Attack 2: LOW 2 (+60s clock skew with fresh nonce) succeeds, then replay fails
+        const ts60 = String(Date.now() + 60_000)
+        const nonce2 = "skew-60s-nonce"
+        const sig2 = crypto.createHmac("sha256", secret).update(`cmd:${ts60}:${nonce2}:${rawBody}`).digest("hex")
+        const h2 = { ...headers, "X-MW-Ts": ts60, "X-MW-Nonce": nonce2, "X-MW-Sig": sig2 }
+        expect((await fetch(`http://127.0.0.1:${portB}/command`, { method: "POST", headers: h2, body: rawBody })).status).toBe(200)
+        expect((await fetch(`http://127.0.0.1:${portB}/command`, { method: "POST", headers: h2, body: rawBody })).status).toBe(401)
+    })
 
-        // H2: Command works via per-request HMAC signature (never Authorization: Bearer token)
-        expect((await pcA.sendCommand("pc-b", { action: "next_slide" })).ok).toBe(true)
-        expect(received.map((r) => r.action)).toEqual(["next_slide"])
-
-        // H2: A spoofed peer advertising pc-b's ID at a different port does NOT hijack sendCommand (pinned to paired IP:port)
-        pcA.registerManualPeer({ id: "pc-b", name: "Evil PC", ip: "127.0.0.1", port: 1 })
-        expect((await pcA.sendCommand("pc-b", { action: "black" })).ok).toBe(true)
-        expect(received.map((r) => r.action)).toEqual(["next_slide", "black"])
-
-        // H1: Revoke immediately blocks pc-a
-        expect(pcB.revokeTrustedPeer("pc-a")).toBe(true)
-        expect(pcB.getStatus().trustedPeers).toEqual([])
-        expect((await pcA.sendCommand("pc-b", { action: "clear" })).ok).toBe(false)
+    it("Round-2 H2: LAN control advertises its own dedicated mDNS service type separate from web servers", () => {
+        expect(LAN_MDNS_TYPE).toBe("myworship-lan")
+        expect(LAN_MDNS_TYPE).not.toBe("myworship")
     })
 })

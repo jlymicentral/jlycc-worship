@@ -1,11 +1,13 @@
 // Hardened LAN PC-to-PC My Worship control:
 // - Default OFF (never opens port 5519 unless operator turns it ON)
-// - Pairing accepted ONLY while target pairing window is explicitly open
-// - Attempt limits (5 per IP and 5 total -> 5-min lockout + PIN rotation)
-// - Per-PC Approve on target showing requester name + IP
-// - PIN-derived mutual key exchange (HMAC-SHA256) + per-request HMAC command signatures
-//   (neither the PIN nor any reusable secret/token ever travels in clear text)
-// - Full Trusted PCs list on target with Revoke and Revoke All
+// - Dedicated mDNS service type `_myworship-lan._udp` (isolated from web server restarts)
+// - X25519 ECDH key exchange (node:crypto) + 6-digit Short Authentication String (SAS)
+//   computed from BOTH public keys + both nonces and displayed on BOTH screens before Approve.
+//   Passive Wi-Fi eavesdroppers CANNOT derive the shared key; active MITM produces a mismatched SAS.
+// - Per-IP rate limit (5 failed/denied attempts locks ONLY that IP, not other PCs)
+// - Atomic nonce reservation BEFORE first await, retained until max(now, ts) + window (+5s)
+// - ±120 s clock skew tolerance; per-request HMAC-SHA256 command signatures pinned to paired ip:port
+// - Trusted PCs list on target with Revoke and Revoke All
 // - Zero OS mouse/keyboard hooks
 
 import crypto from "node:crypto"
@@ -43,6 +45,7 @@ export interface LanPendingApproval {
     peerId: string
     name: string
     ip: string
+    sas: string
     createdAt: number
 }
 
@@ -54,6 +57,7 @@ export interface LanControlStatus {
     port: number
     pairingOpen: boolean
     pairingRemainingSec: number
+    outgoingPairingSas: Record<string, string>
     peers: LanPeer[]
     trustedPeers: LanTrustedPeer[]
     pendingApprovals: LanPendingApproval[]
@@ -67,11 +71,12 @@ interface StoredState {
 
 const ALLOWED_ACTIONS = new Set<LanCommandAction>(["next_slide", "previous_slide", "black", "clear", "play_song", "play_bible"])
 export const DEFAULT_LAN_CONTROL_PORT = 5519
-const MAX_FAILED_ATTEMPTS = 5
+export const LAN_MDNS_TYPE = "myworship-lan"
+const MAX_FAILED_PER_IP = 5
 const LOCKOUT_MS = 5 * 60_000
 const PAIRING_WINDOW_MS = 2 * 60_000
 const APPROVAL_TIMEOUT_MS = 30_000
-const CMD_REPLAY_WINDOW_MS = 30_000
+const CMD_REPLAY_WINDOW_MS = 120_000 // ±2 min tolerates church PC clock drift (LOW 2)
 
 export function hmacHex(key: string, msg: string): string {
     return crypto.createHmac("sha256", key).update(msg).digest("hex")
@@ -84,16 +89,35 @@ export function safeEqualString(a: string, b: string): boolean {
     return crypto.timingSafeEqual(ba, bb)
 }
 
-export function generatePin(): string {
-    return String(crypto.randomInt(100000, 1000000))
+// Compute 6-digit Short Authentication String (SAS) from BOTH X25519 public keys + both nonces
+export function computePairingSas(clientPubPem: string, serverPubPem: string, clientNonce: string, serverNonce: string): string {
+    const digest = crypto
+        .createHash("sha256")
+        .update("mw-sas-v1:")
+        .update(clientPubPem.trim())
+        .update("|")
+        .update(serverPubPem.trim())
+        .update("|")
+        .update(clientNonce)
+        .update("|")
+        .update(serverNonce)
+        .digest()
+    return String(digest.readUInt32BE(0) % 1_000_000).padStart(6, "0")
 }
 
-function derivePairProof(pin: string, peerId: string, clientNonce: string, serverNonce: string): string {
-    return hmacHex(pin, `pair:${peerId}:${clientNonce}:${serverNonce}`)
-}
-
-function deriveSharedSecret(pin: string, clientNonce: string, serverNonce: string, peerId: string, targetId: string): string {
-    return hmacHex(pin, `key:${clientNonce}:${serverNonce}:${peerId}:${targetId}`)
+// Derive 256-bit shared key via X25519 ECDH + HKDF-SHA256
+export function deriveX25519SharedKey(
+    privateKey: crypto.KeyObject,
+    otherPubPem: string,
+    clientNonce: string,
+    serverNonce: string,
+    peerId: string,
+    targetId: string
+): string {
+    const otherPub = crypto.createPublicKey(otherPubPem)
+    const rawSecret = crypto.diffieHellman({ privateKey, publicKey: otherPub })
+    const derived = crypto.hkdfSync("sha256", rawSecret, `${clientNonce}:${serverNonce}`, `mw-lan-v2:${peerId}:${targetId}`, 32)
+    return Buffer.from(derived).toString("hex")
 }
 
 function deriveServerProof(sharedSecret: string, clientNonce: string, serverNonce: string): string {
@@ -132,20 +156,18 @@ export class LanControlManager {
     private server: http.Server | null = null
     private stopBrowse: (() => void) | null = null
     private port = 0
-    private pin = generatePin()
     private localId = crypto.createHash("sha256").update(`${os.hostname()}-${process.platform}`).digest("hex").slice(0, 12)
     private localName = os.hostname() || "My Worship PC"
     private discovered = new Map<string, { id: string; name: string; ip: string; port: number; lastSeen: number }>()
     private state: StoredState
 
-    // Pairing window + brute-force lockout + pending operator approvals
+    // Pairing window + X25519 ephemeral challenges + per-IP rate limit + pending approvals
     private pairingOpenUntil = 0
-    private activeChallenges = new Map<string, number>() // serverNonce -> expiresAt
-    private failedByIp = new Map<string, number>()
-    private totalFailed = 0
-    private lockedUntil = 0
+    private activeChallenges = new Map<string, { serverPriv: crypto.KeyObject; serverPubPem: string; expiresAt: number }>()
+    private failedByIp = new Map<string, { count: number; lockedUntil: number }>()
     private seenCmdNonces = new Map<string, number>()
-    private pendingApprovals = new Map<string, { peerId: string; name: string; ip: string; createdAt: number; resolve: (approved: boolean) => void }>()
+    private outgoingPairingSas = new Map<string, string>()
+    private pendingApprovals = new Map<string, { peerId: string; name: string; ip: string; sas: string; createdAt: number; resolve: (approved: boolean) => void }>()
 
     constructor(
         private dir: string,
@@ -165,7 +187,6 @@ export class LanControlManager {
         try {
             const raw = JSON.parse(fs.readFileSync(this.filePath(), "utf8"))
             return {
-                // C1 + M2: Strictly OFF by default until operator explicitly turns it ON
                 enabled: raw.enabled === true,
                 trustedInbound: raw.trustedInbound && typeof raw.trustedInbound === "object" ? raw.trustedInbound : {},
                 outboundSecrets: raw.outboundSecrets && typeof raw.outboundSecrets === "object" ? raw.outboundSecrets : {}
@@ -210,7 +231,7 @@ export class LanControlManager {
         })
 
         if (this.options.enableBonjour !== false && this.port > 0) {
-            publishPort(`lanctl-${this.localId}`, this.port, { hostName: this.localName, peerId: this.localId })
+            publishPort(`lanctl-${this.localId}`, this.port, { hostName: this.localName, peerId: this.localId }, LAN_MDNS_TYPE)
             this.stopBrowse = browseLanServices((svc) => {
                 if (!svc.name.startsWith("myworship-lanctl-")) return
                 const peerId = String(svc.txt?.peerId || svc.name)
@@ -224,7 +245,7 @@ export class LanControlManager {
                     port: svc.port,
                     lastSeen: Date.now()
                 })
-            })
+            }, LAN_MDNS_TYPE)
         }
 
         return { port: this.port }
@@ -257,11 +278,7 @@ export class LanControlManager {
 
     openPairing(durationMs = PAIRING_WINDOW_MS): LanControlStatus {
         if (!this.state.enabled) return this.getStatus()
-        this.pin = generatePin()
         this.pairingOpenUntil = Date.now() + Math.max(5000, durationMs)
-        this.failedByIp.clear()
-        this.totalFailed = 0
-        this.lockedUntil = 0
         return this.getStatus()
     }
 
@@ -303,19 +320,23 @@ export class LanControlManager {
     }
 
     private isPairingOpen(): boolean {
-        return this.state.enabled && Date.now() < this.pairingOpenUntil && Date.now() >= this.lockedUntil
+        return this.state.enabled && Date.now() < this.pairingOpenUntil
     }
 
-    private recordFailedPair(ip: string) {
-        const nextIp = (this.failedByIp.get(ip) || 0) + 1
-        this.failedByIp.set(ip, nextIp)
-        this.totalFailed++
-        if (nextIp >= MAX_FAILED_ATTEMPTS || this.totalFailed >= MAX_FAILED_ATTEMPTS) {
-            this.lockedUntil = Date.now() + LOCKOUT_MS
-            this.pairingOpenUntil = 0
-            this.pin = generatePin()
-            this.activeChallenges.clear()
-        }
+    private isIpLocked(ip: string): boolean {
+        const rec = this.failedByIp.get(ip)
+        if (!rec) return false
+        if (rec.lockedUntil > Date.now()) return true
+        if (rec.lockedUntil > 0) this.failedByIp.delete(ip)
+        return false
+    }
+
+    // LOW 1: Per-IP lockout only — a noisy stranger IP cannot lock out the operator's own PC
+    private recordFailedIp(ip: string) {
+        const cur = this.failedByIp.get(ip) || { count: 0, lockedUntil: 0 }
+        cur.count++
+        if (cur.count >= MAX_FAILED_PER_IP) cur.lockedUntil = Date.now() + LOCKOUT_MS
+        this.failedByIp.set(ip, cur)
     }
 
     private async handleRequest(req: http.IncomingMessage, res: http.ServerResponse) {
@@ -333,25 +354,26 @@ export class LanControlManager {
         }
 
         if (method === "GET" && pathname === "/pair/challenge") {
-            if (Date.now() < this.lockedUntil) {
-                sendJson(res, 429, { ok: false, error: "Too many failed pairing attempts. Locked out." })
+            if (this.isIpLocked(ip)) {
+                sendJson(res, 429, { ok: false, error: "Too many failed pairing attempts from this IP." })
                 return
             }
             if (!this.isPairingOpen()) {
                 sendJson(res, 403, { ok: false, error: "Pairing is closed on the target PC." })
                 return
             }
+            const { publicKey, privateKey } = crypto.generateKeyPairSync("x25519")
+            const serverPubPem = publicKey.export({ type: "spki", format: "pem" }).toString()
             const serverNonce = crypto.randomBytes(16).toString("hex")
-            this.activeChallenges.set(serverNonce, Date.now() + 60_000)
-            // prune old challenges
-            for (const [k, exp] of this.activeChallenges) if (exp < Date.now()) this.activeChallenges.delete(k)
-            sendJson(res, 200, { ok: true, serverNonce, targetId: this.localId, targetName: this.localName })
+            this.activeChallenges.set(serverNonce, { serverPriv: privateKey, serverPubPem, expiresAt: Date.now() + 60_000 })
+            for (const [k, v] of this.activeChallenges) if (v.expiresAt < Date.now()) this.activeChallenges.delete(k)
+            sendJson(res, 200, { ok: true, serverPubPem, serverNonce, targetId: this.localId, targetName: this.localName })
             return
         }
 
         if (method === "POST" && pathname === "/pair") {
-            if (Date.now() < this.lockedUntil) {
-                sendJson(res, 429, { ok: false, error: "Too many failed pairing attempts. Locked out." })
+            if (this.isIpLocked(ip)) {
+                sendJson(res, 429, { ok: false, error: "Too many failed pairing attempts from this IP." })
                 return
             }
             if (!this.isPairingOpen()) {
@@ -363,26 +385,23 @@ export class LanControlManager {
                 const body = JSON.parse(rawBody)
                 const peerId = String(body?.peerId || "").trim().slice(0, 64)
                 const peerName = String(body?.peerName || "My Worship PC").trim().slice(0, 80)
+                const clientPubPem = String(body?.clientPubPem || "").trim()
                 const clientNonce = String(body?.clientNonce || "").trim()
                 const serverNonce = String(body?.serverNonce || "").trim()
-                const pinProof = String(body?.pinProof || "").trim()
 
-                const challengeExp = this.activeChallenges.get(serverNonce)
+                const ch = this.activeChallenges.get(serverNonce)
                 this.activeChallenges.delete(serverNonce)
-                if (!peerId || !clientNonce || !serverNonce || !challengeExp || challengeExp < Date.now()) {
-                    this.recordFailedPair(ip)
+                if (!peerId || !clientPubPem || !clientNonce || !serverNonce || !ch || ch.expiresAt < Date.now()) {
+                    this.recordFailedIp(ip)
                     sendJson(res, 400, { ok: false, error: "Invalid or expired pairing challenge." })
                     return
                 }
 
-                const expectedProof = derivePairProof(this.pin, peerId, clientNonce, serverNonce)
-                if (!safeEqualString(pinProof, expectedProof)) {
-                    this.recordFailedPair(ip)
-                    sendJson(res, 401, { ok: false, error: "Wrong PIN." })
-                    return
-                }
+                // Derive shared key via X25519 + HKDF and compute 6-digit SAS from BOTH public keys
+                const sharedSecret = deriveX25519SharedKey(ch.serverPriv, clientPubPem, clientNonce, serverNonce, peerId, this.localId)
+                const sas = computePairingSas(clientPubPem, ch.serverPubPem, clientNonce, serverNonce)
 
-                // Wait for explicit operator Approve on target PC (showing requester name + IP)
+                // Wait for explicit operator Approve on target PC after visually comparing the 6-digit SAS code
                 const approved = await new Promise<boolean>((resolve) => {
                     const timer = setTimeout(() => {
                         this.pendingApprovals.delete(peerId)
@@ -392,6 +411,7 @@ export class LanControlManager {
                         peerId,
                         name: peerName,
                         ip,
+                        sas,
                         createdAt: Date.now(),
                         resolve: (ok) => {
                             clearTimeout(timer)
@@ -401,17 +421,17 @@ export class LanControlManager {
                 })
 
                 if (!approved) {
+                    this.recordFailedIp(ip)
                     sendJson(res, 403, { ok: false, error: "Pairing denied or timed out on target PC." })
                     return
                 }
 
-                const sharedSecret = deriveSharedSecret(this.pin, clientNonce, serverNonce, peerId, this.localId)
                 const serverProof = deriveServerProof(sharedSecret, clientNonce, serverNonce)
                 this.state.trustedInbound[peerId] = { name: peerName, ip, secret: sharedSecret, pairedAt: Date.now() }
                 this.saveState()
-                this.pin = generatePin()
                 sendJson(res, 200, { ok: true, serverProof, targetId: this.localId, targetName: this.localName })
             } catch {
+                this.recordFailedIp(ip)
                 sendJson(res, 400, { ok: false, error: "Bad pair request." })
             }
             return
@@ -427,17 +447,23 @@ export class LanControlManager {
                 sendJson(res, 401, { ok: false, error: "Not paired." })
                 return
             }
+            const now = Date.now()
             const tsNum = Number(ts)
-            if (!Number.isFinite(tsNum) || Math.abs(Date.now() - tsNum) > CMD_REPLAY_WINDOW_MS) {
+            if (!Number.isFinite(tsNum) || Math.abs(now - tsNum) > CMD_REPLAY_WINDOW_MS) {
                 sendJson(res, 401, { ok: false, error: "Expired command timestamp." })
                 return
             }
-            // Replay guard
-            for (const [n, exp] of this.seenCmdNonces) if (exp < Date.now()) this.seenCmdNonces.delete(n)
-            if (this.seenCmdNonces.has(nonce)) {
+
+            // 0911-H1: Prune expired nonces and reserve THIS nonce SYNCHRONOUSLY BEFORE first await,
+            // keeping it until max(now, tsNum) + CMD_REPLAY_WINDOW_MS + 5000 so fast-clock replays also fail.
+            for (const [n, exp] of this.seenCmdNonces) if (exp < now) this.seenCmdNonces.delete(n)
+            const nonceKey = `${peerId}:${nonce}`
+            if (this.seenCmdNonces.has(nonceKey)) {
                 sendJson(res, 401, { ok: false, error: "Replayed command." })
                 return
             }
+            this.seenCmdNonces.set(nonceKey, Math.max(now, tsNum) + CMD_REPLAY_WINDOW_MS + 5000)
+
             try {
                 const rawBody = await readRawBody(req)
                 const expectedSig = signCommand(trusted.secret, ts, nonce, rawBody)
@@ -445,7 +471,6 @@ export class LanControlManager {
                     sendJson(res, 401, { ok: false, error: "Invalid signature." })
                     return
                 }
-                this.seenCmdNonces.set(nonce, Date.now() + CMD_REPLAY_WINDOW_MS)
                 const body = JSON.parse(rawBody)
                 const action = String(body?.action || "") as LanCommandAction
                 if (!ALLOWED_ACTIONS.has(action)) {
@@ -485,10 +510,11 @@ export class LanControlManager {
             enabled: this.state.enabled,
             localId: this.localId,
             localName: this.localName,
-            pin: pairingOpen ? this.pin : "",
+            pin: "",
             port: this.port,
             pairingOpen,
             pairingRemainingSec: pairingOpen ? Math.max(0, Math.ceil((this.pairingOpenUntil - Date.now()) / 1000)) : 0,
+            outgoingPairingSas: Object.fromEntries(this.outgoingPairingSas.entries()),
             peers: [...merged.values()].sort((a, b) => Number(b.paired) - Number(a.paired) || a.name.localeCompare(b.name)),
             trustedPeers: Object.entries(this.state.trustedInbound).map(([peerId, v]) => ({
                 peerId,
@@ -496,52 +522,59 @@ export class LanControlManager {
                 ip: v.ip,
                 pairedAt: v.pairedAt
             })),
-            pendingApprovals: [...this.pendingApprovals.values()].map(({ peerId, name, ip, createdAt }) => ({ peerId, name, ip, createdAt }))
+            pendingApprovals: [...this.pendingApprovals.values()].map(({ peerId, name, ip, sas, createdAt }) => ({ peerId, name, ip, sas, createdAt }))
         }
     }
 
-    async pairPeer(peerId: string, pin: string): Promise<{ ok: boolean; error?: string }> {
+    async pairPeer(peerId: string): Promise<{ ok: boolean; sas?: string; error?: string }> {
         const peer = this.discovered.get(peerId) || this.state.outboundSecrets[peerId]
         if (!peer) return { ok: false, error: "PC not found on LAN." }
-        const cleanPin = String(pin || "").trim()
         try {
             const chRes = await fetch(`http://${peer.ip}:${peer.port}/pair/challenge`)
             const ch = (await chRes.json().catch(() => ({}))) as any
-            if (!chRes.ok || !ch?.ok || !ch?.serverNonce || !ch?.targetId) {
+            if (!chRes.ok || !ch?.ok || !ch?.serverPubPem || !ch?.serverNonce || !ch?.targetId) {
                 return { ok: false, error: ch?.error || "Pairing is not open on the target PC." }
             }
+            const { publicKey, privateKey } = crypto.generateKeyPairSync("x25519")
+            const clientPubPem = publicKey.export({ type: "spki", format: "pem" }).toString()
             const clientNonce = crypto.randomBytes(16).toString("hex")
-            const pinProof = derivePairProof(cleanPin, this.localId, clientNonce, ch.serverNonce)
-            const res = await fetch(`http://${peer.ip}:${peer.port}/pair`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    peerId: this.localId,
-                    peerName: this.localName,
-                    clientNonce,
-                    serverNonce: ch.serverNonce,
-                    pinProof
+            const sharedSecret = deriveX25519SharedKey(privateKey, ch.serverPubPem, clientNonce, ch.serverNonce, this.localId, ch.targetId)
+            const sas = computePairingSas(clientPubPem, ch.serverPubPem, clientNonce, ch.serverNonce)
+            this.outgoingPairingSas.set(peerId, sas)
+
+            try {
+                const res = await fetch(`http://${peer.ip}:${peer.port}/pair`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        peerId: this.localId,
+                        peerName: this.localName,
+                        clientPubPem,
+                        clientNonce,
+                        serverNonce: ch.serverNonce
+                    })
                 })
-            })
-            const data = (await res.json().catch(() => ({}))) as any
-            if (!res.ok || !data?.ok || !data?.serverProof) {
-                return { ok: false, error: data?.error || "Pairing failed." }
+                const data = (await res.json().catch(() => ({}))) as any
+                if (!res.ok || !data?.ok || !data?.serverProof) {
+                    return { ok: false, sas, error: data?.error || "Pairing failed." }
+                }
+                const expectedServerProof = deriveServerProof(sharedSecret, clientNonce, ch.serverNonce)
+                if (!safeEqualString(data.serverProof, expectedServerProof)) {
+                    return { ok: false, sas, error: "Target PC failed mutual key proof." }
+                }
+                this.state.outboundSecrets[peerId] = {
+                    name: data.targetName || peer.name,
+                    secret: sharedSecret,
+                    ip: peer.ip,
+                    port: peer.port
+                }
+                this.saveState()
+                return { ok: true, sas }
+            } finally {
+                this.outgoingPairingSas.delete(peerId)
             }
-            // Mutual auth: verify target derived the same shared secret from the PIN
-            const sharedSecret = deriveSharedSecret(cleanPin, clientNonce, ch.serverNonce, this.localId, ch.targetId)
-            const expectedServerProof = deriveServerProof(sharedSecret, clientNonce, ch.serverNonce)
-            if (!safeEqualString(data.serverProof, expectedServerProof)) {
-                return { ok: false, error: "Target PC failed mutual PIN verification." }
-            }
-            this.state.outboundSecrets[peerId] = {
-                name: data.targetName || peer.name,
-                secret: sharedSecret,
-                ip: peer.ip,
-                port: peer.port
-            }
-            this.saveState()
-            return { ok: true }
         } catch {
+            this.outgoingPairingSas.delete(peerId)
             return { ok: false, error: "Could not reach the other PC on LAN." }
         }
     }
@@ -549,8 +582,6 @@ export class LanControlManager {
     async sendCommand(peerId: string, cmd: LanCommandPayload): Promise<{ ok: boolean; error?: string }> {
         const saved = this.state.outboundSecrets[peerId]
         if (!saved) return { ok: false, error: "Pair with this PC first." }
-        // H2: Always send to the paired IP/port (never blindly redirect secret/token to a spoofed address)
-        // and sign with single-use HMAC so sharedSecret NEVER leaves this PC.
         const rawBody = JSON.stringify(cmd)
         const ts = String(Date.now())
         const nonce = crypto.randomBytes(12).toString("hex")

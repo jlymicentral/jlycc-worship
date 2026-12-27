@@ -89,6 +89,8 @@ export function filterSecondCueOutputs(devices: AudioOutputDeviceLike[], routedI
 
 export interface BandState {
     cueDeviceId: string
+    cueTestTonePlayed: boolean
+    cueDeviceConfirmed: boolean
     cueClickRunning: boolean
     cueBpm: number
     cueBeats: number
@@ -103,6 +105,8 @@ export interface BandState {
 
 export const bandState = writable<BandState>({
     cueDeviceId: "",
+    cueTestTonePlayed: false,
+    cueDeviceConfirmed: false,
     cueClickRunning: false,
     cueBpm: 120,
     cueBeats: 4,
@@ -136,7 +140,15 @@ export function setBlockedProgramOutputs(ids: string[]) {
 export async function handleCueDeviceDisconnected(reason = "Second audio output disconnected — Click & Cues stopped.") {
     stopCueClick()
     await teardownCueSink()
-    bandState.update((s) => ({ ...s, cueDeviceId: "", cueClickRunning: false, cueBeat: 0, cueError: reason }))
+    bandState.update((s) => ({
+        ...s,
+        cueDeviceId: "",
+        cueTestTonePlayed: false,
+        cueDeviceConfirmed: false,
+        cueClickRunning: false,
+        cueBeat: 0,
+        cueError: reason
+    }))
 }
 
 export async function verifyCueDeviceStillValid(): Promise<boolean> {
@@ -172,7 +184,7 @@ function attachDeviceChangeGuard() {
     })
 }
 
-async function ensureIsolatedCueSink(deviceId: string): Promise<AudioContext | null> {
+async function ensureIsolatedCueSink(deviceId: string, forceFresh = true): Promise<AudioContext | null> {
     attachDeviceChangeGuard()
     try {
         const list = (await navigator.mediaDevices?.enumerateDevices?.()) || []
@@ -183,9 +195,14 @@ async function ensureIsolatedCueSink(deviceId: string): Promise<AudioContext | n
         if (!isValidSecondCueOutput(deviceId)) return null
     }
 
-    if (cueCtx && cueRoutedDevice === deviceId && cueDestNode) {
-        if (cueCtx.state === "suspended") await cueCtx.resume().catch(() => {})
-        return cueCtx
+    // 0911-H4: Never reuse a cached AudioContext across starts (a replugged device can silently move a cached context to default/program)
+    if (!forceFresh && cueCtx && cueRoutedDevice === deviceId && cueDestNode) {
+        if (typeof (cueCtx as any).sinkId === "string" && (cueCtx as any).sinkId !== deviceId) {
+            await teardownCueSink()
+        } else {
+            if (cueCtx.state === "suspended") await cueCtx.resume().catch(() => {})
+            return cueCtx
+        }
     }
 
     await teardownCueSink()
@@ -196,6 +213,10 @@ async function ensureIsolatedCueSink(deviceId: string): Promise<AudioContext | n
     if (typeof (ctx as any).setSinkId === "function") {
         try {
             await (ctx as any).setSinkId(deviceId)
+            if (typeof (ctx as any).sinkId === "string" && (ctx as any).sinkId !== deviceId) {
+                await ctx.close().catch(() => {})
+                return null
+            }
             ctx.addEventListener?.("sinkchange", () => {
                 if ((ctx as any).sinkId !== deviceId) void handleCueDeviceDisconnected("Audio sink changed — Click & Cues stopped.")
             })
@@ -257,7 +278,7 @@ export async function setCueOutputDevice(deviceId: string) {
     stopCueClick()
     if (!isValidSecondCueOutput(deviceId)) {
         await teardownCueSink()
-        bandState.update((s) => ({ ...s, cueDeviceId: "", cueError: "" }))
+        bandState.update((s) => ({ ...s, cueDeviceId: "", cueTestTonePlayed: false, cueDeviceConfirmed: false, cueError: "" }))
         return
     }
     try {
@@ -265,11 +286,49 @@ export async function setCueOutputDevice(deviceId: string) {
         const blocked = getBlockedProgramDeviceIds(list, routedProgramIds)
         if (!isValidSecondCueOutput(deviceId, blocked)) {
             await teardownCueSink()
-            bandState.update((s) => ({ ...s, cueDeviceId: "", cueError: "That device is your program/default output. Pick a separate second output." }))
+            bandState.update((s) => ({ ...s, cueDeviceId: "", cueTestTonePlayed: false, cueDeviceConfirmed: false, cueError: "That device is your program/default output. Pick a separate second output." }))
             return
         }
     } catch {}
-    bandState.update((s) => ({ ...s, cueDeviceId: deviceId, cueError: "" }))
+    // 0911-H3: Require explicit test-tone confirmation before Click & Cues can run on this device
+    bandState.update((s) => ({ ...s, cueDeviceId: deviceId, cueTestTonePlayed: false, cueDeviceConfirmed: false, cueError: "" }))
+}
+
+export async function playCueTestTone(): Promise<boolean> {
+    const st = get(bandState)
+    if (!st.cueDeviceId) return false
+    const ctx = await ensureIsolatedCueSink(st.cueDeviceId, true)
+    if (!ctx || !cueDestNode) {
+        bandState.update((s) => ({ ...s, cueError: "Could not route test tone to selected second output." }))
+        return false
+    }
+    const now = ctx.currentTime
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    osc.type = "sine"
+    osc.frequency.setValueAtTime(440, now)
+    gain.gain.setValueAtTime(0.0001, now)
+    gain.gain.exponentialRampToValueAtTime(0.25, now + 0.02)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.35)
+    osc.connect(gain)
+    gain.connect(cueDestNode)
+    osc.start(now)
+    osc.stop(now + 0.38)
+    bandState.update((s) => ({ ...s, cueTestTonePlayed: true, cueError: "" }))
+    setTimeout(() => {
+        if (!get(bandState).cueClickRunning) void teardownCueSink()
+    }, 450)
+    return true
+}
+
+export function confirmCueOutput(confirmed: boolean) {
+    const st = get(bandState)
+    if (!confirmed || !st.cueDeviceId || !st.cueTestTonePlayed) {
+        stopCueClick()
+        bandState.update((s) => ({ ...s, cueDeviceId: "", cueTestTonePlayed: false, cueDeviceConfirmed: false, cueError: "" }))
+        return
+    }
+    bandState.update((s) => ({ ...s, cueDeviceConfirmed: true, cueError: "" }))
 }
 
 function scheduleCueTick(ctx: AudioContext, dest: AudioNode, time: number, accent: boolean) {
@@ -294,13 +353,18 @@ export async function startCueClick(bpm?: number, beats?: number): Promise<boole
         bandState.update((s) => ({ ...s, cueClickRunning: false, cueBpm: nextBpm, cueBeats: nextBeats, cueError: "Select a second audio output for Click & Cues." }))
         return false
     }
-    const ctx = await ensureIsolatedCueSink(st.cueDeviceId)
+    if (!st.cueDeviceConfirmed) {
+        bandState.update((s) => ({ ...s, cueClickRunning: false, cueBpm: nextBpm, cueBeats: nextBeats, cueError: "Play the test tone and confirm you hear it ONLY in headphones/IEM before starting Click." }))
+        return false
+    }
+    // 0911-H4: Always tear down and build a fresh AudioContext + verify sinkId on every start
+    stopCueClick()
+    const ctx = await ensureIsolatedCueSink(st.cueDeviceId, true)
     if (!ctx || !cueDestNode) {
         bandState.update((s) => ({ ...s, cueClickRunning: false, cueError: "Could not route to the selected second audio output." }))
         return false
     }
 
-    stopCueClick()
     cueBeatIdx = 1
     cueNextTime = ctx.currentTime + 0.03
     bandState.update((s) => ({ ...s, cueClickRunning: true, cueBpm: nextBpm, cueBeats: nextBeats, cueBeat: 1, cueError: "" }))
@@ -343,6 +407,8 @@ export function stopCueClick() {
         clearInterval(cueWatchTimer)
         cueWatchTimer = null
     }
+    // 0911-H4: Close the cue AudioContext on every stop so a replugged device can never move a cached context to program
+    void teardownCueSink()
     bandState.update((s) => ({ ...s, cueClickRunning: false, cueBeat: 0 }))
 }
 
@@ -358,9 +424,10 @@ const CUE_PROFILES: Record<string, Array<{ f1: number; f2: number; pitch: number
 export async function playSectionCue(label: string): Promise<boolean> {
     const clean = String(label || "").trim()
     if (!clean) return false
-    if (!(await verifyCueDeviceStillValid())) return false
     const st = get(bandState)
-    const ctx = await ensureIsolatedCueSink(st.cueDeviceId)
+    if (!st.cueDeviceConfirmed) return false
+    if (!(await verifyCueDeviceStillValid())) return false
+    const ctx = await ensureIsolatedCueSink(st.cueDeviceId, !st.cueClickRunning)
     if (!ctx || !cueDestNode) return false
 
     const key = Object.keys(CUE_PROFILES).find((k) => clean.toLowerCase().includes(k)) || "verse"

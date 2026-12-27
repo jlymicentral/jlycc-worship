@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { get } from "svelte/store"
 import { chordToNashville, extractSongKey, formatMusicianText, formatSlideWithChords, transposeKeyName } from "../../../utils/bandNashville"
-import { bandState, filterSecondCueOutputs, getBlockedProgramDeviceIds, handleCueDeviceDisconnected, isValidSecondCueOutput, keyFrequency, PAD_KEYS, playSectionCue, setCueOutputDevice, startCueClick, stopCueClick, stopPad } from "./bandEngine"
+import { bandState, confirmCueOutput, filterSecondCueOutputs, getBlockedProgramDeviceIds, handleCueDeviceDisconnected, isValidSecondCueOutput, keyFrequency, PAD_KEYS, playCueTestTone, playSectionCue, setCueOutputDevice, startCueClick, stopCueClick, stopPad } from "./bandEngine"
 
 describe("Band Mode: musician chords / lyrics / Nashville / capo", () => {
     const sample = "[G]Amazing [C]grace how [G/B]sweet the [D]sound [Em7]that saved"
@@ -93,20 +93,32 @@ describe("Band Mode: isolated second-output click/cues and pad frequencies", () 
         expect(filterSecondCueOutputs(linuxDevices)).toEqual([{ deviceId: "usb-iem", label: "USB Audio IEM" }])
     })
 
-    it("0911-C2: polling stops click and closes cue AudioContext when device disappears WITHOUT any devicechange event", async () => {
+    it("0911-C2/H3/H4: requires test-tone confirmation, recreates AudioContext on every start after stop (replug attack), and polling stops click when device vanishes without devicechange", async () => {
         let pluggedIn = true
-        const closedSpy = vi.fn(async () => {})
-        const setSinkIdSpy = vi.fn(async () => {})
+        let ctxCreated = 0
+        const closedSpies: Array<ReturnType<typeof vi.fn>> = []
+        const setSinkIdSpies: Array<ReturnType<typeof vi.fn>> = []
 
         class FakeAudioContext {
             state = "running"
             currentTime = 0
             sinkId = "usb-iem"
             destination = {}
-            setSinkId = setSinkIdSpy
-            close = closedSpy
+            setSinkId: any
+            close: any
             resume = vi.fn(async () => {})
             addEventListener = vi.fn()
+            constructor() {
+                ctxCreated++
+                this.setSinkId = vi.fn(async (id: string) => {
+                    this.sinkId = id
+                })
+                this.close = vi.fn(async () => {
+                    this.state = "closed"
+                })
+                setSinkIdSpies.push(this.setSinkId)
+                closedSpies.push(this.close)
+            }
             createOscillator() {
                 return { type: "triangle", frequency: { setValueAtTime: vi.fn() }, connect: vi.fn(), start: vi.fn(), stop: vi.fn() }
             }
@@ -118,33 +130,51 @@ describe("Band Mode: isolated second-output click/cues and pad frequencies", () 
         const fakeDevices = () =>
             pluggedIn
                 ? [
-                      { kind: "audiooutput", deviceId: "default", groupId: "grp-pa", label: "Default - PA" },
+                      { kind: "audiooutput", deviceId: "default", groupId: "grp-pa", label: "Default" },
                       { kind: "audiooutput", deviceId: "usb-iem", groupId: "grp-iem", label: "USB IEM" }
                   ]
-                : [{ kind: "audiooutput", deviceId: "default", groupId: "grp-pa", label: "Default - PA" }]
+                : [{ kind: "audiooutput", deviceId: "default", groupId: "grp-pa", label: "Default" }]
 
         vi.stubGlobal("window", { AudioContext: FakeAudioContext })
         vi.stubGlobal("navigator", {
             mediaDevices: {
                 enumerateDevices: vi.fn(async () => fakeDevices()),
-                addEventListener: vi.fn() // intentionally never fires devicechange!
+                addEventListener: vi.fn() // intentionally never fires devicechange
             }
         })
 
         try {
+            // H3: Before test-tone confirmation, startCueClick is refused even if device is selected
             await setCueOutputDevice("usb-iem")
-            expect(await startCueClick(120, 4)).toBe(true)
-            expect(get(bandState).cueClickRunning).toBe(true)
+            expect(get(bandState).cueDeviceConfirmed).toBe(false)
+            expect(await startCueClick(120, 4)).toBe(false)
 
-            // Remove device WITHOUT firing devicechange — 300 ms poll must catch it automatically
+            // Play test tone and confirm -> now allowed
+            expect(await playCueTestTone()).toBe(true)
+            confirmCueOutput(true)
+            expect(get(bandState).cueDeviceConfirmed).toBe(true)
+
+            // H4: Start -> Stop -> Start must close old AudioContext and build a brand-new one with setSinkId("usb-iem")
+            expect(await startCueClick(120, 4)).toBe(true)
+            const firstRunCtxCount = ctxCreated
+            stopCueClick()
+            await new Promise((r) => setTimeout(r, 15))
+            expect(closedSpies[closedSpies.length - 1]).toHaveBeenCalled()
+
+            expect(await startCueClick(120, 4)).toBe(true)
+            expect(ctxCreated).toBeGreaterThan(firstRunCtxCount)
+            expect(setSinkIdSpies[setSinkIdSpies.length - 1]).toHaveBeenCalledWith("usb-iem")
+
+            // C2: Remove device WITHOUT firing devicechange — 300 ms poll stops click & closes context
             pluggedIn = false
             await new Promise((r) => setTimeout(r, 420))
 
             const after = get(bandState)
             expect(after.cueClickRunning).toBe(false)
             expect(after.cueDeviceId).toBe("")
+            expect(after.cueDeviceConfirmed).toBe(false)
             expect(after.cueError).toContain("unplugged")
-            expect(closedSpy).toHaveBeenCalled()
+            expect(closedSpies[closedSpies.length - 1]).toHaveBeenCalled()
 
             // Re-plugging usb-iem must NEVER auto-resume click
             pluggedIn = true

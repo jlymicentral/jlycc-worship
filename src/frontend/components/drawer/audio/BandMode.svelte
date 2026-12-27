@@ -3,7 +3,7 @@
     import { activeShow, metronome, outLocked, outputs, showsCache, special } from "../../../stores"
     import { selectSlideByIndex } from "../../actions/apiHelper"
     import { _show } from "../../helpers/shows"
-    import { bandState, filterSecondCueOutputs, PAD_KEYS, playSectionCue, setBlockedProgramOutputs, setCueOutputDevice, setPadVolume, startCueClick, startOrCrossfadePad, stopCueClick, stopPad, type PadKey } from "./bandEngine"
+    import { bandState, confirmCueOutput, filterSecondCueOutputs, PAD_KEYS, playCueTestTone, playSectionCue, setBlockedProgramOutputs, setCueOutputDevice, setPadVolume, startCueClick, startOrCrossfadePad, stopCueClick, stopPad, type PadKey } from "./bandEngine"
 
     interface ShowSection {
         label: string
@@ -120,15 +120,25 @@
                 <button
                     type="button"
                     class="btn primary"
-                    disabled={!$bandState.cueDeviceId}
+                    disabled={!$bandState.cueDeviceId || !$bandState.cueDeviceConfirmed}
                     on:click={toggleCueClick}
                 >
                     {$bandState.cueClickRunning ? `Stop Click (${$bandState.cueBeat || 1}/${$bandState.cueBeats})` : `Start Click (${$metronome?.tempo || 120} BPM)`}
                 </button>
             </div>
+            {#if $bandState.cueDeviceId && !$bandState.cueDeviceConfirmed}
+                <div class="row" data-testid="cue-test-tone-bar">
+                    <button type="button" class="btn" on:click={playCueTestTone}>Play Test Tone</button>
+                    {#if $bandState.cueTestTonePlayed}
+                        <span class="note">Heard ONLY in headphones/IEM (not PA)?</span>
+                        <button type="button" class="btn primary small" on:click={() => confirmCueOutput(true)}>Yes, Confirm</button>
+                        <button type="button" class="btn small" on:click={() => confirmCueOutput(false)}>No</button>
+                    {/if}
+                </div>
+            {/if}
             <div class="row cue-row">
                 {#each QUICK_CUES as cue}
-                    <button type="button" class="btn small" disabled={!$bandState.cueDeviceId} on:click={() => playSectionCue(cue)}>{cue}</button>
+                    <button type="button" class="btn small" disabled={!$bandState.cueDeviceId || !$bandState.cueDeviceConfirmed} on:click={() => playSectionCue(cue)}>{cue}</button>
                 {/each}
             </div>
             {#if $bandState.cueError}

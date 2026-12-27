@@ -223,7 +223,7 @@ export const mainResponses: MainResponses = {
     // LAN PC-to-PC control (auto-discovered via Bonjour, PIN-paired once)
     [Main.LAN_CONTROL_STATUS]: () => getLanControlManager(app.getPath("userData"), (cmd) => sendToMain(ToMain.LAN_COMMAND, cmd)).getStatus(),
     [Main.LAN_CONTROL_TOGGLE]: ({ enabled }) => getLanControlManager(app.getPath("userData"), (cmd) => sendToMain(ToMain.LAN_COMMAND, cmd)).setEnabled(enabled),
-    [Main.LAN_CONTROL_PAIR]: ({ peerId, pin }) => getLanControlManager(app.getPath("userData"), (cmd) => sendToMain(ToMain.LAN_COMMAND, cmd)).pairPeer(peerId, pin),
+    [Main.LAN_CONTROL_PAIR]: ({ peerId }) => getLanControlManager(app.getPath("userData"), (cmd) => sendToMain(ToMain.LAN_COMMAND, cmd)).pairPeer(peerId),
     [Main.LAN_CONTROL_SEND]: ({ peerId, cmd }) => getLanControlManager(app.getPath("userData"), (cmd) => sendToMain(ToMain.LAN_COMMAND, cmd)).sendCommand(peerId, cmd),
     [Main.LAN_CONTROL_UNPAIR]: ({ peerId }) => getLanControlManager(app.getPath("userData"), (cmd) => sendToMain(ToMain.LAN_COMMAND, cmd)).unpairPeer(peerId),
     [Main.LAN_CONTROL_PAIRING_OPEN]: () => getLanControlManager(app.getPath("userData"), (cmd) => sendToMain(ToMain.LAN_COMMAND, cmd)).openPairing(),

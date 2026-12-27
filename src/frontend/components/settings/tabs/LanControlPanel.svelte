@@ -12,11 +12,11 @@
         port: 0,
         pairingOpen: false,
         pairingRemainingSec: 0,
+        outgoingPairingSas: {},
         peers: [],
         trustedPeers: [],
         pendingApprovals: []
     }
-    let pinInputs: Record<string, string> = {}
     let bibleInputs: Record<string, string> = {}
     let songInputs: Record<string, string> = {}
     let feedback: Record<string, string> = {}
@@ -68,13 +68,10 @@
     }
 
     async function pair(peerId: string) {
-        const pin = (pinInputs[peerId] || "").trim()
-        if (!pin) return
-        feedback = { ...feedback, [peerId]: "Waiting for Approve on target PC..." }
-        const res = await requestMain(Main.LAN_CONTROL_PAIR, { peerId, pin }, undefined, 35000)
+        feedback = { ...feedback, [peerId]: "Waiting for Approve on target PC — verify the 6-digit code matches both screens..." }
+        const res = await requestMain(Main.LAN_CONTROL_PAIR, { peerId }, undefined, 35000)
         if (res?.ok) {
-            pinInputs = { ...pinInputs, [peerId]: "" }
-            feedback = { ...feedback, [peerId]: "Paired and remembered." }
+            feedback = { ...feedback, [peerId]: "Paired and remembered (X25519)." }
             await refresh()
         } else {
             feedback = { ...feedback, [peerId]: res?.error || "Pairing failed." }
@@ -110,7 +107,7 @@
         <div class="pin-bar">
             <span>This PC: <strong>{status.localName}</strong></span>
             {#if status.pairingOpen}
-                <span>Pairing PIN: <code data-testid="lan-local-pin">{status.pin}</code> ({status.pairingRemainingSec}s)</span>
+                <span class="sub">Pairing open ({status.pairingRemainingSec}s) — compare the 6-digit code on both screens before clicking Approve</span>
             {/if}
             <button type="button" class="btn" class:primary={!status.pairingOpen} on:click={togglePairing}>
                 {status.pairingOpen ? "Close Pairing" : "Open Pairing (2 min)"}
@@ -118,11 +115,11 @@
         </div>
 
         {#if status.pendingApprovals.length}
-            <div class="sub-head">Pending Pairing Approvals</div>
+            <div class="sub-head">Pending Pairing Approvals (Verify 6-digit code matches the other PC)</div>
             {#each status.pendingApprovals as req (req.peerId)}
                 <div class="peer-card pending" data-testid="lan-pending-{req.peerId}">
                     <div class="peer-head">
-                        <span><strong>{req.name}</strong> ({req.ip}) wants to pair with this PC</span>
+                        <span><strong>{req.name}</strong> ({req.ip}) · Code: <code data-testid="lan-sas-target">{req.sas}</code></span>
                         <div class="row">
                             <button type="button" class="btn primary" on:click={() => approve(req.peerId)}>Approve</button>
                             <button type="button" class="btn" on:click={() => deny(req.peerId)}>Deny</button>
@@ -162,14 +159,11 @@
 
                         {#if !peer.paired}
                             <div class="row">
-                                <input
-                                    type="text"
-                                    placeholder="6-digit PIN from target PC"
-                                    maxlength="6"
-                                    value={pinInputs[peer.id] || ""}
-                                    on:input={(e) => (pinInputs = { ...pinInputs, [peer.id]: e.currentTarget.value })}
-                                />
-                                <button type="button" class="btn primary" on:click={() => pair(peer.id)}>Pair</button>
+                                {#if status.outgoingPairingSas?.[peer.id]}
+                                    <span>Compare code on target PC: <code data-testid="lan-sas-client">{status.outgoingPairingSas[peer.id]}</code></span>
+                                {:else}
+                                    <button type="button" class="btn primary" on:click={() => pair(peer.id)}>Pair (X25519)</button>
+                                {/if}
                             </div>
                         {:else}
                             <div class="row">
