@@ -12,7 +12,7 @@ import { _show } from "../components/helpers/shows"
 import { getCustomStageLabel } from "../components/stage/stage"
 import { actions, activeProject, activeShow, events, groups, media, metronome, metronomeTimer, outputs, projects, showsCache, stageShows, timeFormat, timers, variables } from "../stores"
 import { connections } from "./../stores"
-import { receiveChatMessage, receiveStageChatMessage, stageChatMessages, stageMessage, teamMembers } from "../components/chat/chat"
+import { receiveChatMessage, receiveStageChatMessage, receiveVoiceMessage, stageChatMessages, stageMessage, teamMembers } from "../components/chat/chat"
 import { translateText } from "./language"
 import { send } from "./request"
 import { arrayToObject, filterObjectArray, sendData, setConnectedState } from "./sendData"
@@ -129,6 +129,11 @@ export const receiveSTAGE = {
     TEAM_CHAT_IN: (data: { text?: string; sender?: string }) => {
         if (!data?.text) return
         receiveChatMessage({ text: data.text, sender: data.sender || "Team" })
+    },
+
+    TEAM_VOICE_IN: (data: { sender?: string; voice?: any }) => {
+        if (!data?.voice) return
+        receiveVoiceMessage({ sender: data.sender || "Team", voice: data.voice })
     },
 
     TEAM_MEMBERS: (data: any) => {

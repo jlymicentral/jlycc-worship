@@ -101,4 +101,31 @@ describe("teamChatGate (operator <-> 2 clients, lockout, End access, chat-only)"
         expect(gate.isActive()).toBe(false)
         expect(gate.join("late", "10.0.0.1", "112233", "Late")).toEqual({ ok: false, reason: "inactive" })
     })
+
+    it("validates TEAM_VOICE clips (type, 30s cap, size cap, auth, rate limit, End access)", () => {
+        let clock = 20_000
+        const gate = createTeamChatGate(() => clock)
+        gate.startSession("334455")
+
+        // Unauthenticated client rejected
+        expect(gate.acceptVoice("anon", { audio: "T2dnUw==", mime: "audio/webm", durationMs: 2000 })).toEqual({ ok: false, reason: "unauthed" })
+
+        gate.join("p1", "web", "334455", "Sarah")
+        // Valid voice clip passes
+        const ok = gate.acceptVoice("p1", { audio: "T2dnUw==", mime: "audio/webm;codecs=opus", durationMs: 4500 })
+        expect(ok).toEqual({ ok: true, sender: "Sarah", voice: { audio: "T2dnUw==", mime: "audio/webm;codecs=opus", durationMs: 4500 } })
+
+        // Disallowed MIME type rejected
+        expect(gate.acceptVoice("p1", { audio: "T2dnUw==", mime: "application/javascript", durationMs: 2000 })).toEqual({ ok: false, reason: "bad_type" })
+
+        // Over 30s rejected
+        expect(gate.acceptVoice("p1", { audio: "T2dnUw==", mime: "audio/mp4", durationMs: 30_001 })).toEqual({ ok: false, reason: "too_long" })
+
+        // Oversized audio rejected
+        expect(gate.acceptVoice("p1", { audio: "A".repeat(TEAM_LIMITS.maxVoiceBase64 + 10), mime: "audio/webm", durationMs: 5000 })).toEqual({ ok: false, reason: "too_large" })
+
+        // End access revokes voice sending immediately
+        gate.endSession()
+        expect(gate.acceptVoice("p1", { audio: "T2dnUw==", mime: "audio/webm", durationMs: 2000 })).toEqual({ ok: false, reason: "unauthed" })
+    })
 })

@@ -1,6 +1,8 @@
-// My Worship Team Chat phone client (LAN socket.io + Web relay mwSocket; chat-only unless operator grants slides; XSS-safe via textContent only)
+// My Worship Team Chat phone client (LAN socket.io + Web relay mwSocket; walkie-talkie voice + text; XSS-safe via textContent only)
 ;(() => {
     const MAX_LEN = 300
+    const MAX_VOICE_MS = 30000
+    const MAX_VOICE_BYTES = 256 * 1024
     const isWeb = typeof window.mwSocket === "function"
     const feed = document.getElementById("feed")
     const form = document.getElementById("chatForm")
@@ -14,12 +16,35 @@
     const endedGate = document.getElementById("endedGate")
     const endedMsg = document.getElementById("endedMsg")
     const statusBadge = document.getElementById("statusBadge")
+    const muteBtn = document.getElementById("muteBtn")
+    const pttBtn = document.getElementById("pttBtn")
+    const pttNote = document.getElementById("pttNote")
 
     let senderName = ""
     let joinCode = ""
     let joined = false
     let canControlSlides = false
     let socket = null
+    let muted = false
+    let activeAudio = null
+    let activeVoiceId = ""
+    let lastAutoPlayedId = ""
+    let recorder = null
+    let recStream = null
+    let recChunks = []
+    let recStart = 0
+    let recTimer = null
+    const blobUrls = new Map()
+
+    const micSupported = Boolean(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && typeof MediaRecorder !== "undefined")
+    if (pttBtn && !micSupported) {
+        pttBtn.disabled = true
+        if (pttNote) {
+            pttNote.textContent = window.isSecureContext
+                ? "Voice recording is not supported in this browser."
+                : "Mic needs HTTPS: use the Web link to talk. You can still play and share voice notes here."
+        }
+    }
 
     if (isWeb && codeInput) {
         codeInput.classList.add("hidden")
@@ -28,6 +53,102 @@
 
     function fmtTime(ts) {
         return new Date(ts || Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    }
+
+    function fmtDur(ms) {
+        const s = Math.max(1, Math.round((ms || 0) / 1000))
+        return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
+    }
+
+    function pickMime() {
+        const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"]
+        for (const m of candidates) {
+            if (typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) return m
+        }
+        return ""
+    }
+
+    function extForMime(mime) {
+        if (/mp4/i.test(mime)) return "m4a"
+        if (/ogg/i.test(mime)) return "ogg"
+        if (/mpeg/i.test(mime)) return "mp3"
+        return "webm"
+    }
+
+    function voiceBlob(voice) {
+        const bin = atob(voice.audio)
+        const bytes = new Uint8Array(bin.length)
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+        return new Blob([bytes], { type: voice.mime || "audio/webm" })
+    }
+
+    function voiceUrl(id, voice) {
+        if (blobUrls.has(id)) return blobUrls.get(id)
+        const url = URL.createObjectURL(voiceBlob(voice))
+        blobUrls.set(id, url)
+        return url
+    }
+
+    function playVoice(id, voice, btn) {
+        if (activeAudio) {
+            activeAudio.pause()
+            activeAudio = null
+            const wasSame = activeVoiceId === id
+            activeVoiceId = ""
+            document.querySelectorAll(".voice-btn.playing").forEach((el) => {
+                el.classList.remove("playing")
+                el.textContent = "▶ Play"
+            })
+            if (wasSame) return
+        }
+        try {
+            const audio = new Audio(voiceUrl(id, voice))
+            activeAudio = audio
+            activeVoiceId = id
+            if (btn) {
+                btn.classList.add("playing")
+                btn.textContent = "■ Stop"
+            }
+            audio.onended = () => {
+                if (activeVoiceId === id) {
+                    activeAudio = null
+                    activeVoiceId = ""
+                }
+                if (btn) {
+                    btn.classList.remove("playing")
+                    btn.textContent = "▶ Play"
+                }
+            }
+            audio.play().catch(() => {
+                if (btn) {
+                    btn.classList.remove("playing")
+                    btn.textContent = "▶ Play"
+                }
+            })
+        } catch {}
+    }
+
+    async function shareVoice(m) {
+        if (!m?.voice) return
+        const blob = voiceBlob(m.voice)
+        const ext = extForMime(m.voice.mime)
+        const safeSender = String(m.sender || "team").replace(/[^a-z0-9_-]/gi, "_").slice(0, 20) || "team"
+        const filename = `myworship-${safeSender}-${m.id || Date.now()}.${ext}`
+        try {
+            const file = new File([blob], filename, { type: blob.type })
+            if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+                await navigator.share({ files: [file], title: `Voice from ${m.sender || "Team"}` })
+                return
+            }
+        } catch (err) {
+            if (err && err.name === "AbortError") return
+        }
+        const a = document.createElement("a")
+        a.href = voiceUrl(m.id || filename, m.voice)
+        a.download = filename
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
     }
 
     function updateBadge() {
@@ -47,18 +168,48 @@
             feed.appendChild(empty)
             return
         }
-        for (const m of list.slice(-40)) {
+        const slice = list.slice(-40)
+        let newestIncomingVoice = null
+        for (const m of slice) {
             const row = document.createElement("div")
             row.className = "msg" + (m.sender === senderName ? " me" : "")
             const meta = document.createElement("div")
             meta.className = "meta"
             meta.textContent = `${String(m.sender || "Team")} · ${fmtTime(m.timestamp)}`
-            const body = document.createElement("div")
-            body.textContent = String(m.text || "").slice(0, MAX_LEN)
-            row.append(meta, body)
+            row.appendChild(meta)
+
+            if (m.voice && m.voice.audio) {
+                const vrow = document.createElement("div")
+                vrow.className = "voice-row"
+                const playBtn = document.createElement("button")
+                playBtn.type = "button"
+                playBtn.className = "voice-btn" + (activeVoiceId === m.id ? " playing" : "")
+                playBtn.textContent = activeVoiceId === m.id ? "■ Stop" : "▶ Play"
+                playBtn.addEventListener("click", () => playVoice(m.id, m.voice, playBtn))
+                const dur = document.createElement("span")
+                dur.className = "voice-dur"
+                dur.textContent = fmtDur(m.voice.durationMs)
+                const shareBtn = document.createElement("button")
+                shareBtn.type = "button"
+                shareBtn.className = "voice-share"
+                shareBtn.textContent = "Share"
+                shareBtn.addEventListener("click", () => shareVoice(m))
+                vrow.append(playBtn, dur, shareBtn)
+                row.appendChild(vrow)
+                if (m.sender !== senderName) newestIncomingVoice = { id: m.id, voice: m.voice, btn: playBtn }
+            } else {
+                const body = document.createElement("div")
+                body.textContent = String(m.text || "").slice(0, MAX_LEN)
+                row.appendChild(body)
+            }
             feed.appendChild(row)
         }
         feed.scrollTop = feed.scrollHeight
+
+        if (newestIncomingVoice && newestIncomingVoice.id !== lastAutoPlayedId) {
+            lastAutoPlayedId = newestIncomingVoice.id
+            if (!muted) playVoice(newestIncomingVoice.id, newestIncomingVoice.voice, newestIncomingVoice.btn)
+        }
     }
 
     function reasonText(reason) {
@@ -67,7 +218,9 @@
         if (reason === "inactive") return "Team chat is not active."
         if (reason === "bad_name") return "Enter your name."
         if (reason === "rate_limited") return "Sending too fast. Wait a moment."
-        if (reason === "too_long") return "Message too long (max 300 chars)."
+        if (reason === "too_long") return "Message or voice clip too long (max 30s)."
+        if (reason === "too_large") return "Voice clip too large (max 256 KB)."
+        if (reason === "bad_type" || reason === "bad_audio") return "Unsupported voice audio format."
         if (reason === "forbidden") return "Slide control not granted by operator."
         return "Could not join."
     }
@@ -77,6 +230,7 @@
         canControlSlides = false
         slideControls.classList.add("hidden")
         input.disabled = true
+        if (pttBtn) pttBtn.disabled = true
         statusBadge.textContent = "Access ended"
         if (endedMsg) endedMsg.textContent = text || "Access was ended by the operator."
         endedGate.classList.remove("hidden")
@@ -111,6 +265,7 @@
                     joinGate.classList.add("hidden")
                     endedGate.classList.add("hidden")
                     input.disabled = false
+                    if (pttBtn && micSupported) pttBtn.disabled = false
                     updateBadge()
                 } else {
                     joined = false
@@ -130,7 +285,8 @@
                 return
             }
             if (msg.channel === "TEAM_ERROR") {
-                joinError.textContent = reasonText(msg.data?.reason)
+                if (pttNote && joined) pttNote.textContent = reasonText(msg.data?.reason)
+                else joinError.textContent = reasonText(msg.data?.reason)
                 return
             }
             if (msg.channel === "CHAT" && joined) {
@@ -149,6 +305,101 @@
         const text = String(raw || "").trim().slice(0, MAX_LEN)
         if (!text || !joined || !socket || !socket.connected) return
         socket.emit("TEAM", { channel: "TEAM_MSG", data: { text } })
+    }
+
+    function cleanupRecorder() {
+        if (recTimer) {
+            clearInterval(recTimer)
+            recTimer = null
+        }
+        if (recStream) {
+            recStream.getTracks().forEach((t) => t.stop())
+            recStream = null
+        }
+        recorder = null
+        if (pttBtn) {
+            pttBtn.classList.remove("rec")
+            pttBtn.textContent = "Hold to talk (max 30s)"
+        }
+    }
+
+    async function startTalk() {
+        if (!micSupported || !joined || !socket?.connected || recorder) return
+        if (pttNote) pttNote.textContent = ""
+        try {
+            recStream = await navigator.mediaDevices.getUserMedia({ audio: true })
+            const mime = pickMime()
+            recChunks = []
+            recStart = Date.now()
+            recorder = mime ? new MediaRecorder(recStream, { mimeType: mime, audioBitsPerSecond: 24000 }) : new MediaRecorder(recStream)
+            recorder.ondataavailable = (e) => {
+                if (e.data && e.data.size > 0) recChunks.push(e.data)
+            }
+            recorder.onstop = async () => {
+                const durationMs = Math.min(MAX_VOICE_MS, Math.max(0, Date.now() - recStart))
+                const actualMime = (recorder && recorder.mimeType) || mime || "audio/webm"
+                const chunks = recChunks.slice()
+                cleanupRecorder()
+                if (durationMs < 200 || !chunks.length) return
+                const blob = new Blob(chunks, { type: actualMime })
+                if (blob.size > MAX_VOICE_BYTES) {
+                    if (pttNote) pttNote.textContent = "Voice clip too large (max 256 KB)."
+                    return
+                }
+                const buf = new Uint8Array(await blob.arrayBuffer())
+                let bin = ""
+                for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i])
+                const audio = btoa(bin)
+                if (joined && socket?.connected) {
+                    socket.emit("TEAM", { channel: "TEAM_VOICE", data: { audio, mime: actualMime, durationMs } })
+                }
+            }
+            recorder.start()
+            pttBtn.classList.add("rec")
+            pttBtn.textContent = "Recording 0:00 / 0:30 — Release to send"
+            recTimer = setInterval(() => {
+                const elapsed = Date.now() - recStart
+                if (elapsed >= MAX_VOICE_MS) {
+                    stopTalk()
+                    return
+                }
+                if (pttBtn) pttBtn.textContent = `Recording ${fmtDur(elapsed)} / 0:30 — Release to send`
+            }, 250)
+        } catch {
+            cleanupRecorder()
+            if (pttNote) pttNote.textContent = "Microphone permission denied."
+        }
+    }
+
+    function stopTalk() {
+        if (recorder && recorder.state !== "inactive") {
+            try {
+                recorder.stop()
+            } catch {
+                cleanupRecorder()
+            }
+        } else {
+            cleanupRecorder()
+        }
+    }
+
+    if (muteBtn) {
+        muteBtn.addEventListener("click", () => {
+            muted = !muted
+            muteBtn.classList.toggle("muted", muted)
+            muteBtn.setAttribute("aria-pressed", String(muted))
+            muteBtn.textContent = muted ? "Autoplay: OFF" : "Autoplay: ON"
+            if (muted && activeAudio) activeAudio.pause()
+        })
+    }
+
+    if (pttBtn) {
+        pttBtn.addEventListener("pointerdown", (e) => {
+            e.preventDefault()
+            startTalk()
+        })
+        pttBtn.addEventListener("pointerup", () => stopTalk())
+        pttBtn.addEventListener("pointercancel", () => stopTalk())
     }
 
     joinGate.addEventListener("submit", (e) => {

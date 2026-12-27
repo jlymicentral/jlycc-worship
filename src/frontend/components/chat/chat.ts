@@ -1,7 +1,7 @@
 import { derived, get, writable } from "svelte/store"
 import { uid } from "uid"
 import { STAGE } from "../../../types/Channels"
-import type { ChatMessage, ChatPayload } from "../../../types/Chat"
+import type { ChatMessage, ChatPayload, VoiceNote } from "../../../types/Chat"
 import type { TeamChatMember } from "../../../types/WebRemote"
 import { Main } from "../../../types/IPC/Main"
 import { sendMain } from "../../IPC/main"
@@ -93,6 +93,48 @@ export function receiveChatMessage(data: ChatPayload, toStage = false): ChatMess
 
     if (!isOpen) showChatToast(msg)
 
+    return msg
+}
+
+export function receiveVoiceMessage(data: { sender?: string; voice?: VoiceNote; id?: string }): ChatMessage | null {
+    const v = data?.voice
+    if (!v?.audio || !v?.mime || !v?.durationMs) return null
+
+    const isOpen = get(chatOpen)
+    const secs = Math.max(1, Math.round(v.durationMs / 1000))
+    const msg: ChatMessage = {
+        id: data.id || uid(8),
+        sender: sanitizeSenderName(data.sender || "Team"),
+        direction: "incoming",
+        text: `Voice note (${secs}s)`,
+        voice: { audio: v.audio, mime: v.mime, durationMs: v.durationMs },
+        timestamp: Date.now(),
+        read: isOpen
+    }
+
+    // Voice notes stay strictly in team chat (never routed to stage screen or live program output)
+    chatMessages.update((list) => [...list, msg])
+    syncTeamChat()
+    if (!isOpen) showChatToast(msg)
+    return msg
+}
+
+export function sendOutgoingVoiceMessage(voice: VoiceNote, sender = "Operator"): ChatMessage | null {
+    if (!voice?.audio || !voice?.mime || !voice?.durationMs) return null
+    const secs = Math.max(1, Math.round(voice.durationMs / 1000))
+    const msg: ChatMessage = {
+        id: uid(8),
+        sender: sanitizeSenderName(sender),
+        direction: "outgoing",
+        text: `Voice note (${secs}s)`,
+        voice: { audio: voice.audio, mime: voice.mime, durationMs: voice.durationMs },
+        timestamp: Date.now(),
+        read: true
+    }
+
+    // Voice notes stay strictly in team chat (never routed to stage screen or live program output)
+    chatMessages.update((list) => [...list, msg])
+    syncTeamChat()
     return msg
 }
 

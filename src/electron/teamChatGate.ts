@@ -7,7 +7,19 @@ export const TEAM_LIMITS = {
     maxTextLen: 300,
     maxNameLen: 32,
     rateWindowMs: 5_000,
-    maxMsgsPerWindow: 5
+    maxMsgsPerWindow: 5,
+    maxVoiceMs: 30_000,
+    maxVoiceBytes: 256 * 1024,
+    maxVoiceBase64: 350 * 1024
+}
+
+export const ALLOWED_VOICE_MIME_RE = /^audio\/(webm|ogg|mp4|mpeg)(;\s*codecs=[a-zA-Z0-9.,_-]+)?$/i
+const BASE64_RE = /^[A-Za-z0-9+/]+=*$/
+
+export interface ValidVoiceNote {
+    audio: string
+    mime: string
+    durationMs: number
 }
 
 // eslint-disable-next-line no-control-regex
@@ -106,6 +118,36 @@ export function createTeamChatGate(now: () => number = Date.now) {
         return { ok: true, sender: m.name, text: raw }
     }
 
+    function acceptVoice(
+        clientId: string,
+        raw: unknown
+    ): { ok: true; sender: string; voice: ValidVoiceNote } | { ok: false; reason: "unauthed" | "bad_type" | "bad_audio" | "too_long" | "too_large" | "rate_limited" } {
+        const m = members.get(clientId)
+        if (!m || !activeNow()) return { ok: false, reason: "unauthed" }
+
+        const v = raw as any
+        if (!v || typeof v !== "object") return { ok: false, reason: "bad_audio" }
+        const mime = typeof v.mime === "string" ? v.mime.trim() : ""
+        if (!ALLOWED_VOICE_MIME_RE.test(mime)) return { ok: false, reason: "bad_type" }
+
+        const durationMs = typeof v.durationMs === "number" ? Math.round(v.durationMs) : 0
+        if (!Number.isFinite(durationMs) || durationMs <= 0) return { ok: false, reason: "bad_audio" }
+        if (durationMs > TEAM_LIMITS.maxVoiceMs) return { ok: false, reason: "too_long" }
+
+        const audio = typeof v.audio === "string" ? v.audio.trim() : ""
+        if (audio.length < 4 || !BASE64_RE.test(audio)) return { ok: false, reason: "bad_audio" }
+        if (audio.length > TEAM_LIMITS.maxVoiceBase64) return { ok: false, reason: "too_large" }
+        const decodedBytes = Math.floor((audio.length * 3) / 4) - (audio.endsWith("==") ? 2 : audio.endsWith("=") ? 1 : 0)
+        if (decodedBytes > TEAM_LIMITS.maxVoiceBytes) return { ok: false, reason: "too_large" }
+
+        const t = now()
+        m.timestamps = m.timestamps.filter((ts) => t - ts < TEAM_LIMITS.rateWindowMs)
+        if (m.timestamps.length >= TEAM_LIMITS.maxMsgsPerWindow) return { ok: false, reason: "rate_limited" }
+        m.timestamps.push(t)
+
+        return { ok: true, sender: m.name, voice: { audio, mime, durationMs } }
+    }
+
     function canRunSlideCommand(clientId: string): boolean {
         const m = members.get(clientId)
         return Boolean(m && activeNow() && m.canControlSlides)
@@ -121,6 +163,7 @@ export function createTeamChatGate(now: () => number = Date.now) {
         join,
         grantSlideControl,
         acceptMessage,
+        acceptVoice,
         canRunSlideCommand,
         leave,
         getMembers: () => [...members.values()],

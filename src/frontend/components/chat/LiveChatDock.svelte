@@ -1,14 +1,29 @@
 <script lang="ts">
-    import { onMount } from "svelte"
+    import { onDestroy, onMount } from "svelte"
+    import type { VoiceNote } from "../../../types/Chat"
     import { os, special } from "../../stores"
     import { makeQrDataUrl } from "../../utils/qr"
     import CommandChatbox from "../../ai/components/CommandChatbox.svelte"
-    import { clearStageMessage, operatorChatMessages, sendOutgoingChatMessage, sendQuickMessage, stageMessage, teamMembers } from "./chat"
+    import { clearStageMessage, operatorChatMessages, sendOutgoingChatMessage, sendOutgoingVoiceMessage, sendQuickMessage, stageMessage, teamMembers } from "./chat"
     import { endTeamAccess, liveDockTab, openTeamAccess, syncTeamAccessStatus, teamShareState, toggleSlideGrant } from "./teamChatStore"
+    import { encodeBlobToBase64, formatVoiceDuration, MAX_VOICE_BYTES, MAX_VOICE_MS, pickVoiceMime, shareVoiceNote, voiceToBlob } from "./voiceNote"
 
     let draft = ""
     let sendToStage = false
     let showAddress = false
+    let voiceMuted = false
+    let voiceError = ""
+    let recording = false
+    let recElapsedMs = 0
+    let playingVoiceId = ""
+    let lastAutoPlayedId = ""
+    let activeAudio: HTMLAudioElement | null = null
+    let recorder: MediaRecorder | null = null
+    let recStream: MediaStream | null = null
+    let recChunks: Blob[] = []
+    let recStart = 0
+    let recTimer: ReturnType<typeof setInterval> | null = null
+    const voiceUrls = new Map<string, string>()
 
     const QUICK_MESSAGES = ["Repeat chorus", "Mic up", "Ready"]
 
@@ -25,6 +40,128 @@
         // H1: Rehydrate active Team Chat share state after page switches / focus mode
         void syncTeamAccessStatus()
     })
+
+    onDestroy(() => {
+        stopRecording()
+        if (activeAudio) activeAudio.pause()
+        voiceUrls.forEach((u) => URL.revokeObjectURL(u))
+        voiceUrls.clear()
+    })
+
+    function getVoiceUrl(id: string, voice: VoiceNote): string {
+        const existing = voiceUrls.get(id)
+        if (existing) return existing
+        const url = URL.createObjectURL(voiceToBlob(voice))
+        voiceUrls.set(id, url)
+        return url
+    }
+
+    // Plays strictly on operator's local UI Audio element; never routed to live program output.
+    function playVoice(id: string, voice: VoiceNote) {
+        if (activeAudio) {
+            activeAudio.pause()
+            activeAudio = null
+            const wasSame = playingVoiceId === id
+            playingVoiceId = ""
+            if (wasSame) return
+        }
+        try {
+            const audio = new Audio(getVoiceUrl(id, voice))
+            activeAudio = audio
+            playingVoiceId = id
+            audio.onended = () => {
+                if (playingVoiceId === id) {
+                    activeAudio = null
+                    playingVoiceId = ""
+                }
+            }
+            audio.play().catch(() => {
+                if (playingVoiceId === id) playingVoiceId = ""
+            })
+        } catch {}
+    }
+
+    $: {
+        const incomingVoice = [...$operatorChatMessages].reverse().find((m) => m.direction === "incoming" && m.voice?.audio)
+        if (incomingVoice && incomingVoice.id !== lastAutoPlayedId) {
+            lastAutoPlayedId = incomingVoice.id
+            if (!voiceMuted && incomingVoice.voice) playVoice(incomingVoice.id, incomingVoice.voice)
+        }
+    }
+
+    function cleanupRecorder() {
+        if (recTimer) {
+            clearInterval(recTimer)
+            recTimer = null
+        }
+        if (recStream) {
+            recStream.getTracks().forEach((t) => t.stop())
+            recStream = null
+        }
+        recorder = null
+        recording = false
+        recElapsedMs = 0
+    }
+
+    async function startRecording() {
+        if (recording || typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return
+        voiceError = ""
+        try {
+            recStream = await navigator.mediaDevices.getUserMedia({ audio: true })
+            const mime = pickVoiceMime()
+            recChunks = []
+            recStart = Date.now()
+            recorder = mime ? new MediaRecorder(recStream, { mimeType: mime, audioBitsPerSecond: 24000 }) : new MediaRecorder(recStream)
+            recorder.ondataavailable = (e) => {
+                if (e.data && e.data.size > 0) recChunks.push(e.data)
+            }
+            recorder.onstop = async () => {
+                const durationMs = Math.min(MAX_VOICE_MS, Math.max(0, Date.now() - recStart))
+                const actualMime = recorder?.mimeType || mime || "audio/webm"
+                const chunks = recChunks.slice()
+                cleanupRecorder()
+                if (durationMs < 200 || !chunks.length) return
+                const blob = new Blob(chunks, { type: actualMime })
+                if (blob.size > MAX_VOICE_BYTES) {
+                    voiceError = "Voice clip too large (max 256 KB)."
+                    return
+                }
+                const audio = await encodeBlobToBase64(blob)
+                sendOutgoingVoiceMessage({ audio, mime: actualMime, durationMs }, "Operator")
+            }
+            recorder.start()
+            recording = true
+            recElapsedMs = 0
+            recTimer = setInterval(() => {
+                recElapsedMs = Date.now() - recStart
+                if (recElapsedMs >= MAX_VOICE_MS) stopRecording()
+            }, 200)
+        } catch {
+            cleanupRecorder()
+            voiceError = "Microphone permission denied."
+        }
+    }
+
+    function stopRecording() {
+        if (recorder && recorder.state !== "inactive") {
+            try {
+                recorder.stop()
+            } catch {
+                cleanupRecorder()
+            }
+        } else {
+            cleanupRecorder()
+        }
+    }
+
+    function toggleVoiceMute() {
+        voiceMuted = !voiceMuted
+        if (voiceMuted && activeAudio) {
+            activeAudio.pause()
+            activeAudio = null
+            playingVoiceId = ""
+        }
+    }
 
     function formatTime(ts: number): string {
         const d = new Date(ts)
@@ -54,6 +191,9 @@
         <button type="button" class="dock-tab" class:active={$liveDockTab === "team"} on:click={() => liveDockTab.set("team")}>Team</button>
         <button type="button" class="dock-tab" class:active={$liveDockTab === "ai"} on:click={() => liveDockTab.set("ai")}>AI</button>
         {#if $liveDockTab === "team"}
+            <button type="button" class="dock-mute" class:muted={voiceMuted} on:click={toggleVoiceMute} title="Toggle voice note autoplay (never plays on live output)">
+                {voiceMuted ? "Voice: Muted" : "Voice: Auto"}
+            </button>
             <button type="button" class="dock-share" class:active={shareOpen} on:click={() => (shareOpen ? handleEndShare() : handleOpenShare())}>
                 {shareOpen ? "End access" : "Share to team"}
             </button>
@@ -120,7 +260,17 @@
                 {#each $operatorChatMessages.slice(-20) as msg (msg.id)}
                     <div class="msg-row" class:out={msg.direction === "outgoing"}>
                         <span class="msg-meta"><strong>{msg.sender}</strong> <span>{formatTime(msg.timestamp)}</span></span>
-                        <span class="msg-text">{msg.text}</span>
+                        {#if msg.voice?.audio}
+                            <div class="voice-msg">
+                                <button type="button" class="v-btn" class:playing={playingVoiceId === msg.id} on:click={() => msg.voice && playVoice(msg.id, msg.voice)}>
+                                    {playingVoiceId === msg.id ? "■ Stop" : "▶ Play"}
+                                </button>
+                                <span class="v-dur">{formatVoiceDuration(msg.voice.durationMs)}</span>
+                                <button type="button" class="v-share" on:click={() => msg.voice && shareVoiceNote(msg.voice, msg.sender, msg.id)}>Share</button>
+                            </div>
+                        {:else}
+                            <span class="msg-text">{msg.text}</span>
+                        {/if}
                     </div>
                 {/each}
             {/if}
@@ -137,8 +287,20 @@
 
         <form class="team-form" on:submit|preventDefault={sendTeam}>
             <input type="text" bind:value={draft} maxlength="300" placeholder="Message team..." aria-label="Team chat message" />
+            <button
+                type="button"
+                class="ptt-btn"
+                class:rec={recording}
+                data-testid="operator-ptt-btn"
+                on:pointerdown|preventDefault={startRecording}
+                on:pointerup={stopRecording}
+                on:pointercancel={stopRecording}
+            >
+                {recording ? `${formatVoiceDuration(recElapsedMs)} / 0:30` : "Hold to talk"}
+            </button>
             <button type="submit">Send</button>
         </form>
+        {#if voiceError}<div class="voice-err">{voiceError}</div>{/if}
         <label class="stage-toggle">
             <input type="checkbox" bind:checked={sendToStage} />
             <span>Send to stage screen (never public output)</span>
@@ -172,8 +334,7 @@
         cursor: pointer;
     }
     .dock-tab.active { color: var(--text); border-bottom-color: var(--secondary, #e04a32); }
-    .dock-share, .end-btn, .addr-btn {
-        margin-left: auto;
+    .dock-share, .dock-mute, .end-btn, .addr-btn {
         font-size: 10.5px;
         font-weight: 600;
         padding: 2px 8px;
@@ -183,6 +344,25 @@
         color: var(--text);
         cursor: pointer;
     }
+    .dock-mute { margin-left: auto; }
+    .dock-mute.muted { opacity: 0.65; }
+    .voice-msg { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+    .v-btn, .v-share, .ptt-btn {
+        font-size: 11px;
+        font-weight: 600;
+        padding: 2px 8px;
+        border-radius: 4px;
+        border: 1px solid var(--line, #2a2e37);
+        background: var(--primary-lighter);
+        color: var(--text);
+        cursor: pointer;
+    }
+    .v-btn.playing { border-color: #2f9e44; background: rgba(47, 158, 68, 0.2); color: #b2f2bb; }
+    .v-dur { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .v-share { margin-left: auto; }
+    .ptt-btn { user-select: none; white-space: nowrap; }
+    .ptt-btn.rec { border-color: #e54832; background: rgba(229, 72, 50, 0.22); color: #ffb4a9; }
+    .voice-err { font-size: 11px; color: #ff8787; }
     .dock-share.active, .end-btn { border-color: #e54832; background: rgba(229, 72, 50, 0.16); color: #ffb4a9; }
     .team-access {
         border: 1px solid var(--line, #2a2e37);

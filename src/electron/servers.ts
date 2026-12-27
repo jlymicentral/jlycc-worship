@@ -109,6 +109,15 @@ function initializeTeamSocket(socket: Socket | WebPhone) {
             toApp("STAGE", { channel: "TEAM_CHAT_IN", id: socket.id, data: { sender: res.sender, text: res.text } })
             return
         }
+        if (msg.channel === "TEAM_VOICE") {
+            const res = teamGate.acceptVoice(socket.id, msg.data)
+            if (!res.ok) {
+                socket.emit("TEAM", { channel: "TEAM_ERROR", data: { reason: res.reason } })
+                return
+            }
+            toApp("STAGE", { channel: "TEAM_VOICE_IN", id: socket.id, data: { sender: res.sender, voice: res.voice } })
+            return
+        }
         if (msg.channel === "TEAM_SLIDE") {
             if (!teamGate.canRunSlideCommand(socket.id)) {
                 socket.emit("TEAM", { channel: "TEAM_ERROR", data: { reason: "forbidden" } })
