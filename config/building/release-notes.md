@@ -1,5 +1,5 @@
-- AI is optional. A new command chat box works without signing in for next, back, black, clear, verses, songs and countdown
-- Optional free AI sign-in: click Get free key for Google AI Studio, create an API key, paste it and click Test. OpenRouter can be added as a backup. Free AI services may use your text to improve their models
-- Team chat: click Share to team and your team joins by phone with a 6-digit code. Phones can only chat unless you allow slide control
-- New layout: one top bar, one row of tabs with a More menu, and the Team and AI chat box under Live
-- Fixes: verse requests go live from any page, the countdown has a timer bar and Stop button, and stage screen messages stay visible to the operator
+- Autopilot keeps your set's lyrics on screen during praise and worship: a spoken verse is only suggested. Set songs to the "Song" category so they are protected
+- During preaching, a spoken verse shows and then the screen returns to your sermon slide
+- Esc now only clears the search or closes the chat, without blanking the live screen
+- Hover a button to see its keyboard shortcut. The duplicate bottom tab row is gone
+- The Auto Fire button was removed from the live column. Turn Auto Fire off in Settings > General
