@@ -1,18 +1,76 @@
 <script lang="ts">
     import { onMount } from "svelte"
     import { Main } from "../../../types/IPC/Main"
-    import { convertText } from "../../converters/txt"
+    import { setTempShows } from "../../converters/importHelpers"
     import { requestMain, sendMain } from "../../IPC/main"
-    import { activeShow, categories, shows } from "../../stores"
+    import { activeShow, categories, shows, textCache } from "../../stores"
     import { connectAiCli } from "../../utils/aiCli"
     import { approveDraft } from "../../utils/aiSong"
     import { songList } from "../../utils/songs"
-    import { makeSong, makingSong, resetMakeSong, searchWeb } from "./songsView"
+    import { buildShowFromStructuredLyrics, detectRepeatedSections, findSameTitleSongs } from "../../utils/ytSongLyrics"
+    import { makeSong, makingSong, resetMakeSong, searchWeb, type YtSearchItem } from "./songsView"
 
-    function create() {
+    const YT_LINK_RE = /(?:youtube\.com\/(?:watch\?.*?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i
+
+    $: structured = $makeSong.lyrics.trim() ? detectRepeatedSections($makeSong.lyrics) : { sections: [], layoutOrder: [] }
+    $: existingVersions = $makeSong.title.trim() ? findSameTitleSongs($makeSong.title, $shows, $textCache) : []
+    $: isYtLink = YT_LINK_RE.test($makeSong.ytQuery.trim())
+    $: draftFirstLine = $makeSong.lyrics
+        .split("\n")
+        .map((l) => l.trim())
+        .find((l) => l && !/^\[.+\]$/.test(l)) || ""
+
+    function saveStructured(asNewVersion = false) {
         if (!$makeSong.lyrics.trim()) return
-        const made = convertText({ name: $makeSong.title.trim(), text: $makeSong.lyrics, category: "song" }) as { id: string }
-        done(made.id)
+        const baseTitle = $makeSong.title.trim() || "Untitled Song"
+        const artist = $makeSong.artist.trim()
+        const finalTitle = asNewVersion && artist ? `${baseTitle} (${artist})` : baseTitle
+        const built = buildShowFromStructuredLyrics({
+            title: finalTitle,
+            artist,
+            lyrics: $makeSong.lyrics,
+            category: "song",
+            categories: $categories,
+            sourceUrl: $makeSong.sourceUrl || undefined
+        })
+        setTempShows([built])
+        done(built.id)
+    }
+
+    async function runYouTubeSearch() {
+        const q = $makeSong.ytQuery.trim()
+        if (!q || $makeSong.ytSearching) return
+        if (YT_LINK_RE.test(q)) {
+            await extractFromYouTube(q)
+            return
+        }
+        $makeSong = { ...$makeSong, ytSearching: true, ytError: "", ytResults: [] }
+        const res = await requestMain(Main.YT_SEARCH_SONGS, { query: q }, undefined, 20000)
+        if (!res?.ok || !res.results?.length) {
+            $makeSong = { ...$makeSong, ytSearching: false, ytError: res?.error || "No YouTube videos found." }
+            return
+        }
+        $makeSong = { ...$makeSong, ytSearching: false, ytResults: res.results, ytError: "" }
+    }
+
+    async function extractFromYouTube(url: string, item?: YtSearchItem) {
+        if ($makeSong.ytExtracting) return
+        $makeSong = { ...$makeSong, ytExtracting: true, ytError: "" }
+        const res = await requestMain(Main.YT_EXTRACT_LYRICS, { url }, undefined, 35000)
+        if (!res?.ok || !res.lyrics) {
+            $makeSong = { ...$makeSong, ytExtracting: false, ytError: res?.error || "Could not extract lyrics from YouTube." }
+            return
+        }
+        $makeSong = {
+            ...$makeSong,
+            ytExtracting: false,
+            ytError: "",
+            title: $makeSong.title.trim() || res.title || item?.title || "",
+            artist: $makeSong.artist.trim() || res.channel || item?.channel || "",
+            lyrics: res.lyrics,
+            sourceUrl: url,
+            sourceKind: res.source || ""
+        }
     }
 
     let connected: boolean | null = null
@@ -54,22 +112,115 @@
     }
 </script>
 
-<section aria-label="New song">
+<section aria-label="New song" data-testid="make-song-panel">
     <header>
         <b>New song</b>
-        <span class="dim">2 lines per slide, Montserrat Bold</span>
+        <span class="dim">2 lines per slide · repeat sections reused</span>
         <div class="tabs">
-            <button type="button" class:active={$makeSong.tab === "create"} on:click={() => ($makeSong.tab = "create")}>Create</button>
+            <button type="button" class:active={$makeSong.tab === "create"} on:click={() => ($makeSong.tab = "create")}>Paste lyrics</button>
+            <button type="button" class:active={$makeSong.tab === "youtube"} on:click={() => ($makeSong.tab = "youtube")}>YouTube</button>
             <button type="button" class:active={$makeSong.tab === "ai"} on:click={() => ($makeSong.tab = "ai")}>Use AI</button>
             <button type="button" aria-label="Close" on:click={() => makingSong.set(false)}>×</button>
         </div>
     </header>
 
-    {#if $makeSong.tab === "create"}
-        <form on:submit|preventDefault={create}>
-            <input class="edit" placeholder="Song title" aria-label="Song title" bind:value={$makeSong.title} />
-            <textarea class="edit" rows="6" placeholder="Paste lyrics. Use [Verse] and [Chorus]; they are split to 2 lines." aria-label="Lyrics" bind:value={$makeSong.lyrics} />
-            <button type="submit" class="primary" disabled={!$makeSong.lyrics.trim()}>+ Create Song</button>
+    {#if $makeSong.tab === "create" || $makeSong.tab === "youtube"}
+        {#if $makeSong.tab === "youtube"}
+            <form class="ask" on:submit|preventDefault={runYouTubeSearch}>
+                <input
+                    class="edit"
+                    placeholder="Paste YouTube link or type song title / lyric line..."
+                    aria-label="YouTube link or search query"
+                    bind:value={$makeSong.ytQuery}
+                />
+                <button type="submit" class="primary" disabled={$makeSong.ytSearching || $makeSong.ytExtracting || !$makeSong.ytQuery.trim()}>
+                    {#if $makeSong.ytSearching}Searching…{:else if $makeSong.ytExtracting}Extracting…{:else if isYtLink}Get Lyrics{:else}Search YouTube{/if}
+                </button>
+            </form>
+            <p class="dim">YouTube is a reference only — pick a version to draft lyrics, compare, and edit before saving. Never auto-imports.</p>
+
+            {#if $makeSong.ytError}
+                <p class="error" role="alert">{$makeSong.ytError}</p>
+            {/if}
+
+            {#if $makeSong.ytResults.length}
+                <div class="yt-results" data-testid="yt-search-results">
+                    {#each $makeSong.ytResults as item (item.videoId)}
+                        <div class="yt-card">
+                            <img src={item.thumbnail} alt={item.title} />
+                            <div class="yt-meta">
+                                <strong class="yt-title">{item.title}</strong>
+                                <span class="dim">{item.channel} · {item.duration}</span>
+                            </div>
+                            <div class="yt-actions">
+                                <button type="button" on:click={() => sendMain(Main.URL, item.url)}>Open video</button>
+                                <button type="button" class="primary" disabled={$makeSong.ytExtracting} on:click={() => extractFromYouTube(item.url, item)}>Use as reference</button>
+                            </div>
+                        </div>
+                    {/each}
+                </div>
+            {/if}
+        {/if}
+
+        <form on:submit|preventDefault={() => saveStructured(existingVersions.length > 0)}>
+            <div class="row-2">
+                <input class="edit" placeholder="Song title" aria-label="Song title" bind:value={$makeSong.title} />
+                <input class="edit" placeholder="Artist / Channel (for version label)" aria-label="Artist" bind:value={$makeSong.artist} />
+            </div>
+            <textarea
+                class="edit"
+                rows="6"
+                placeholder="Paste or edit lyrics here. Blank lines separate stanzas; repeated stanzas automatically become one shared Chorus/Bridge."
+                aria-label="Lyrics"
+                bind:value={$makeSong.lyrics}
+            />
+
+            {#if structured.sections.length}
+                <div class="sections-bar">
+                    <span>
+                        Sections ({structured.layoutOrder.length} in layout):
+                        {structured.sections.map((s) => (s.count > 1 ? `${s.label} (×${s.count})` : s.label)).join(", ")}
+                    </span>
+                    {#if $makeSong.sourceKind}<span class="dim">Draft from {$makeSong.sourceKind === "captions" ? "YouTube captions" : "Gemini transcription"}</span>{/if}
+                </div>
+            {/if}
+
+            {#if existingVersions.length > 0 && $makeSong.lyrics.trim()}
+                <div class="compare-box" data-testid="same-title-compare">
+                    <div class="compare-head">
+                        <strong>A song with this title already exists in your library.</strong>
+                        <span class="dim">Compare side by side — existing songs are never overwritten.</span>
+                    </div>
+                    <div class="compare-grid">
+                        <div class="compare-col">
+                            <div class="compare-lbl">Existing in library</div>
+                            {#each existingVersions as ex (ex.id)}
+                                <div class="compare-item">
+                                    <b>{ex.name}</b>
+                                    <span class="dim">{ex.author || "Unknown artist"}</span>
+                                    <span class="first-line">{ex.firstLine || "(no lyric preview)"}</span>
+                                </div>
+                            {/each}
+                        </div>
+                        <div class="compare-col">
+                            <div class="compare-lbl">New draft</div>
+                            <div class="compare-item">
+                                <b>{$makeSong.title.trim()}{$makeSong.artist.trim() ? ` (${$makeSong.artist.trim()})` : ""}</b>
+                                <span class="dim">{$makeSong.artist.trim() || "Add artist above to label version"}</span>
+                                <span class="first-line">{draftFirstLine}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="matches">
+                        <button type="button" on:click={() => done(existingVersions[0].id)}>Keep existing</button>
+                        <button type="submit" class="primary">
+                            Save as another version{$makeSong.artist.trim() ? ` (${$makeSong.artist.trim()})` : ""}
+                        </button>
+                    </div>
+                </div>
+            {:else}
+                <button type="submit" class="primary" disabled={!$makeSong.lyrics.trim()}>+ Save Song</button>
+            {/if}
         </form>
     {:else if connected === false}
         <div class="help">
@@ -130,7 +281,7 @@
         gap: 10px;
         margin: 10px;
         padding: 12px 14px;
-        max-height: 75%;
+        max-height: 82%;
         overflow-y: auto;
         border: 1px solid var(--secondary);
         border-radius: 10px;
@@ -147,6 +298,11 @@
     }
     .tabs {
         margin-left: auto;
+    }
+    .row-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
     }
     form:not(.ask) {
         display: flex;
@@ -166,71 +322,154 @@
         font: inherit;
     }
     button {
-        padding: 7px 12px;
+        padding: 6px 12px;
         border: 1px solid var(--line);
         border-radius: var(--radius);
         background: var(--primary-lighter);
         color: var(--text);
         font: inherit;
+        font-size: 12px;
         font-weight: bold;
         cursor: pointer;
     }
-    button:disabled {
-        opacity: 0.45;
-        cursor: default;
+    button.active {
+        border-color: var(--secondary);
+        background: var(--secondary-opacity);
     }
-    .tabs button.active,
     .primary {
         background: var(--secondary);
         border-color: var(--secondary);
         color: var(--textInvert);
     }
-    form:not(.ask) .primary {
-        align-self: flex-end;
+    button:disabled {
+        opacity: 0.45;
+        cursor: default;
     }
     .dim {
         color: var(--text-muted);
+        font-size: 12px;
+        margin: 0;
     }
     .error {
-        color: var(--danger);
+        color: #ff8787;
+        font-size: 12px;
+        margin: 0;
     }
-    .help {
+    .yt-results {
         display: flex;
         flex-direction: column;
-        align-items: flex-start;
+        gap: 6px;
+        max-height: 220px;
+        overflow-y: auto;
+    }
+    .yt-card {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 8px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--primary-darker);
+    }
+    .yt-card img {
+        width: 72px;
+        height: 40px;
+        object-fit: cover;
+        border-radius: 4px;
+        flex-shrink: 0;
+    }
+    .yt-meta {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+    .yt-title {
+        font-size: 12.5px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .yt-actions {
+        display: flex;
+        gap: 6px;
+        flex-shrink: 0;
+    }
+    .sections-bar {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+        font-size: 11.5px;
+        color: var(--text-muted);
+        padding: 4px 8px;
+        border-radius: 6px;
+        background: var(--primary-darker);
+    }
+    .compare-box {
+        border: 1px solid var(--secondary);
+        border-radius: 8px;
+        padding: 10px;
+        background: var(--primary-darker);
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+    .compare-head {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+    .compare-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+    }
+    .compare-col {
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 8px;
+        background: var(--primary);
+        display: flex;
+        flex-direction: column;
         gap: 6px;
     }
-    a {
-        color: var(--secondary);
-        user-select: text;
-        word-break: break-all;
+    .compare-lbl {
+        font-size: 11px;
+        font-weight: bold;
+        text-transform: uppercase;
+        color: var(--text-muted);
+    }
+    .compare-item {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        font-size: 12px;
+    }
+    .first-line {
+        font-size: 11.5px;
+        color: var(--text-muted);
     }
     .slides {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
         gap: 8px;
     }
     .slide {
-        display: flex;
-        flex-direction: column;
+        padding: 8px;
         border: 1px solid var(--line);
         border-radius: var(--radius);
-        overflow: hidden;
+        background: var(--primary-darker);
     }
     .lines {
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        aspect-ratio: 16 / 9;
-        padding: 6px;
-        background: #000;
-        font-family: "Montserrat", sans-serif;
-        font-weight: bold;
-        font-size: 13px;
-        text-align: center;
+        font-size: 12px;
+        line-height: 1.35;
     }
     small {
-        padding: 3px 8px;
+        display: block;
+        margin-top: 6px;
         color: var(--text-muted);
+        font-size: 11px;
     }
 </style>

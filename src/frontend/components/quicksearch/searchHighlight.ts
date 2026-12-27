@@ -1,4 +1,4 @@
-import { formatSearch, tokenize } from "../../utils/search"
+import { editDistanceAtMost1, formatSearch, tokenize } from "../../utils/search"
 
 const escapeHtml = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c] || c)
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -48,6 +48,20 @@ function findMatchRanges(text: string, tokens: string[], firstOnly: boolean): [n
         for (const i of boundaryIndexes(text, token)) {
             ranges.push([i, i + token.length])
             if (firstOnly) return ranges
+        }
+    }
+    // Single-typo fallback for longer lyric tokens so matched line still displays
+    if (!ranges.length && firstOnly) {
+        const longTokens = tokens.filter((t) => t.length >= 4)
+        if (longTokens.length) {
+            const wordRe = /\S+/g
+            let m: RegExpExecArray | null
+            while ((m = wordRe.exec(text))) {
+                const w = m[0]
+                if (longTokens.some((tok) => editDistanceAtMost1(tok, w))) {
+                    return [[m.index, m.index + w.length]]
+                }
+            }
         }
     }
     return ranges

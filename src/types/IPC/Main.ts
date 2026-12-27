@@ -146,6 +146,8 @@ export enum Main {
     AI_CLI_DISCONNECT = "AI_CLI_DISCONNECT",
     AI_CLI_DECLINE = "AI_CLI_DECLINE",
     AI_FIND_SONG = "AI_FIND_SONG",
+    YT_SEARCH_SONGS = "YT_SEARCH_SONGS",
+    YT_EXTRACT_LYRICS = "YT_EXTRACT_LYRICS",
     API_TRIGGER = "API_TRIGGER",
     EMIT_OSC = "EMIT_OSC",
     CHAT_RESPONSE = "CHAT_RESPONSE",
@@ -300,6 +302,8 @@ export interface MainSendPayloads {
     [Main.AI_CLI_DISCONNECT]: undefined
     [Main.AI_CLI_DECLINE]: undefined
     [Main.AI_FIND_SONG]: { query: string }
+    [Main.YT_SEARCH_SONGS]: { query: string }
+    [Main.YT_EXTRACT_LYRICS]: { url: string }
     [Main.API_TRIGGER]: { action: string; returnId: string; data: any }
     [Main.EMIT_OSC]: { signal: any; data: any }
     [Main.CHAT_RESPONSE]: ChatResponse
@@ -398,6 +402,8 @@ export interface MainReturnPayloads {
     [Main.AI_CLI_DISCONNECT]: Promise<{ ok: boolean; apiWasOff: boolean }>
     [Main.AI_CLI_DECLINE]: void
     [Main.AI_FIND_SONG]: Promise<AiSongResult>
+    [Main.YT_SEARCH_SONGS]: Promise<{ ok: boolean; results?: { videoId: string; title: string; channel: string; duration: string; thumbnail: string; url: string }[]; error?: string }>
+    [Main.YT_EXTRACT_LYRICS]: Promise<{ ok: boolean; videoId?: string; title?: string; channel?: string; lyrics?: string; source?: "captions" | "gemini"; error?: string }>
     [Main.CHECK_RAM_USAGE]: { total: number; free: number; performanceMode: boolean }
     ///
     // [Main.SAVE]: { closeWhenFinished: boolean; customTriggers: any } | Promise<void>

@@ -291,3 +291,50 @@ describe("cached titles", () => {
         expect(showSearchFilter("123", { id: "numbered", name: "Song", quickAccess: { number: "456" } } as any)).toBe(0)
     })
 })
+
+describe("lyric typo / missing-word tolerance & 1500-song speed", () => {
+    beforeEach(() => h.textCache._set({}))
+
+    it("tolerates a single typo or missing word on longer lyric queries while ranking exact/title first", () => {
+        h.textCache._set({
+            t1: "all my life you have been faithful all my life you have been so good",
+            t2: "something else entirely"
+        })
+        const list = [
+            { id: "t1", name: "Goodness of God" },
+            { id: "t2", name: "Been Faithful" }
+        ] as any
+
+        // Single typo in lyric ("faithfl" -> "faithful")
+        const typoRes = showSearch("been faithfl", list)
+        expect(typoRes.map((s) => s.id)).toContain("t1")
+        // Title match still ranks above tolerant lyric match
+        const titleVsLyric = showSearch("been faithful", list)
+        expect(titleVsLyric[0].id).toBe("t2")
+        expect(titleVsLyric[0].match).toBeGreaterThan(titleVsLyric[1].match || 0)
+
+        // Missing-word tolerance on >= 3 word lyric query ("life you been faithful" + extra missed word)
+        const missingRes = showSearch("life have faithfl forever", [{ id: "t1", name: "Goodness of God" }] as any)
+        expect(missingRes.map((s) => s.id)).toEqual(["t1"])
+        expect(missingRes[0].match).toBeLessThan(35)
+    })
+
+    it("searches 1500+ songs by lyrics with typo tolerance in under 150ms", () => {
+        const bigShows: any[] = []
+        const bigCache: Record<string, string> = {}
+        for (let i = 0; i < 1500; i++) {
+            const id = `s${i}`
+            bigShows.push({ id, name: `Worship Song ${i}` })
+            bigCache[id] = i === 1234
+                ? "all my life you have been faithful every breath that i am able"
+                : `praise the lord song number ${i} glory honor majesty forever amen`
+        }
+        h.textCache._set(bigCache)
+
+        const t0 = performance.now()
+        const res = showSearch("have been faithfl", bigShows)
+        const elapsedMs = performance.now() - t0
+        expect(res[0]?.id).toBe("s1234")
+        expect(elapsedMs).toBeLessThan(150)
+    })
+})

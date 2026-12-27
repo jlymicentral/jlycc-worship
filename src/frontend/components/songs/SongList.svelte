@@ -1,11 +1,14 @@
 <script lang="ts">
-    import { activeShow, categories, shows } from "../../stores"
+    import { activeShow, categories, shows, textCache } from "../../stores"
     import { translateText } from "../../utils/language"
+    import { showSearch } from "../../utils/search"
     import { songList } from "../../utils/songs"
     import { splitLibrary, undoSplitLibrary } from "../../utils/twoLinesLibrary"
+    import { normalizeTitleKey } from "../../utils/ytSongLyrics"
     import LineIcon from "../main/LineIcon.svelte"
+    import { getTextSnippet } from "../quicksearch/searchHighlight"
     import SelectElem from "../system/SelectElem.svelte"
-    import { makingSong, songCategory, songSearch } from "./songsView"
+    import { makingSong, openYouTubeSearch, songCategory, songSearch } from "./songsView"
 
     // only categories that hold a song
     $: all = songList($shows, $categories)
@@ -16,7 +19,34 @@
             .filter((c) => c.count),
         { id: "locked", name: "Locked", count: all.filter((a) => a.locked).length }
     ].filter((c) => c.count || c.id === "all")
-    $: list = songList($shows, $categories, $songCategory, $songSearch)
+
+    $: baseList = songList($shows, $categories, $songCategory, "")
+    $: trimmedQuery = $songSearch.trim()
+    // Re-run lyric+title search when query, category list, or textCache changes
+    $: list = trimmedQuery && $textCache ? showSearch(trimmedQuery, baseList) : baseList
+
+    // Count normalized titles so duplicate-title songs show artist + first lyric line
+    $: titleCounts = list.reduce((map, s) => {
+        const k = normalizeTitleKey(s.name || "")
+        if (k) map.set(k, (map.get(k) || 0) + 1)
+        return map
+    }, new Map<string, number>())
+
+    function subtitleFor(song: any): string {
+        const raw = String($textCache[song.id] || "").trim()
+        const author = String(song.quickAccess?.metadata?.author || "").trim()
+        const isDupTitle = (titleCounts.get(normalizeTitleKey(song.name || "")) || 0) > 1
+
+        if (trimmedQuery.length >= 2) {
+            const matched = getTextSnippet(raw, trimmedQuery, isDupTitle ? "" : song.name || "")
+            if (matched) return author && isDupTitle ? `${author} · ${matched}` : matched
+        }
+        if (isDupTitle) {
+            const firstLine = raw ? raw.slice(0, 64) + (raw.length > 64 ? "…" : "") : ""
+            return [author || "Unknown artist", firstLine].filter(Boolean).join(" · ")
+        }
+        return ""
+    }
 </script>
 
 <div class="songs">
@@ -24,7 +54,7 @@
         <span>Songs <b>{all.length}</b></span>
         <button type="button" class="primary" on:click={() => makingSong.set(true)}>+ New song</button>
     </div>
-    <input class="edit" type="search" placeholder="Search title" aria-label="Search songs" bind:value={$songSearch} />
+    <input class="edit" type="search" placeholder="Search title or lyrics" aria-label="Search songs" bind:value={$songSearch} />
     <div class="chips">
         {#each chips as chip}
             <button type="button" class:active={$songCategory === chip.id} on:click={() => songCategory.set(chip.id)}>{chip.name} ({chip.count})</button>
@@ -34,15 +64,26 @@
     <!-- same ids as the library drawer, so right click gives the same menu -->
     <div class="list context #drawer_show">
         {#each list as song (song.id)}
+            {@const sub = subtitleFor(song)}
             <SelectElem id="show_drawer" data={{ id: song.id }} shiftRange={list} draggable>
                 <button type="button" class="row context #drawer_show_button" id={song.id} class:active={$activeShow?.id === song.id} on:click={() => activeShow.set({ id: song.id, type: "show" })}>
                     <LineIcon id="songs" />
-                    <span class="name">{song.name || "Untitled"}</span>
+                    <span class="row-text">
+                        <span class="name">{song.name || "Untitled"}</span>
+                        {#if sub}<span class="sub">{sub}</span>{/if}
+                    </span>
                     {#if song.locked}<LineIcon id="lock" />{/if}
                 </button>
             </SelectElem>
         {:else}
-            <p>No songs here yet.</p>
+            {#if trimmedQuery}
+                <div class="empty-search">
+                    <p>No songs matched "{trimmedQuery}".</p>
+                    <button type="button" class="primary" on:click={() => openYouTubeSearch(trimmedQuery)}>Search YouTube for "{trimmedQuery}"</button>
+                </div>
+            {:else}
+                <p>No songs here yet.</p>
+            {/if}
         {/each}
     </div>
 
@@ -115,7 +156,7 @@
         align-items: center;
         gap: 10px;
         width: 100%;
-        padding: 10px;
+        padding: 8px 10px;
         border-color: transparent;
         background: transparent;
         text-align: left;
@@ -128,15 +169,37 @@
         background: var(--primary-lighter);
         border-color: var(--line-strong);
     }
-    .name {
+    .row-text {
         flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+    .name {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
     }
+    .sub {
+        font-size: 11px;
+        font-weight: normal;
+        color: var(--text-muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .empty-search {
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        align-items: flex-start;
+    }
     p {
         color: var(--text-muted);
         padding: 10px;
+        margin: 0;
     }
     .foot button {
         flex: 1;

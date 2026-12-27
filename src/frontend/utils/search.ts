@@ -19,15 +19,117 @@ export function formatSearch(value: string, removeSpaces = false) {
 }
 
 // keep the result until the text changes
-const formattedContentCache = new Map<string, { raw: string; text: string }>()
-function getFormattedContent(id: string, raw: string) {
-    if (!raw) return ""
+const formattedContentCache = new Map<string, { raw: string; text: string; words?: string[] }>()
+function getFormattedContentEntry(id: string, raw: string) {
+    if (!raw) return null
     const cached = formattedContentCache.get(id)
-    if (cached?.raw === raw) return cached.text
+    if (cached?.raw === raw) return cached
 
-    const text = formatSearch(raw, false)
-    formattedContentCache.set(id, { raw, text })
-    return text
+    const entry = { raw, text: formatSearch(raw, false) }
+    formattedContentCache.set(id, entry)
+    return entry
+}
+function getFormattedContent(id: string, raw: string) {
+    return getFormattedContentEntry(id, raw)?.text || ""
+}
+function getContentWords(id: string, raw: string): string[] {
+    const entry = getFormattedContentEntry(id, raw)
+    if (!entry) return []
+    if (!entry.words) {
+        const seen = new Set<string>()
+        for (const w of entry.text.split(" ")) {
+            if (w.length >= 3) seen.add(w)
+        }
+        entry.words = [...seen]
+    }
+    return entry.words
+}
+
+// Fast O(L) check for Levenshtein distance <= 1 (1 substitution, insertion, deletion, or adjacent swap)
+export function editDistanceAtMost1(a: string, b: string): boolean {
+    const la = a.length
+    const lb = b.length
+    if (Math.abs(la - lb) > 1) return false
+    if (a === b) return true
+    if (la === lb) {
+        let diff = 0
+        for (let i = 0; i < la; i++) {
+            if (a.charCodeAt(i) !== b.charCodeAt(i)) {
+                // allow single adjacent transposition (e.g. "faihful" / "graec")
+                if (diff === 0 && i + 1 < la && a.charCodeAt(i) === b.charCodeAt(i + 1) && a.charCodeAt(i + 1) === b.charCodeAt(i)) {
+                    i++
+                    diff++
+                    continue
+                }
+                if (++diff > 1) return false
+            }
+        }
+        return true
+    }
+    const short = la < lb ? a : b
+    const long = la < lb ? b : a
+    let i = 0
+    let j = 0
+    let skipped = false
+    while (i < short.length && j < long.length) {
+        if (short.charCodeAt(i) === long.charCodeAt(j)) {
+            i++
+            j++
+        } else {
+            if (skipped) return false
+            skipped = true
+            j++
+        }
+    }
+    return true
+}
+
+function matchLyricsTolerant(showId: string, rawContent: string, titleText: string, contentText: string, queryTokens: string[], despacedLen: number): number {
+    // Only apply typo / missing-word tolerance on longer queries (>= 2 words or >= 6 chars)
+    if (!contentText || (queryTokens.length < 2 && despacedLen < 6)) return 0
+
+    let matched = 0
+    let typoMatches = 0
+    const unmatched: string[] = []
+
+    for (let i = 0; i < queryTokens.length; i++) {
+        const tok = queryTokens[i]
+        if (hasWordPrefix(titleText, tok) || hasWordPrefix(contentText, tok)) matched++
+        else unmatched.push(tok)
+    }
+
+    // Missing-word tolerance (for >= 3 query words, require at least 70% exact/prefix word matches)
+    const minNeeded = queryTokens.length >= 3 ? Math.ceil(queryTokens.length * 0.7) : queryTokens.length
+
+    // Single-typo tolerance on remaining unmatched tokens (length >= 4)
+    if (unmatched.length && matched + unmatched.length >= minNeeded) {
+        // Fast reject: for multi-word queries, require at least 1 exact/prefix word match before scanning words
+        if (queryTokens.length === 1 || matched > 0) {
+            const words = getContentWords(showId, rawContent)
+            for (const tok of unmatched) {
+                if (tok.length < 4) continue
+                const c0 = tok.charCodeAt(0)
+                const c1 = tok.charCodeAt(1)
+                for (let j = 0; j < words.length; j++) {
+                    const w = words[j]
+                    if (Math.abs(w.length - tok.length) > 1) continue
+                    // Quick 1st/2nd char filter avoids comparing unrelated words
+                    if (w.charCodeAt(0) !== c0 && w.charCodeAt(0) !== c1 && w.charCodeAt(1) !== c0) continue
+                    if (editDistanceAtMost1(tok, w)) {
+                        matched++
+                        typoMatches++
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    if (matched < minNeeded) return 0
+    // Keep tolerant lyric matches strictly below strict lyric matches (35-60) and title hits (65-100)
+    const coverage = matched / queryTokens.length
+    const penalty = typoMatches * 2
+    return Math.max(18, Math.min(32, Math.round(20 + coverage * 12 - penalty)))
 }
 
 // titles are checked for every show on each keystroke
@@ -160,12 +262,14 @@ export function showSearchFilter(searchValue: string, show: ShowList, ctx?: Sear
 
     if (!hasUnmatched) return strictScore(q, titleMatchedCount, titleText, showName, contentText)
 
-    // typo tolerance (titles only): a strong fuzzy title match can still qualify.
+    // typo tolerance (titles first — always outranks lyric matches).
     if (q.fuzzyNeedle) {
-        return matchTitleTypo(titleText, showNameWithNumber, q.tokens, q.fuzzyNeedle)
+        const titleFuzzy = matchTitleTypo(titleText, showNameWithNumber, q.tokens, q.fuzzyNeedle)
+        if (titleFuzzy) return titleFuzzy
     }
 
-    return 0
+    // typo / missing-word tolerance on lyrics for longer queries (ranks 18-32, below exact/title & strict lyrics)
+    return matchLyricsTolerant(show.id, ctx.cache[show.id] || "", titleText, contentText, q.tokens, q.despaced.length)
 }
 
 function matchTitleTypo(titleText: string, showNameWithNumber: string, queryTokens: string[], fuzzyNeedle: string): number {

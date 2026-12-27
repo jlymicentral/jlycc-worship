@@ -2,15 +2,32 @@
 import { get, writable } from "svelte/store"
 import { findOnWeb, type SongDraft } from "../../utils/aiSong"
 
+export interface YtSearchItem {
+    videoId: string
+    title: string
+    channel: string
+    duration: string
+    thumbnail: string
+    url: string
+}
+
 export const songSearch = writable("")
 export const songCategory = writable("all")
 export const makingSong = writable(false)
 
 const emptySong = () => ({
-    tab: "create" as "create" | "ai",
+    tab: "create" as "create" | "youtube" | "ai",
     title: "",
+    artist: "",
     lyrics: "",
+    sourceUrl: "",
+    sourceKind: "" as "" | "captions" | "gemini",
     query: "",
+    ytQuery: "",
+    ytResults: [] as YtSearchItem[],
+    ytSearching: false,
+    ytExtracting: false,
+    ytError: "",
     matches: [] as { id: string; name: string }[],
     searching: false,
     error: "",
@@ -23,6 +40,16 @@ let search = 0 // an answer for an older or reset form is dropped
 export function resetMakeSong() {
     search++
     makeSong.set(emptySong())
+}
+
+export function openYouTubeSearch(initialQuery = "") {
+    makeSong.update((a) => ({
+        ...a,
+        tab: "youtube",
+        ytQuery: initialQuery.trim(),
+        ytError: ""
+    }))
+    makingSong.set(true)
 }
 
 export async function searchWeb() {

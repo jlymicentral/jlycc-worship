@@ -81,6 +81,7 @@ export function convertEasyWorship(data: any) {
         show.origin = "easyworship"
         show.meta = { title: song.title, author: song.author, copyright: song.copyright, CCLI: song.ccli }
         if (show.meta.CCLI) show = setQuickAccessMetadata(show, "CCLI", show.meta.CCLI)
+        if (show.meta.author) show = setQuickAccessMetadata(show, "author", show.meta.author)
 
         const { slides, layout }: any = createSlides(song.slides)
         show.slides = slides

@@ -12,6 +12,7 @@ import type { ErrorLog, LyricSearchResult, OS } from "../../types/Main"
 import { aiApps } from "../utils/aiApps"
 import { AiCli, stableMcp, findClaude } from "../utils/aiCli"
 import { findSong } from "../utils/aiSong"
+import { extractYouTubeLyrics, searchYouTubeSongs } from "../ai/youtubeSong"
 import { completeLLM, fetchProviderModels } from "../ai/llm/llmProviders"
 import { getAiKeyStatus, setAiKey } from "../ai/setup/aiKeys"
 import { connectOpenRouterOAuth } from "../ai/setup/openrouterOAuth"
@@ -379,6 +380,8 @@ export const mainResponses: MainResponses = {
     [Main.AI_KEY_STATUS]: () => Promise.resolve(getAiKeyStatus()),
     [Main.AI_OPENROUTER_OAUTH]: () => connectOpenRouterOAuth(),
     [Main.AI_LLM_COMPLETE]: (data) => completeLLM(data),
+    [Main.YT_SEARCH_SONGS]: (data) => searchYouTubeSongs(data?.query || ""),
+    [Main.YT_EXTRACT_LYRICS]: (data) => extractYouTubeLyrics(data?.url || ""),
     // Presenter Share (default OFF until started in Settings > Share)
     [Main.PRESENTER_STATUS]: () => lazy.presenter().getPresenterServer().getStatus(),
     [Main.PRESENTER_START]: async (data) => {
