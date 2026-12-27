@@ -1,6 +1,8 @@
 <script lang="ts">
     import { activeEdit, activePage, activeProject, activeShow, outLocked, projects, shows, showsCache } from "../../stores"
     import { newToast } from "../../utils/common"
+    import { ACTIONS } from "../../utils/keymap"
+    import { keyTip } from "../../utils/keytips"
     import { history } from "../helpers/history"
     import { startShow } from "../helpers/showActions"
     import Layouts from "../slide/Layouts.svelte"
@@ -31,7 +33,7 @@
         {#if song}
             <div class="actions">
                 <button type="button" on:click={addToService}>+ Add to Service</button>
-                <button type="button" class="golive" disabled={$outLocked} on:click={() => startShow(id)}>&#9654; Go Live</button>
+                <button type="button" class="golive" data-title={keyTip("Go Live / Next Slide", ACTIONS.goLive.def)} disabled={$outLocked} on:click={() => startShow(id)}>&#9654; Go Live</button>
                 <button type="button" on:click={edit}>Edit</button>
             </div>
         {/if}

@@ -1,5 +1,6 @@
 <script lang="ts">
     import { activeDrawerTab, os, scriptureSettings } from "../../../stores"
+    import { keyLabel } from "../../../utils/keytips"
     import MaterialButton from "../../inputs/MaterialButton.svelte"
 
     $: drawerTab = $activeDrawerTab
@@ -13,9 +14,9 @@
         })
     }
 
-    const ctrl = $os.platform === "darwin" ? "Cmd" : "Ctrl"
-    $: addToProjectShortcut = enterSwapped ? `${ctrl} + Enter` : "Enter"
-    $: playShortcut = enterSwapped ? "Enter" : `${ctrl} + Enter`
+    $: ctrlEnter = keyLabel("Ctrl+Enter", $os.platform === "darwin")
+    $: addToProjectShortcut = enterSwapped ? ctrlEnter : "Enter"
+    $: playShortcut = enterSwapped ? "Enter" : ctrlEnter
 </script>
 
 {#if drawerTab === "scripture"}
@@ -34,7 +35,6 @@
 
         font-size: 0.9em;
         font-family: monospace;
-        text-transform: uppercase;
 
         padding: 2px 6px;
         border-radius: 4px;

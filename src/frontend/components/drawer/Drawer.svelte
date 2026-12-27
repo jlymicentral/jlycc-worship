@@ -88,7 +88,7 @@
 
         if (height > minHeight) {
             // close drawer
-            if (e === null || e?.target.classList.contains("top") || e?.target?.closest("#" + $activeDrawerTab)) closeDrawer()
+            if (e === null || e?.target.classList.contains("top") || e?.target?.closest(".drawer-handle") || e?.target?.closest("#" + $activeDrawerTab)) closeDrawer()
             drawerOpenedInEdit.set(false)
             return
         }
@@ -327,10 +327,19 @@
         setTimeout(() => (searchActive = true))
     }
 
+    function captureKeydown(e: KeyboardEvent) {
+        if (e.key === "Escape" && searchValue.length) {
+            e.preventDefault()
+            e.stopImmediatePropagation()
+            searchActive = false
+            searchValue = ""
+        }
+    }
+
     const hiddenInFocusMode = ["templates", "calendar"]
 </script>
 
-<svelte:window on:mouseup={mouseup} on:mousemove={mousemove} on:keydown={keydown} />
+<svelte:window on:mouseup={mouseup} on:mousemove={mousemove} on:keydown|capture={captureKeydown} on:keydown={keydown} />
 
 <!-- <Resizeable id="drawer" side="bottom" minWidth={50}> -->
 <section class="drawer" style="height: {height}px">

@@ -21,7 +21,12 @@
     }))
 </script>
 
-<svelte:window on:keydown={(e) => $chatOpen && e.key === "Escape" && toggleChat()} />
+<svelte:window on:keydown|capture={(e) => {
+    if (!$chatOpen || e.key !== "Escape") return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    toggleChat()
+}} />
 
 <!-- The chat is opened from the toolbar button in Top.svelte. Incoming message pill under the toolbar: -->
     {#if !$chatOpen && $chatToast}
