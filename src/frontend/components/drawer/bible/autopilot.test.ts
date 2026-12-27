@@ -12,6 +12,7 @@ vi.mock("../../../utils/common", () => ({ newToast: vi.fn() }))
 
 import { activeProject, activeScripture, ai, categories, outputs, projects, shows, showsCache } from "../../../stores"
 import { blackoutActive, failSafeActive } from "../../output/failSafe"
+import { selectSlideByIndex } from "../../actions/apiHelper"
 import { bibleFastAllVerses, bibleFastEnter } from "./bibleFast"
 import { acceptSuggestion, autopilotIngest, autopilotLog, autopilotMode, autopilotPausedUntil, autopilotReplay, autopilotSuggestion, isAutopilotPaused, killAutopilot, pauseForManualAction, restoreAutopilotMode, setAutopilotMode, undoLogEntry } from "./autopilot"
 
@@ -509,6 +510,60 @@ describe("return to the sermon slide after the verse", () => {
         act()
         await wait(60_000)
         expect(shown).toEqual(["John 3:16"])
+    })
+
+    describe("the idle clear never touches the restored slide", () => {
+        const hear = async (line: string, t: number) => {
+            await wait(5000) // a new sentence for the voice module
+            autopilotIngest(line, t)
+            await wait(0)
+        }
+        const worshipThenSermon = async (t0: number) => {
+            layoutRefs = [{ id: "a" }, { id: "b" }]
+            shows.set({ song1: { name: "Test Song", category: "song" }, points: { name: "Points", category: "presentation" } } as any)
+            showsCache.set({ song1: { category: "song", slides: { a: text("amazing grace how sweet the sound"), b: text("saved wretch like me today friend") } }, points: { category: "presentation", slides: {} } } as any)
+            setAutopilotMode("auto")
+            await wait(0)
+            await hear("amazing grace how sweet the sound", t0)
+            await hear("amazing grace how sweet the sound", t0 + 4)
+            expect(shown).toEqual(["song1#0"])
+            put(sermon)
+            shown.length = 0
+        }
+        const staysUp = async (t: number) => {
+            await wait(30_000)
+            expect(shown).toEqual(["John 3:16", "points#2"])
+            await hear("please be seated", t)
+            await hear("turn to your neighbor", t + 100)
+            expect(get(autopilotLog).filter((e) => e.kind === "clear")).toMatchObject([{ status: "skipped", reason: "the slide was put back" }])
+            expect(shown).toEqual(["John 3:16", "points#2"])
+            expect(slide().id).toBe("points")
+        }
+        beforeEach(() => {
+            vi.mocked(selectSlideByIndex).mockImplementation(async (d: any) => {
+                shown.push(`${d.showId}#${d.index}`)
+                put({ id: d.showId, layout: d.layoutId, index: d.index })
+            })
+        })
+        afterEach(() => {
+            vi.mocked(selectSlideByIndex).mockImplementation(async (d: any) => void shown.push(`${d.showId}#${d.index}`))
+        })
+
+        it("after a weak lyric-like line", async () => {
+            await worshipThenSermon(80_000)
+            await hear("saved wretch like me", 80_054) // 4 of 6 words: matches, too weak to move the screen
+            expect(shown).toEqual([])
+            await hear("turn to John 3:16", 80_074)
+            await staysUp(80_120)
+        })
+
+        it("after a suggestion accepted right after worship", async () => {
+            await worshipThenSermon(90_000)
+            await hear("turn to John 3:16", 90_020)
+            expect(shown).toEqual([])
+            await acceptSuggestion()
+            await staysUp(90_070)
+        })
     })
 
     it("nothing was up before: the verse stays", async () => {

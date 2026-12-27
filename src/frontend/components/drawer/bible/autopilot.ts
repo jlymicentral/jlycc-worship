@@ -165,6 +165,7 @@ export function currentOutSlide(): OutSlide {
 }
 const sig = (s: OutSlide) => (s ? `${s.id}|${s.layout}|${s.index}` : "none")
 let lastActionSig: string | null = null // output right after autopilot's last action
+let restoredSig = "" // the sermon slide put back after a verse: it is the operator's, never cleared
 
 function restoreOrClear(prev: OutSlide) {
     // a real song/show slide is put back; anything else (scripture, nothing) is cleared
@@ -199,6 +200,7 @@ async function perform(e: LiveEvent) {
         await selectSlideByIndex({ showId: e.songId, index: e.slide })
         return finish({ kind: "song", label: labelOf(e), status: "done", undo: () => restoreOrClear(prev) })
     }
+    if (sig(currentOutSlide()) === restoredSig) return addLog({ kind: "clear", label: labelOf(e), status: "skipped", reason: "the slide was put back" })
     // the idle clear must not wipe something the operator put up by hand since autopilot's last action
     if (lastActionSig !== null && sig(currentOutSlide()) !== lastActionSig) return addLog({ kind: "clear", label: labelOf(e), status: "skipped", reason: "the screen was changed by hand" })
     clearAll(true)
@@ -247,7 +249,7 @@ function goBack(slide: NonNullable<OutSlide>, shown: string) {
     if (get(autopilotMode) !== "auto" || screensBlocked() || isAutopilotPaused() || screenKey(currentOutSlide()) !== shown) return
     void enqueue(async () => {
         await selectSlideByIndex({ showId: slide.id!, layoutId: slide.layout, index: slide.index! })
-        lastActionSig = sig(currentOutSlide())
+        restoredSig = sig(currentOutSlide())
         addLog({ kind: "return", label: "Back to the slide", status: "done" })
     })
 }
