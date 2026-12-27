@@ -52,7 +52,7 @@ export const helpSections: HelpSection[] = [
     title: "Auto Fire",
     steps: [
       "When Auto Fire is on, a mouse click on a song in your service or on a Bible verse shows it at once.",
-      "Turn it off with the Auto Fire button in the live column if you want to check first.",
+      "Turn it off in Settings > General if you want to check first.",
       "With it off, nothing is shown until you press Go Live.",
     ],
   },

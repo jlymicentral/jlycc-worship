@@ -6,6 +6,7 @@ const read = (file) => fs.readFileSync(new URL("../src/frontend/" + file, import
 
 test("Auto Fire has one switch, on by default, and is used by the lineup and the Bible", () => {
     assert.ok(read("components/settings/tabs/General.svelte").includes('checked={autoFireEnabled($special)} defaultValue={true} on:change={(e) => updateSpecial(e.detail, "autoFire", true)}'))
+    assert.ok(!read("components/output/LiveTransport.svelte").includes("Auto Fire"), "Auto Fire stays in Settings only")
     assert.ok(read("components/inputs/ShowButton.svelte").includes("autoFireSong("))
     assert.ok(read("components/drawer/bible/Scripture.svelte").includes("autoFireVerse("))
     assert.ok(read("components/inputs/MaterialButton.svelte").includes("pointer: e.detail > 0"), "keyboard presses are told apart from clicks")

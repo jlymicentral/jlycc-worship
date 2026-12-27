@@ -1,7 +1,6 @@
 <script lang="ts">
     // Live controls of the right column (were in the top toolbar). Previous/next and layer clears are Preview's own.
-    import { activeShow, outLocked, outputs, showsCache, special } from "../../stores"
-    import { autoFireEnabled } from "../../utils/autoFire"
+    import { activeShow, outLocked, outputs, showsCache } from "../../stores"
     import { ACTIONS } from "../../utils/keymap"
     import { keyTip } from "../../utils/keytips"
     import { goLiveAction } from "../../utils/goLive"
@@ -42,9 +41,6 @@
         setOutput("slide", { id, layout: $showsCache[id]?.settings?.activeLayout, index, line: 0 })
     }
 
-    // the same setting as in Settings; only "off" is stored
-    const toggleAutoFire = () => special.update((a) => ({ ...a, autoFire: !autoFireEnabled(a) }))
-
     function handleClear() {
         if ($outLocked) return
         clearSlide()
@@ -61,7 +57,6 @@
         <button type="button" class:active={$logoActive} data-action="logo" data-title="Logo" disabled={$outLocked} on:click={toggleLogo}>Logo</button>
         <button type="button" class:active={$failSafeActive} data-title="Fail-safe logo [F8]" on:click={toggleFailSafe}>Fail-safe</button>
         <button type="button" class="clear" class:active={slideCleared && overlaysCleared && !allCleared} data-title="Clear slide and overlays" disabled={$outLocked || (slideCleared && overlaysCleared)} on:click={handleClear}>Clear</button>
-        <button type="button" class:active={autoFireEnabled($special)} data-title="Auto Fire: a clicked song or verse goes live at once" aria-pressed={autoFireEnabled($special)} on:click={toggleAutoFire}>Auto Fire {autoFireEnabled($special) ? "on" : "off"}</button>
     </div>
     <LiveShareButton />
 </div>
