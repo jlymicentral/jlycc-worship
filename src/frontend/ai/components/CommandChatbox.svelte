@@ -226,7 +226,7 @@
                     }
                 },
                 undefined,
-                30000
+                45000
             )
 
             if (response?.error || !response?.text) {

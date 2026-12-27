@@ -95,7 +95,7 @@
     async function saveKey() {
         if (!keyInput || provider === "none") return
 
-        const res = await requestMain(Main.AI_SET_KEY, { providerId: provider, key: keyInput })
+        const res = await requestMain(Main.AI_SET_KEY, { providerId: provider, key: keyInput }, undefined, 30000)
         if (!res?.ok) {
             keyInput = ""
             newToast(res?.error || "Invalid key")
