@@ -27,9 +27,18 @@ export const helpSections: HelpSection[] = [
   {
     title: "Scripture: show a Bible verse",
     steps: [
-      "Open the Scripture tab, pick a version tab (KJV, ADB1905, BSB, WEB, RV1909), and type a reference like John 3:16.",
+      "Five public-domain Bibles ship built in for offline use (KJV, ADB1905, BSB, WEB, RV1909).",
+      "Open the Scripture tab, pick a version tab, and type a reference like John 3:16.",
       "Double-click any verse in the list (or press Enter in the reference box) to send it live.",
       "Press Ctrl+B from anywhere to jump to a verse fast; use arrows to step verses and Tab to switch versions.",
+    ],
+  },
+  {
+    title: "Default Backgrounds: preview and download loops",
+    steps: [
+      "Open Media > Default Backgrounds to browse 350 free Creative Commons (CC BY) worship loops.",
+      "Click any thumbnail to stream a muted looping preview inside the popup without saving or sending it to any output.",
+      "Click Download on loops you want offline, then press Use as background to show them on screen.",
     ],
   },
   {

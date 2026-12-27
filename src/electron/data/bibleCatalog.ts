@@ -115,19 +115,64 @@ export async function downloadBible(bible: CatalogBible, url?: string, onProgres
     }
 }
 
-// Offline Bibles shipped inside the app (KJV, Ang Dating Biblia 1905). Installed only when the user has no local Bible yet,
-// and a Bible file that is already there is left alone. Needs no network.
+const normBibleKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
+
+function readExistingBibles(folder: string): { file: string; id: string; name: string; abbr: string }[] {
+    const out: { file: string; id: string; name: string; abbr: string }[] = []
+    for (const file of fs.readdirSync(folder)) {
+        if (!file.toLowerCase().endsWith(".fsb")) continue
+        try {
+            const content = loadFile(path.join(folder, file))?.content
+            const id = typeof content?.[0] === "string" ? content[0] : ""
+            const data = content?.[1] || {}
+            const name = typeof data?.name === "string" ? data.name : file.replace(/\.fsb$/i, "")
+            const abbr = typeof data?.metadata?.abbreviation === "string" ? data.metadata.abbreviation : ""
+            out.push({ file, id, name, abbr })
+        } catch {
+            out.push({ file, id: "", name: file.replace(/\.fsb$/i, ""), abbr: "" })
+        }
+    }
+    return out
+}
+
+function findMatchingExisting(bible: CatalogBible, existing: { file: string; id: string; name: string; abbr: string }[]) {
+    const wantId = bible.id.toLowerCase()
+    const wantName = normBibleKey(bible.name)
+    const wantAbbr = normBibleKey(bible.abbreviation)
+    const wantFile = `${bible.name}.fsb`.toLowerCase()
+    return existing.find((e) => {
+        if (e.file.toLowerCase() === wantFile) return true
+        if (e.id && e.id.toLowerCase() === wantId) return true
+        const eName = normBibleKey(e.name)
+        const eFile = normBibleKey(e.file.replace(/\.fsb$/i, ""))
+        const eAbbr = normBibleKey(e.abbr)
+        return (
+            eName === wantName ||
+            eFile === wantName ||
+            (wantAbbr && (eAbbr === wantAbbr || eName === wantAbbr || eFile === wantAbbr || eName.startsWith(`${wantAbbr} `) || eFile.startsWith(`${wantAbbr} `)))
+        )
+    })
+}
+
+// Offline public-domain Bibles shipped inside the app (KJV, ADB1905, BSB, WEB, RV1909).
+// Installs any missing bundled Bible on both fresh install and upgrade, without duplicating or overwriting existing user imports.
 export async function installBundledBibles(dir: string): Promise<{ bibles: { id: string; name: string; copyright: string }[]; error?: string }> {
     const result: { id: string; name: string; copyright: string }[] = []
     try {
         const folder = getDataFolderPath("scriptures")
-        const have = fs.readdirSync(folder).some((a) => a.toLowerCase().endsWith(".fsb"))
+        const existing = readExistingBibles(folder)
         for (const bible of parseCatalog(fs.readFileSync(path.join(dir, "index.json"), "utf8"))) {
             const data = fs.readFileSync(path.join(dir, bible.file))
             if (createHash("sha256").update(data).digest("hex") !== bible.sha256) continue
-            const known = fs.existsSync(path.join(folder, `${bible.name}.fsb`))
-            if (!known && have) continue // the user already has Bibles of their own: only the first start gets the defaults
-            if (!known) await saveBible(bible, JSON.parse(gunzipSync(data, { maxOutputLength: MAX_BIBLE_BYTES }).toString("utf8")))
+            const match = findMatchingExisting(bible, existing)
+            if (match) {
+                // Keep existing user file untouched; only return entry if its id already matches the bundled id
+                if (!match.id || match.id.toLowerCase() === bible.id.toLowerCase()) {
+                    result.push({ id: bible.id, name: match.name || bible.name, copyright: bible.copyright })
+                }
+                continue
+            }
+            await saveBible(bible, JSON.parse(gunzipSync(data, { maxOutputLength: MAX_BIBLE_BYTES }).toString("utf8")))
             result.push({ id: bible.id, name: bible.name, copyright: bible.copyright })
         }
         return { bibles: result }

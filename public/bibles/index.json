@@ -24,6 +24,42 @@
       "size": 1361058,
       "sha256": "8cc07bc2b60896606f66b3e0e2d2123eb9559056e2743b5fb1879f5f2c42b8c4",
       "file": "adb1905.json.gz"
+    },
+    {
+      "id": "bsb",
+      "abbreviation": "BSB",
+      "name": "Berean Standard Bible",
+      "language": "English",
+      "year": 2020,
+      "license": "Public domain",
+      "copyright": "Public domain",
+      "size": 1310878,
+      "sha256": "b61d92913767644bb3431124df42cda4755660c1473ffb0bf4bbc8078b81cb10",
+      "file": "bsb.json.gz"
+    },
+    {
+      "id": "web",
+      "abbreviation": "WEB",
+      "name": "World English Bible",
+      "language": "English",
+      "year": 2023,
+      "license": "Public domain",
+      "copyright": "Public domain",
+      "size": 1295892,
+      "sha256": "51e691c04d1e1ceb464a01992c1708f1ce714d9189f68c6e87dd0f39e82177b0",
+      "file": "web.json.gz"
+    },
+    {
+      "id": "rv1909",
+      "abbreviation": "RV1909",
+      "name": "Reina-Valera 1909",
+      "language": "Spanish",
+      "year": 1909,
+      "license": "Public domain",
+      "copyright": "Public domain",
+      "size": 1335122,
+      "sha256": "e443f6300539be46641dffbee3d99e0dd3f7bf84662a9a4f936af19978d7c2c5",
+      "file": "rv1909.json.gz"
     }
   ]
 }

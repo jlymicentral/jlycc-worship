@@ -17,6 +17,24 @@
     let credits = false
     let busy: { [id: string]: boolean } = {}
     let downloadingAll = false
+    let previewItem: DefaultBackground | null = null
+    let previewLoading = false
+    let previewError = ""
+
+    const driveStreamUrl = (driveId: string) => `https://drive.usercontent.google.com/download?id=${encodeURIComponent(driveId)}&export=download&confirm=t`
+
+    function openPreview(item: DefaultBackground) {
+        if (previewItem?.id === item.id) return
+        previewItem = item
+        previewLoading = true
+        previewError = ""
+    }
+
+    function closePreview() {
+        previewItem = null
+        previewLoading = false
+        previewError = ""
+    }
 
     onMount(async () => {
         const list = await requestMain(Main.BACKGROUNDS)
@@ -25,7 +43,10 @@
         loading = false
         if (!items.length) error = "The background list could not be read."
     })
-    onDestroy(() => (downloadingAll = false))
+    onDestroy(() => {
+        downloadingAll = false
+        closePreview()
+    })
 
     $: missing = items.filter((a) => !a.path)
     $: missingSize = size(missing.reduce((sum, a) => sum + a.size, 0))
@@ -86,11 +107,46 @@
             <MaterialButton variant="outlined" on:click={downloadAll}>Download all ({missing.length}, {missingSize})</MaterialButton>
         {/if}
     {/if}
-    <MaterialButton variant="outlined" on:click={() => (credits = !credits)}>{credits ? "Back to backgrounds" : "Credits"}</MaterialButton>
+    <MaterialButton
+        variant="outlined"
+        on:click={() => {
+            credits = !credits
+            if (credits) closePreview()
+        }}>{credits ? "Back to backgrounds" : "Credits"}</MaterialButton
+    >
 </div>
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if loading}<p>Loading...</p>{/if}
+
+{#if !credits && previewItem}
+    <div class="preview-box" data-testid="bg-preview" aria-label="Loop preview">
+        <div class="preview-head">
+            <span class="name" title={previewItem.name}>Preview: {previewItem.name}</span>
+            <MaterialButton variant="outlined" small on:click={closePreview}>Close preview</MaterialButton>
+        </div>
+        {#if previewError}
+            <p class="error" role="alert">{previewError}</p>
+        {:else}
+            {#key previewItem.id}
+                <video
+                    class="preview-video"
+                    src={driveStreamUrl(previewItem.drive)}
+                    muted
+                    loop
+                    autoplay
+                    playsinline
+                    on:playing={() => (previewLoading = false)}
+                    on:error={() => {
+                        previewLoading = false
+                        previewError = "Could not stream preview from Google Drive. Check your internet connection or try again later."
+                    }}
+                />
+            {/key}
+            {#if previewLoading}<p class="progress" role="status">Streaming preview...</p>{/if}
+        {/if}
+    </div>
+{/if}
 
 {#if credits}
     <p>These videos are shared on YouTube under Creative Commons Attribution (CC BY): https://creativecommons.org/licenses/by/3.0/</p>
@@ -103,8 +159,10 @@
     <div class="grid">
         {#each items as item (item.id)}
             {@const progress = $mediaDownloads.get(`background:${item.id}`)}
-            <figure>
-                <img src="./backgrounds/{item.id}.jpg" alt={item.name} loading="lazy" />
+            <figure class:previewing={previewItem?.id === item.id}>
+                <button type="button" class="thumb-btn" on:click={() => openPreview(item)} title="Click to preview loop (muted)">
+                    <img src="./backgrounds/{item.id}.jpg" alt={item.name} loading="lazy" />
+                </button>
                 <div class="caption">
                     <span class="name" title={item.name}>{item.name}</span>
                     <span class="author" title={`by ${item.author} · ${item.license}`}>by {item.author} · {item.license}</span>
@@ -144,7 +202,50 @@
         min-width: 0;
     }
 
+    figure.previewing .thumb-btn {
+        outline: 2px solid var(--secondary);
+    }
+
+    .thumb-btn {
+        display: block;
+        width: 100%;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        cursor: pointer;
+        border-radius: 4px;
+        overflow: hidden;
+    }
+
+    .preview-box {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 10px;
+        margin-bottom: 12px;
+        background: var(--primary-darker);
+        border: 1px solid var(--primary-lighter);
+        border-radius: 6px;
+        width: min(900px, 80vw);
+    }
+
+    .preview-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+    }
+
+    .preview-video {
+        width: min(480px, 100%);
+        aspect-ratio: 16 / 9;
+        background: #000;
+        border-radius: 4px;
+        align-self: center;
+    }
+
     img {
+        display: block;
         width: 100%;
         aspect-ratio: 16 / 9;
         object-fit: cover;

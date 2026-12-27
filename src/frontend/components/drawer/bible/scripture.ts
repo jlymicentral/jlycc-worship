@@ -78,11 +78,19 @@ export function addDownloadedBible(bible: CatalogBible, name: string) {
     })
 }
 
-// a fresh install has no Bible file: copy the ones that ship with the app (offline) and list them
+// Install any missing bundled offline Bibles (KJV, ADB1905, BSB, WEB, RV1909) on fresh install and upgrade without duplicating existing entries
+let bundledEnsured = false
 export async function ensureBundledBibles() {
-    if (Object.values(get(scriptures)).some((a) => !a.api)) return
+    if (bundledEnsured) return
+    bundledEnsured = true
     const { bibles = [] } = (await requestMain(Main.BIBLE_BUNDLED)) || {}
-    bibles.forEach((a) => addDownloadedBible(a as any, a.name))
+    const current = get(scriptures)
+    const existingNames = new Set(Object.values(current).filter((a) => !a.api).map((a) => (a.name || "").toLowerCase().trim()))
+    for (const a of bibles) {
+        if (current[a.id] && !current[a.id].api) continue
+        if (existingNames.has((a.name || "").toLowerCase().trim())) continue
+        addDownloadedBible(a as any, a.name)
+    }
 }
 
 async function getLocalBible(id: string) {
