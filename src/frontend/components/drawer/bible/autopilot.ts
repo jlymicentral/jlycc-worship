@@ -4,8 +4,9 @@ import { clearAll } from "../../output/clear"
 import { selectSlideByIndex } from "../../actions/apiHelper"
 import { loadShows } from "../../helpers/setShow"
 import { _show } from "../../helpers/shows"
-import { ai, outputs, shows, showsCache } from "../../../stores"
+import { activeProject, ai, categories, outputs, projects, shows, showsCache } from "../../../stores"
 import { newToast } from "../../../utils/common"
+import { isSongEntry } from "../../../utils/songs"
 import { createAutopilot, toDetectFn, type AutopilotEvent, type SongInput } from "./autopilotCore"
 import { bibleFastAllVerses, bibleFastEnter, bibleFastStep, bibleFastSync, bibleFastVersion } from "./bibleFast"
 import { detectionLanguage, detectReferences } from "./listenDetector"
@@ -50,7 +51,7 @@ let held: ReturnType<typeof setTimeout> | null = null
 let heldMs = 0
 let quotesFor = ""
 let nextId = 1
-let songsLoadedFor = -1
+let songsLoadedFor: string | null = null
 
 function addLog(entry: Omit<AutopilotLogEntry, "id" | "at">) {
     const full = { id: nextId++, at: Date.now(), ...entry }
@@ -123,14 +124,27 @@ export function songSlides(id: string): string[] {
     })
 }
 
+// song follow stays inside the set list: the songs of the open project, or the whole library when it has none
 export async function refreshAutopilotSongs() {
-    const entries = Object.entries(get(shows)).filter(([, s]: [string, any]) => !s.reference?.type && !s.private)
-    if (entries.length === songsLoadedFor) return
-    songsLoadedFor = entries.length
+    let entries = Object.entries(get(shows)).filter(([, s]: [string, any]) => !s.reference?.type && !s.private)
+    const inProject = new Set((get(projects)[get(activeProject) || ""]?.shows || []).map((s) => s.id))
+    const lineup = entries.filter(([id, s]: [string, any]) => inProject.has(id) && isSongEntry(s, get(categories)))
+    if (lineup.length) entries = lineup
+    const key = entries.map(([id]) => id).join()
+    if (key === songsLoadedFor) return
+    songsLoadedFor = key
     await loadShows(entries.map(([id]) => id))
+    if (key !== songsLoadedFor) return // the lineup changed while loading
     const songs: SongInput[] = entries.map(([id, s]: [string, any]) => ({ id, name: s.name, slides: songSlides(id) })).filter((s) => s.slides.length)
     brain.setSongs(songs)
 }
+
+// opening another project or editing the lineup changes which songs are followed
+const followLineup = () => {
+    if (get(autopilotMode) !== "off") void refreshAutopilotSongs()
+}
+activeProject.subscribe(followLineup)
+projects.subscribe(followLineup)
 
 // what the first audience output shows now (id, layout, slide index): used to restore on Undo and to notice manual changes
 type OutSlide = { id?: string; layout?: string; index?: number; scripture?: Parameters<typeof bibleFastSync>[0] } | null
@@ -187,10 +201,10 @@ const screensBlocked = () => (get(failSafeActive) ? "fail-safe is on" : get(logo
 let queue: Promise<unknown> = Promise.resolve()
 const enqueue = (fn: () => Promise<unknown>) => (queue = queue.then(fn).catch(() => {}))
 
-// singing a psalm must not replace the lyrics with the verse it quotes
-function songUp(at: number) {
+// a song is a show in a song category or without one (same rule as the Songs tab); sermon slides, scripture and a blank screen are not
+function songOnScreen() {
     const show: any = get(shows)[currentOutSlide()?.id || ""]
-    return (!!show && !show.reference?.type) || brain.following(at)
+    return !!show && !show.reference?.type && isSongEntry(show, get(categories))
 }
 
 async function handle(e: LiveEvent, dryRun = false) {
@@ -204,12 +218,14 @@ async function handle(e: LiveEvent, dryRun = false) {
     const blocked = screensBlocked()
     if (blocked) return addLog({ kind: e.kind, label, status: "skipped", reason: blocked })
     if (isAutopilotPaused()) return addLog({ kind: e.kind, label, status: "skipped", reason: "paused after a manual action" })
-    if (mode === "suggest" || e.suggest || (e.quoted && songUp(e.at))) {
+    // praise and worship: a verse never replaces the lyrics, and silence never blanks them
+    if (mode === "suggest" || e.suggest || (e.kind === "verse" && (songOnScreen() || brain.following(e.at)))) {
         const id = nextId++
         autopilotSuggestion.set({ id, event: e, label })
         addLog({ kind: e.kind, label, status: "suggested" })
         return
     }
+    if (e.kind === "clear" && songOnScreen()) return addLog({ kind: e.kind, label, status: "skipped", reason: "a song is on screen" })
     try {
         await perform(e)
     } catch (err: any) {
@@ -294,7 +310,15 @@ export function autopilotReplay(lines: { s: number; t: string }[], options: { st
 }
 
 export function autopilotStatus() {
-    return { mode: get(autopilotMode), pausedForSec: Math.max(0, Math.ceil((get(autopilotPausedUntil) - Date.now()) / 1000)), failSafe: get(failSafeActive), pendingSuggestion: get(autopilotSuggestion)?.label || null, recent: get(autopilotLog).slice(0, 5).map((e) => ({ label: e.label, status: e.status, reason: e.reason || "" })) }
+    return {
+        mode: get(autopilotMode),
+        pausedForSec: Math.max(0, Math.ceil((get(autopilotPausedUntil) - Date.now()) / 1000)),
+        failSafe: get(failSafeActive),
+        pendingSuggestion: get(autopilotSuggestion)?.label || null,
+        recent: get(autopilotLog)
+            .slice(0, 5)
+            .map((e) => ({ label: e.label, status: e.status, reason: e.reason || "" }))
+    }
 }
 
 // manual override: only real (trusted) input counts, never the keys that drive autopilot itself

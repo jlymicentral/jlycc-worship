@@ -10,7 +10,7 @@ let layoutRefs: any[] = []
 vi.mock("../../helpers/shows", () => ({ _show: () => ({ layouts: () => ({ ref: () => [layoutRefs] }) }) }))
 vi.mock("../../../utils/common", () => ({ newToast: vi.fn() }))
 
-import { activeScripture, ai, outputs, shows, showsCache } from "../../../stores"
+import { activeProject, activeScripture, ai, categories, outputs, projects, shows, showsCache } from "../../../stores"
 import { blackoutActive, failSafeActive } from "../../output/failSafe"
 import { acceptSuggestion, autopilotIngest, autopilotLog, autopilotMode, autopilotPausedUntil, autopilotReplay, autopilotSuggestion, isAutopilotPaused, killAutopilot, pauseForManualAction, restoreAutopilotMode, setAutopilotMode, undoLogEntry } from "./autopilot"
 
@@ -180,7 +180,7 @@ describe("hardening (v0.6.3)", () => {
 
     it("L3: Undo puts the previous slide back when there was one, else clears", async () => {
         setAutopilotMode("auto")
-        shows.set({ prev: { name: "Prev" } } as any)
+        shows.set({ prev: { name: "Prev", category: "presentation" } } as any) // not a song, so the verse shows by itself
         outputs.set({ o: { enabled: true, out: { slide: { id: "prev", layout: "l1", index: 3 } } } } as any)
         say("turn to Psalm 100 verse 4")
         await flush()
@@ -272,5 +272,92 @@ describe("QA job 297", () => {
         setAutopilotMode("auto")
         await new Promise((r) => setTimeout(r, 1100))
         expect(shown).toEqual([])
+    })
+})
+
+describe("lyrics lock (praise and worship)", () => {
+    const onScreen = (id: string) => outputs.set({ o: { enabled: true, out: { slide: { id, layout: "l", index: 0 } } } } as any)
+    const show = (category: string | null) => shows.set({ x: { name: "X", category } } as any)
+    beforeEach(() => {
+        activeProject.set(null)
+        projects.set({})
+        categories.set({ hymns: { name: "Hymns", icon: "song" }, presentation: { name: "Presentation", icon: "presentation" } } as any)
+    })
+
+    it.each(["song", "hymns", null])("a spoken reference over a song (category %s) is only suggested", async (category) => {
+        setAutopilotMode("auto")
+        show(category)
+        onScreen("x")
+        say("John 3:16")
+        await flush()
+        expect(shown).toEqual([])
+        expect(get(autopilotSuggestion)?.label).toBe("John 3:16")
+        await acceptSuggestion() // the operator can still put it up
+        expect(shown).toEqual(["John 3:16"])
+    })
+
+    it("a verse is only suggested while lyrics were heard lately, even on a blank screen", async () => {
+        await withSong()
+        sing(10_000)
+        await flush()
+        autopilotIngest("turn to Romans 8:28", 10_010)
+        await flush()
+        expect(shown).toEqual(["song1#0"])
+        expect(get(autopilotSuggestion)?.label).toBe("Romans 8:28")
+    })
+
+    it.each([
+        ["a sermon slide show", "x"],
+        ["a blank screen", ""]
+    ])("over %s the verse still shows by itself", async (_name, id) => {
+        setAutopilotMode("auto")
+        show("presentation")
+        if (id) onScreen(id)
+        say("turn to John 3:16")
+        await flush()
+        expect(shown).toEqual(["John 3:16"])
+    })
+
+    it("the idle clear never blanks a song on output", async () => {
+        await withSong()
+        sing(20_000)
+        await flush()
+        onScreen("song1")
+        autopilotIngest("let us lift our hands and praise him", 20_070)
+        await flush()
+        expect(shown).toEqual(["song1#0"])
+        expect(get(autopilotLog)[0]).toMatchObject({ status: "skipped", reason: "a song is on screen" })
+    })
+
+    const library = async (lineup: string[]) => {
+        layoutRefs = [{ id: "a" }]
+        shows.set({ set: { name: "Set", category: "song" }, other: { name: "Other", category: "song" }, points: { name: "Points", category: "presentation" } } as any)
+        showsCache.set({ set: { slides: { a: text("amazing grace how sweet the sound") } }, other: { slides: { a: text("blessed assurance jesus is mine") } }, points: { slides: { a: text("three keys to stronger faith today") } } } as any)
+        projects.set({ p: { name: "Sunday", shows: lineup.map((id) => ({ id })) } } as any)
+        activeProject.set("p")
+        setAutopilotMode("auto")
+        await flush()
+    }
+    const twice = async (line: string, t: number) => {
+        autopilotIngest(line, t)
+        autopilotIngest(line, t + 4)
+        await flush()
+    }
+
+    it("follows only the songs in the project lineup, and picks up a lineup change", async () => {
+        await library(["set", "points"])
+        await twice("blessed assurance jesus is mine", 30_000)
+        await twice("three keys to stronger faith today", 30_100)
+        expect(shown).toEqual([])
+        projects.set({ p: { name: "Sunday", shows: [{ id: "other" }] } } as any)
+        await flush()
+        await twice("blessed assurance jesus is mine", 30_200)
+        expect(shown).toEqual(["other#0"])
+    })
+
+    it("follows the whole library when the project has no songs", async () => {
+        await library(["points"])
+        await twice("blessed assurance jesus is mine", 40_000)
+        expect(shown).toEqual(["other#0"])
     })
 })
