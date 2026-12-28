@@ -160,10 +160,17 @@ export class SpeechToText {
         console.error("STT error:", message)
         if (this.activeEngineName === "gemini-live") {
             const token = this.sessionToken
-            void this.stopInternal(false).then(() => {
-                this.sessionToken = token
-                return this.fallbackToNemotron(token, this.lastOptions, message)
-            })
+            const failed = this.transcriberEngine
+            this.transcriberEngine = null
+            void (async () => {
+                if (failed) {
+                    try {
+                        await failed.stop()
+                    } catch {}
+                }
+                if (token !== this.sessionToken) return
+                await this.fallbackToNemotron(token, this.lastOptions, message)
+            })()
             return
         }
         this.stopInternal(false)

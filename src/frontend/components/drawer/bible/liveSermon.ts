@@ -202,9 +202,9 @@ export function resetLiveSermonState() {
     lastHeardByKey.clear()
 }
 
-// Pure keyboard helper: digits 1-9 select & present detections 0..8 when not typing in an input.
-export function detectionIndexForKey(key: string, count: number, isTypingTarget: boolean): number {
-    if (isTypingTarget || !/^[1-9]$/.test(key)) return -1
+// Pure keyboard helper: digits 1-9 select & present detections 0..8 when not typing or inside a modal/popup.
+export function detectionIndexForKey(key: string, count: number, isTypingTarget: boolean, modalOpen = false): number {
+    if (isTypingTarget || modalOpen || !/^[1-9]$/.test(key)) return -1
     const idx = Number(key) - 1
     return idx < count ? idx : -1
 }

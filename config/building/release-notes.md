@@ -1,3 +1,3 @@
 - Live Sermon screen: one-screen volunteer view beside Live Output with word-by-word transcript, highlighted Bible references, 1-9 shortcuts to present, Sermon Queue, progressive book lookup, Space return from a held verse, and Clear Output that keeps history
 - Opt-in Gemini Live speech engine in Settings > AI (off by default; offline Nemotron stays default with automatic fallback and no time limit), with fast-commit verse detection and seamless reconnect for 2-hour services
-- ChatGPT (OpenAI Codex CLI) sign-in in Connect AI alongside Gemini and Claude (read-only mode via native codex login; no tokens stored), plus a 30 s timeout guard so CLI tests never hang on Testing
+- Connect AI reliability: 30 s timeout guard for CLI account tests (Gemini Antigravity and Claude) so Connect AI never hangs on Testing

@@ -85,11 +85,22 @@ describe("Live Sermon screen helpers & store", () => {
         expect(get(liveSermonQueue)).toHaveLength(0)
     })
 
-    it("maps keyboard digits 1-9 to detection indices and ignores typing targets", () => {
+    it("maps keyboard digits 1-9 to detection indices and ignores typing targets and open modals", () => {
         expect(detectionIndexForKey("1", 3, false)).toBe(0)
         expect(detectionIndexForKey("3", 3, false)).toBe(2)
         expect(detectionIndexForKey("4", 3, false)).toBe(-1)
         expect(detectionIndexForKey("1", 3, true)).toBe(-1)
+        expect(detectionIndexForKey("1", 3, false, true)).toBe(-1)
         expect(detectionIndexForKey("a", 3, false)).toBe(-1)
+    })
+
+    it("J-mw-141: LiveSermonView guards 1-9 against open popups/quickSearch and derives listening from aiSttStatus", async () => {
+        const fs = await import("fs")
+        const path = await import("path")
+        const src = fs.readFileSync(path.join(__dirname, "LiveSermonView.svelte"), "utf8")
+        expect(src).toMatch(/Boolean\(\$activePopup \|\| \$quickSearchActive\)/)
+        expect(src).toMatch(/detectionIndexForKey\(e\.key,\s*\$liveDetections\.length,\s*typing,\s*modalOpen\)/)
+        expect(src).toMatch(/\$:\s*listening\s*=\s*\$aiSttStatus\.state\s*===\s*"listening"/)
+        expect(src).not.toMatch(/\blet\s+listening\s*=/)
     })
 })

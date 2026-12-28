@@ -1,7 +1,7 @@
 <script lang="ts">
     import { onDestroy, onMount } from "svelte"
     import { audioClippedAt, audioLevelStore, inputMissing, SpeechToText } from "../../../ai/stt/stt"
-    import { ai } from "../../../stores"
+    import { activePopup, ai, aiSttStatus, quickSearchActive } from "../../../stores"
     import { newToast } from "../../../utils/common"
     import { autopilotMode, autopilotPausedUntil, heldVerseReturn, progressiveBibleHint, returnToPreacherSlide, setAutopilotMode } from "./autopilot"
     import { bibleFastStep } from "./bibleFast"
@@ -23,13 +23,13 @@
     } from "./liveSermon"
     import { checkSpeechModel, speechModel } from "./speechModel"
 
-    let listening = false
     let statusMsg = ""
     let now = Date.now()
     let heardAt = Date.now()
     let rightTab: "preview" | "queue" = "preview"
     let transcriptBox: HTMLDivElement | null = null
 
+    $: listening = $aiSttStatus.state === "listening"
     $: onlineEngine = Boolean($ai?.stt?.geminiLiveEnabled)
     $: engineLabel = onlineEngine ? "Online · Gemini Live (+ Offline backup)" : "Offline · Unlimited (0 tokens)"
     $: autoShow = $autopilotMode === "auto"
@@ -57,7 +57,6 @@
         statusMsg = ""
         if (listening) {
             SpeechToText.disable()
-            listening = false
             return
         }
         if (!onlineEngine && $speechModel.ready === false) {
@@ -66,8 +65,7 @@
         }
         if ($autopilotMode === "off") setAutopilotMode("suggest")
         const res: any = await SpeechToText.enable().catch((err) => ({ ok: false, error: err?.message }))
-        listening = !!res?.ok
-        if (!listening) statusMsg = res?.error || "Could not start microphone."
+        if (!res?.ok) statusMsg = res?.error || "Could not start microphone."
     }
 
     async function handlePresent(item: LiveDetection) {
@@ -79,7 +77,8 @@
         if (e.ctrlKey || e.metaKey || e.altKey) return
         const el = e.target as HTMLElement | null
         const typing = !!el?.closest?.("input, textarea, select, [contenteditable]")
-        const idx = detectionIndexForKey(e.key, $liveDetections.length, typing)
+        const modalOpen = Boolean($activePopup || $quickSearchActive)
+        const idx = detectionIndexForKey(e.key, $liveDetections.length, typing, modalOpen)
         if (idx >= 0) {
             e.preventDefault()
             void handlePresent($liveDetections[idx])

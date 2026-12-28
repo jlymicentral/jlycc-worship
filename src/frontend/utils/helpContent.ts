@@ -99,7 +99,7 @@ export const helpSections: HelpSection[] = [
     title: "How to connect AI (Own Account or Free API Key)",
     steps: [
       "Click Connect AI in the AI Command box to use natural-language commands.",
-      "Option 1 (Your Own Account): connect Gemini (Antigravity agy CLI), Claude (claude CLI), or ChatGPT (OpenAI codex CLI via codex login) in read-only, no-tools mode.",
+      "Option 1 (Your Own Account): connect Gemini (Antigravity agy CLI) or Claude (claude CLI) in read-only, no-tools mode.",
       "Option 2 (Free API Key): connect Google AI Studio or OpenRouter as an automatic fallback.",
       "Without either, My Worship runs in Manual mode (0 tokens) with local commands and this offline guide.",
     ],

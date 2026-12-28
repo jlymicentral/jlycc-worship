@@ -1,7 +1,7 @@
 // Own-account CLI detection and strictly tool-free/read-only completion.
 // Strictly NEVER reads, parses, or stores vendor OAuth/login tokens; only invokes unmodified official CLI binaries.
+// Codex is disabled until tool-free execution (no shell/file reads) is verified on a live model run.
 // `gemini` CLI is excluded per Google Gemini CLI Terms; `agy` (Antigravity CLI) is used for Google Gemini accounts.
-// ChatGPT uses the unmodified official OpenAI Codex CLI (`codex login` + `codex exec` in read-only, no-approval, ephemeral, ignore-user-config mode).
 
 import { execFile } from "child_process"
 import fs from "fs"
@@ -24,23 +24,22 @@ interface CliSpec {
     useStdin: boolean
 }
 
-// Active order: Antigravity (Google) -> Claude Code -> ChatGPT (OpenAI Codex CLI)
-export const CLI_ACCOUNT_ORDER: CliAccountId[] = ["gemini", "claude", "chatgpt"]
+// Active order: Antigravity (Google) -> Claude Code (user-authenticated unmodified binary)
+export const CLI_ACCOUNT_ORDER: CliAccountId[] = ["gemini", "claude"]
 
 export const CLI_SPECS: Record<CliAccountId, CliSpec> = {
     chatgpt: {
         id: "chatgpt",
-        label: "ChatGPT",
-        subtitle: "Unmodified OpenAI Codex CLI · read-only mode",
-        binaries: ["codex"],
-        installCmd: "npm install -g @openai/codex",
-        installUrl: "https://developers.openai.com/codex/cli/",
-        loginCmd: "codex login",
-        loginHint: "Sign in with ChatGPT in your own terminal (`codex login`), then click Connect.",
+        label: "ChatGPT (Disabled)",
+        subtitle: "Codex CLI disabled — tool-free mode unverified",
+        binaries: [],
+        installCmd: "",
+        installUrl: "",
+        loginCmd: "",
+        loginHint: "",
         allowAppLoginLaunch: false,
-        // Read-only sandbox, never prompt/approve writes or escalations, no user config/MCP/rules, no session persistence, prompt via stdin
         useStdin: true,
-        buildPromptArgs: () => ["exec", "--sandbox", "read-only", "-c", "approval_policy=never", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--color", "never", "-"]
+        buildPromptArgs: () => []
     },
     gemini: {
         id: "gemini",
