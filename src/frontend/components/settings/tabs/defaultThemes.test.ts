@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest"
 import { defaultThemes, EW_DARK_THEME } from "./defaultThemes"
 import { settingsTabs } from "../../../values/tabs"
 
-describe("Dark-only EW8 palette (lane 1)", () => {
-    it("exposes only the dark EW8 default theme with no light or magenta themes", () => {
+describe("Dark-only Obsidian Graphite palette (approved redesign)", () => {
+    it("exposes only the dark Obsidian Graphite + Sanctuary Teal default theme with no light or magenta themes", () => {
         expect(Object.keys(defaultThemes)).toEqual(["default"])
         expect(defaultThemes.default).toEqual(EW_DARK_THEME)
-        expect(EW_DARK_THEME.colors.primary).toBe("#151922")
-        expect(EW_DARK_THEME.colors["primary-darker"]).toBe("#101319")
-        expect(EW_DARK_THEME.colors.secondary).toBe("#e0a32e")
+        expect(EW_DARK_THEME.colors.primary).toBe("#121620")
+        expect(EW_DARK_THEME.colors["primary-darker"]).toBe("#0e121b")
+        expect(EW_DARK_THEME.colors.secondary).toBe("#2dd4bf")
         expect(JSON.stringify(defaultThemes).toLowerCase()).not.toContain("f0008c")
     })
 
