@@ -30,6 +30,14 @@ export interface LiveDetection {
     heardAt: number
     verseText: string
     status: "detected" | "presented" | "queued"
+    kind?: "scripture" | "slide"
+}
+
+export type QueueFilter = "all" | "scripture"
+
+export function filterQueueItems(items: LiveDetection[], filter: QueueFilter): LiveDetection[] {
+    if (filter === "all") return items
+    return items.filter((item) => (item.kind || "scripture") === "scripture")
 }
 
 export interface TranscriptSegment {

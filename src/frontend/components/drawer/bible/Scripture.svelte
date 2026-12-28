@@ -6,6 +6,8 @@
     import { onMount } from "svelte"
     import { defaultBibleBookNames } from "../../../converters/bibleReference"
     import { parseBibleQuery } from "../../../converters/bibleQuery"
+import { bibleFastAllVerses } from "./bibleFast"
+import { highlightMatchedWords, meaningSearchVerses } from "./meaningSearch"
     import { activeEdit, activeScripture, activeTriggerFunction, customScriptureBooks, notFound, openScripture, outLocked, outputs, resized, scriptureHistory, scriptureMode, scriptureSettings, scriptures, selected, special } from "../../../stores"
     import { escapeRegExp, wait } from "../../../utils/common"
     import { translateText } from "../../../utils/language"
@@ -820,7 +822,8 @@
 
     let contentSearchFieldActive = false
     let contentSearchValue = ""
-    let contentSearchResults: VerseReference[] | null = null
+    let contentSearchResults: (VerseReference & { matchPercent?: number; matchedTerms?: string[] })[] | null = null
+    let meaningVersesCache: { ids: string; list: any[] } | null = null
 
     // auto search when char length is 5 or longer
     function searchValueChanged(e: any) {
@@ -840,10 +843,23 @@
         }
 
         try {
-            const result = await currentBibleData?.bibleData?.textSearch(contentSearchValue)
-            if (!result) return
-
-            contentSearchResults = result
+            const result = (await currentBibleData?.bibleData?.textSearch(contentSearchValue)) || []
+            const merged: (VerseReference & { matchPercent?: number; matchedTerms?: string[] })[] = [...result]
+            // P2 #9: when literal keyword search returns few hits, append ranked offline meaning search results
+            if (merged.length < 5) {
+                const loaded = await bibleFastAllVerses(meaningVersesCache?.ids || "")
+                if (loaded) meaningVersesCache = loaded
+                if (meaningVersesCache?.list?.length) {
+                    const seen = new Set(merged.map((m) => `${m.book}:${m.chapter}:${m.verse.number}`))
+                    for (const hit of meaningSearchVerses(contentSearchValue, meaningVersesCache.list, 12)) {
+                        const k = `${hit.book}:${hit.chapter}:${hit.verse.number}`
+                        if (seen.has(k)) continue
+                        seen.add(k)
+                        merged.push(hit as any)
+                    }
+                }
+            }
+            contentSearchResults = merged
         } catch (err) {
             console.error(err)
         }
@@ -885,12 +901,21 @@
             return
         }
 
+        if (e.key === "Tab" && (e.target as HTMLElement)?.closest?.(".search, .ew-ref-wrap")) {
+            e.preventDefault()
+            const refInput = document.querySelector<HTMLInputElement>(".ew-ref-input")
+            const kwInput = document.querySelector<HTMLInputElement>(".drawer_search")
+            if (document.activeElement === refInput && kwInput) kwInput.focus()
+            else if (refInput) refInput.focus()
+            return
+        }
+
         if (e.key === "Enter") {
-            // Enter in search to add to project or play
+            // Plain Enter in Scripture search goes live (Ctrl+Enter adds to project; swap via enterSwapped)
             if (e.target?.closest(".search")) {
                 const enterSwapped = $scriptureSettings.enterSwapped
                 const ctrlKey = e.ctrlKey || e.metaKey
-                if (enterSwapped ? !ctrlKey : ctrlKey) {
+                if (enterSwapped ? ctrlKey : !ctrlKey) {
                     playScripture()
                     ;(document.activeElement as any)?.blur()
                 } else {
@@ -1183,7 +1208,15 @@
                             data-title={formatBibleText(match.verse.text)}
                             role="none"
                         >
-                            <span style="width: 250px;text-align: start;color: var(--text);" class="v">{match.reference}</span>{@html formatBibleText(match.verse.text, true)}
+                            <span style="width: 250px;text-align: start;color: var(--text);" class="v">
+                                {match.reference}
+                                {#if match.matchPercent}<span class="meaning-badge">{match.matchPercent}%</span>{/if}
+                            </span>
+                            {#if match.matchedTerms?.length}
+                                {@html highlightMatchedWords(match.verse.text, match.matchedTerms)}
+                            {:else}
+                                {@html formatBibleText(match.verse.text, true)}
+                            {/if}
                         </span>
                     {/each}
                 </div>
@@ -1439,6 +1472,21 @@
         border-bottom: 1px solid var(--primary-lighter);
         flex-wrap: wrap;
         flex-shrink: 0;
+    }
+    .meaning-badge {
+        display: inline-block;
+        margin-left: 6px;
+        padding: 1px 6px;
+        border-radius: 999px;
+        font-size: 0.72em;
+        background: color-mix(in srgb, var(--secondary) 22%, transparent);
+        color: var(--secondary);
+    }
+    :global(mark.meaning-hl) {
+        background: color-mix(in srgb, var(--secondary) 30%, transparent);
+        color: inherit;
+        border-radius: 3px;
+        padding: 0 2px;
     }
     .ew-ref-wrap {
         position: relative;

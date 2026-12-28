@@ -70,12 +70,12 @@
 </script>
 
 <div class="double">
-    <div class="ew-col-header">
-        <span class="ew-col-title">{headerTitle}</span>
-        {#if isShowItem && show?.id}
+    {#if isShowItem && show?.id}
+        <div class="ew-col-header">
+            <span class="ew-col-title">{headerTitle}</span>
             <button type="button" class="ew-header-edit" title="Edit song in Song Editor" on:click={openEditor}>Edit</button>
-        {/if}
-    </div>
+        </div>
+    {/if}
     <div id="showArea" class="main" class:highlight={$templateApplied}>
         {#if show}
             {#if show.type === "video" || show.type === "image" || show.type === "player"}
@@ -141,7 +141,10 @@
                 <p style="text-align: center;text-transform: capitalize;opacity: 0.8;">{show.type}</p>
             {/if}
         {:else}
-            <Splash />
+            <div class="empty-preview-hint">
+                <p>Select a song, verse, or slide below to preview.</p>
+                <span>Press Go Live (L) anytime to send it to the screen.</span>
+            </div>
         {/if}
     </div>
 
@@ -195,6 +198,28 @@
         font-weight: 600;
         cursor: pointer;
         flex-shrink: 0;
+    }
+    .empty-preview-hint {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 20px;
+        text-align: center;
+        color: var(--text-muted, #94a3b8);
+    }
+    .empty-preview-hint p {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 500;
+        white-space: normal;
+        overflow: visible;
+    }
+    .empty-preview-hint span {
+        font-size: 11.5px;
+        color: var(--text-subtle, #64748b);
     }
     .ew-header-edit:hover {
         background: var(--line);

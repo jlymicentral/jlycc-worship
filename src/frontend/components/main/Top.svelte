@@ -3,10 +3,35 @@
     import { autopilotLabel } from "../drawer/bible/autopilotLabel"
     import { onMount } from "svelte"
     onMount(() => void checkSpeechModel())
-    import { openMenuFor, rememberMenuTarget } from "../../utils/buttonMenu"
+    import { rememberMenuTarget } from "../../utils/buttonMenu"
     import { slide } from "svelte/transition"
     import { hasAlertsUpdate } from "../../../electron/updateLogic"
-    import { activeEdit, activePage, activePopup, activeProfile, activeProject, activeShow, cloudUsers, dictionary, disabledServers, outLocked, outputDisplay, outputs, profiles, projects, projectView, saved, settingsTab, special } from "../../stores"
+    import {
+        activeDrawerTab,
+        activeEdit,
+        activePage,
+        activePopup,
+        activeProfile,
+        activeProject,
+        activeShow,
+        cloudUsers,
+        dictionary,
+        disabledServers,
+        drawerTabsData,
+        mainView,
+        outLocked,
+        outputDisplay,
+        outputs,
+        profiles,
+        projects,
+        projectView,
+        quickSearchActive,
+        saved,
+        settingsTab,
+        showRecentlyUsedProjects,
+        showsCache,
+        special
+    } from "../../stores"
     import { keyTip, pageTabKey } from "../../utils/keytips"
     import { listenUpdateStatus, updateStatus } from "../../utils/updateStatus"
     import { getCloudUsers } from "../../utils/cloudSync"
@@ -14,9 +39,12 @@
     import { save } from "../../utils/save"
     import { DEFAULT_DISPLAY_NAME } from "../../utils/SocketHelper"
     import { settingsTabs } from "../../values/tabs"
-    import { redo, undo } from "../helpers/history"
+    import { history, redo, undo } from "../helpers/history"
     import Icon from "../helpers/Icon.svelte"
-    import { toggleOutputs } from "../helpers/output"
+    import { getFirstActiveOutput, isOutCleared, setOutput, toggleOutputs } from "../helpers/output"
+    import { OutputHelper } from "../helpers/OutputHelper"
+    import { getLayoutRef } from "../helpers/show"
+    import { startShow, updateOut } from "../helpers/showActions"
     import T from "../helpers/T.svelte"
     import { chatOpen, liveQuickMessage, toggleChat, unreadChatCount } from "../chat/chat"
     import { autopilotMode, autopilotPanelOpen } from "../drawer/bible/autopilot"
@@ -25,17 +53,29 @@
     import OpenProgrammeModal from "../show/OpenProgrammeModal.svelte"
     import EwExtrasModal from "./popups/EwExtrasModal.svelte"
     import HelpGuide from "./HelpGuide.svelte"
+    import { helpGuideOpen } from "../../utils/helpContent"
+    import { firstRunGuideOpen } from "../../utils/firstRunGuide"
     import LineIcon from "./LineIcon.svelte"
     import { openNavTab } from "../../utils/nav"
     import { reportFailure } from "../../ai/failureStore"
+    import { goLiveAction } from "../../utils/goLive"
+    import { previewSlide } from "../output/slidePreview"
+    import { clearOverlays, clearSlide } from "../output/clear"
+    import { blackoutActive, failSafeActive, logoActive, toggleBlackout, toggleFailSafe } from "../output/failSafe"
 
     export let isWindows = false
 
     let programmeModalOpen = false
+    let moreOpen = false
     $: profile = $profiles[$activeProfile || ""]
     $: settingsDisabled = Object.keys(profile?.access.settings || {}).length >= settingsTabs.length
     $: physicalOutputWindows = Object.values($outputs).filter((a) => a.enabled && !a.invisible)
+    $: activeOutputCount = Object.values($outputs).filter((a) => a.enabled).length
     $: remoteEnabled = $disabledServers?.remote !== true
+
+    $: allCleared = isOutCleared(null, $outputs)
+    $: slideCleared = isOutCleared("slide", $outputs)
+    $: overlaysCleared = isOutCleared("overlays", $outputs, true)
 
     let confirm = false
     let disableClick = false
@@ -44,10 +84,46 @@
     listenUpdateStatus()
     $: hasUpdateBadge = hasAlertsUpdate($updateStatus)
 
+    $: isLiveSermon = $activePage === "show" && $mainView === "live_sermon"
+    $: isServiceMode = $activePage === "show" && !isLiveSermon
+
+    function switchMode(mode: "service" | "live_sermon") {
+        moreOpen = false
+        if (mode === "live_sermon") openNavTab("live_sermon", Math.max(300, window.innerHeight - 96))
+        else openNavTab("show", 0)
+    }
+
+    function sendSlide(id: string, index: number) {
+        const ref = getLayoutRef(id)
+        if (!ref[index]) return
+        updateOut("active", index, ref)
+        setOutput("slide", { id, layout: $showsCache[id]?.settings?.activeLayout, index, line: 0 })
+    }
+
+    function handleGoLive() {
+        if ($outLocked) return
+        logoActive.set(false)
+        const action = goLiveAction($activeShow, getFirstActiveOutput($outputs)?.out?.slide?.id || "", allCleared, $previewSlide)
+        if (action === "slide") {
+            sendSlide($activeShow!.id, $previewSlide!)
+            return
+        }
+        if (action === "start") {
+            startShow($activeShow!.id)
+            return
+        }
+        OutputHelper.advanceOutputs("next")
+    }
+
+    function handleClear() {
+        if ($outLocked) return
+        clearSlide()
+        if (!overlaysCleared) clearOverlays()
+    }
+
     function toggleOutput(e: any) {
         if (cancelConfirmTimeout) clearTimeout(cancelConfirmTimeout)
 
-        // When no physical output is connected, clicking opens Display / Outputs settings
         if (!$outputDisplay && !physicalOutputWindows.length) {
             openOutputSettings()
             return
@@ -81,16 +157,19 @@
     }
 
     function handleSave() {
+        moreOpen = false
         save()
     }
 
     function handleRemote() {
         if (settingsDisabled) return
+        moreOpen = false
         settingsTab.set("connection")
         activePage.set("settings")
     }
 
     function openService() {
+        moreOpen = false
         openNavTab("show", 0)
         activeProject.set(null)
         projectView.set(true)
@@ -98,12 +177,49 @@
 
     function openSettings() {
         if (settingsDisabled) return
+        moreOpen = false
         settingsTab.set("general")
         activePage.set("settings")
     }
 
     function handleAlerts() {
+        moreOpen = false
         activePopup.set("alert")
+    }
+
+    function openTimers() {
+        moreOpen = false
+        activePage.set("show")
+        mainView.set("show")
+        activeDrawerTab.set("functions")
+        drawerTabsData.update((a) => {
+            a.functions = { ...(a.functions || { enabled: true }), activeSubTab: "timer" }
+            return a
+        })
+    }
+
+    function openLibraryTab(tab: "shows" | "templates" | "overlays" | "calendar" | "functions" | "audio", subTab?: string) {
+        moreOpen = false
+        activePage.set("show")
+        mainView.set("show")
+        activeDrawerTab.set(tab)
+        if (subTab) {
+            drawerTabsData.update((a) => {
+                a[tab] = { ...(a[tab] || { enabled: true }), activeSubTab: subTab }
+                return a
+            })
+        }
+    }
+
+    function handleNewProject() {
+        moreOpen = false
+        openNavTab("show", 0)
+        if ($projects[$activeProject || ""]?.shows?.length === 0) {
+            activeProject.set(null)
+            projectView.set(true)
+        }
+        history({ id: "UPDATE", location: { page: "show", id: "project" } })
+        showRecentlyUsedProjects.set(false)
     }
 
     $: users = getCloudUsers($cloudUsers)
@@ -122,6 +238,7 @@
 <ListenPanel />
 <EwExtrasModal />
 <OpenProgrammeModal bind:open={programmeModalOpen} />
+<HelpGuide showButton={false} />
 
 {#if users.length}
     <div class="users" style="{isWindows ? 'top: 25px;' : ''}width: calc(17px + ((22px - 5px) * {users.length}));" data-title={translateText("settings.connections")}>
@@ -140,107 +257,149 @@
     </div>
 {/if}
 
-<svelte:window on:mousedown|capture={rememberMenuTarget} />
+<svelte:window
+    on:mousedown|capture={rememberMenuTarget}
+    on:click={() => (moreOpen = false)}
+    on:keydown={(e) => {
+        if (e.key === "Escape") moreOpen = false
+    }}
+/>
 
-<div class="top toolbar" class:drag={!isWindows}>
-    <span class="brand">
-        <span class="brand-mark" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17V7l4.5 5L12 6l3.5 6L20 7v10" /></svg>
+<header class="top toolbar" class:drag={!isWindows}>
+    <!-- LEFT: Brand + Mode Switch + Active Service Pill -->
+    <div class="top-left">
+        <span class="brand">
+            <span class="brand-mark" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17V7l4.5 5L12 6l3.5 6L20 7v10" /></svg>
+            </span>
+            <span>My Worship</span>
         </span>
-        <span>My Worship</span>
-    </span>
 
-    <button type="button" class="tb-btn service" data-title="Services (projects)" on:click={openService}>
-        <span class="dim">Project</span>
-        <span class="name">{$projects[$activeProject || ""]?.name || "Choose"}</span>
-    </button>
+        <div class="mode-switch" role="group" aria-label="Workspace mode">
+            <button type="button" class="mode-btn" class:active={isServiceMode} on:click={() => switchMode("service")}>Service</button>
+            <button type="button" class="mode-btn" class:active={isLiveSermon} on:click={() => switchMode("live_sermon")}>Live Sermon</button>
+        </div>
 
-    <button type="button" class="tb-btn" data-title="Open an upcoming programme as the service lineup" on:click={() => (programmeModalOpen = true)}>
-        <LineIcon id="open" />
-        <span class="tb-label">Open programme</span>
-    </button>
+        <button type="button" class="service-pill" data-title="Services (projects) · Click to switch" on:click={openService}>
+            <span class="save-dot" class:unsaved={!$saved} />
+            <span class="name">{$projects[$activeProject || ""]?.name || "Sunday Service"}</span>
+        </button>
+    </div>
 
-    <div class="spacer" />
+    <!-- CENTER: Big, unmistakable LIVE / BLACK / CLEAR / LOGO transport -->
+    <div class="top-transport" role="group" aria-label="Live output transport">
+        <button type="button" class="tr-btn tr-live golive" data-title="Go Live / Next Slide [L]" disabled={$outLocked} on:click={handleGoLive}>
+            <span class="live-dot" />
+            <span>LIVE</span>
+            <kbd>L</kbd>
+        </button>
+        <button type="button" class="tr-btn" class:active={$blackoutActive} aria-pressed={$blackoutActive} data-title="Black screen [B / F6]" on:click={toggleBlackout}>
+            <span>BLACK</span>
+            <kbd>B</kbd>
+        </button>
+        <button type="button" class="tr-btn" class:active={slideCleared && overlaysCleared && !allCleared} data-title="Clear slide and overlays [C]" disabled={$outLocked || (slideCleared && overlaysCleared)} on:click={handleClear}>
+            <span>CLEAR</span>
+            <kbd>C</kbd>
+        </button>
+        <button type="button" class="tr-btn" class:active={$failSafeActive || $logoActive} data-action="logo" data-title="Logo / Fail-safe [F8]" on:click={toggleFailSafe}>
+            <span>LOGO</span>
+            <kbd>F8</kbd>
+        </button>
+    </div>
 
-    <button
-        type="button"
-        id="output_window_button"
-        class="tb-btn live-btn context #output display {$outputDisplay ? 'on' : 'off'}"
-        class:live-on={$outputDisplay}
-        data-title={translateText(`menu.${$outputDisplay ? (confirm ? "again_confirm" : "_title_display_stop") : "_title_display"} [Ctrl+O]`, $dictionary)}
-        on:click={toggleOutput}
-        disabled={disableClick}
-    >
-        <span class="dot" />
-        <span class="name">{$outputDisplay ? "Live" : physicalOutputWindows.length ? "Go on screen" : "No display · Go on screen"}</span>
-        {#if $outputDisplay && confirm}
-            <div class="click_again" transition:slide>
-                <T id="menu.again_confirm" />
-            </div>
-        {/if}
-    </button>
+    <!-- RIGHT: Calm utility pills + Settings + More menu -->
+    <div class="top-right">
+        <button
+            type="button"
+            id="output_window_button"
+            class="util-btn outputs-pill context #output display {$outputDisplay ? 'on' : 'off'}"
+            class:live-on={$outputDisplay}
+            data-title={translateText(`menu.${$outputDisplay ? (confirm ? "again_confirm" : "_title_display_stop") : "_title_display"} [Ctrl+O]`, $dictionary)}
+            on:click={toggleOutput}
+            disabled={disableClick}
+        >
+            <span class="dot" />
+            <span>Outputs</span>
+            {#if activeOutputCount > 0}<span class="pill-count">{activeOutputCount}</span>{/if}
+            {#if $outputDisplay && confirm}
+                <div class="click_again" transition:slide>
+                    <T id="menu.again_confirm" />
+                </div>
+            {/if}
+        </button>
 
-    <button type="button" class="tb-btn save-pill" data-title="Save [Ctrl+S]" on:click={handleSave}>
-        <LineIcon id="save" />
-        <span class="tb-label">{$saved ? "Saved" : "Save"}</span>
-        {#if !$saved}<span class="badge-dot accent" />{/if}
-    </button>
+        <button type="button" class="util-btn" data-action="alerts" data-title={hasUpdateBadge ? `Alerts — Update v${$updateStatus.version} available` : "Alerts"} on:click={handleAlerts}>
+            <span>Alerts</span>
+            {#if hasUpdateBadge}<span class="badge-dot accent" />{/if}
+        </button>
 
-    <button type="button" class="tb-btn" data-action="remote" data-title="Remote Settings" disabled={settingsDisabled} on:click={handleRemote}>
-        <LineIcon id="remote" />
-        <span class="tb-label">Remote</span>
-        {#if remoteEnabled}<span class="badge-dot live" />{/if}
-    </button>
-    <button type="button" class="tb-btn" class:active={$listenStore.panelOpen} data-action="listen" data-title="Listen (Bible verse detection)" on:click={() => toggleListenPanel()}>
-        <LineIcon id="listen" />
-        <span class="tb-label">Listen</span>
-    </button>
-    <button type="button" class="tb-btn ap {$autopilotMode}" data-autopilot data-title="Autopilot: {$autopilotMode} [F9 = off]" on:click={() => autopilotPanelOpen.update((a) => !a)}>
-        <LineIcon id="autopilot" />
-        <span class="tb-label">{autopilotLabel($autopilotMode, $speechModel.ready)}</span>
-    </button>
-    <button type="button" class="tb-btn" data-action="alerts" data-title={hasUpdateBadge ? `Alerts — Update v${$updateStatus.version} available` : "Alerts"} on:click={handleAlerts}>
-        <LineIcon id="alerts" />
-        <span class="tb-label">Alerts</span>
-        {#if hasUpdateBadge}<span class="badge-dot accent" />{/if}
-    </button>
+        <button type="button" class="util-btn" data-title="Timers & countdowns" on:click={openTimers}>
+            <span>Timers</span>
+        </button>
 
-    <div class="tb-divider" />
+        <button type="button" class="util-btn" class:active={$chatOpen} data-action="chat" data-title="Team & AI chat" on:click={toggleChat}>
+            <span>Team</span>
+            {#if $liveQuickMessage}<span class="badge-dot red" />{:else if $unreadChatCount}<span class="badge-dot accent" />{/if}
+        </button>
 
-    <button type="button" class="tb-btn icon-only" class:active={$chatOpen} data-action="chat" data-title="Chat and stage messages" on:click={toggleChat}>
-        <LineIcon id="chat" />
-        {#if $liveQuickMessage}<span class="badge-dot red" />{:else if $unreadChatCount}<span class="badge-dot accent" />{/if}
-    </button>
-    <button type="button" class="tb-btn icon-only" class:active={$outLocked} aria-pressed={$outLocked} data-title="Lock outputs [Ctrl+L]" on:click={() => outLocked.set(!$outLocked)}>
-        <LineIcon id={$outLocked ? "lock" : "unlock"} />
-    </button>
-    <HelpGuide showButton={!isWindows} />
-    <button type="button" class="tb-btn icon-only" data-title={keyTip("Settings", pageTabKey("settings", !!$special.numberKeys))} disabled={settingsDisabled} on:click={openSettings}>
-        <LineIcon id="settings" />
-    </button>
-    <button type="button" class="tb-btn icon-only" data-title="Undo [Ctrl+Z]" on:click={() => undo()}>
-        <LineIcon id="undo" />
-    </button>
-    <button type="button" class="tb-btn icon-only" data-title="Redo [Ctrl+Y]" on:click={() => redo()}>
-        <LineIcon id="redo" />
-    </button>
-    {#if !isWindows}
-        <button class="tb-btn menus context #more_app" data-title="App menu: import, export, history, help and view" on:click|stopPropagation={(e) => openMenuFor(e.currentTarget, e.currentTarget)}><LineIcon id="more" /></button>
-    {/if}
-</div>
+        <button type="button" class="util-btn" data-action="remote" data-title="Remote Settings" disabled={settingsDisabled} on:click={handleRemote}>
+            {#if remoteEnabled}<span class="badge-dot live" />{/if}
+            <span>Remote</span>
+        </button>
+
+        <button type="button" class="util-btn icon-only" data-title={keyTip("Settings", pageTabKey("settings", !!$special.numberKeys))} disabled={settingsDisabled} on:click={openSettings}>
+            <LineIcon id="settings" />
+        </button>
+
+        <div class="more-wrap" role="none" on:click|stopPropagation>
+            <button type="button" class="util-btn icon-only menus context #more_app" aria-expanded={moreOpen} data-title="More views, tools, and help" on:click={() => (moreOpen = !moreOpen)}>
+                <LineIcon id="more" />
+            </button>
+            {#if moreOpen}
+                <div class="more-menu" role="menu">
+                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; programmeModalOpen = true }}>Open programme</button>
+                    <button type="button" role="menuitem" data-action="listen" on:click={() => { moreOpen = false; toggleListenPanel() }}>Listen (Verse detection){$listenStore.panelOpen ? " · Open" : ""}</button>
+                    <button type="button" role="menuitem" data-autopilot on:click={() => { moreOpen = false; autopilotPanelOpen.update((a) => !a) }}>{autopilotLabel($autopilotMode, $speechModel.ready)}</button>
+                    <div class="sep" />
+                    <button type="button" role="menuitem" on:click={handleSave}>{$saved ? "Saved" : "Save"} <span class="hint-k">Ctrl+S</span></button>
+                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; outLocked.set(!$outLocked) }}>{$outLocked ? "Unlock outputs" : "Lock outputs"} <span class="hint-k">Ctrl+L</span></button>
+                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; undo() }}>Undo <span class="hint-k">Ctrl+Z</span></button>
+                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; redo() }}>Redo <span class="hint-k">Ctrl+Y</span></button>
+                    <div class="sep" />
+                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; activePage.set("stage") }}>Stage layouts</button>
+                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; activePage.set("edit") }}>Edit slide</button>
+                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; activePage.set("draw") }}>Draw</button>
+                    <button type="button" role="menuitem" on:click={() => openLibraryTab("calendar")}>Calendar</button>
+                    <button type="button" role="menuitem" on:click={() => openLibraryTab("audio")}>Audio</button>
+                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; activePopup.set("reports") }}>Reports</button>
+                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; activePopup.set("views") }}>Views</button>
+                    <div class="sep" />
+                    <button type="button" role="menuitem" data-action="newProject" on:click={handleNewProject}>New project</button>
+                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; activePopup.set("import") }}>Open / Import</button>
+                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; quickSearchActive.set(true) }}>Quick Search <span class="hint-k">Ctrl+G</span></button>
+                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; special.update((a) => ({ ...a, programmeWindow: { ...a.programmeWindow, open: !a.programmeWindow?.open } })) }}>Programme window</button>
+                    <div class="sep" />
+                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; helpGuideOpen.set(true) }}>Help &amp; How-To Guide</button>
+                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; firstRunGuideOpen.set(true) }}>1-Min Quick Guide</button>
+                </div>
+            {/if}
+        </div>
+    </div>
+</header>
 
 <style>
     .top.toolbar {
         position: relative;
         display: flex;
         align-items: center;
-        gap: 6px;
+        justify-content: space-between;
+        gap: 10px;
         z-index: 30;
-        min-height: 48px;
-        height: 48px;
-        padding: 0 10px;
-        background: var(--primary-darker, #14161b);
-        border-bottom: 1px solid var(--line, #2a2e37);
+        min-height: 54px;
+        height: 54px;
+        padding: 0 14px;
+        background: rgba(18, 22, 32, 0.94);
+        border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.075));
         user-select: none;
         font-size: 12.5px;
     }
@@ -253,115 +412,227 @@
         -webkit-app-region: no-drag;
     }
 
+    .top-left,
+    .top-transport,
+    .top-right {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        flex-shrink: 0;
+    }
+
     .brand {
         display: inline-flex;
         align-items: center;
         gap: 7px;
-        font-weight: 700;
-        font-size: 14.5px;
-        letter-spacing: -0.01em;
-        color: var(--text);
+        font-weight: 600;
+        font-size: 13.5px;
+        letter-spacing: -0.02em;
+        color: var(--text, #f1f5f9);
         white-space: nowrap;
-        flex-shrink: 0;
-        margin-right: 4px;
+        padding-right: 2px;
     }
     .brand-mark {
-        width: 24px;
-        height: 24px;
-        border-radius: 6px;
-        border: 1px solid var(--line, #2a2e37);
-        background: var(--primary-darkest, #0c0d10);
-        color: var(--secondary, #e04a32);
+        width: 26px;
+        height: 26px;
+        border-radius: 7px;
+        background: linear-gradient(135deg, #0d9488 0%, #2dd4bf 100%);
+        color: #042f2e;
+        box-shadow: 0 2px 10px rgba(45, 212, 191, 0.25);
         display: inline-flex;
         align-items: center;
         justify-content: center;
     }
 
-    .spacer {
-        flex: 1;
-        min-width: 6px;
+    .mode-switch {
+        display: inline-flex;
+        align-items: center;
+        background: var(--bg-base, #0b0e14);
+        border: 1px solid var(--line, rgba(255, 255, 255, 0.075));
+        border-radius: 8px;
+        padding: 2px;
+        gap: 2px;
+    }
+    .mode-btn {
+        height: 26px;
+        padding: 0 10px;
+        border-radius: 6px;
+        border: none;
+        background: transparent;
+        color: var(--text-muted, #94a3b8);
+        font: inherit;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+    .mode-btn:hover {
+        color: var(--text, #f1f5f9);
+    }
+    .mode-btn.active {
+        background: var(--bg-elevated, #181d2a);
+        color: var(--text, #f1f5f9);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.06);
     }
 
-    .tb-btn {
+    .service-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 30px;
+        padding: 0 10px;
+        border-radius: 7px;
+        border: 1px solid var(--line, rgba(255, 255, 255, 0.075));
+        background: var(--bg-elevated, #181d2a);
+        color: var(--text, #f1f5f9);
+        font: inherit;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+    .service-pill:hover {
+        border-color: var(--line-strong, rgba(255, 255, 255, 0.14));
+    }
+    .service-pill .name {
+        max-width: 125px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .save-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #10b981;
+        flex-shrink: 0;
+    }
+    .save-dot.unsaved {
+        background: #f59e0b;
+    }
+
+    /* BIG TOP-CENTER TRANSPORT */
+    .tr-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        height: 36px;
+        padding: 0 14px;
+        border-radius: 9px;
+        border: 1px solid var(--line-strong, rgba(255, 255, 255, 0.14));
+        background: var(--bg-elevated, #181d2a);
+        color: var(--text, #f1f5f9);
+        font: inherit;
+        font-size: 12.5px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+    .tr-btn:hover:not(:disabled) {
+        background: var(--bg-hover, #202738);
+        border-color: rgba(255, 255, 255, 0.24);
+    }
+    .tr-btn:disabled {
+        opacity: 0.42;
+        cursor: default;
+    }
+    .tr-btn.active {
+        border-color: var(--secondary, #2dd4bf);
+        background: rgba(45, 212, 191, 0.16);
+        color: #5eead4;
+    }
+    .tr-btn kbd {
+        font-family: inherit;
+        font-size: 10.5px;
+        font-weight: 600;
+        padding: 1px 5px;
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.08);
+        color: var(--text-muted, #94a3b8);
+    }
+    .tr-live {
+        background: linear-gradient(180deg, #14c98d 0%, #10b981 100%);
+        border-color: #10b981;
+        color: #042f2e;
+        padding: 0 18px;
+        box-shadow: 0 2px 14px rgba(16, 185, 129, 0.3);
+    }
+    .tr-live:hover:not(:disabled) {
+        background: linear-gradient(180deg, #22d397 0%, #10b981 100%);
+        border-color: #34d399;
+    }
+    .tr-live .live-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #042f2e;
+    }
+    .tr-live kbd {
+        background: rgba(4, 47, 46, 0.18);
+        color: #042f2e;
+    }
+
+    /* RIGHT UTILITY PILLS */
+    .util-btn {
         position: relative;
         display: inline-flex;
         align-items: center;
         gap: 6px;
         height: 30px;
         padding: 0 9px;
-        border: 1px solid var(--line, #2a2e37);
-        border-radius: var(--radius, 6px);
-        background: var(--primary, #181b21);
-        color: var(--text);
+        border-radius: 7px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--text-muted, #94a3b8);
         font: inherit;
+        font-size: 12px;
         font-weight: 500;
-        white-space: nowrap;
         cursor: pointer;
-        flex-shrink: 0;
+        white-space: nowrap;
     }
-    .tb-btn:hover:not(:disabled) {
-        border-color: var(--line-strong, #3b404d);
-        background: var(--primary-lighter, #1e222a);
+    .util-btn:hover:not(:disabled) {
+        color: var(--text, #f1f5f9);
+        background: var(--bg-elevated, #181d2a);
     }
-    .tb-btn:disabled {
-        opacity: 0.45;
-        cursor: default;
+    .util-btn.active {
+        color: #5eead4;
+        background: rgba(45, 212, 191, 0.14);
+        border-color: rgba(45, 212, 191, 0.35);
     }
-    .tb-btn.active {
-        border-color: var(--secondary);
-        background: var(--secondary-opacity);
-    }
-    .tb-btn.icon-only {
+    .util-btn.icon-only {
         width: 30px;
         padding: 0;
         justify-content: center;
+        border-color: var(--line, rgba(255, 255, 255, 0.075));
+        background: var(--bg-elevated, #181d2a);
     }
-
-    .tb-btn.service .dim {
-        color: var(--text-muted);
-        font-weight: 400;
+    .outputs-pill {
+        border-color: var(--line, rgba(255, 255, 255, 0.075));
+        background: var(--bg-elevated, #181d2a);
+        color: var(--text, #f1f5f9);
     }
-    .tb-btn.service .name {
-        font-weight: 600;
-        max-width: 140px;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-
-    .live-btn {
-        border-radius: 999px;
-        padding: 0 11px;
-        background: var(--primary-darkest, #101217);
-    }
-    .live-btn .dot {
-        width: 7px;
-        height: 7px;
+    .outputs-pill .dot {
+        width: 6px;
+        height: 6px;
         border-radius: 50%;
-        background: var(--text-muted);
-        flex-shrink: 0;
+        background: var(--text-subtle, #64748b);
     }
-    .live-btn.live-on {
-        border-color: var(--live, #22c55e);
-        background: rgba(34, 197, 94, 0.16);
-        color: #bbf7d0;
+    .outputs-pill.live-on {
+        border-color: rgba(16, 185, 129, 0.45);
+        background: rgba(16, 185, 129, 0.14);
+        color: #6ee7b7;
     }
-    .live-btn.live-on .dot {
-        background: var(--live, #22c55e);
+    .outputs-pill.live-on .dot {
+        background: #10b981;
     }
-
-    .ap.auto {
-        border-color: var(--live, #22c55e);
-    }
-    .ap.suggest {
-        border-color: var(--secondary);
-    }
-
-    .tb-divider {
-        width: 1px;
-        height: 20px;
-        background: var(--line, #2a2e37);
-        margin: 0 2px;
-        flex-shrink: 0;
+    .pill-count {
+        font-size: 10.5px;
+        font-weight: 700;
+        padding: 0 5px;
+        border-radius: 99px;
+        background: rgba(45, 212, 191, 0.18);
+        color: #2dd4bf;
+        font-variant-numeric: tabular-nums;
     }
 
     .badge-dot {
@@ -371,13 +642,61 @@
         flex-shrink: 0;
     }
     .badge-dot.live {
-        background: var(--live, #22c55e);
+        background: #10b981;
     }
     .badge-dot.accent {
-        background: var(--secondary, #e04a32);
+        background: #2dd4bf;
     }
     .badge-dot.red {
-        background: #ef4444;
+        background: #f43f5e;
+    }
+
+    .more-wrap {
+        position: relative;
+    }
+    .more-menu {
+        position: absolute;
+        top: calc(100% + 6px);
+        right: 0;
+        min-width: 230px;
+        max-height: 75vh;
+        overflow-y: auto;
+        background: var(--bg-panel, #121620);
+        border: 1px solid var(--line-strong, rgba(255, 255, 255, 0.14));
+        border-radius: 10px;
+        padding: 6px;
+        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        z-index: 80;
+    }
+    .more-menu button {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 7px 10px;
+        border: none;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--text, #f1f5f9);
+        font: inherit;
+        font-size: 12.5px;
+        text-align: left;
+        cursor: pointer;
+    }
+    .more-menu button:hover {
+        background: var(--bg-hover, #202738);
+    }
+    .more-menu .sep {
+        height: 1px;
+        background: var(--line, rgba(255, 255, 255, 0.075));
+        margin: 4px 2px;
+    }
+    .hint-k {
+        font-size: 11px;
+        color: var(--text-subtle, #64748b);
     }
 
     .click_again {
@@ -386,8 +705,8 @@
         left: 0;
         padding: 4px 8px;
         border-radius: 4px;
-        background: var(--primary-darkest);
-        border: 1px solid var(--secondary);
+        background: var(--bg-base, #0b0e14);
+        border: 1px solid var(--secondary, #2dd4bf);
         font-size: 11px;
         z-index: 60;
     }
@@ -395,7 +714,7 @@
     .users {
         position: absolute;
         right: 12px;
-        top: 52px;
+        top: 56px;
         display: flex;
         z-index: 40;
     }
@@ -412,21 +731,23 @@
         cursor: pointer;
     }
 
-    @media (max-width: 1440px) {
+    @media (max-width: 1420px) {
         .top.toolbar {
-            gap: 4px;
+            padding: 0 10px;
+            gap: 6px;
+        }
+        .tr-btn {
+            padding: 0 10px;
+            height: 34px;
+            font-size: 12px;
+        }
+        .tr-live {
+            padding: 0 13px;
+        }
+        .util-btn {
             padding: 0 7px;
-            font-size: 11.5px;
         }
-        .tb-btn {
-            height: 28px;
-            padding: 0 7px;
-            gap: 4px;
-        }
-        .tb-btn.icon-only {
-            width: 28px;
-        }
-        .tb-btn.service .name {
+        .service-pill .name {
             max-width: 96px;
         }
     }

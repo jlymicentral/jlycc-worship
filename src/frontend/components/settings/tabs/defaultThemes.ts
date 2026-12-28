@@ -1,26 +1,26 @@
 import type { Themes } from "../../../../types/Settings"
 
-// Dark-only palette of the 0.8 design: layered surfaces, one amber accent.
-// Live/danger colors and the rest of the tokens are in public/global.css.
+// Dark-only Obsidian Graphite + Sanctuary Teal palette (approved J-mw-138 redesign).
+// Live/preview/danger colors and hairline borders are in public/global.css.
 export const EW_DARK_THEME: Themes = {
     name: "default",
     default: true,
     font: {
-        family: "'Atkinson Hyperlegible', 'Segoe UI', system-ui, sans-serif",
+        family: "-apple-system, BlinkMacSystemFont, 'Inter', 'Atkinson Hyperlegible', 'Segoe UI', Roboto, sans-serif",
         size: "1em"
     },
     colors: {
-        primary: "#151922",
-        "primary-lighter": "#1b202b",
-        "primary-darker": "#101319",
-        "primary-darkest": "#0a0c10",
-        text: "#f2f4f8",
-        textInvert: "#111318",
-        "secondary-text": "#111318",
-        secondary: "#e0a32e",
-        "secondary-opacity": "rgba(224, 163, 46, 0.14)",
-        hover: "rgb(255 255 255 / 0.06)",
-        focus: "rgb(255 255 255 / 0.12)"
+        primary: "#121620",
+        "primary-lighter": "#181d2a",
+        "primary-darker": "#0e121b",
+        "primary-darkest": "#0b0e14",
+        text: "#f1f5f9",
+        textInvert: "#042f2e",
+        "secondary-text": "#042f2e",
+        secondary: "#2dd4bf",
+        "secondary-opacity": "rgba(45, 212, 191, 0.14)",
+        hover: "rgba(255, 255, 255, 0.06)",
+        focus: "rgba(255, 255, 255, 0.12)"
     }
 }
 

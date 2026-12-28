@@ -12,6 +12,9 @@ import { bibleFastAllVerses, bibleFastEnter, bibleFastStep, bibleFastSync, bible
 import { detectionLanguage, detectProgressiveHint, detectReferences, type ProgressiveBibleHint } from "./listenDetector"
 import { listenStore } from "./listenStore"
 import { createVerseReturn } from "./verseReturn"
+import { createVerseAutoClear, matchesNextVerseReading } from "./readingFollow"
+import { selectLineupEntries } from "./deckFollow"
+import { createSemanticIndex } from "./semanticMatch"
 import { createQuoteIndex, createVoice, type QuoteVerse, type VoiceHit } from "./voice"
 
 // Autopilot runtime: listens to transcript lines, decides with the pure brain, and either suggests or acts.
@@ -21,7 +24,7 @@ export type AutopilotMode = "off" | "suggest" | "auto"
 export const MANUAL_PAUSE_MS = 30_000
 
 // voice commands, and `suggest` = not sure enough to put on screen by itself
-export type LiveEvent = (AutopilotEvent | { kind: "step"; at: number; dir: 1 | -1 } | { kind: "version"; at: number; want: string }) & { suggest?: boolean; quoted?: boolean }
+export type LiveEvent = (AutopilotEvent | { kind: "step"; at: number; dir: 1 | -1 } | { kind: "slide_step"; at: number; dir: 1 | -1 } | { kind: "version"; at: number; want: string }) & { suggest?: boolean; quoted?: boolean }
 
 export interface AutopilotLogEntry {
     id: number
@@ -50,11 +53,13 @@ export const heldVerseReturn = writable<{ label: string } | null>(null)
 const brain = createAutopilot({ detect: () => null })
 const liveDetect = toDetectFn(detectReferences, undefined, () => detectionLanguage(get(listenStore).config.language))
 const voice = createVoice({ detect: liveDetect })
+ai.subscribe((a) => voice.setCustomPhrases(a?.stt?.customVoicePhrases))
 let held: ReturnType<typeof setTimeout> | null = null
 let heldMs = 0
 let quotesFor = ""
 let allVerses: QuoteVerse[] = []
 const verseReturn = createVerseReturn<NonNullable<OutSlide>>()
+const verseAutoClear = createVerseAutoClear()
 let nextId = 1
 let songsLoadedFor: string | null = null
 let songsRun = 0
@@ -67,6 +72,7 @@ function addLog(entry: Omit<AutopilotLogEntry, "id" | "at">) {
 
 export function labelOf(e: LiveEvent): string {
     if (e.kind === "step") return e.dir > 0 ? "Next verse" : "Previous verse"
+    if (e.kind === "slide_step") return e.dir > 0 ? "Next slide" : "Previous slide"
     if (e.kind === "version") return `Version: ${e.want.toUpperCase()}`
     if (e.kind === "verse") return e.reference
     if (e.kind === "song") return `${e.name}, slide ${e.slide + 1}`
@@ -75,6 +81,7 @@ export function labelOf(e: LiveEvent): string {
 
 function cancelHeldReturn() {
     verseReturn.cancel()
+    verseAutoClear.cancel()
     heldVerseReturn.set(null)
 }
 
@@ -105,6 +112,7 @@ async function refreshQuotes() {
     quotesFor = verses.ids
     allVerses = verses.list
     voice.setQuotes(createQuoteIndex(verses.list))
+    voice.setSemantic(createSemanticIndex(verses.list))
 }
 
 export function killAutopilot() {
@@ -144,9 +152,10 @@ export async function refreshAutopilotSongs() {
     const run = ++songsRun
     const planned = entries.filter(([id]) => inProject.has(id))
     await loadShows(planned.map(([id]) => id))
-    const lineup = planned.filter(([id]) => isSong(id))
+    const followDecks = Boolean(get(ai)?.stt?.followDecks)
+    const lineup = selectLineupEntries(planned, isSong, followDecks)
     if (lineup.length) entries = lineup
-    const key = entries.map(([id]) => id).join()
+    const key = `${followDecks ? "decks:" : ""}${entries.map(([id]) => id).join()}`
     if (run !== songsRun || key === songsLoadedFor) return
     await loadShows(entries.map(([id]) => id))
     if (run !== songsRun) return // the lineup changed while loading
@@ -185,6 +194,13 @@ async function perform(e: LiveEvent) {
         lastActionSig = sig(currentOutSlide())
         return addLog(entry)
     }
+    if (e.kind === "slide_step") {
+        const onScreen = currentOutSlide()
+        if (!onScreen?.id || onScreen.id === "temp" || onScreen.index === undefined) return addLog({ kind: e.kind, label: labelOf(e), status: "skipped", reason: "no slide on screen" })
+        const nextIdx = Math.max(0, onScreen.index + e.dir)
+        await selectSlideByIndex({ showId: onScreen.id, layoutId: onScreen.layout, index: nextIdx })
+        return finish({ kind: e.kind, label: labelOf(e), status: "done", undo: () => restoreOrClear(prev) })
+    }
     if (e.kind === "step" || e.kind === "version") {
         // both work on the verse that is on the screen now, however it got there
         const onScreen = currentOutSlide()
@@ -201,6 +217,16 @@ async function perform(e: LiveEvent) {
         progressiveBibleHint.set(null)
         await bibleFastEnter(e.reference, true, true)
         armReturn(prev, !!e.quoted)
+        const autoClearSec = Number(get(ai)?.stt?.verseAutoClearSec || 0)
+        const shownSig = sig(currentOutSlide())
+        if (autoClearSec > 0 && !verseReturn.current()) {
+            verseAutoClear.arm(autoClearSec, () => {
+                if (!screensBlocked() && sig(currentOutSlide()) === shownSig) {
+                    clearAll(true)
+                    addLog({ kind: "clear", label: `Auto-cleared after ${autoClearSec}s`, status: "done" })
+                }
+            })
+        }
         return finish({ kind: "verse", label: labelOf(e), status: "done", undo: () => restoreOrClear(prev) })
     }
     if (e.kind === "song") {
@@ -290,7 +316,10 @@ async function handle(e: LiveEvent, dryRun = false) {
     if (blocked) return addLog({ kind: e.kind, label, status: "skipped", reason: blocked })
     if (isAutopilotPaused()) return addLog({ kind: e.kind, label, status: "skipped", reason: "paused after a manual action" })
     // praise and worship: a verse never replaces the lyrics, and silence never blanks them
-    if (mode === "suggest" || e.suggest || (e.kind === "verse" && (songOnScreen() || brain.following(e.at)))) {
+    // when followDecks is ON and a sermon deck (non-song) is on screen, spoken Bible verses still take priority
+    const activeId = currentOutSlide()?.id || ""
+    const deckOnScreen = Boolean(get(ai)?.stt?.followDecks) && !!activeId && activeId !== "temp" && !isSong(activeId)
+    if (mode === "suggest" || e.suggest || (e.kind === "verse" && (songOnScreen() || (brain.following(e.at) && !deckOnScreen)))) {
         const id = nextId++
         autopilotSuggestion.set({ id, event: e, label })
         addLog({ kind: e.kind, label, status: "suggested" })
@@ -307,6 +336,7 @@ async function handle(e: LiveEvent, dryRun = false) {
 
 function toEvent(h: VoiceHit, at: number): LiveEvent {
     if (h.kind === "step") return { kind: "step", at, dir: h.dir, suggest: h.suggest }
+    if (h.kind === "slide_step") return { kind: "slide_step", at, dir: h.dir, suggest: h.suggest }
     if (h.kind === "version") return { kind: "version", at, want: h.want, suggest: h.suggest }
     return { kind: "verse", at, reference: h.reference, key: h.key, confidence: h.confidence, suggest: h.suggest, quoted: h.quoted }
 }
@@ -336,7 +366,21 @@ export function autopilotIngest(text: string, tSec = Date.now() / 1000, meta: { 
     if (hint) progressiveBibleHint.set(hint)
     verseReturn.hear(text, meta.glue)
     for (const e of brain.ingest(text, tSec)) void enqueue(() => handle(e))
-    dispatch(voice.hear(text, { at: Date.now(), ...meta }), tSec)
+    const voiceHits = voice.hear(text, { at: Date.now(), ...meta })
+    dispatch(voiceHits, tSec)
+
+    // P1 #4: Follow the reading — when opt-in enabled and a Bible verse is live, advance to verse+1 if preacher reads into it
+    if (!voiceHits.length && get(ai)?.stt?.followReading) {
+        const onScreen = currentOutSlide()
+        const ref = onScreen?.id === "temp" ? onScreen.scripture?.reference : null
+        const curV = ref?.verses?.[0]?.length ? Number(ref.verses[0][ref.verses[0].length - 1]) : 0
+        if (ref?.book && ref?.chapters?.[0] && curV > 0) {
+            const nextVText = allVerses.find((v) => v.book === Number(ref.book) && v.chapter === Number(ref.chapters[0]) && v.verse === curV + 1)?.text
+            if (nextVText && matchesNextVerseReading(text, nextVText)) {
+                void enqueue(() => handle({ kind: "step", at: tSec, dir: 1, suggest: false }))
+            }
+        }
+    }
 }
 
 // partial words: progressive book->chapter->verse preview (0 ms) + "next verse" commands

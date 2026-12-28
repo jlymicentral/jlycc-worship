@@ -2,6 +2,7 @@
 // Rule: unsure means `suggest`, never a wrong verse on the screen.
 import type { DetectFn } from "./autopilotCore"
 import { BOOKS, formatReference } from "./listenDetector"
+import type { SemanticIndex } from "./semanticMatch"
 
 export interface QuoteVerse {
     book: number // 1-66
@@ -10,7 +11,18 @@ export interface QuoteVerse {
     text: string
 }
 
-export type VoiceHit = { kind: "verse"; reference: string; key: string; confidence: number; suggest: boolean; hold: number /* ms to wait for the rest of the number, 0 = show now */; quoted?: boolean } | { kind: "step"; dir: 1 | -1; suggest: boolean } | { kind: "version"; want: string; suggest: boolean }
+export interface CustomVoicePhrases {
+    nextVerse?: string
+    prevVerse?: string
+    nextSlide?: string
+    prevSlide?: string
+}
+
+export type VoiceHit =
+    | { kind: "verse"; reference: string; key: string; confidence: number; suggest: boolean; hold: number /* ms to wait for the rest of the number, 0 = show now */; quoted?: boolean }
+    | { kind: "step"; dir: 1 | -1; suggest: boolean }
+    | { kind: "slide_step"; dir: 1 | -1; suggest: boolean }
+    | { kind: "version"; want: string; suggest: boolean }
 
 const DEDUPE_MS = 60_000
 const NEW_LINE_MS = 3000 // this long with no words: what came before is another sentence
@@ -104,13 +116,29 @@ const DIGIT: Record<string, string> = { one: "1 ", two: "2 ", three: "3 " }
 const numbered = (text: string, pattern: RegExp) => text.replace(pattern, (_, n: string) => DIGIT[n])
 
 const STEP = /(next|susunod|sunod|previous|naunang|nakaraang|nakaraan)( na)? (ver|verse|talata|bersikulo)$/
+const SLIDE_STEP = /(next|susunod|sunod|previous|naunang|nakaraang|nakaraan)( na)? slides?$/
+const VERSE_IN_CHAPTER = /(?:^| )(?:(?:go to|turn to|jump to|balik(?: muna)? sa|read|sa|to) )?(?:verse|talata|bersikulo) (\d{1,3})$/
+const ACTIVE_CHAPTER_TTL_MS = 5 * 60_000
 const VERSIONS = "kjv|king james|tagalog|filipino|english|ingles|adb|adb1905|ang dating biblia|bsb|berean|rv1909|reina valera|rvr|niv|nlt|esv|nkjv|nasb|amp|msg|message|web|world english|asv|csb|hcsb|mbb|mbbtag|magandang balita|(?:ta|to|da) ?g[ao]l[ao][gk]?"
 const VERSION = new RegExp(`(?:^| )(?:(?:can|could) (?:i|we) (?:get|have|see)|give me|read (?:it|that) in|basahin (?:natin|po natin) sa|sa|in)(?: the| ang)? (${VERSIONS})(?: version| translation| please| po)*$`)
 const FILLER = /^(ok|okay|and|so|alright|now|please|po|ang|yung|then|amen|next|sige)$/
 const NAMED: Record<string, string> = { "king james": "kjv", filipino: "tagalog", adb: "tagalog", adb1905: "tagalog", "ang dating biblia": "tagalog", ingles: "english", berean: "bsb", "reina valera": "rv1909", rvr: "rv1909", "world english": "web", message: "msg", mbb: "mbbtag", "magandang balita": "mbbtag" }
 
-export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typeof createQuoteIndex> | null }) {
+function matchCustomPhrase(text: string, rawList?: string): string | null {
+    if (!rawList) return null
+    for (const part of rawList.split(",")) {
+        const norm = words(part).join(" ")
+        if (!norm) continue
+        if (!norm.includes(" ") && norm.length < 5) continue
+        if (text === norm || text.endsWith(` ${norm}`)) return norm
+    }
+    return null
+}
+
+export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typeof createQuoteIndex> | null; semantic?: SemanticIndex | null; customPhrases?: CustomVoicePhrases | null }) {
     let quotes = options.quotes || null
+    let semantic = options.semantic || null
+    let customPhrases: CustomVoicePhrases | null = options.customPhrases || null
     let line: string[] = [] // words not yet acted on
     let lastAt = -Infinity
     let saidSinceAct = 0
@@ -118,15 +146,49 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
     let heardNumberedJohn = false
     let peekedAt = 0 // when a command was acted on from a partial result; its committed words follow shortly
     let spokenRefAt = -Infinity
+    let activeChapter: { book: string; bookIndex: number; chapter: number; at: number } | null = null
     const shown = new Map<string, number>()
     const offered = new Set<string>() // quotes already put on the chip
 
-    function command(all: string[], alone: number): VoiceHit | null {
+    function recordActiveChapter(ref: string, key: string, at: number) {
+        const parts = key.split(":")
+        const bookIndex = Number(parts[0])
+        const chapter = Number(parts[1])
+        if (!Number.isFinite(bookIndex) || !Number.isFinite(chapter) || !BOOKS[bookIndex]) return
+        activeChapter = { book: BOOKS[bookIndex].name, bookIndex, chapter, at }
+    }
+
+    function command(all: string[], alone: number, at: number): VoiceHit | null {
         const text = all.join(" ")
         const step = STEP.exec(text)
         // "on its own": nothing but filler between the last pause and the command
         const onOwn = (matched: string) => all.slice(all.length - alone, all.length - words(matched).length).every((w) => FILLER.test(w))
         if (step) return { kind: "step", dir: /^(next|susunod|sunod)/.test(step[0]) ? 1 : -1, suggest: !onOwn(step[0]) }
+        const cNextV = matchCustomPhrase(text, customPhrases?.nextVerse)
+        if (cNextV) return { kind: "step", dir: 1, suggest: !onOwn(cNextV) }
+        const cPrevV = matchCustomPhrase(text, customPhrases?.prevVerse)
+        if (cPrevV) return { kind: "step", dir: -1, suggest: !onOwn(cPrevV) }
+        const slideStep = SLIDE_STEP.exec(text)
+        if (slideStep) return { kind: "slide_step", dir: /^(next|susunod|sunod)/.test(slideStep[0]) ? 1 : -1, suggest: !onOwn(slideStep[0]) }
+        const cNextS = matchCustomPhrase(text, customPhrases?.nextSlide)
+        if (cNextS) return { kind: "slide_step", dir: 1, suggest: !onOwn(cNextS) }
+        const cPrevS = matchCustomPhrase(text, customPhrases?.prevSlide)
+        if (cPrevS) return { kind: "slide_step", dir: -1, suggest: !onOwn(cPrevS) }
+        if (activeChapter && at - activeChapter.at <= ACTIVE_CHAPTER_TTL_MS) {
+            const rel = VERSE_IN_CHAPTER.exec(text)
+            if (rel) {
+                const vNum = Number(rel[1])
+                if (vNum >= 1 && vNum <= 176) {
+                    const phrase = rel[0].trim()
+                    const directed = /^(go to|turn to|jump to|balik|read)/.test(phrase)
+                    const key = `${activeChapter.bookIndex}:${activeChapter.chapter}:${vNum}:${vNum}`
+                    const refStr = formatReference({ book: activeChapter.book, chapter: activeChapter.chapter, startVerse: vNum, endVerse: vNum })
+                    const suggest = !directed && !onOwn(phrase)
+                    if (!suggest && !fire(key, at)) return null
+                    return { kind: "verse", reference: refStr, key, confidence: 0.85, suggest, hold: 0 }
+                }
+            }
+        }
         const version = VERSION.exec(text)
         if (!version) return null
         const phrase = version[0].trim()
@@ -171,6 +233,7 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
         if (!hold) {
             line = closed ? [last] : [] // the word that closed it may be the next book
             spokenRefAt = at
+            recordActiveChapter(hit.reference, hit.key, at)
             // an offer does not count as shown: said properly, the same verse still goes out
             if (suggest ? at - (shown.get(hit.key) ?? -Infinity) < DEDUPE_MS : !fire(hit.key, at)) return null
         }
@@ -192,7 +255,18 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
             offered.add(key)
         }
         const reference = formatReference({ book: BOOKS[bookIndex].name, chapter: verse.chapter, startVerse: verse.verse, endVerse: verse.verse })
+        if (sure) recordActiveChapter(reference, key, at)
         return { kind: "verse", reference, key, confidence: sure ? 0.9 : 0.6, suggest: !sure, hold: 0, quoted: true }
+    }
+
+    function paraphrase(at: number): VoiceHit | null {
+        if (!semantic || at - spokenRefAt <= 10_000) return null
+        const found = semantic.matchParaphrase(line.slice(-24))
+        if (!found) return null
+        if (shown.has(found.key) || offered.has(found.key)) return null
+        offered.add(found.key)
+        // Strict safety: semantic/paraphrase matches are ALWAYS suggest-only, never auto-shown.
+        return { kind: "verse", reference: found.reference, key: found.key, confidence: found.confidence, suggest: true, hold: 0, quoted: true }
     }
 
     function gap(at: number) {
@@ -203,6 +277,12 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
     return {
         setQuotes(next: ReturnType<typeof createQuoteIndex> | null) {
             quotes = next
+        },
+        setSemantic(next: SemanticIndex | null) {
+            semantic = next
+        },
+        setCustomPhrases(next?: CustomVoicePhrases | null) {
+            customPhrases = next || null
         },
         // a held verse that did go out, or one that was blocked and may be said again
         commit(key: string, at: number) {
@@ -219,15 +299,16 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
             heardNumberedJohn = false
             peekedAt = 0
             spokenRefAt = -Infinity
+            activeChapter = null
         },
         // a partial (not yet committed) result: only commands are safe to act on this early
         peek(partial: string, at: number): VoiceHit[] {
             const extra = words(partial)
             const all = [...line, ...extra]
             const quiet = at - lastAt > PAUSE_MS
-            let found = command(all, (quiet ? 0 : sincePause) + extra.length)
+            let found = command(all, (quiet ? 0 : sincePause) + extra.length, at)
             // the engine can split a word across two results: "ver" + "se"
-            if (!found && line.length && extra.length) found = command([...line.slice(0, -1), line[line.length - 1] + extra[0], ...extra.slice(1)], (quiet ? 0 : sincePause) + extra.length - 1)
+            if (!found && line.length && extra.length) found = command([...line.slice(0, -1), line[line.length - 1] + extra[0], ...extra.slice(1)], (quiet ? 0 : sincePause) + extra.length - 1, at)
             if (!found || found.suggest || found.kind !== "step") return []
             peekedAt = at
             line = []
@@ -256,7 +337,7 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
             const spoken = reference(!!meta.settled, meta.at)
             if (spoken) return [spoken]
 
-            const found = command(line, sincePause)
+            const found = command(line, sincePause, meta.at)
             // a command waits for silence, so "next verse says..." mid sentence can be told apart
             if (found && meta.settled) {
                 line = []
@@ -265,7 +346,13 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
 
             const quoted = quote(meta.at)
             if (quoted?.kind === "verse" && !quoted.suggest) line = []
-            return quoted ? [quoted] : []
+            if (quoted) return [quoted]
+
+            if (meta.settled) {
+                const semi = paraphrase(meta.at)
+                if (semi) return [semi]
+            }
+            return []
         }
     }
 }

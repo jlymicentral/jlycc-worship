@@ -5,6 +5,7 @@
     import ContextMenu from "./components/context/ContextMenu.svelte"
     import Pdf from "./components/export/Pdf.svelte"
     import Guide from "./components/guide/Guide.svelte"
+    import FirstRunGuide from "./components/main/FirstRunGuide.svelte"
     import { getContrast } from "./components/helpers/color"
     import { getBlending } from "./components/helpers/output"
     import { checkTimers, startEventTimer, startTimer } from "./components/helpers/timerTick"
@@ -116,6 +117,7 @@
             <StatusIndicator />
             <Recorder />
             <Guide />
+            <FirstRunGuide />
             <ProgressPanel />
 
             <MainLayout />

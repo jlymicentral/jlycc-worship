@@ -17,8 +17,8 @@ test("menus do not repeat a toolbar button", () => {
 
 test("Windows shows Help and the extra commands in the menu bar only", () => {
     const top = C("main/Top.svelte")
-    assert.ok(top.includes("<HelpGuide showButton={!isWindows} />"))
-    assert.match(top, /\{#if !isWindows\}\s*<button class="tb-btn menus context #more_app"/)
+    assert.ok(top.includes("<HelpGuide showButton={false} />"))
+    assert.ok(top.includes("context #more_app") && top.includes("Help &amp; How-To Guide"))
     assert.ok(layout("help").includes("how_to"))
     assert.ok(layout("file").includes("import_clipboard") && layout("edit").includes("find_replace") && layout("view").includes("toggle_panels"))
 })

@@ -55,16 +55,25 @@
     unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* 0.8 design tokens (colors the theme does not set) */
+/* Obsidian Graphite + Sanctuary Teal design tokens (approved J-mw-138 redesign) */
 :root {
-    --line: rgb(255 255 255 / 0.115);
-    --line-strong: rgb(255 255 255 / 0.2);
-    --text-muted: #a5b0c2;
-    --live: #22c55e;
-    --live-soft: rgb(34 197 94 / 0.15);
-    --danger: #e5484d;
-    --danger-soft: rgb(229 72 77 / 0.16);
+    --bg-base: #0b0e14;
+    --bg-panel: #121620;
+    --bg-elevated: #181d2a;
+    --bg-hover: #202738;
+    --line: rgba(255, 255, 255, 0.075);
+    --line-strong: rgba(255, 255, 255, 0.14);
+    --text-muted: #94a3b8;
+    --text-subtle: #64748b;
+    --live: #10b981;
+    --live-soft: rgba(16, 185, 129, 0.16);
+    --preview: #f59e0b;
+    --preview-soft: rgba(245, 158, 11, 0.14);
+    --danger: #f43f5e;
+    --danger-soft: rgba(244, 63, 94, 0.16);
     --radius: 8px;
+    --radius-lg: 12px;
+    --radius-sm: 6px;
 }
 button:not(:disabled):active {
     transform: scale(0.98);

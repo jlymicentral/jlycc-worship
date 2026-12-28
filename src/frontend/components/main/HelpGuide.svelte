@@ -2,6 +2,7 @@
     // Help button and guide. Offline: the text ships with the app (utils/helpContent.ts).
     import { tick } from "svelte"
     import { helpGuideOpen, searchHelp } from "../../utils/helpContent"
+    import { firstRunGuideOpen } from "../../utils/firstRunGuide"
 
     export let showButton = true
 
@@ -51,7 +52,10 @@
         <section bind:this={dialog} role="dialog" aria-modal="true" aria-label="Help">
             <header>
                 <b>How to use My Worship</b>
-                <button type="button" aria-label="Close help" data-title="Close help [Esc]" on:click={close}>×</button>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <button type="button" class="tour-btn" on:click={() => { close(); firstRunGuideOpen.set(true) }}>1-Min Quick Guide</button>
+                    <button type="button" aria-label="Close help" data-title="Close help [Esc]" on:click={close}>×</button>
+                </div>
             </header>
             <input bind:this={input} type="search" placeholder="Search help" aria-label="Search help" bind:value={query} />
             <div class="list">
@@ -122,6 +126,17 @@
         background: var(--primary-lighter);
         color: var(--text);
         font-size: 18px;
+        cursor: pointer;
+    }
+    header button.tour-btn {
+        width: auto;
+        padding: 0 10px;
+        border-radius: 7px;
+        border: 1px solid var(--secondary);
+        background: var(--secondary-opacity);
+        color: var(--text);
+        font-size: 12px;
+        font-weight: 600;
         cursor: pointer;
     }
     input {
