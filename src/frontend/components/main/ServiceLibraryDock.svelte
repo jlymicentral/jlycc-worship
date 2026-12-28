@@ -1,7 +1,9 @@
 <script lang="ts">
     // Approved J-mw-138 Bottom Library Dock: Songs | Scriptures | Media | Presentations | Themes | Overlays + Search.
     // Reuses existing SongList and drawer/Content components (zero duplicated library logic).
-    import { activeDrawerTab, drawerTabsData } from "../../stores"
+    import { onMount } from "svelte"
+    import { activeDrawerTab, drawerTabsData, scriptures } from "../../stores"
+    import { ensureBundledBibles } from "../drawer/bible/scripture"
     import Content from "../drawer/Content.svelte"
     import SongList from "../songs/SongList.svelte"
 
@@ -19,6 +21,18 @@
     let activeTab: DockTab = "scripture"
     let searchValue = ""
     let firstMatch: string | null = null
+
+    onMount(async () => {
+        await ensureBundledBibles()
+        const ids = Object.keys($scriptures).filter((id) => !$scriptures[id]?.api)
+        const current = $drawerTabsData.scripture?.activeSubTab
+        if (ids.length && (!current || !$scriptures[current])) {
+            drawerTabsData.update((a) => {
+                a.scripture = { ...(a.scripture || { enabled: true }), activeSubTab: ids[0] }
+                return a
+            })
+        }
+    })
 
     // Sync if external shortcut/menu switches $activeDrawerTab (e.g. Ctrl+B -> scripture, Timers -> functions)
     $: if ($activeDrawerTab === "scripture") activeTab = "scripture"
