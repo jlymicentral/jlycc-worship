@@ -21,7 +21,7 @@ export type AutopilotMode = "off" | "suggest" | "auto"
 export const MANUAL_PAUSE_MS = 30_000
 
 // voice commands, and `suggest` = not sure enough to put on screen by itself
-export type LiveEvent = (AutopilotEvent | { kind: "step"; at: number; dir: 1 | -1 } | { kind: "version"; at: number; want: string }) & { suggest?: boolean; quoted?: boolean }
+export type LiveEvent = (AutopilotEvent | { kind: "step"; at: number; dir: 1 | -1 } | { kind: "slide_step"; at: number; dir: 1 | -1 } | { kind: "version"; at: number; want: string }) & { suggest?: boolean; quoted?: boolean }
 
 export interface AutopilotLogEntry {
     id: number
@@ -67,6 +67,7 @@ function addLog(entry: Omit<AutopilotLogEntry, "id" | "at">) {
 
 export function labelOf(e: LiveEvent): string {
     if (e.kind === "step") return e.dir > 0 ? "Next verse" : "Previous verse"
+    if (e.kind === "slide_step") return e.dir > 0 ? "Next slide" : "Previous slide"
     if (e.kind === "version") return `Version: ${e.want.toUpperCase()}`
     if (e.kind === "verse") return e.reference
     if (e.kind === "song") return `${e.name}, slide ${e.slide + 1}`
@@ -184,6 +185,13 @@ async function perform(e: LiveEvent) {
     const finish = (entry: Omit<AutopilotLogEntry, "id" | "at">) => {
         lastActionSig = sig(currentOutSlide())
         return addLog(entry)
+    }
+    if (e.kind === "slide_step") {
+        const onScreen = currentOutSlide()
+        if (!onScreen?.id || onScreen.id === "temp" || onScreen.index === undefined) return addLog({ kind: e.kind, label: labelOf(e), status: "skipped", reason: "no slide on screen" })
+        const nextIdx = Math.max(0, onScreen.index + e.dir)
+        await selectSlideByIndex({ showId: onScreen.id, layoutId: onScreen.layout, index: nextIdx })
+        return finish({ kind: e.kind, label: labelOf(e), status: "done", undo: () => restoreOrClear(prev) })
     }
     if (e.kind === "step" || e.kind === "version") {
         // both work on the verse that is on the screen now, however it got there
@@ -307,6 +315,7 @@ async function handle(e: LiveEvent, dryRun = false) {
 
 function toEvent(h: VoiceHit, at: number): LiveEvent {
     if (h.kind === "step") return { kind: "step", at, dir: h.dir, suggest: h.suggest }
+    if (h.kind === "slide_step") return { kind: "slide_step", at, dir: h.dir, suggest: h.suggest }
     if (h.kind === "version") return { kind: "version", at, want: h.want, suggest: h.suggest }
     return { kind: "verse", at, reference: h.reference, key: h.key, confidence: h.confidence, suggest: h.suggest, quoted: h.quoted }
 }
