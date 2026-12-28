@@ -12,6 +12,7 @@
     import { ai, aiSttStatus, mediaDownloads } from "../../../stores"
     import { SpeechToText, audioLevelStore } from "../../stt/stt"
     import { clampGainDb, evaluateMicTest, MIC_TEST_DURATION_MS } from "../../stt/audioControls"
+    import { refreshAutopilotSongs } from "../../../components/drawer/bible/autopilot"
 
     $: options = $ai.stt || {}
     $: geminiLiveEnabled = Boolean(options.geminiLiveEnabled)
@@ -28,6 +29,13 @@
     $: noiseSuppression = Boolean($ai?.stt?.noiseSuppression)
     $: inputGainDb = clampGainDb(Number($ai?.stt?.inputGainDb ?? 0))
     $: customPhrases = $ai?.stt?.customVoicePhrases || {}
+    $: followDecks = Boolean($ai?.stt?.followDecks)
+    $: followReading = Boolean($ai?.stt?.followReading)
+
+    function toggleFollowDecks(checked: boolean) {
+        updateValue("followDecks", checked)
+        void refreshAutopilotSongs()
+    }
 
     function updateCustomPhrase(field: "nextVerse" | "prevVerse" | "nextSlide" | "prevSlide", value: string) {
         updateValue("customVoicePhrases", { ...customPhrases, [field]: value })
@@ -181,6 +189,18 @@
 </div>
 
 <div class="gemini-live-box" data-testid="custom-voice-phrases">
+    <MaterialToggleSwitch
+        label="Follow sermon slide decks (not just songs)"
+        checked={followDecks}
+        defaultValue={false}
+        on:change={(e) => toggleFollowDecks(Boolean(e.detail))}
+    />
+    <MaterialToggleSwitch
+        label="Follow the reading (auto-advance to next verse)"
+        checked={followReading}
+        defaultValue={false}
+        on:change={(e) => updateValue("followReading", Boolean(e.detail))}
+    />
     <p class="gemini-hint"><strong>Custom voice phrases</strong> (comma-separated, e.g. "move on, tuloy"):</p>
     <div class="key-row">
         <input type="text" placeholder="Next verse phrases" value={customPhrases.nextVerse || ""} on:input={(e) => updateCustomPhrase("nextVerse", (e.target as HTMLInputElement).value)} />

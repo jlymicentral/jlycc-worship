@@ -13,6 +13,7 @@ import { detectionLanguage, detectProgressiveHint, detectReferences, type Progre
 import { listenStore } from "./listenStore"
 import { createVerseReturn } from "./verseReturn"
 import { createVerseAutoClear, matchesNextVerseReading } from "./readingFollow"
+import { selectLineupEntries } from "./deckFollow"
 import { createSemanticIndex } from "./semanticMatch"
 import { createQuoteIndex, createVoice, type QuoteVerse, type VoiceHit } from "./voice"
 
@@ -151,9 +152,10 @@ export async function refreshAutopilotSongs() {
     const run = ++songsRun
     const planned = entries.filter(([id]) => inProject.has(id))
     await loadShows(planned.map(([id]) => id))
-    const lineup = planned.filter(([id]) => isSong(id))
+    const followDecks = Boolean(get(ai)?.stt?.followDecks)
+    const lineup = selectLineupEntries(planned, isSong, followDecks)
     if (lineup.length) entries = lineup
-    const key = entries.map(([id]) => id).join()
+    const key = `${followDecks ? "decks:" : ""}${entries.map(([id]) => id).join()}`
     if (run !== songsRun || key === songsLoadedFor) return
     await loadShows(entries.map(([id]) => id))
     if (run !== songsRun) return // the lineup changed while loading
@@ -314,7 +316,10 @@ async function handle(e: LiveEvent, dryRun = false) {
     if (blocked) return addLog({ kind: e.kind, label, status: "skipped", reason: blocked })
     if (isAutopilotPaused()) return addLog({ kind: e.kind, label, status: "skipped", reason: "paused after a manual action" })
     // praise and worship: a verse never replaces the lyrics, and silence never blanks them
-    if (mode === "suggest" || e.suggest || (e.kind === "verse" && (songOnScreen() || brain.following(e.at)))) {
+    // when followDecks is ON and a sermon deck (non-song) is on screen, spoken Bible verses still take priority
+    const activeId = currentOutSlide()?.id || ""
+    const deckOnScreen = Boolean(get(ai)?.stt?.followDecks) && !!activeId && activeId !== "temp" && !isSong(activeId)
+    if (mode === "suggest" || e.suggest || (e.kind === "verse" && (songOnScreen() || (brain.following(e.at) && !deckOnScreen)))) {
         const id = nextId++
         autopilotSuggestion.set({ id, event: e, label })
         addLog({ kind: e.kind, label, status: "suggested" })
