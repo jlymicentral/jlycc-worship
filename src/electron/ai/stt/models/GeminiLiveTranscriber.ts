@@ -6,7 +6,7 @@
 import type { TranscriberSegment, TranscriptionDriver } from "../sttHelper"
 
 export const GEMINI_LIVE_MODEL = "models/gemini-transcribe-live-1"
-const DEFAULT_INTERIM_STABLE_MS = 1200
+const DEFAULT_INTERIM_STABLE_MS = 900
 const SETUP_TIMEOUT_MS = 15000
 const ROLLING_RECONNECT_MS = 8 * 60_000 // rotate cleanly before 10-min WebSocket limit (2 h service)
 const MAX_RECONNECTS = 2
@@ -26,9 +26,38 @@ export interface GeminiLiveOptions {
     webSocketFactory?: (url: string) => LiveSocketLike
 }
 
+const CONT_WORDS = new Set([
+    "to",
+    "and",
+    "through",
+    "thru",
+    "or",
+    "hanggang",
+    "at",
+    "sa",
+    "verse",
+    "verses",
+    "v",
+    "vs",
+    "vv",
+    "chapter",
+    "ch",
+    "kabanata",
+    "bersikulo",
+    "talata",
+    "uh",
+    "um",
+    "ah",
+    "eh"
+])
+const NUM_WORD = /^(\d+[:\-–]?\d*|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|first|second|third|isa|dalawa|tatlo|apat|lima|anim|pito|walo|siyam|sampu)$/i
+const REF_CONT_START = /^(\d|chapter\b|ch\.?\b|verse\b|verses\b|v\.?\b|vs\.?\b|kabanata\b|bersikulo\b|talata\b|to\b|and\b|hanggang\b)/i
+const NUMBERED_BOOK_PREFIX = /^(1|2|3|1st|2nd|3rd|first|second|third|i|ii|iii)$/i
+const COMPLETE_REF_BEFORE_TAIL = /(?:\b\d{1,3}\s*:\s*\d{1,3}|\b(?:chapter|ch\.?|kabanata)\s+\d{1,3}\s+(?:(?:uh|um|ah|verse|verses|v\.?|vs\.?|bersikulo|talata)\s+){0,2}\d{1,3}|\b\d{1,3}\s+(?:verse|verses|v\.?|vs\.?|bersikulo|talata)\s+\d{1,3}|\b[a-z]{3,}\s+\d{1,3}\s+(?:(?:uh|um|ah)\s+)?\d{1,3})(?:\s*(?:[-–]|to|and|through|thru|hanggang)\s*\d{1,3})?[.,;!?]*$/i
+
 // Combines cumulative interimInputTranscription with finalized inputTranscription:
-// waits `stableMs` after an interim stops changing before committing the unseen delta,
-// preventing mid-digit false fires ("Luke 6" before "Luke 6:38") while keeping latency <= 3 s.
+// commits immediately once a complete reference is followed by a non-digit, non-connector word,
+// otherwise waits `stableMs` after an interim stops changing so partial digits never false-fire.
 export class InterimStabilizer {
     private emittedWords: string[] = []
     private pendingText = ""
@@ -40,18 +69,34 @@ export class InterimStabilizer {
         private emitInterim?: (text: string) => void
     ) {}
 
+    private static normWord(w: string): string {
+        return w.toLowerCase().replace(/[^\p{L}\p{N}:'-]/gu, "")
+    }
+
+    private static canFastCommit(fullText: string): boolean {
+        const words = fullText.trim().split(/\s+/).filter(Boolean)
+        if (words.length < 3) return false
+        const last = InterimStabilizer.normWord(words[words.length - 1])
+        if (!last || NUM_WORD.test(last) || CONT_WORDS.has(last)) return false
+        const prefix = words.slice(0, -1).join(" ")
+        return COMPLETE_REF_BEFORE_TAIL.test(prefix)
+    }
+
     private unseenDelta(fullText: string): string {
         const cur = fullText.trim().split(/\s+/).filter(Boolean)
         if (!cur.length) return ""
         let common = 0
-        const norm = (w: string) => w.toLowerCase().replace(/[^\p{L}\p{N}:'-]/gu, "")
-        while (common < this.emittedWords.length && common < cur.length && norm(this.emittedWords[common]) === norm(cur[common])) {
+        while (common < this.emittedWords.length && common < cur.length && InterimStabilizer.normWord(this.emittedWords[common]) === InterimStabilizer.normWord(cur[common])) {
             common++
         }
         const delta = cur.slice(common)
         if (!delta.length) return ""
+        // Keep lookback if the new tail starts with digits/chapter/verse, or if the prior word was a numbered-book prefix ("1" before "John 3:16").
+        const prevWord = common > 0 ? InterimStabilizer.normWord(this.emittedWords[common - 1]) : ""
+        const needLookback = common > 0 && (REF_CONT_START.test(delta[0]) || NUMBERED_BOOK_PREFIX.test(prevWord))
+        const startIdx = needLookback ? Math.max(0, common - 6) : common
         this.emittedWords = cur
-        return delta.join(" ")
+        return cur.slice(startIdx).join(" ")
     }
 
     onInterim(text: string) {
@@ -61,9 +106,10 @@ export class InterimStabilizer {
         if (clean === this.pendingText) return
         this.pendingText = clean
         this.clearTimer()
-        if (this.stableMs <= 0) {
+        if (this.stableMs <= 0 || InterimStabilizer.canFastCommit(clean)) {
             const delta = this.unseenDelta(clean)
             if (delta) this.emitSegment(delta, false)
+            this.pendingText = ""
             return
         }
         this.timer = setTimeout(() => {

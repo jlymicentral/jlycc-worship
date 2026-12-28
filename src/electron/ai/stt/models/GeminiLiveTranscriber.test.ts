@@ -53,6 +53,45 @@ describe("GeminiLiveTranscriber & listenDetector 512 fixes", () => {
         }
     })
 
+    it("InterimStabilizer fast-commits immediately when a complete ref is followed by a non-digit word and preserves book context across pauses", () => {
+        vi.useFakeTimers()
+        try {
+            const emitted: string[] = []
+            const stab = new InterimStabilizer(900, (text) => emitted.push(text))
+
+            // Partial ref or range connector must NOT fast-commit
+            stab.onInterim("Okay Luke 6")
+            expect(emitted).toEqual([])
+            stab.onInterim("Okay Luke 6:38 to")
+            expect(emitted).toEqual([])
+
+            // Non-digit, non-connector word after complete ref -> immediate 0 ms commit
+            stab.onInterim("Okay Luke 6:38 Okay")
+            expect(emitted).toEqual(["Okay Luke 6:38 Okay"])
+
+            // Mid-reference pause: book emitted first, then verse arrives -> lookback keeps book name
+            stab.onFinal("Okay Luke 6:38 Okay")
+            emitted.length = 0
+            stab.onInterim("Basahin po natin Mark 11")
+            vi.advanceTimersByTime(900)
+            expect(emitted).toEqual(["Basahin po natin Mark 11"])
+
+            stab.onInterim("Basahin po natin Mark 11:23 Yes")
+            expect(emitted).toHaveLength(2)
+            expect(detectReferences(emitted[1]).top?.reference).toBe("Mark 11:23")
+
+            // Pause right after "1" before "John chapter 3 verse 16 to 17" must NOT drop "1" -> John 3:16
+            stab.onFinal("Basahin po natin Mark 11:23 Yes")
+            emitted.length = 0
+            stab.onInterim("Let's read 1")
+            vi.advanceTimersByTime(900)
+            stab.onInterim("Let's read 1 John chapter 3 verse 16 to 17 amen")
+            expect(detectReferences(emitted[emitted.length - 1]).top?.reference).toBe("1 John 3:16-17")
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
     it("GeminiLiveTranscriber uses gemini-transcribe-live-1, handles goAway + sessionResumption, and redacts API key on error", async () => {
         expect(GEMINI_LIVE_MODEL).toBe("models/gemini-transcribe-live-1")
         const sockets: FakeLiveSocket[] = []
