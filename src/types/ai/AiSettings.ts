@@ -16,6 +16,12 @@ interface SttSettings {
 
     engine?: string
     geminiLiveEnabled?: boolean // opt-in online Gemini Live STT for preaching (default OFF)
+    followReading?: boolean // opt-in follow-the-reading auto-advance to verse+1 (default OFF)
+    verseAutoClearSec?: number // auto-clear verse after N seconds (0 = off)
+    noiseSuppression?: boolean // opt-in mic noise suppression (default OFF)
+    inputGainDb?: number // mic input gain in dB (-12..+18, default 0)
+    customVoicePhrases?: { nextVerse?: string; prevVerse?: string; nextSlide?: string; prevSlide?: string }
+    followDecks?: boolean // follow sermon slide decks from speech (default OFF)
     // per-engine options
     engineOptions?: {
         [key: string]: SttEngineOptions

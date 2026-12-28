@@ -12,6 +12,7 @@ import { bibleFastAllVerses, bibleFastEnter, bibleFastStep, bibleFastSync, bible
 import { detectionLanguage, detectProgressiveHint, detectReferences, type ProgressiveBibleHint } from "./listenDetector"
 import { listenStore } from "./listenStore"
 import { createVerseReturn } from "./verseReturn"
+import { createVerseAutoClear, matchesNextVerseReading } from "./readingFollow"
 import { createQuoteIndex, createVoice, type QuoteVerse, type VoiceHit } from "./voice"
 
 // Autopilot runtime: listens to transcript lines, decides with the pure brain, and either suggests or acts.
@@ -55,6 +56,7 @@ let heldMs = 0
 let quotesFor = ""
 let allVerses: QuoteVerse[] = []
 const verseReturn = createVerseReturn<NonNullable<OutSlide>>()
+const verseAutoClear = createVerseAutoClear()
 let nextId = 1
 let songsLoadedFor: string | null = null
 let songsRun = 0
@@ -76,6 +78,7 @@ export function labelOf(e: LiveEvent): string {
 
 function cancelHeldReturn() {
     verseReturn.cancel()
+    verseAutoClear.cancel()
     heldVerseReturn.set(null)
 }
 
@@ -209,6 +212,16 @@ async function perform(e: LiveEvent) {
         progressiveBibleHint.set(null)
         await bibleFastEnter(e.reference, true, true)
         armReturn(prev, !!e.quoted)
+        const autoClearSec = Number(get(ai)?.stt?.verseAutoClearSec || 0)
+        const shownSig = sig(currentOutSlide())
+        if (autoClearSec > 0 && !verseReturn.current()) {
+            verseAutoClear.arm(autoClearSec, () => {
+                if (!screensBlocked() && sig(currentOutSlide()) === shownSig) {
+                    clearAll(true)
+                    addLog({ kind: "clear", label: `Auto-cleared after ${autoClearSec}s`, status: "done" })
+                }
+            })
+        }
         return finish({ kind: "verse", label: labelOf(e), status: "done", undo: () => restoreOrClear(prev) })
     }
     if (e.kind === "song") {
@@ -345,7 +358,21 @@ export function autopilotIngest(text: string, tSec = Date.now() / 1000, meta: { 
     if (hint) progressiveBibleHint.set(hint)
     verseReturn.hear(text, meta.glue)
     for (const e of brain.ingest(text, tSec)) void enqueue(() => handle(e))
-    dispatch(voice.hear(text, { at: Date.now(), ...meta }), tSec)
+    const voiceHits = voice.hear(text, { at: Date.now(), ...meta })
+    dispatch(voiceHits, tSec)
+
+    // P1 #4: Follow the reading — when opt-in enabled and a Bible verse is live, advance to verse+1 if preacher reads into it
+    if (!voiceHits.length && get(ai)?.stt?.followReading) {
+        const onScreen = currentOutSlide()
+        const ref = onScreen?.id === "temp" ? onScreen.scripture?.reference : null
+        const curV = ref?.verses?.[0]?.length ? Number(ref.verses[0][ref.verses[0].length - 1]) : 0
+        if (ref?.book && ref?.chapters?.[0] && curV > 0) {
+            const nextVText = allVerses.find((v) => v.book === Number(ref.book) && v.chapter === Number(ref.chapters[0]) && v.verse === curV + 1)?.text
+            if (nextVText && matchesNextVerseReading(text, nextVText)) {
+                void enqueue(() => handle({ kind: "step", at: tSec, dir: 1, suggest: false }))
+            }
+        }
+    }
 }
 
 // partial words: progressive book->chapter->verse preview (0 ms) + "next verse" commands
