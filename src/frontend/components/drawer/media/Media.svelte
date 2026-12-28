@@ -6,7 +6,7 @@
     import type { ClickEvent, FileFolder } from "../../../../types/Main"
     import { requestMain } from "../../../IPC/main"
     import { addProjectItem } from "../../../converters/project"
-    import { activeDrawerTab, activeEdit, activeFocus, activeMediaTagFilter, activePopup, activeShow, audioFolders, cloudSyncData, drawerTabsData, focusMode, isOptimizedMode, labelsDisabled, media, mediaFolders, mediaOptions, mediaShownCount, openedMediaFolders, outLocked, outputs, popupData, providerConnections, selectAllMedia, selected, sorted, special, styles } from "../../../stores"
+    import { activeDrawerTab, activeEdit, activeFocus, activeMediaTagFilter, activePopup, activeShow, audioFolders, cloudSyncData, drawerTabsData, focusMode, isOptimizedMode, labelsDisabled, media, mediaFolders, mediaOptions, mediaShownCount, openedMediaFolders, outLocked, outputDisplay, outputs, popupData, providerConnections, selectAllMedia, selected, sorted, special, styles } from "../../../stores"
     import Icon from "../../helpers/Icon.svelte"
     import T from "../../helpers/T.svelte"
     import { clone, keysToID, sortFilenames } from "../../helpers/array"
@@ -35,6 +35,7 @@
     import Folder from "./Folder.svelte"
     import Media from "./MediaCard.svelte"
     import MediaGrid from "./MediaGrid.svelte"
+    import { getFocusRefreshDepth, haveMediaFilesChanged, isOutputLive } from "./mediaFocusRefresh"
 
     export let active: string | null
     export let searchValue = ""
@@ -135,8 +136,16 @@
     let prevTab = ""
     onMount(() => {
         const onFocus = () => {
-            if (active === "all") requestFiles(Object.values($mediaFolders).map((a) => a.path!))
-            else if (path?.length) requestFiles(path, 0, true)
+            if (isOutputLive($outputDisplay, $outputs)) return
+            if (active === "all") {
+                const folderPaths = Object.values($mediaFolders)
+                    .map((a) => a.path!)
+                    .filter(Boolean)
+                if (folderPaths.length) requestFiles(folderPaths, 0, false, true)
+            } else if (path?.length) {
+                const depth = getFocusRefreshDepth(searchValue)
+                requestFiles(path, depth, depth === 0, true)
+            }
         }
         window.addEventListener("focus", onFocus)
         return () => window.removeEventListener("focus", onFocus)
@@ -200,7 +209,8 @@
 
     let requesting = 0
     let currentDepth = 0
-    async function requestFiles(path: string | string[], depth: number = 0, captureFolderContent: boolean = false) {
+    let gridRenderKey = 0
+    async function requestFiles(path: string | string[], depth: number = 0, captureFolderContent: boolean = false, isFocusRefresh: boolean = false) {
         if (!path) return
 
         currentDepth = depth
@@ -215,6 +225,26 @@
         const data = await requestMain(Main.READ_FOLDER, { path, depth, captureFolderContent })
         if (!data || requesting !== currentRequest) return
 
+        const nextRelevantFiles = Object.values(data).filter((a) => {
+            // remove folders with no content
+            if (a.isFolder) return !a.noMedia && a.files.length > 0
+            // only image/video files
+            return isMediaExtension(getExtension(a.name))
+        })
+
+        if ($cloudSyncData.enabled && $special.cloudSyncMediaFolder) {
+            const mediaFolderPath = await requestMain(Main.GET_MEDIA_FOLDER_PATH)
+            if (path === mediaFolderPath) {
+                nextRelevantFiles.map((a) => {
+                    // remove folderId suffix
+                    if (a.name.includes("_")) a.name = a.name.slice(0, a.name.lastIndexOf("_"))
+                    return a
+                })
+            }
+        }
+
+        if (isFocusRefresh && !haveMediaFilesChanged(allRelevantFiles, nextRelevantFiles)) return
+
         // check if there's any audio files that the user might want to find
         if (!Array.isArray(path)) {
             const count = countFolderMediaItems(path, Object.values(data))
@@ -227,33 +257,17 @@
             }
         }
 
-        allRelevantFiles = Object.values(data).filter((a) => {
-            // remove folders with no content
-            if (a.isFolder) return !a.noMedia && a.files.length > 0
-            // only image/video files
-            return isMediaExtension(getExtension(a.name))
-        })
+        allRelevantFiles = nextRelevantFiles
 
-        if ($cloudSyncData.enabled && $special.cloudSyncMediaFolder) {
-            const mediaFolderPath = await requestMain(Main.GET_MEDIA_FOLDER_PATH)
-            if (path === mediaFolderPath) {
-                allRelevantFiles.map((a) => {
-                    // remove folderId suffix
-                    if (a.name.includes("_")) a.name = a.name.slice(0, a.name.lastIndexOf("_"))
-                    return a
-                })
-            }
-        }
-
-        openFolder(active === "all" ? "all" : (path as string))
+        openFolder(active === "all" ? "all" : (path as string), isFocusRefresh)
     }
 
-    function openFolder(path: string) {
+    function openFolder(path: string, preserveUi: boolean = false) {
         if (path === "all" || path === "favourites") {
             foldersList = []
             filesList = allRelevantFiles.filter((a) => !a.isFolder)
 
-            filterFiles()
+            filterFiles(preserveUi)
             return
         }
 
@@ -261,17 +275,22 @@
             foldersList = allRelevantFiles.filter((a) => a.isFolder)
             filesList = allRelevantFiles.filter((a) => !a.isFolder)
 
-            filterFiles()
+            filterFiles(preserveUi)
             return
         }
 
         const folder = allRelevantFiles.find((a) => a.isFolder && a.path === path)
-        if (!folder) return
+        if (!folder) {
+            foldersList = []
+            filesList = []
+            filterFiles(preserveUi)
+            return
+        }
 
         foldersList = allRelevantFiles.filter((a) => a.isFolder && (folder as any).files.includes(a.path))
         filesList = allRelevantFiles.filter((a) => !a.isFolder && (folder as any).files.includes(a.path))
 
-        filterFiles()
+        filterFiles(preserveUi)
     }
 
     let scrollElem: HTMLElement | undefined
@@ -298,7 +317,7 @@
 
     let filteredFiles: FileFolder[] = []
     $: mediaShownCount.set(mediaFilesOnly.length)
-    function filterFiles() {
+    function filterFiles(preserveUi: boolean = false) {
         if (active === "online" || active === "inputs" || isProviderSection) return
 
         let localFilteredFiles: FileFolder[] = clone(filesList)
@@ -316,7 +335,7 @@
         }
 
         // reset arrow selector
-        hightlightActive()
+        if (!preserveUi) hightlightActive()
 
         // sort
         let sortType = $sorted.media?.type || "name"
@@ -331,18 +350,20 @@
         }
 
         filteredFiles = clone(localFilteredFiles)
-        if (searchValue.length < 2) searchedFiles = clone(filteredFiles)
-        else filterSearch()
+        if (searchValue.length < 2) {
+            searchedFiles = clone(filteredFiles)
+            if (!preserveUi) gridRenderKey++
+        } else filterSearch(preserveUi)
 
         // scroll to top
-        scrollElem?.scrollTo(0, 0)
+        if (!preserveUi) scrollElem?.scrollTo(0, 0)
     }
 
     // search
     const filter = (s: string) => s.toLowerCase().replace(/[.,\/#!?$%\^&\*;:{}=\-_`~() ]/g, "")
     let searchFilterActive = false
     let searchedFiles: FileFolder[] = []
-    async function filterSearch() {
+    async function filterSearch(preserveUi: boolean = false) {
         if (searchFilterActive) return
         searchFilterActive = true
 
@@ -352,7 +373,10 @@
         }
         if (searchValue.length < 2) {
             if (active !== "all" && active !== "favourites") requestFiles(path, 0, true)
-            else searchedFiles = clone(filteredFiles)
+            else {
+                searchedFiles = clone(filteredFiles)
+                if (!preserveUi) gridRenderKey++
+            }
             searchFilterActive = false
             return
         }
@@ -362,9 +386,10 @@
         }
 
         searchedFiles = clone(filteredFiles).filter((a) => filter(a.name).includes(filter(searchValue)))
+        if (!preserveUi) gridRenderKey++
 
         // scroll to top
-        document.querySelector("svelte-virtual-list-viewport")?.scrollTo(0, 0)
+        if (!preserveUi) document.querySelector("svelte-virtual-list-viewport")?.scrollTo(0, 0)
 
         searchFilterActive = false
     }
@@ -584,7 +609,7 @@
             </div>
         {:else if searchedFiles.length}
             <div class="context #media" style="display: contents;">
-                {#key searchedFiles}
+                {#key gridRenderKey}
                     {#if $mediaOptions.mode === "grid"}
                         <MediaGrid items={searchedFiles} columns={$mediaOptions.columns} autoHeight={!active || active === "all"} let:item>
                             {#if item.isFolder}

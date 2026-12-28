@@ -16,6 +16,15 @@
         ready = true
     }
 
+    function measureFirst(node: HTMLDivElement, isFirst: boolean) {
+        if (isFirst) customCard = node
+        return {
+            update(nextIsFirst: boolean) {
+                if (nextIsFirst) customCard = node
+            }
+        }
+    }
+
     let scrollYPos = 0
     let lastUpdate = 0
     let scrollUpdateFrame: number | null = null
@@ -115,7 +124,7 @@
 
     let lazyLoader = 0
     let lazyLoadFrame: number | null = null
-    $: if (ready && items?.length) lazyLoad(true)
+    $: if (ready && items?.length) lazyLoad(lazyLoader === 0)
     function lazyLoad(start = false) {
         if (start) {
             lazyLoader = 0
@@ -133,16 +142,12 @@
 </script>
 
 <div class="grid" class:auto-height={autoHeight} on:scroll={scroll} bind:clientHeight={viewHeight}>
-    {#each items as item, i}
-        {#if i === 0}
-            <div bind:this={customCard} class="card" style="width: {100 / columns}%;">
-                <slot {item} />
-            </div>
-        {:else if i > lazyLoader || i < firstItemIndex || i > lastItemIndex}
+    {#each items as item, i (item.path ? `${item.isFolder ? "d:" : "f:"}${item.path}` : i)}
+        {#if i > 0 && (i > lazyLoader || i < firstItemIndex || i > lastItemIndex)}
             <div style="width: {100 / columns}%;height: {cardHeight}px;"></div>
         {:else}
             <!-- WIP fade in -->
-            <div class="card" style="width: {100 / columns}%;">
+            <div use:measureFirst={i === 0} class="card" style="width: {100 / columns}%;">
                 <slot {item} />
             </div>
         {/if}
