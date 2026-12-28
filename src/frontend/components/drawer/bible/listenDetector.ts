@@ -171,7 +171,7 @@ const EXTRA_BOOK_ALIASES = new Map<string, number>([
     ["proverb", 19], ["proverbs", 19], ["kawikaan", 19], ["mga kawikaan", 19],
     ["genesis", 0], ["henes", 0],
     ["exodus", 1], ["exodo", 1],
-    ["romans", 44], ["roman", 44], ["roma", 44], ["mga taga roma", 44],
+    ["romans", 44], ["roman", 44], ["romance", 44], ["roma", 44], ["mga taga roma", 44],
     ["john", 42], ["juan", 42],
     ["matthew", 39], ["mateo", 39],
     ["mark", 40], ["marcos", 40],
@@ -274,6 +274,7 @@ const TL_UNITS: Record<string, number> = {
 const CHAPTER_WORDS = new Set(["chapter", "chap", "ch", "kabanata", "kapitulo", "tsapter"])
 const VERSE_WORDS = new Set(["verse", "verses", "v", "vv", "vs", "talata", "bersikulo", "berso"])
 const RANGE_WORDS = new Set(["to", "through", "thru", "hanggang", "until"])
+const FILLER_WORDS = new Set(["uh", "um", "er", "ah", "eh", "hmm", "mm", "na", "po"])
 
 export function hasCuePhrase(text: string, language: ListenLanguage = "both"): boolean {
     if (isSpanish(language) && ES_CUE_PATTERNS.some((re) => re.test(text.toLowerCase()))) return true
@@ -503,11 +504,13 @@ export function detectReferences(
             continue
         }
 
-        // Case 2: optional chapter word
+        // Case 2: optional chapter word (skip 1 speech filler like "uh"/"um")
+        if (pos < tokens.length && FILLER_WORDS.has(tokens[pos])) pos += 1
         let hadChapterWord = false
-        if (CHAPTER_WORDS.has(tokens[pos]) || (spanish && tokens[pos] === "capitulo")) {
+        if (pos < tokens.length && (CHAPTER_WORDS.has(tokens[pos]) || (spanish && tokens[pos] === "capitulo"))) {
             hadChapterWord = true
             pos += 1
+            if (pos < tokens.length && FILLER_WORDS.has(tokens[pos])) pos += 1
         }
 
         const chParsed = parseNumberAt(tokens, pos, language)
@@ -515,10 +518,14 @@ export function detectReferences(
         const chapter = chParsed.value
         pos += chParsed.length
 
+        // Skip 1 speech filler between chapter and verse (e.g. "Mark 11 uh 23", "Luke 6 um 38")
+        if (pos < tokens.length && FILLER_WORDS.has(tokens[pos])) pos += 1
+
         let hadVerseWord = false
         if (pos < tokens.length && (VERSE_WORDS.has(tokens[pos]) || (spanish && /^(versiculos?|verso)$/.test(tokens[pos])))) {
             hadVerseWord = true
             pos += 1
+            if (pos < tokens.length && FILLER_WORDS.has(tokens[pos])) pos += 1
         }
 
         let startVerse = 1
@@ -577,4 +584,85 @@ export function detectReferences(
     const top = passing[0]
     top.alternatives = passing.slice(1).filter((c) => c.key !== top.key).slice(0, 3)
     return { detected: true, transcript: raw, candidates: [top, ...top.alternatives], top }
+}
+
+export interface ProgressiveBibleHint {
+    book: string
+    bookIndex: number
+    chapter: number | null
+    verse: number | null
+    label: string
+}
+
+// ADDENDUM 6 ("book muna lagi"): as soon as a Bible book name is heard, surface book -> chapter -> verse
+// for operator preview/suggestion only. Never triggers live output by itself.
+export function detectProgressiveHint(transcript: string, language: ListenLanguage = "both"): ProgressiveBibleHint | null {
+    const raw = String(transcript || "").trim()
+    if (!raw) return null
+    const spanish = isSpanish(language)
+    const text = spanish ? stripAccents(raw) : raw
+    const norm = spanish ? normalizeSpanish(normalizeTranscript(text)) : normalizeTranscript(text)
+    if (!norm) return null
+    const phrases = spanish ? SPANISH_PHRASES : BOOK_PHRASES
+    const tokens = normalizeOrdinals(norm.split(" ").filter(Boolean))
+
+    // Scan from the end so the most recently spoken book wins
+    let last: ProgressiveBibleHint | null = null
+    for (let i = 0; i < tokens.length; i += 1) {
+        let matched: { bookIndex: number; length: number; phrase: string } | null = null
+        for (const bp of phrases) {
+            const bpTokens = bp.phrase.split(" ")
+            if (i + bpTokens.length > tokens.length) continue
+            let ok = true
+            for (let j = 0; j < bpTokens.length; j += 1) {
+                if (tokens[i + j] !== bpTokens[j]) {
+                    ok = false
+                    break
+                }
+            }
+            if (ok) {
+                matched = { bookIndex: bp.bookIndex, length: bpTokens.length, phrase: bp.phrase }
+                break
+            }
+        }
+        if (!matched) continue
+        // Avoid false book hints on common English words like "romance" or "mark" or "job" or "song" unless followed by a number/chapter cue or canonical multi-letter book
+        const ambiguousBare = new Set(["romance", "mark", "job", "song", "acts", "judges", "numbers", "kings", "john", "luke", "ruth", "james", "peter", "jude"])
+        let pos = i + matched.length
+        let chapter: number | null = null
+        let verse: number | null = null
+
+        if (pos < tokens.length) {
+            const colon = tokens[pos].match(/^(\d{1,3}):(\d{1,3})/)
+            if (colon) {
+                chapter = Number.parseInt(colon[1], 10)
+                verse = Number.parseInt(colon[2], 10)
+            } else {
+                let p = pos
+                if (p < tokens.length && FILLER_WORDS.has(tokens[p])) p += 1
+                if (p < tokens.length && (CHAPTER_WORDS.has(tokens[p]) || (spanish && tokens[p] === "capitulo"))) {
+                    p += 1
+                    if (p < tokens.length && FILLER_WORDS.has(tokens[p])) p += 1
+                }
+                const ch = parseNumberAt(tokens, p, language)
+                if (ch && ch.value >= 1 && ch.value <= MAX_CHAPTERS[matched.bookIndex]) {
+                    chapter = ch.value
+                    p += ch.length
+                    if (p < tokens.length && FILLER_WORDS.has(tokens[p])) p += 1
+                    if (p < tokens.length && (VERSE_WORDS.has(tokens[p]) || (spanish && /^(versiculos?|verso)$/.test(tokens[p])))) {
+                        p += 1
+                        if (p < tokens.length && FILLER_WORDS.has(tokens[p])) p += 1
+                    }
+                    const vs = parseNumberAt(tokens, p, language)
+                    if (vs && vs.value >= 1 && vs.value <= 176) verse = vs.value
+                }
+            }
+        }
+
+        if (chapter === null && ambiguousBare.has(matched.phrase) && !hasCuePhrase(text, language)) continue
+        const book = BOOKS[matched.bookIndex].name
+        const label = chapter === null ? book : verse === null ? `${book} ${chapter}` : `${book} ${chapter}:${verse}`
+        last = { book, bookIndex: matched.bookIndex, chapter, verse, label }
+    }
+    return last
 }

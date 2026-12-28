@@ -240,6 +240,8 @@ export enum Main {
     AI_GET_STATUS = "AI_GET_STATUS",
     AI_SETUP = "AI_SETUP",
     AI_SET_KEY = "AI_SET_KEY",
+    AI_STT_SET_KEY = "AI_STT_SET_KEY",
+    AI_STT_KEY_STATUS = "AI_STT_KEY_STATUS",
     AI_KEY_STATUS = "AI_KEY_STATUS",
     AI_OPENROUTER_OAUTH = "AI_OPENROUTER_OAUTH",
     AI_LLM_COMPLETE = "AI_LLM_COMPLETE",
@@ -400,6 +402,8 @@ export interface MainSendPayloads {
     [Main.AI_GET_STATUS]: { engineId?: string; modelId?: string; customPath?: string } | undefined
     [Main.AI_SETUP]: AiSetupOptions
     [Main.AI_SET_KEY]: { providerId: AIProviderId; key: string }
+    [Main.AI_STT_SET_KEY]: { key: string }
+    [Main.AI_STT_KEY_STATUS]: undefined
     [Main.AI_KEY_STATUS]: undefined
     [Main.AI_OPENROUTER_OAUTH]: undefined
     [Main.AI_LLM_COMPLETE]: { providerId?: AIProviderId | "auto"; model?: string; paid?: boolean; options: { systemPrompt?: string; prompt: string; jsonSchema?: any; temperature?: number; maxTokens?: number } }
@@ -551,6 +555,8 @@ export interface MainReturnPayloads {
     [Main.AI_GET_STATUS]: Promise<{ [key: string]: EngineStatus }>
     [Main.AI_SETUP]: Promise<boolean>
     [Main.AI_SET_KEY]: Promise<{ ok: boolean; error?: string }>
+    [Main.AI_STT_SET_KEY]: { ok: boolean; error?: string }
+    [Main.AI_STT_KEY_STATUS]: { hasKey: boolean; encryptionAvailable: boolean }
     [Main.AI_KEY_STATUS]: Promise<AiKeyStatus>
     [Main.AI_OPENROUTER_OAUTH]: Promise<{ ok: boolean; error?: string }>
     [Main.AI_LLM_COMPLETE]: Promise<LLMCompleteResponse>

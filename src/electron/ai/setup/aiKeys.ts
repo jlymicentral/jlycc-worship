@@ -104,3 +104,33 @@ export async function setAiKey(data: { providerId: AIProviderId; key: string }):
     clearProviderCooldown(data.providerId)
     return { ok: true }
 }
+
+// Dedicated safeStorage key for opt-in Gemini Live STT (main process only, never logged or returned to renderer)
+export function getGeminiSttKey(): string {
+    const secrets = getStoreValue({ file: "ACCESS", key: "secrets" }) || {}
+    const { value, wasPlaintext } = decryptSecret(secrets.geminiSttKey)
+    if (wasPlaintext && value) {
+        const encrypted = encryptSecret(value)
+        if (encrypted) setStoreValue({ file: "ACCESS", key: "secrets", value: { ...secrets, geminiSttKey: encrypted } })
+    }
+    return value
+}
+
+export function getGeminiSttKeyStatus(): { hasKey: boolean; encryptionAvailable: boolean } {
+    return { hasKey: Boolean(getGeminiSttKey()), encryptionAvailable: isEncryptionAvailable() }
+}
+
+export function setGeminiSttKey(key: string): { ok: boolean; error?: string } {
+    const trimmed = String(key || "").trim()
+    const secrets = getStoreValue({ file: "ACCESS", key: "secrets" }) || {}
+    if (!trimmed) {
+        const next = { ...secrets }
+        delete next.geminiSttKey
+        setStoreValue({ file: "ACCESS", key: "secrets", value: next })
+        return { ok: true }
+    }
+    const encrypted = encryptSecret(trimmed)
+    if (!encrypted) return { ok: false, error: "Secure OS keychain encryption is unavailable; key was not saved in plaintext." }
+    setStoreValue({ file: "ACCESS", key: "secrets", value: { ...secrets, geminiSttKey: encrypted } })
+    return { ok: true }
+}

@@ -8,7 +8,7 @@
     import { audioClippedAt, audioLevelStore, inputMissing, SpeechToText, resolveSttEngine } from "../../../ai/stt/stt"
     import { requestMain } from "../../../IPC/main"
     import { activePopup, ai, loaded, mediaDownloads } from "../../../stores"
-    import { acceptSuggestion, autopilotLog, autopilotMode, autopilotPanelOpen, autopilotPausedUntil, autopilotReplay, autopilotSuggestion, dismissSuggestion, heldVerseReturn, restoreAutopilotMode, returnToPreacherSlide, setAutopilotMode, undoLogEntry, watchManualInput } from "./autopilot"
+    import { acceptSuggestion, autopilotLog, autopilotMode, autopilotPanelOpen, autopilotPausedUntil, autopilotReplay, autopilotSuggestion, dismissSuggestion, heldVerseReturn, progressiveBibleHint, restoreAutopilotMode, returnToPreacherSlide, setAutopilotMode, undoLogEntry, watchManualInput } from "./autopilot"
     import { AUTOPILOT_SAMPLE } from "./autopilotSample"
 
     let restored = false
@@ -112,6 +112,11 @@
         <span><b>Autopilot:</b> {$autopilotSuggestion.label}</span>
         <button class="go" on:click={acceptSuggestion}>Show [F7]</button>
         <button on:click={dismissSuggestion}>Skip</button>
+    </div>
+{:else if $progressiveBibleHint}
+    <div class="chip" data-autopilot data-testid="progressive-bible-hint" transition:fade={{ duration: 80 }}>
+        <span><b>Bible lookup:</b> {$progressiveBibleHint.label}…</span>
+        <button on:click={() => progressiveBibleHint.set(null)}>Dismiss</button>
     </div>
 {:else if $heldVerseReturn}
     <div class="chip" data-autopilot data-testid="held-verse-return" transition:fade={{ duration: 80 }}>

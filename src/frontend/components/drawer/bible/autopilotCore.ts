@@ -221,10 +221,7 @@ export function createAutopilot(options: AutopilotOptions) {
             if (!clean || nowSec - tSec > maxLagSec) return []
             const events: AutopilotEvent[] = []
 
-            // song events first: a clear on the same line must come BEFORE the verse, never after it
-            const song = ingestSong(clean, tSec)
-            if (song) events.push(song)
-
+            // ADDENDUM 6: Bible detection always has priority over song following
             const hit = options.detect(clean)
             // a chapter alone ("Romans 13") is not enough to put words on the screen
             if (hit && hit.endVerse !== null) {
@@ -233,7 +230,11 @@ export function createAutopilot(options: AutopilotOptions) {
                     events.push({ kind: "verse", at: tSec, reference: hit.reference, key: hit.key, confidence: hit.confidence })
                     if (autoCommit) lastVerseAt.set(hit.key, tSec)
                 } else lastVerseAt.set(hit.key, tSec) // said again while it is still up: keep the window open
+                return events
             }
+
+            const song = ingestSong(clean, tSec)
+            if (song) events.push(song)
             return events
         }
     }

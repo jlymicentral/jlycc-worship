@@ -48,6 +48,7 @@ export const helpSections: HelpSection[] = [
       "A heard verse stays on screen (holds) instead of auto-returning to the preacher slide.",
       "Press Space or click Back to slide to return to the preacher slide; a newer heard verse replaces the current one.",
       "Say next verse, previous verse, or in KJV / can I get NLT to step or switch to an installed Bible version.",
+      "Optional: enable Online speech engine (Gemini Live) in Settings with your own Gemini API key for higher Taglish accuracy; offline Nemotron takes over automatically if offline.",
     ],
   },
   {

@@ -1,15 +1,53 @@
 <script lang="ts">
+    import { onMount } from "svelte"
     import { Main } from "../../../../types/IPC/Main"
     import type { EngineStatus } from "../../../../types/ai/Ai"
     import { requestMain } from "../../../IPC/main"
     import { AudioMicrophone } from "../../../audio/audioMicrophone"
     import Title from "../../../components/input/Title.svelte"
+    import MaterialButton from "../../../components/inputs/MaterialButton.svelte"
     import MaterialDropdown from "../../../components/inputs/MaterialDropdown.svelte"
+    import MaterialToggleSwitch from "../../../components/inputs/MaterialToggleSwitch.svelte"
     import Tip from "../../../components/main/Tip.svelte"
-    import { ai, mediaDownloads } from "../../../stores"
-    import { resolveSttEngine, SpeechToText } from "../../stt/stt"
+    import { ai, aiSttStatus, mediaDownloads } from "../../../stores"
+    import { SpeechToText } from "../../stt/stt"
 
     $: options = $ai.stt || {}
+    $: geminiLiveEnabled = Boolean(options.geminiLiveEnabled)
+
+    let geminiKeyInput = ""
+    let hasGeminiKey = false
+    let encryptionAvailable = true
+    let keyNotice = ""
+    let keyBusy = false
+
+    onMount(async () => {
+        const res = await requestMain(Main.AI_STT_KEY_STATUS).catch(() => null)
+        if (res) {
+            hasGeminiKey = Boolean(res.hasKey)
+            encryptionAvailable = Boolean(res.encryptionAvailable)
+        }
+    })
+
+    function toggleGeminiLive(checked: boolean) {
+        updateValue("geminiLiveEnabled", checked)
+        if ($aiSttStatus.state === "listening") SpeechToText.restartEngine()
+    }
+
+    async function saveGeminiKey(key: string) {
+        keyBusy = true
+        keyNotice = ""
+        const res = await requestMain(Main.AI_STT_SET_KEY, { key }).catch(() => ({ ok: false, error: "Could not save key." }))
+        keyBusy = false
+        if (!res?.ok) {
+            keyNotice = res?.error || "Could not save key."
+            return
+        }
+        hasGeminiKey = Boolean(key.trim())
+        geminiKeyInput = ""
+        keyNotice = hasGeminiKey ? "API key saved securely." : "API key cleared."
+        if (geminiLiveEnabled && $aiSttStatus.state === "listening") SpeechToText.restartEngine()
+    }
 
     function updateValue(key: string, value: any) {
         ai.update((a) => {
@@ -54,31 +92,76 @@
         })
     }
 
-    // const sttEngines = {
-    //     nemotron: { label: "Nemotron" }
-    // }
-    $: selectedEngine = $ai.stt?.engine || resolveSttEngine()
+    $: selectedEngine = $ai.stt?.engine || "nemotron"
 </script>
 
 <Title label="ai.transcription" icon="microphone" />
-
-<!-- Currently not needed as there's just one engine -->
-<!-- <InputRow>
-    <MaterialButton
-        title="titlebar.edit"
-        icon="edit"
-        style="width: 100%;"
-        on:click={() => {
-            popupData.set({ mode: "transcription" })
-            activePopup.set("ai_model_manager")
-        }}
-    >
-        <T id="ai.engine" />: <span style="font-weight: bold;">{sttEngines[selectedEngine]?.label}</span>
-    </MaterialButton>
-</InputRow> -->
 
 {#if status?.ready}
     <MaterialDropdown label="midi.input" options={microphones} value={options.micDeviceId || ""} on:change={(e) => updateValue("micDeviceId", e.detail)} />
 {:else}
     <Tip type="warning" value={status?.error || "No model available."} />
 {/if}
+
+<div class="gemini-live-box" data-testid="gemini-live-stt-settings">
+    <MaterialToggleSwitch
+        label="Online speech engine (Gemini Live — preaching)"
+        checked={geminiLiveEnabled}
+        defaultValue={false}
+        on:change={(e) => toggleGeminiLive(Boolean(e.detail))}
+    />
+    <p class="gemini-hint">
+        Optional. Improves Taglish/English Bible verse detection using your own Gemini API key (~$0.67–$0.77 per 2 h service). Offline Nemotron stays the default and takes over automatically if offline.
+    </p>
+    {#if geminiLiveEnabled}
+        <div class="key-row">
+            <input
+                type="password"
+                autocomplete="off"
+                placeholder={hasGeminiKey ? "Key saved securely — paste new key to replace" : "Paste your Gemini API key"}
+                bind:value={geminiKeyInput}
+            />
+            <MaterialButton variant="contained" small disabled={keyBusy || !geminiKeyInput.trim()} on:click={() => saveGeminiKey(geminiKeyInput)}>Save key</MaterialButton>
+            {#if hasGeminiKey}
+                <MaterialButton variant="outlined" small disabled={keyBusy} on:click={() => saveGeminiKey("")}>Clear</MaterialButton>
+            {/if}
+        </div>
+        {#if !encryptionAvailable}
+            <Tip type="warning" value="OS keychain encryption is unavailable on this PC; keys cannot be stored in plaintext." />
+        {/if}
+        {#if keyNotice}<p class="gemini-notice">{keyNotice}</p>{/if}
+    {/if}
+</div>
+
+<style>
+    .gemini-live-box {
+        margin-top: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+    .gemini-hint {
+        font-size: 0.85em;
+        opacity: 0.78;
+        margin: 0;
+    }
+    .key-row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+    }
+    .key-row input {
+        flex: 1;
+        min-width: 0;
+        padding: 6px 8px;
+        border-radius: 4px;
+        border: 1px solid var(--primary-lighter);
+        background: var(--primary-darkest);
+        color: var(--text);
+    }
+    .gemini-notice {
+        font-size: 0.85em;
+        opacity: 0.9;
+        margin: 0;
+    }
+</style>

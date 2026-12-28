@@ -9,6 +9,7 @@ import { pickInput } from "./input"
 export const audioLevelStore = writable<number>(0.0)
 
 export function resolveSttEngine(): string {
+    if (get(ai)?.stt?.geminiLiveEnabled) return "gemini-live"
     return get(ai)?.stt?.engine || "nemotron"
 }
 

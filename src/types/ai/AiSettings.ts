@@ -15,6 +15,7 @@ interface SttSettings {
     micDeviceId?: string
 
     engine?: string
+    geminiLiveEnabled?: boolean // opt-in online Gemini Live STT for preaching (default OFF)
     // per-engine options
     engineOptions?: {
         [key: string]: SttEngineOptions

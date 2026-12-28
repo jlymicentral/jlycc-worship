@@ -9,7 +9,7 @@ import { newToast } from "../../../utils/common"
 import { isSongShow } from "../../../show/twoLines"
 import { createAutopilot, toDetectFn, type AutopilotEvent, type SongInput } from "./autopilotCore"
 import { bibleFastAllVerses, bibleFastEnter, bibleFastStep, bibleFastSync, bibleFastVersion } from "./bibleFast"
-import { detectionLanguage, detectReferences } from "./listenDetector"
+import { detectionLanguage, detectProgressiveHint, detectReferences, type ProgressiveBibleHint } from "./listenDetector"
 import { listenStore } from "./listenStore"
 import { createVerseReturn } from "./verseReturn"
 import { createQuoteIndex, createVoice, type QuoteVerse, type VoiceHit } from "./voice"
@@ -42,6 +42,7 @@ export const autopilotMode = writable<AutopilotMode>("off") // "off" is for this
 export const autopilotPausedUntil = writable(0)
 export const autopilotLog = writable<AutopilotLogEntry[]>([])
 export const autopilotSuggestion = writable<AutopilotSuggestion | null>(null)
+export const progressiveBibleHint = writable<ProgressiveBibleHint | null>(null)
 export const autopilotPanelOpen = writable(false)
 export const heldVerseReturn = writable<{ label: string } | null>(null)
 
@@ -197,6 +198,7 @@ async function perform(e: LiveEvent) {
         return finish({ kind: e.kind, label: labelOf(e), status: "done", undo: () => restoreOrClear(prev) })
     }
     if (e.kind === "verse") {
+        progressiveBibleHint.set(null)
         await bibleFastEnter(e.reference, true, true)
         armReturn(prev, !!e.quoted)
         return finish({ kind: "verse", label: labelOf(e), status: "done", undo: () => restoreOrClear(prev) })
@@ -330,14 +332,18 @@ function cancelHeld() {
 export function autopilotIngest(text: string, tSec = Date.now() / 1000, meta: { settled?: boolean; glue?: boolean } = { settled: true }) {
     if (get(autopilotMode) === "off") return
     cancelHeld()
+    const hint = detectProgressiveHint(text, detectionLanguage(get(listenStore).config.language))
+    if (hint) progressiveBibleHint.set(hint)
     verseReturn.hear(text, meta.glue)
     for (const e of brain.ingest(text, tSec)) void enqueue(() => handle(e))
     dispatch(voice.hear(text, { at: Date.now(), ...meta }), tSec)
 }
 
-// partial words: only "next verse" style commands act this early
+// partial words: progressive book->chapter->verse preview (0 ms) + "next verse" commands
 export function autopilotPeek(text: string) {
     if (get(autopilotMode) === "off" || !text) return
+    const hint = detectProgressiveHint(text, detectionLanguage(get(listenStore).config.language))
+    if (hint) progressiveBibleHint.set(hint)
     // the "teen" of "seventeen" is on its way: the held "seven" must not go out
     if (held && heldMs < 500 && /^t(e+n?|y)?$/i.test(text.trim())) cancelHeld()
     dispatch(voice.peek(text, Date.now()), Date.now() / 1000)
