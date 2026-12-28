@@ -3,6 +3,7 @@
 
     export let items: any[] = []
     export let columns = 1
+    export let autoHeight = false
 
     let cardHeight = 0
 
@@ -131,7 +132,7 @@
     }
 </script>
 
-<div class="grid" on:scroll={scroll} bind:clientHeight={viewHeight}>
+<div class="grid" class:auto-height={autoHeight} on:scroll={scroll} bind:clientHeight={viewHeight}>
     {#each items as item, i}
         {#if i === 0}
             <div bind:this={customCard} class="card" style="width: {100 / columns}%;">
@@ -162,6 +163,12 @@
         overflow-x: hidden;
 
         padding-bottom: 60px;
+    }
+
+    .grid.auto-height {
+        height: auto;
+        overflow-y: visible;
+        padding-bottom: 8px;
     }
 
     .card {

@@ -5,6 +5,8 @@ import {
     fetchOnlineSong,
     listOnlineSongs,
     parseDriveFolderHtml,
+    sanitizeCssStyle,
+    sanitizeSlideColor,
     sanitizeSongFileName,
     validateAndSanitizeShow
 } from "./onlineSongs"
@@ -144,6 +146,49 @@ describe("validateAndSanitizeShow", () => {
             copyright: "2020",
             slides: [{ group: "Verse 1", lines: ["Line one"] }]
         })
+    })
+
+    it("strips unsafe CSS url(), expression(), @import, and invalid slide colors while keeping safe typography", () => {
+        expect(sanitizeCssStyle("font-size: 100px; background-image: url(https://evil.test/p.png); color: #FFFFFF")).toBe("font-size: 100px;color: #FFFFFF;")
+        expect(sanitizeCssStyle("background: /*bypass*/url('file:///etc/passwd'); text-align: center")).toBe("text-align: center;")
+        expect(sanitizeCssStyle("width: expression(alert(1)); @import 'https://evil.test/a.css'; behavior: url(x.htc); font-weight: bold")).toBe("font-weight: bold;")
+        expect(sanitizeSlideColor("#7c2d54")).toBe("#7c2d54")
+        expect(sanitizeSlideColor("rgb(255, 255, 255)")).toBe("rgb(255, 255, 255)")
+        expect(sanitizeSlideColor("red; background: url(https://evil.test/x)")).toBeNull()
+
+        const payload = JSON.stringify({
+            name: "Styled Song",
+            slides: {
+                s1: {
+                    group: "Verse",
+                    color: "#112233; background-image: url(https://evil.test/x)",
+                    items: [
+                        {
+                            type: "text",
+                            style: "top:88px; background-image: url(https://evil.test/bg.png); width:1820px;",
+                            align: "background: url(file:///etc/passwd); align-items: center;",
+                            lines: [
+                                {
+                                    align: "text-align: center; background: url(https://evil.test/line.png);",
+                                    text: [{ value: "Holy", style: "font-size: 90px; background-image: url(https://evil.test/txt.png); color: #FFF;" }]
+                                }
+                            ]
+                        }
+                    ]
+                }
+            },
+            layouts: { l1: { name: "Default", slides: [{ id: "s1" }] } }
+        })
+
+        const res = validateAndSanitizeShow(payload)
+        expect(res.ok).toBe(true)
+        if (!res.ok) return
+        expect(res.show.slides.s1.color).toBeNull()
+        const item = res.show.slides.s1.items[0]
+        expect(item.style).toBe("top:88px;width:1820px;")
+        expect(item.align).toBe("align-items: center;")
+        expect(item.lines[0].align).toBe("text-align: center;")
+        expect(item.lines[0].text[0].style).toBe("font-size: 90px;color: #FFF;")
     })
 
     it("rejects malformed JSON, missing slides, and oversized payloads", () => {

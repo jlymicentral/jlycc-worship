@@ -271,8 +271,6 @@ export const mainResponses: MainResponses = {
         sendToMain(ToMain.MEDIA_DOWNLOAD_PROGRESS, { ...progress, progress: 0, status: result.error ? "error" : "complete" })
         return result
     },
-    [Main.ONLINE_SONGS_LIST]: (data) => listOnlineSongs(data.url),
-    [Main.ONLINE_SONG_FETCH]: (data) => fetchOnlineSong(data.fileId, data.name),
     [Main.BACKGROUNDS]: () => {
         const folder = backgroundsFolder()
         return { folder, items: listBackgrounds(backgroundManifest(), folder) }

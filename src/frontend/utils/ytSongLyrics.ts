@@ -223,14 +223,8 @@ export interface ExistingSongVersion {
     firstLine: string
 }
 
-export function normalizeTitleKey(title: string): string {
-    return String(title || "")
-        .toLowerCase()
-        .replace(/\([^)]*\)/g, " ")
-        .replace(/[^\p{L}\p{N}\s]/gu, "")
-        .replace(/\s+/g, " ")
-        .trim()
-}
+import { normalizeTitleKey } from "./songs"
+export { normalizeTitleKey }
 
 export function findSameTitleSongs(title: string, shows: TrimmedShows, textCacheMap: Record<string, string>): ExistingSongVersion[] {
     const target = normalizeTitleKey(title)

@@ -1,12 +1,20 @@
+<script context="module" lang="ts">
+    import type { OnlineSongEntry } from "../../../types/OnlineSong"
+
+    // Cache parsed folder entries across tab switches until Refresh / Change link / Remove
+    const folderListCache = new Map<string, OnlineSongEntry[]>()
+</script>
+
 <script lang="ts">
     import { onDestroy, onMount } from "svelte"
     import { uid } from "uid"
-    import type { OnlineSongEntry, OnlineSongPreview } from "../../../types/OnlineSong"
+    import type { OnlineSongPreview } from "../../../types/OnlineSong"
     import { Main } from "../../../types/IPC/Main"
     import { requestMain } from "../../IPC/main"
     import { importShow } from "../../converters/importHelpers"
-    import { shows, special } from "../../stores"
+    import { categories, shows, special } from "../../stores"
     import { newToast } from "../../utils/common"
+    import { localSongTitleKeys } from "../../utils/songs"
     import { normalizeTitleKey } from "../../utils/ytSongLyrics"
     import LocalSavedBadge from "../helpers/LocalSavedBadge.svelte"
 
@@ -38,12 +46,7 @@
         void loadFolder(savedUrl)
     }
 
-    $: existingTitles = new Set(
-        Object.values($shows || {})
-            .filter((s) => s && !s.private && s.name)
-            .map((s) => normalizeTitleKey(s.name))
-            .filter(Boolean)
-    )
+    $: existingTitles = localSongTitleKeys($shows, $categories)
 
     $: query = searchValue.trim().toLowerCase()
     $: filtered = query ? songs.filter((s) => s.name.toLowerCase().includes(query)) : songs
@@ -67,9 +70,16 @@
         downloadingAll = false
     })
 
-    async function loadFolder(url: string) {
+    async function loadFolder(url: string, force = false) {
         const trimmed = url.trim()
         if (!trimmed) return
+        if (!force && folderListCache.has(trimmed)) {
+            songs = folderListCache.get(trimmed) || []
+            loadedUrl = trimmed
+            editingLink = false
+            listError = ""
+            return
+        }
         loadingList = true
         listError = ""
         statusMessage = ""
@@ -87,6 +97,7 @@
         }
 
         songs = res.songs || []
+        folderListCache.set(trimmed, songs)
         loadedUrl = trimmed
         editingLink = false
         special.update((a) => ({ ...a, onlineSongsUrl: trimmed }))
@@ -95,7 +106,8 @@
     async function saveLink() {
         const trimmed = folderInput.trim()
         if (!trimmed) return
-        await loadFolder(trimmed)
+        folderListCache.delete(trimmed)
+        await loadFolder(trimmed, true)
     }
 
     function startChangeLink() {
@@ -107,6 +119,7 @@
     function removeLink() {
         stopRequested = true
         downloadingAll = false
+        if (savedUrl) folderListCache.delete(savedUrl)
         special.update((a) => {
             const next = { ...a }
             delete next.onlineSongsUrl
@@ -247,7 +260,7 @@
                     {#if missingSongs.length}
                         <button type="button" class="btn primary" on:click={downloadAll}>Download all ({missingSongs.length})</button>
                     {/if}
-                    <button type="button" class="btn" on:click={() => loadFolder(savedUrl)} disabled={loadingList}>
+                    <button type="button" class="btn" on:click={() => loadFolder(savedUrl, true)} disabled={loadingList}>
                         {loadingList ? "Refreshing..." : "Refresh"}
                     </button>
                     <button type="button" class="btn" on:click={startChangeLink}>Change link</button>

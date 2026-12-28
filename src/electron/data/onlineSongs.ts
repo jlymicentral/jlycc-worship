@@ -108,6 +108,25 @@ function safeString(val: unknown, maxLen = 10000): string {
     return typeof val === "string" ? val.slice(0, maxLen) : ""
 }
 
+const UNSAFE_CSS_RE = /(?:url\s*\(|expression\s*\(|@import|behavior\s*:|-moz-binding|javascript\s*:|\\)/i
+const SAFE_COLOR_RE = /^(?:#[0-9a-fA-F]{3,8}|(?:rgb|rgba|hsl|hsla)\(\s*[\d.,%\s/]+\s*\)|[a-zA-Z]{3,20})$/
+
+export function sanitizeCssStyle(val: unknown, maxLen = 1000): string {
+    if (typeof val !== "string" || !val.trim()) return ""
+    const noComments = val.slice(0, maxLen).replace(/\/\*[\s\S]*?\*\//g, "")
+    const safeDecls = noComments
+        .split(";")
+        .map((part) => part.trim())
+        .filter((part) => part && !UNSAFE_CSS_RE.test(part))
+    return safeDecls.length ? `${safeDecls.join(";")};` : ""
+}
+
+export function sanitizeSlideColor(val: unknown): string | null {
+    if (typeof val !== "string") return null
+    const trimmed = val.trim().slice(0, 40)
+    return SAFE_COLOR_RE.test(trimmed) ? trimmed : null
+}
+
 function sanitizeSlideItems(items: unknown): any[] {
     if (!Array.isArray(items)) return []
     const clean: any[] = []
@@ -124,15 +143,15 @@ function sanitizeSlideItems(items: unknown): any[] {
             for (const part of line.text) {
                 if (!isPlainObject(part)) continue
                 const value = safeString(part.value, 4000)
-                textParts.push({ value, style: safeString(part.style, 1000) })
+                textParts.push({ value, style: sanitizeCssStyle(part.style, 1000) })
             }
-            if (textParts.length) lines.push({ align: safeString(line.align, 500), text: textParts })
+            if (textParts.length) lines.push({ align: sanitizeCssStyle(line.align, 500), text: textParts })
         }
 
         clean.push({
             type: "text",
-            style: safeString(item.style, 1000),
-            align: safeString(item.align, 500),
+            style: sanitizeCssStyle(item.style, 1000),
+            align: sanitizeCssStyle(item.align, 500),
             lines
         })
     }
@@ -193,7 +212,7 @@ export function validateAndSanitizeShow(
         const items = sanitizeSlideItems(rawSlide.items)
         const slide: Record<string, any> = {
             group: rawSlide.group === null ? null : safeString(rawSlide.group, 120),
-            color: rawSlide.color === null ? null : safeString(rawSlide.color, 40),
+            color: rawSlide.color === null ? null : sanitizeSlideColor(rawSlide.color),
             settings: {},
             notes: safeString(rawSlide.notes, 2000),
             items

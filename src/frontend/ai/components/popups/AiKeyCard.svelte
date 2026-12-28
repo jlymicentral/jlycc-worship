@@ -75,7 +75,15 @@
 
     {#if oauthLabel}
         <div class="row">
-            <button type="button" class="btn primary" disabled={busyOAuth} on:click={() => dispatch("oauth")}>
+            <button
+                type="button"
+                class="btn primary"
+                disabled={busyOAuth}
+                on:click={() => {
+                    msg = ""
+                    dispatch("oauth")
+                }}
+            >
                 {busyOAuth ? "Waiting for browser..." : oauthLabel}
             </button>
             <button type="button" class="btn secondary" on:click={() => (showPaste = !showPaste)}>Paste key instead</button>

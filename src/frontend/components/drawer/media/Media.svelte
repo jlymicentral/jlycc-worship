@@ -546,7 +546,7 @@
 <!-- MAIN -->
 
 <div class="scroll" style="flex: 1;overflow-y: auto;" bind:this={scrollElem}>
-    <div class="grid" class:list={$mediaOptions.mode === "list"} style="height: 100%;">
+    <div class="grid" class:list={$mediaOptions.mode === "list"} style={!active || active === "all" ? "min-height: 100%;" : "height: 100%;"}>
         {#if isProviderSection && activeProviderId}
             <ContentLibraryBrowser providerId={activeProviderId} columns={$mediaOptions.columns} {searchValue} />
         {:else if active === "online" && onlineTabs.includes(onlineTab)}
@@ -577,7 +577,7 @@
             <div class="context #media" style="display: contents;">
                 {#key searchedFiles}
                     {#if $mediaOptions.mode === "grid"}
-                        <MediaGrid items={searchedFiles} columns={$mediaOptions.columns} let:item>
+                        <MediaGrid items={searchedFiles} columns={$mediaOptions.columns} autoHeight={!active || active === "all"} let:item>
                             {#if item.isFolder}
                                 <Folder
                                     name={item.name}
