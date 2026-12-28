@@ -8,14 +8,27 @@
 
     let open = false
     let copied = false
+    let hasTeamKey = false
 
     $: status = $liveShareStatus
-    $: hasDeviceKey = Boolean(String($special?.liveShareDeviceKey || "").trim())
+    $: hasDeviceKey = hasTeamKey || Boolean(String($special?.liveShareDeviceKey || "").trim())
     $: qrUrl = status.url ? makeQrDataUrl(status.url) : ""
+
+    async function refreshTeamKey() {
+        try {
+            const res = (await requestMain(Main.TEAM_PROGRAMME_KEY_STATUS)) as { hasKey?: boolean } | undefined
+            hasTeamKey = Boolean(res?.hasKey)
+        } catch {
+            hasTeamKey = false
+        }
+    }
 
     // without internet musicians use the Stage view on this network
     let ip = ""
-    onMount(async () => (ip = ((await requestMain(Main.IP)) || []).find((a: string) => a !== "localhost") || ""))
+    onMount(async () => {
+        ip = ((await requestMain(Main.IP)) || []).find((a: string) => a !== "localhost") || ""
+        await refreshTeamKey()
+    })
     $: localUrl = ip && $disabledServers.stage !== true ? `http://${ip}:${Number($ports.stage) || 5511}` : ""
 
     // The panel floats beside the right column: inside it, its height would push the live controls out of view.
@@ -30,7 +43,10 @@
 
     async function handleToggleOpen() {
         open = !open
-        if (open) placePanel()
+        if (open) {
+            placePanel()
+            await refreshTeamKey()
+        }
         if (open && !status.active && hasDeviceKey && !status.busy) {
             await startLiveShare()
         }
@@ -85,7 +101,7 @@
                     <button type="button" class="stop" on:click={handleStop}>Stop sharing</button>
                 </div>
             {:else if !hasDeviceKey}
-                <div class="hint">Add your device key in Settings &rarr; Share to start sharing.</div>
+                <div class="hint">Add your Team Dashboard Read API key in Settings &rarr; Share to start sharing.</div>
             {:else}
                 <div class="actions">
                     <button type="button" class="start" disabled={status.busy} on:click={handleStart}>

@@ -123,7 +123,7 @@ function startMockTeamAndLiveServer(validTeamKey: string, validLiveDeviceKey = "
             return send(201, {
                 code,
                 writeToken,
-                url: `https://app.jlycc.org/live/${code}`,
+                url: `https://myworship.jlycc.org/live#${code}`,
                 expiresAt: new Date(Date.now() + 3600 * 1000).toISOString()
             })
         }

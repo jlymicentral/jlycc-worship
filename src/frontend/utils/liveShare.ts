@@ -1,7 +1,7 @@
 import type { Show } from "../../types/Show"
 import type { LiveProgrammeState } from "./programme"
 
-export const DEFAULT_LIVE_SHARE_BASE_URL = "https://app.jlycc.org"
+export const DEFAULT_LIVE_SHARE_BASE_URL = "https://myworship.jlycc.org"
 export const MAX_LIVE_PAYLOAD_BYTES = 65536
 const DEFAULT_TIMEOUT_MS = 5000
 

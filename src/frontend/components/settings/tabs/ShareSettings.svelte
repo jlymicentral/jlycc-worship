@@ -228,7 +228,7 @@
 <div class="share-panel">
     <div class="share-card" data-testid="team-programme-settings">
         <div class="share-card-title">Team Dashboard Programme</div>
-        <div class="share-sub">Paste the Read API key (<code>mwt_...</code>) from myworship.jlycc.org/team → Members &amp; Invite. Used when you click Open programme.</div>
+        <div class="share-sub">Paste the Read API key (<code>mwt_...</code>) from myworship.jlycc.org/team → Members &amp; Invite. Used when you click Open programme and Share to musicians.</div>
         <div class="share-copy-row">
             <input
                 type="password"
@@ -261,7 +261,7 @@
 
     <div class="share-card">
         <div class="share-card-title">Musician Live Link</div>
-        <div class="share-sub">Paste the device key from app.jlycc.org/live. Used when you click Share to musicians.</div>
+        <div class="share-sub">Optional key override for Share to musicians. Leave blank to use the Team Dashboard Read API key above (myworship.jlycc.org).</div>
         <div class="share-copy-row">
             <input type="password" value={liveDeviceKey} placeholder="Device key" aria-label="Musician live share device key" on:input={updateLiveDeviceKey} />
             {#if liveDeviceKey}

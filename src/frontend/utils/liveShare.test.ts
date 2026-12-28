@@ -30,7 +30,7 @@ function startMockServer(validDeviceKey: string) {
             const writeToken = "wt_secret_token_0123456789"
             const expiresAt = new Date(Date.now() + 6 * 3600 * 1000).toISOString()
             sessions.set(code, { code, writeToken, expiresAt, ended: false, state: null })
-            return send(201, { code, writeToken, url: `https://app.jlycc.org/live/${code}`, expiresAt })
+            return send(201, { code, writeToken, url: `https://myworship.jlycc.org/live/${code}`, expiresAt })
         }
 
         const match = url.pathname.match(/^\/api\/live\/([^/]+)$/)
@@ -288,7 +288,7 @@ describe("liveShare contract client", () => {
         const fakeFetch: typeof fetch = async (input, init) => {
             const method = init?.method || "GET"
             if (method === "POST") {
-                return new Response(JSON.stringify({ code: "code1234567890abcd", writeToken: "wt", url: "https://app.jlycc.org/live/code1234567890abcd", expiresAt: "2026-12-26T00:00:00.000Z" }), { status: 201 })
+                return new Response(JSON.stringify({ code: "code1234567890abcd", writeToken: "wt", url: "https://myworship.jlycc.org/live/code1234567890abcd", expiresAt: "2026-12-26T00:00:00.000Z" }), { status: 201 })
             }
             if (method === "PUT") {
                 putCount++
@@ -300,7 +300,7 @@ describe("liveShare contract client", () => {
             return new Response(JSON.stringify({ ok: true }), { status: 200 })
         }
 
-        const client = createLiveShareClient({ baseUrl: "https://app.jlycc.org", fetchFn: fakeFetch })
+        const client = createLiveShareClient({ baseUrl: "https://myworship.jlycc.org", fetchFn: fakeFetch })
         await client.start("dk")
 
         const show = makeSampleShow("E")
