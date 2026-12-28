@@ -38,6 +38,20 @@
     $: sermonLanguagePack = getSermonLanguagePack(sermonLanguage)
     const languagePackOptions = SERMON_LANGUAGE_PACKS.map((p) => ({ value: p.id, label: p.label }))
 
+    function changeSermonLanguage(lang: string) {
+        updateListenConfig({ language: lang as ListenLanguage })
+    }
+
+    function onGainInput(e: Event) {
+        const el = e.target as HTMLInputElement | null
+        changeInputGain(Number(el?.value ?? 0))
+    }
+
+    function onCustomPhraseInput(field: "nextVerse" | "prevVerse" | "nextSlide" | "prevSlide", e: Event) {
+        const el = e.target as HTMLInputElement | null
+        updateCustomPhrase(field, el?.value || "")
+    }
+
     function toggleFollowDecks(checked: boolean) {
         updateValue("followDecks", checked)
         void refreshAutopilotSongs()
@@ -182,7 +196,7 @@
         label="Sermon language"
         options={languagePackOptions}
         value={sermonLanguage}
-        on:change={(e) => updateListenConfig({ language: e.detail as ListenLanguage })}
+        on:change={(e) => changeSermonLanguage(e.detail)}
     />
     <p class="gemini-hint">{sermonLanguagePack.note}</p>
 </div>
@@ -196,7 +210,7 @@
     />
     <div class="key-row">
         <label for="stt-gain-slider">Input gain: <strong>{inputGainDb >= 0 ? `+${inputGainDb}` : inputGainDb} dB</strong></label>
-        <input id="stt-gain-slider" type="range" min="-12" max="18" step="1" value={inputGainDb} on:input={(e) => changeInputGain(Number((e.target as HTMLInputElement).value))} />
+        <input id="stt-gain-slider" type="range" min="-12" max="18" step="1" value={inputGainDb} on:input={onGainInput} />
         <button type="button" class="key-btn" on:click={toggleMicTest}>
             {micTesting ? `Testing (${micTestSecsLeft}s)...` : "20s Mic Test"}
         </button>
@@ -219,12 +233,12 @@
     />
     <p class="gemini-hint"><strong>Custom voice phrases</strong> (comma-separated, e.g. "move on, tuloy"):</p>
     <div class="key-row">
-        <input type="text" placeholder="Next verse phrases" value={customPhrases.nextVerse || ""} on:input={(e) => updateCustomPhrase("nextVerse", (e.target as HTMLInputElement).value)} />
-        <input type="text" placeholder="Previous verse phrases" value={customPhrases.prevVerse || ""} on:input={(e) => updateCustomPhrase("prevVerse", (e.target as HTMLInputElement).value)} />
+        <input type="text" placeholder="Next verse phrases" value={customPhrases.nextVerse || ""} on:input={(e) => onCustomPhraseInput("nextVerse", e)} />
+        <input type="text" placeholder="Previous verse phrases" value={customPhrases.prevVerse || ""} on:input={(e) => onCustomPhraseInput("prevVerse", e)} />
     </div>
     <div class="key-row">
-        <input type="text" placeholder="Next slide phrases" value={customPhrases.nextSlide || ""} on:input={(e) => updateCustomPhrase("nextSlide", (e.target as HTMLInputElement).value)} />
-        <input type="text" placeholder="Previous slide phrases" value={customPhrases.prevSlide || ""} on:input={(e) => updateCustomPhrase("prevSlide", (e.target as HTMLInputElement).value)} />
+        <input type="text" placeholder="Next slide phrases" value={customPhrases.nextSlide || ""} on:input={(e) => onCustomPhraseInput("nextSlide", e)} />
+        <input type="text" placeholder="Previous slide phrases" value={customPhrases.prevSlide || ""} on:input={(e) => onCustomPhraseInput("prevSlide", e)} />
     </div>
 </div>
 
