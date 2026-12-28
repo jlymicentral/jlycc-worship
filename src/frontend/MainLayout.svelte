@@ -16,6 +16,7 @@
     import Inspector from "./components/songs/Inspector.svelte"
     import SongCenter from "./components/songs/SongCenter.svelte"
     import SongList from "./components/songs/SongList.svelte"
+    import LiveSermonView from "./components/drawer/bible/LiveSermonView.svelte"
     import SlidePreview from "./components/output/SlidePreview.svelte"
     import LiveTransport from "./components/output/LiveTransport.svelte"
     import UpdateNotice from "./components/main/UpdateNotice.svelte"
@@ -38,6 +39,7 @@
 
     $: page = $activePage
     $: songsTab = page === "show" && $mainView === "songs" && !$focusMode
+    $: liveSermonTab = page === "show" && $mainView === "live_sermon" && !$focusMode
     $: isWindows = !$currentWindow && $os.platform === "win32"
     // Scripture, Media, and More library views open the library full height: the live column stays beside it
     $: library = page === "show" && !$focusMode && ($mainView === "scripture" || $mainView === "media" || $mainView === "more_drawer")
@@ -97,6 +99,7 @@
         <UpdateNotice />
     {/if}
     <div class="row">
+        {#if !liveSermonTab}
         <Resizeable id="leftPanel">
             <div class="left">
                 {#if songsTab}
@@ -116,9 +119,12 @@
                 {/if}
             </div>
         </Resizeable>
+        {/if}
 
         <div class="center">
-            {#if songsTab}
+            {#if liveSermonTab}
+                <LiveSermonView />
+            {:else if songsTab}
                 <SongCenter />
             {:else if page === "show"}
                 {#if $focusMode}

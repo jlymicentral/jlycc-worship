@@ -12,6 +12,7 @@
         { id: "show", label: "Show" },
         { id: "songs", label: "Songs" },
         { id: "scripture", label: "Scripture" },
+        { id: "live_sermon", label: "Live Sermon" },
         { id: "media", label: "Media" },
         { id: "stage", label: "Stage layouts" }
     ]
@@ -64,7 +65,7 @@
 <nav aria-label="Main">
     {#each tabs as tab}
         <button type="button" data-tab={tab.id} data-title={tabTip(tab.id, tab.label, !!$special.numberKeys)} class:active={active === tab.id} aria-current={active === tab.id ? "page" : undefined} on:click={() => open(tab.id)}>
-            <LineIcon id={tab.id} />
+            <LineIcon id={tab.id === "live_sermon" ? "listen" : tab.id} />
             {tab.label}
         </button>
     {/each}

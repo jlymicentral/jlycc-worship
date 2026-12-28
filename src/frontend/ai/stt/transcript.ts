@@ -2,6 +2,7 @@ import { get } from "svelte/store"
 import { ai, sttTranscript } from "../../stores"
 import { newToast } from "../../utils/common"
 import { autopilotIngest, autopilotPeek } from "../../components/drawer/bible/autopilot"
+import { recordLiveTranscript } from "../../components/drawer/bible/liveSermon"
 import { AiManager } from "../manager/AiManager"
 
 type TranscriptPart = {
@@ -31,8 +32,13 @@ export class Transcript {
     static push(part: TranscriptPart) {
         // autopilot reads finished lines even when the AI assistant itself is off
         // the engine marks words it committed after a silence; an injected line has no timing and is complete
-        if (part.interim) autopilotPeek(part.text)
-        else if (part.text?.trim()) autopilotIngest(part.text, undefined, { settled: !!(part.settled || part.utteranceEnd) || part.startMs === undefined, glue: part.glue })
+        if (part.interim) {
+            autopilotPeek(part.text)
+            recordLiveTranscript(part.text, true)
+        } else if (part.text?.trim()) {
+            autopilotIngest(part.text, undefined, { settled: !!(part.settled || part.utteranceEnd) || part.startMs === undefined, glue: part.glue })
+            recordLiveTranscript(part.text, false)
+        }
 
         if (!get(ai).enabled) return
 

@@ -87,6 +87,15 @@ export const helpSections: HelpSection[] = [
     ],
   },
   {
+    title: "Live Sermon (follow preaching & Bible verses)",
+    steps: [
+      "Press Live Sermon at the top for a one-screen volunteer view.",
+      "Press Start Listening to follow Taglish and English preaching word by word (works 100% offline with no time limit, or online with Gemini Live).",
+      "Press keys 1 to 9 (or click Present) to show a detected verse, or click Queue to line it up.",
+      "Uncertain detections are clearly marked and never auto-presented. Press Space when a verse is held to return to the preacher slide; Clear Output keeps your detection history.",
+    ],
+  },
+  {
     title: "How to connect AI (Own Account or Free API Key)",
     steps: [
       "Click Connect AI in the AI Command box to use natural-language commands.",

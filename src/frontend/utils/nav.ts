@@ -3,7 +3,7 @@ import { get } from "svelte/store"
 import type { DrawerTabIds } from "../../types/Tabs"
 import { activeDrawerTab, activePage, drawer, drawerTabsData, focusMode, mainView } from "../stores"
 
-export type NavTab = "show" | "songs" | "scripture" | "media" | "stage" | "more_drawer"
+export type NavTab = "show" | "songs" | "scripture" | "live_sermon" | "media" | "stage" | "more_drawer"
 const FOLDED = 40 // Drawer.svelte minHeight: only its own tab row shows
 
 export const activeNavTab = (page: string, view: NavTab): NavTab | "" => (page === "stage" ? "stage" : page === "show" ? view : "")
