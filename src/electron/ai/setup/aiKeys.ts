@@ -134,3 +134,33 @@ export function setGeminiSttKey(key: string): { ok: boolean; error?: string } {
     setStoreValue({ file: "ACCESS", key: "secrets", value: { ...secrets, geminiSttKey: encrypted } })
     return { ok: true }
 }
+
+// Dedicated safeStorage key for Team Dashboard Read API v1 (X-Team-Key)
+export function getTeamProgrammeKey(): string {
+    const secrets = getStoreValue({ file: "ACCESS", key: "secrets" }) || {}
+    const { value, wasPlaintext } = decryptSecret(secrets.teamProgrammeKey)
+    if (wasPlaintext && value) {
+        const encrypted = encryptSecret(value)
+        if (encrypted) setStoreValue({ file: "ACCESS", key: "secrets", value: { ...secrets, teamProgrammeKey: encrypted } })
+    }
+    return value
+}
+
+export function getTeamProgrammeKeyStatus(): { hasKey: boolean; encryptionAvailable: boolean } {
+    return { hasKey: Boolean(getTeamProgrammeKey()), encryptionAvailable: isEncryptionAvailable() }
+}
+
+export function setTeamProgrammeKey(key: string): { ok: boolean; error?: string } {
+    const trimmed = String(key || "").trim()
+    const secrets = getStoreValue({ file: "ACCESS", key: "secrets" }) || {}
+    if (!trimmed) {
+        const next = { ...secrets }
+        delete next.teamProgrammeKey
+        setStoreValue({ file: "ACCESS", key: "secrets", value: next })
+        return { ok: true }
+    }
+    const encrypted = encryptSecret(trimmed)
+    if (!encrypted) return { ok: false, error: "Secure OS keychain encryption is unavailable; key was not saved in plaintext." }
+    setStoreValue({ file: "ACCESS", key: "secrets", value: { ...secrets, teamProgrammeKey: encrypted } })
+    return { ok: true }
+}

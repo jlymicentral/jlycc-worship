@@ -15,7 +15,7 @@ import { findSong } from "../utils/aiSong"
 import { extractYouTubeLyrics, searchYouTubeSongs } from "../ai/youtubeSong"
 import { completeLLM, fetchProviderModels } from "../ai/llm/llmProviders"
 import { getCliAccountsManager } from "../ai/llm/cliAccounts"
-import { getAiKeyStatus, getGeminiSttKeyStatus, setAiKey, setGeminiSttKey } from "../ai/setup/aiKeys"
+import { getAiKeyStatus, getGeminiSttKeyStatus, getTeamProgrammeKey, getTeamProgrammeKeyStatus, setAiKey, setGeminiSttKey, setTeamProgrammeKey } from "../ai/setup/aiKeys"
 import { connectOpenRouterOAuth } from "../ai/setup/openrouterOAuth"
 import { aiHandleLocalSetup, LocalModelManager } from "../ai/setup/LocalModelManager"
 import { isNativeWayland } from "../utils/gpu"
@@ -398,6 +398,9 @@ export const mainResponses: MainResponses = {
     [Main.AI_SET_KEY]: (data) => setAiKey(data),
     [Main.AI_STT_SET_KEY]: (data) => setGeminiSttKey(data.key),
     [Main.AI_STT_KEY_STATUS]: () => getGeminiSttKeyStatus(),
+    [Main.TEAM_PROGRAMME_SET_KEY]: (data) => setTeamProgrammeKey(data.key),
+    [Main.TEAM_PROGRAMME_KEY_STATUS]: () => getTeamProgrammeKeyStatus(),
+    [Main.TEAM_PROGRAMME_GET_KEY]: () => getTeamProgrammeKey(),
     [Main.AI_KEY_STATUS]: () => Promise.resolve(getAiKeyStatus()),
     [Main.AI_OPENROUTER_OAUTH]: () => connectOpenRouterOAuth(),
     [Main.AI_LLM_COMPLETE]: (data) => {

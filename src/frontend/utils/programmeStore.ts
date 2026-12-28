@@ -1,8 +1,10 @@
 import { get, writable } from "svelte/store"
 import { uid } from "uid"
+import { Main } from "../../types/IPC/Main"
+import { requestMain } from "../IPC/main"
 import { activeProject, activeShow, projects, projectView, shows, special } from "../stores"
-import { DEFAULT_LIVE_SHARE_BASE_URL } from "./liveShare"
 import {
+    DEFAULT_TEAM_PROGRAMME_BASE_URL,
     fetchUpcomingProgrammes,
     matchProgrammeToLibrary,
     resolveProgrammeCurrentIndex,
@@ -15,9 +17,9 @@ import {
 export const activeProgramme = writable<LoadedProgramme | null>(null)
 
 export async function loadUpcomingProgrammes() {
-    const deviceKey = String(get(special)?.liveShareDeviceKey || "")
-    const baseUrl = String(get(special)?.liveShareBaseUrl || DEFAULT_LIVE_SHARE_BASE_URL).trim() || DEFAULT_LIVE_SHARE_BASE_URL
-    return fetchUpcomingProgrammes(deviceKey, { baseUrl })
+    const teamKey = String((await requestMain(Main.TEAM_PROGRAMME_GET_KEY).catch(() => "")) || "")
+    const baseUrl = String(get(special)?.teamProgrammeBaseUrl || DEFAULT_TEAM_PROGRAMME_BASE_URL).trim() || DEFAULT_TEAM_PROGRAMME_BASE_URL
+    return fetchUpcomingProgrammes(teamKey, { baseUrl })
 }
 
 export function openProgrammeAsService(programme: RemoteProgramme): { projectId: string; missingSongs: MissingProgrammeSong[] } {

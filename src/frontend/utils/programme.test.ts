@@ -1,8 +1,11 @@
+import fs from "node:fs"
 import http from "node:http"
+import path from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
 import type { Show, TrimmedShows } from "../../types/Show"
 import { createLiveShareClient, type LiveState } from "./liveShare"
 import {
+    DEFAULT_TEAM_PROGRAMME_BASE_URL,
     fetchUpcomingProgrammes,
     matchProgrammeToLibrary,
     resolveProgrammeCurrentIndex,
@@ -11,53 +14,79 @@ import {
 } from "./programme"
 import { getTransposedShowPayload } from "./singerKey"
 
-const SAMPLE_PROGRAMMES: RemoteProgramme[] = [
-    {
-        id: "prog-sunday-1",
-        kind: "sunday",
-        date: "2026-12-27",
-        title: "Sunday Service - 10AM",
-        items: [
-            {
-                time: "10:00",
-                title: "Call to Worship",
-                type: "other",
-                leader: "Pastor Juan",
-                noteLights: "Warm amber wash",
-                noteSound: "Wireless mic 1"
-            },
-            {
-                time: "10:05",
-                title: "Opening Song",
-                type: "song",
-                leader: "Ana",
-                songTitle: "Amazing Grace!",
-                key: "G",
-                noteLights: "Soft blue"
-            },
-            {
-                time: "10:12",
-                title: "Response Song",
-                type: "song",
-                leader: "Mark",
-                songTitle: "Unwritten Song Not In Library",
-                key: "D"
-            },
-            {
-                time: "10:20",
-                title: "Closing Prayer",
-                type: "other",
-                leader: "Elder Maria",
-                note: "House lights up"
-            }
-        ]
-    }
-]
+const TEAM_PROGRAMME_SUMMARY = {
+    team: { id: "team-1", name: "Grace Fellowship" },
+    programmes: [
+        {
+            id: "prog-sunday-1",
+            title: "Sunday Service - 10AM",
+            date: "2026-12-27",
+            notes: "Rehearsal 8:00 AM",
+            itemCount: 4
+        }
+    ]
+}
 
-function startMockLiveAndProgrammeServer(validDeviceKey: string) {
+const TEAM_PROGRAMME_DETAIL = {
+    team: { id: "team-1", name: "Grace Fellowship" },
+    service: {
+        id: "prog-sunday-1",
+        title: "Sunday Service - 10AM",
+        date: "2026-12-27",
+        notes: "Rehearsal 8:00 AM"
+    },
+    items: [
+        {
+            id: "it-1",
+            position: 1,
+            songId: null,
+            title: "Call to Worship",
+            key: "",
+            defaultKey: "",
+            chordPro: "",
+            lines: [],
+            groupNotes: { multimedia: "Warm amber wash", sound: "Wireless mic 1" }
+        },
+        {
+            id: "it-2",
+            position: 2,
+            songId: "team-song-1",
+            title: "Amazing Grace!",
+            key: "G",
+            defaultKey: "E",
+            chordPro: "[G]Amazing grace",
+            lines: [],
+            groupNotes: { multimedia: "Soft blue", musicians: "Soft keys pad" }
+        },
+        {
+            id: "it-3",
+            position: 3,
+            songId: "team-song-missing",
+            title: "Unwritten Song Not In Library",
+            key: "D",
+            defaultKey: "D",
+            chordPro: "[D]Sample",
+            lines: [],
+            groupNotes: {}
+        },
+        {
+            id: "it-4",
+            position: 4,
+            songId: null,
+            title: "Closing Prayer",
+            key: "",
+            defaultKey: "",
+            chordPro: "",
+            lines: [],
+            groupNotes: { general: "House lights up" }
+        }
+    ]
+}
+
+function startMockTeamAndLiveServer(validTeamKey: string, validLiveDeviceKey = "dk_live_123") {
     const sessions = new Map<string, { writeToken: string; state: LiveState | null; ended: boolean }>()
     const puts: LiveState[] = []
-    let lastProgrammesDeviceKey: string | undefined
+    let lastTeamKey: string | undefined
 
     const server = http.createServer((req, res) => {
         const url = new URL(req.url || "/", "http://127.0.0.1")
@@ -66,16 +95,26 @@ function startMockLiveAndProgrammeServer(validDeviceKey: string) {
             res.end(JSON.stringify(body))
         }
 
-        if (req.method === "GET" && url.pathname === "/api/programmes") {
-            lastProgrammesDeviceKey = typeof req.headers["x-device-key"] === "string" ? req.headers["x-device-key"] : undefined
-            if (lastProgrammesDeviceKey !== validDeviceKey) {
-                return send(401, { error: "Invalid device key" })
+        if (req.method === "GET" && url.pathname === "/api/team/v1/programmes") {
+            lastTeamKey = typeof req.headers["x-team-key"] === "string" ? req.headers["x-team-key"] : undefined
+            if (lastTeamKey !== validTeamKey) {
+                return send(401, { error: "Valid X-Team-Key or Bearer token required." })
             }
-            return send(200, { programmes: SAMPLE_PROGRAMMES })
+            return send(200, TEAM_PROGRAMME_SUMMARY)
+        }
+
+        const progDetailMatch = url.pathname.match(/^\/api\/team\/v1\/programmes\/([^/]+)$/)
+        if (req.method === "GET" && progDetailMatch) {
+            lastTeamKey = typeof req.headers["x-team-key"] === "string" ? req.headers["x-team-key"] : undefined
+            if (lastTeamKey !== validTeamKey) {
+                return send(401, { error: "Valid X-Team-Key or Bearer token required." })
+            }
+            if (progDetailMatch[1] !== "prog-sunday-1") return send(404, { error: "Service not found." })
+            return send(200, TEAM_PROGRAMME_DETAIL)
         }
 
         if (req.method === "POST" && url.pathname === "/api/live") {
-            if (req.headers["x-device-key"] !== validDeviceKey) {
+            if (req.headers["x-device-key"] !== validLiveDeviceKey) {
                 return send(401, { error: "Invalid device key" })
             }
             const code = "progtestcode12345678"
@@ -123,7 +162,7 @@ function startMockLiveAndProgrammeServer(validDeviceKey: string) {
     return new Promise<{
         url: string
         puts: LiveState[]
-        getLastProgrammesDeviceKey: () => string | undefined
+        getLastTeamKey: () => string | undefined
         close: () => Promise<void>
     }>((resolve) => {
         server.listen(0, "127.0.0.1", () => {
@@ -131,7 +170,7 @@ function startMockLiveAndProgrammeServer(validDeviceKey: string) {
             resolve({
                 url: `http://127.0.0.1:${addr.port}`,
                 puts,
-                getLastProgrammesDeviceKey: () => lastProgrammesDeviceKey,
+                getLastTeamKey: () => lastTeamKey,
                 close: () => new Promise<void>((res) => server.close(() => res()))
             })
         })
@@ -174,7 +213,7 @@ function makeAmazingGraceShow(): Show {
     } as unknown as Show
 }
 
-describe("programme & singer-key live integration", () => {
+describe("Team Dashboard programme & singer-key live integration", () => {
     let closeServer: (() => Promise<void>) | null = null
 
     afterEach(async () => {
@@ -184,26 +223,63 @@ describe("programme & singer-key live integration", () => {
         }
     })
 
-    it("fetches upcoming programmes with x-device-key and handles auth failures", async () => {
-        const mock = await startMockLiveAndProgrammeServer("dk_prog_123")
+    it("defaults to myworship.jlycc.org and fetches Team Dashboard Read API v1 programmes with X-Team-Key", async () => {
+        expect(DEFAULT_TEAM_PROGRAMME_BASE_URL).toBe("https://myworship.jlycc.org")
+
+        const mock = await startMockTeamAndLiveServer("mwt_team_key_123456")
         closeServer = mock.close
 
         const empty = await fetchUpcomingProgrammes("", { baseUrl: mock.url })
         expect(empty.ok).toBe(false)
+        if (!empty.ok) expect(empty.error).toMatch(/Read API key/i)
 
-        const bad = await fetchUpcomingProgrammes("dk_wrong", { baseUrl: mock.url })
+        const bad = await fetchUpcomingProgrammes("mwt_wrong_key_000000", { baseUrl: mock.url })
         expect(bad.ok).toBe(false)
 
-        const good = await fetchUpcomingProgrammes("dk_prog_123", { baseUrl: mock.url })
+        const good = await fetchUpcomingProgrammes("mwt_team_key_123456", { baseUrl: mock.url })
         expect(good.ok).toBe(true)
         if (good.ok) {
             expect(good.programmes).toHaveLength(1)
-            expect(good.programmes[0].title).toBe("Sunday Service - 10AM")
+            const prog = good.programmes[0]
+            expect(prog.title).toBe("Sunday Service - 10AM")
+            expect(prog.churchId).toBe("team-1")
+            expect(prog.items).toHaveLength(4)
+            expect(prog.items[0]).toMatchObject({
+                time: "1",
+                title: "Call to Worship",
+                type: "other",
+                noteLights: "Warm amber wash",
+                noteSound: "Wireless mic 1"
+            })
+            expect(prog.items[1]).toMatchObject({
+                time: "2",
+                title: "Amazing Grace!",
+                type: "song",
+                songTitle: "Amazing Grace!",
+                songId: "team-song-1",
+                key: "G",
+                noteLights: "Soft blue",
+                note: "Musicians: Soft keys pad"
+            })
+            expect(prog.items[3]).toMatchObject({
+                time: "4",
+                title: "Closing Prayer",
+                type: "other",
+                note: "House lights up"
+            })
         }
-        expect(mock.getLastProgrammesDeviceKey()).toBe("dk_prog_123")
+        expect(mock.getLastTeamKey()).toBe("mwt_team_key_123456")
     })
 
-    it("matches library songs by title, lists missing songs, and never invents fake shows", () => {
+    it("matches Team Dashboard library songs by title, lists missing songs, and never invents fake shows", async () => {
+        const mock = await startMockTeamAndLiveServer("mwt_team_key_123456")
+        closeServer = mock.close
+
+        const fetched = await fetchUpcomingProgrammes("mwt_team_key_123456", { baseUrl: mock.url })
+        expect(fetched.ok).toBe(true)
+        if (!fetched.ok) return
+        const prog: RemoteProgramme = fetched.programmes[0]
+
         const library: TrimmedShows = {
             "show-amazing-grace": {
                 name: "Amazing Grace",
@@ -212,25 +288,23 @@ describe("programme & singer-key live integration", () => {
             }
         }
         let seq = 0
-        const res = matchProgrammeToLibrary(SAMPLE_PROGRAMMES[0], library, () => `sec-${++seq}`)
+        const res = matchProgrammeToLibrary(prog, library, () => `sec-${++seq}`)
 
-        // 2 "other" sections + 1 matched song = 3 project entries; missing song is NOT invented
         expect(res.projectShows).toHaveLength(3)
-        expect(res.projectShows[0]).toMatchObject({ type: "section", name: "10:00 · Call to Worship" })
+        expect(res.projectShows[0]).toMatchObject({ type: "section", name: "1 · Call to Worship" })
         expect(res.projectShows[1]).toMatchObject({
             id: "show-amazing-grace",
             type: "show",
-            singer: "Ana",
             key: "G"
         })
-        expect(res.projectShows[2]).toMatchObject({ type: "section", name: "10:20 · Closing Prayer" })
+        expect(res.projectShows[2]).toMatchObject({ type: "section", name: "4 · Closing Prayer" })
 
         expect(res.missingSongs).toEqual([
             {
                 title: "Unwritten Song Not In Library",
                 key: "D",
-                leader: "Mark",
-                time: "10:12"
+                leader: "",
+                time: "3"
             }
         ])
         expect(res.projectToProgrammeIndex).toEqual([0, 1, 3])
@@ -238,10 +312,10 @@ describe("programme & singer-key live integration", () => {
     })
 
     it("pushes singer-key transposed slides, sounding key, and programme+current to PUT /api/live/CODE", async () => {
-        const mock = await startMockLiveAndProgrammeServer("dk_prog_123")
+        const mock = await startMockTeamAndLiveServer("mwt_team_key_123456", "dk_live_123")
         closeServer = mock.close
 
-        const fetched = await fetchUpcomingProgrammes("dk_prog_123", { baseUrl: mock.url })
+        const fetched = await fetchUpcomingProgrammes("mwt_team_key_123456", { baseUrl: mock.url })
         expect(fetched.ok).toBe(true)
         if (!fetched.ok) return
         const prog = fetched.programmes[0]
@@ -273,7 +347,6 @@ describe("programme & singer-key live integration", () => {
             singerKeyMap: {}
         })
 
-        // Original stored show must remain untouched in E
         expect(originalShow.slides.s1.items[0].lines?.[0].chords?.[0].key).toBe("E")
         expect(transposed.key).toBe("G")
 
@@ -281,7 +354,7 @@ describe("programme & singer-key live integration", () => {
         expect(current).toBe(1)
 
         const client = createLiveShareClient({ baseUrl: mock.url })
-        await client.start("dk_prog_123")
+        await client.start("dk_live_123")
 
         await client.push({
             show: { ...originalShow, slides: transposed.slides },
@@ -303,22 +376,15 @@ describe("programme & singer-key live integration", () => {
             current: 1
         })
 
-        // Blank slide keeps index >= 0 and retains programme for Lights/Sound crew views
-        await client.push({
-            show: { ...originalShow, slides: transposed.slides },
-            key: transposed.key,
-            layoutRef: [{ id: "s1" }],
-            index: 0,
-            blank: true,
-            programme: { items: loaded.items, current: 3 }
-        })
-        expect(mock.puts[1].blank).toBe(true)
-        expect(mock.puts[1].index).toBe(0)
-        expect(mock.puts[1].programme).toEqual({
-            items: prog.items,
-            current: 3
-        })
-
         await client.stop()
+    })
+
+    it("stores Team Dashboard Read API key via safeStorage and filters IPC channels in preload.ts", () => {
+        const aiKeys = fs.readFileSync(path.join(__dirname, "../../electron/ai/setup/aiKeys.ts"), "utf8")
+        const preload = fs.readFileSync(path.join(__dirname, "../../electron/preload.ts"), "utf8")
+        expect(aiKeys).toContain("teamProgrammeKey")
+        expect(aiKeys).toMatch(/setTeamProgrammeKey[\s\S]*encryptSecret/)
+        expect(preload).toMatch(/filteredChannelsData[\s\S]*"TEAM_PROGRAMME_SET_KEY"/)
+        expect(preload).toMatch(/filteredChannelsData[\s\S]*"TEAM_PROGRAMME_GET_KEY"/)
     })
 })

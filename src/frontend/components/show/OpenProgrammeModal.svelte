@@ -96,7 +96,7 @@
                 <p class="dim" role="status">Loading upcoming programmes...</p>
             {:else if error}
                 <p class="error" role="alert">{error}</p>
-                {#if error.toLowerCase().includes("device key")}
+                {#if error.toLowerCase().includes("api key") || error.toLowerCase().includes("device key")}
                     <button type="button" class="primary" on:click={openShareSettings}>Open Settings</button>
                 {/if}
             {:else if !programmes.length}

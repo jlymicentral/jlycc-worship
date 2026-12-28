@@ -49,8 +49,41 @@
     let lastCreatedQr = ""
     let copiedKey = ""
     let liveKeySaved = false
+    let teamKeyInput = ""
+    let teamKeyBusy = false
+    let hasTeamKey = false
+    let teamKeyEncAvailable = true
+    let teamKeyNotice = ""
 
     $: liveDeviceKey = String($special?.liveShareDeviceKey || "")
+    $: teamProgrammeBaseUrl = String($special?.teamProgrammeBaseUrl || "")
+
+    function updateTeamBaseUrl(e: Event) {
+        const value = (e.target as HTMLInputElement).value.trim()
+        special.update((a) => ({ ...a, teamProgrammeBaseUrl: value }))
+    }
+
+    async function refreshTeamKeyStatus() {
+        const res = await requestMain(Main.TEAM_PROGRAMME_KEY_STATUS).catch(() => null)
+        if (res) {
+            hasTeamKey = Boolean(res.hasKey)
+            teamKeyEncAvailable = Boolean(res.encryptionAvailable)
+        }
+    }
+
+    async function saveTeamKey(key: string) {
+        teamKeyBusy = true
+        teamKeyNotice = ""
+        const res = await requestMain(Main.TEAM_PROGRAMME_SET_KEY, { key }).catch(() => ({ ok: false, error: "Could not save key." }))
+        teamKeyBusy = false
+        if (!res?.ok) {
+            teamKeyNotice = res?.error || "Could not save key."
+            return
+        }
+        hasTeamKey = Boolean(key.trim())
+        teamKeyInput = ""
+        teamKeyNotice = hasTeamKey ? "Read API key saved securely." : "Read API key cleared."
+    }
 
     function updateLiveDeviceKey(e: Event) {
         const value = (e.target as HTMLInputElement).value
@@ -188,10 +221,44 @@
 
     onMount(() => {
         refreshStatus()
+        refreshTeamKeyStatus()
     })
 </script>
 
 <div class="share-panel">
+    <div class="share-card" data-testid="team-programme-settings">
+        <div class="share-card-title">Team Dashboard Programme</div>
+        <div class="share-sub">Paste the Read API key (<code>mwt_...</code>) from myworship.jlycc.org/team → Members &amp; Invite. Used when you click Open programme.</div>
+        <div class="share-copy-row">
+            <input
+                type="password"
+                autocomplete="off"
+                bind:value={teamKeyInput}
+                placeholder={hasTeamKey ? "Key saved securely — paste new key to replace" : "Read API key (mwt_...)"}
+                aria-label="Team Dashboard Read API key"
+            />
+            <button type="button" class="share-btn primary" disabled={teamKeyBusy || !teamKeyInput.trim()} on:click={() => saveTeamKey(teamKeyInput)}>Save key</button>
+            {#if hasTeamKey}
+                <button type="button" class="share-btn" disabled={teamKeyBusy} on:click={() => saveTeamKey("")}>Clear</button>
+            {/if}
+        </div>
+        <div class="share-copy-row">
+            <input
+                type="url"
+                value={teamProgrammeBaseUrl}
+                placeholder="https://myworship.jlycc.org (default)"
+                aria-label="Team Dashboard URL"
+                on:change={updateTeamBaseUrl}
+            />
+        </div>
+        {#if !teamKeyEncAvailable}
+            <div class="share-error">OS keychain encryption is unavailable on this PC; keys cannot be stored in plaintext.</div>
+        {/if}
+        {#if teamKeyNotice}
+            <div class="share-sub">{teamKeyNotice}</div>
+        {/if}
+    </div>
+
     <div class="share-card">
         <div class="share-card-title">Musician Live Link</div>
         <div class="share-sub">Paste the device key from app.jlycc.org/live. Used when you click Share to musicians.</div>

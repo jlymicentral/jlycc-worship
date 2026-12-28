@@ -124,7 +124,7 @@ export const helpSections: HelpSection[] = [
     title: "Open programme",
     steps: [
       "On the Show tab, press Open programme under the list.",
-      "Pick the upcoming programme from app.jlycc.org.",
+      "Pick the upcoming programme from Team Dashboard (myworship.jlycc.org/team).",
       "The service order becomes your project. Songs not in your library are listed.",
     ],
   },

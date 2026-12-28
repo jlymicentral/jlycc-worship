@@ -1,7 +1,8 @@
 import { uid } from "uid"
 import type { ProjectShowRef } from "../../types/Projects"
 import type { TrimmedShows } from "../../types/Show"
-import { DEFAULT_LIVE_SHARE_BASE_URL } from "./liveShare"
+
+export const DEFAULT_TEAM_PROGRAMME_BASE_URL = "https://myworship.jlycc.org"
 
 export type ProgrammeItemType = "song" | "other"
 
@@ -65,7 +66,39 @@ export interface FetchProgrammesOptions {
     timeoutMs?: number
 }
 
-const DEFAULT_TIMEOUT_MS = 5000
+interface TeamProgrammeSummary {
+    id: string
+    title: string
+    date: string
+    notes?: string
+    itemCount?: number
+}
+
+interface TeamProgrammeDetailItem {
+    id: string
+    position: number
+    songId: string | null
+    title: string
+    key?: string
+    defaultKey?: string
+    chordPro?: string
+    groupNotes?: {
+        singers?: string
+        musicians?: string
+        multimedia?: string
+        sound?: string
+        general?: string
+    }
+}
+
+interface TeamProgrammeDetailResponse {
+    team?: { id: string; name: string }
+    service?: { id: string; title: string; date: string; notes?: string }
+    items?: TeamProgrammeDetailItem[]
+}
+
+const DEFAULT_TIMEOUT_MS = 8000
+const MAX_PROGRAMMES_TO_LOAD = 15
 
 export function normalizeSongTitle(title: string): string {
     return (title || "")
@@ -75,34 +108,90 @@ export function normalizeSongTitle(title: string): string {
         .trim()
 }
 
+function mapTeamDetailItem(it: TeamProgrammeDetailItem, index: number): ProgrammeItem {
+    const gn = it.groupNotes || {}
+    const combinedNotes = [
+        gn.singers ? `Singers: ${gn.singers}` : "",
+        gn.musicians ? `Musicians: ${gn.musicians}` : "",
+        gn.general || ""
+    ]
+        .filter(Boolean)
+        .join(" · ")
+    const isSong = Boolean(it.songId)
+    const title = (it.title || "").trim() || "Untitled"
+    return {
+        time: String(it.position ?? index + 1),
+        title,
+        type: isSong ? "song" : "other",
+        leader: "",
+        ...(isSong ? { songTitle: title } : {}),
+        songId: it.songId || null,
+        key: (it.key || it.defaultKey || "").trim(),
+        ...(gn.multimedia ? { noteLights: gn.multimedia } : {}),
+        ...(gn.sound ? { noteSound: gn.sound } : {}),
+        ...(combinedNotes ? { note: combinedNotes } : {})
+    }
+}
+
 export async function fetchUpcomingProgrammes(
-    deviceKey: string,
+    teamKey: string,
     options: FetchProgrammesOptions = {}
 ): Promise<{ ok: true; programmes: RemoteProgramme[] } | { ok: false; error: string }> {
-    const trimmedKey = (deviceKey || "").trim()
+    const trimmedKey = (teamKey || "").trim()
     if (!trimmedKey) {
-        return { ok: false, error: "Add your device key in Settings → Share first." }
+        return { ok: false, error: "Add your Team Dashboard Read API key in Settings → Share first." }
     }
-    const baseUrl = (options.baseUrl || DEFAULT_LIVE_SHARE_BASE_URL).replace(/\/+$/, "")
+    const baseUrl = (options.baseUrl || DEFAULT_TEAM_PROGRAMME_BASE_URL).replace(/\/+$/, "")
     const fetchFn = options.fetchFn || globalThis.fetch
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
 
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeoutMs)
+    const headers = { "X-Team-Key": trimmedKey }
     try {
-        const res = await fetchFn(`${baseUrl}/api/programmes`, {
+        const listRes = await fetchFn(`${baseUrl}/api/team/v1/programmes`, {
             method: "GET",
-            headers: { "x-device-key": trimmedKey },
+            headers,
             signal: controller.signal
         })
-        if (!res.ok) {
-            const body = await res.json().catch(() => ({}))
-            return { ok: false, error: (body as { error?: string })?.error || `Could not load programmes (${res.status}).` }
+        if (!listRes.ok) {
+            const body = await listRes.json().catch(() => ({}))
+            return { ok: false, error: (body as { error?: string })?.error || `Could not load programmes (${listRes.status}).` }
         }
-        const data = (await res.json()) as { programmes?: RemoteProgramme[] }
-        return { ok: true, programmes: Array.isArray(data?.programmes) ? data.programmes : [] }
+        const listData = (await listRes.json()) as { team?: { id: string; name: string }; programmes?: TeamProgrammeSummary[] }
+        const summaries = Array.isArray(listData?.programmes) ? listData.programmes.slice(0, MAX_PROGRAMMES_TO_LOAD) : []
+        const teamId = listData?.team?.id
+
+        const detailed = await Promise.all(
+            summaries.map(async (sum): Promise<RemoteProgramme> => {
+                try {
+                    const detailRes = await fetchFn(`${baseUrl}/api/team/v1/programmes/${encodeURIComponent(sum.id)}`, {
+                        method: "GET",
+                        headers,
+                        signal: controller.signal
+                    })
+                    if (!detailRes.ok) {
+                        return { id: sum.id, churchId: teamId, date: sum.date || "", title: sum.title || "Untitled", items: [] }
+                    }
+                    const detailData = (await detailRes.json()) as TeamProgrammeDetailResponse
+                    const svc = detailData?.service
+                    const items = Array.isArray(detailData?.items) ? detailData.items.map(mapTeamDetailItem) : []
+                    return {
+                        id: svc?.id || sum.id,
+                        churchId: detailData?.team?.id || teamId,
+                        date: svc?.date || sum.date || "",
+                        title: svc?.title || sum.title || "Untitled",
+                        items
+                    }
+                } catch {
+                    return { id: sum.id, churchId: teamId, date: sum.date || "", title: sum.title || "Untitled", items: [] }
+                }
+            })
+        )
+
+        return { ok: true, programmes: detailed }
     } catch (err: any) {
-        return { ok: false, error: err?.name === "AbortError" ? "Programme server timed out." : "Could not reach programme server." }
+        return { ok: false, error: err?.name === "AbortError" ? "Programme server timed out." : "Could not reach Team Dashboard." }
     } finally {
         clearTimeout(timer)
     }
