@@ -1,4 +1,5 @@
 import { acceptSuggestion, killAutopilot } from "../components/drawer/bible/autopilot"
+import { SpeechToText } from "../ai/stt/stt"
 import { get } from "svelte/store"
 import { OUTPUT } from "../../types/Channels"
 import { Main } from "../../types/IPC/Main"
@@ -75,8 +76,15 @@ const ctrlKeys = {
 }
 
 // the usual second way to redo; Ctrl+Y is the shortcut shown
-const shiftCtrlKeys = {
-    z: () => redo()
+// P1 #7: Ctrl+Shift+L starts live listening, Ctrl+Shift+S stops listening (never while typing)
+const shiftCtrlKeys: Record<string, (e?: KeyboardEvent) => void> = {
+    z: () => redo(),
+    l: () => {
+        if (!isTypingTarget(document.activeElement)) void SpeechToText.enable()
+    },
+    s: () => {
+        if (!isTypingTarget(document.activeElement)) SpeechToText.disable()
+    }
 }
 
 function toggleTextEdit() {

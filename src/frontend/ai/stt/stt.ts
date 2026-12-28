@@ -5,6 +5,7 @@ import { ai } from "../../stores"
 import { sttLanguage } from "../../components/drawer/bible/listenDetector"
 import { listenStore } from "../../components/drawer/bible/listenStore"
 import { pickInput } from "./input"
+import { dbToGain } from "./audioControls"
 
 export const audioLevelStore = writable<number>(0.0)
 
@@ -22,6 +23,7 @@ export class SpeechToText {
     private static ac: AudioContext | null = null
     private static stream: MediaStream | null = null
     private static sourceNode: MediaStreamAudioSourceNode | null = null
+    private static gainNode: GainNode | null = null
     private static captureNode: AudioWorkletNode | null = null
     private static listeners = new Set<AudioLevelCallback>()
 
@@ -130,11 +132,15 @@ export class SpeechToText {
         }
     }
 
+    static setInputGainDb(db: number) {
+        if (this.gainNode) this.gainNode.gain.value = dbToGain(db)
+    }
+
     static async getMicStream(deviceId = "", retries = 3, delayMs = 150): Promise<MediaStream | null> {
         const audioConstraints: MediaTrackConstraints = {
             deviceId: deviceId ? { exact: deviceId } : undefined,
             echoCancellation: false,
-            noiseSuppression: false,
+            noiseSuppression: Boolean(get(ai)?.stt?.noiseSuppression),
             autoGainControl: false,
             channelCount: 1
         }
@@ -196,7 +202,11 @@ export class SpeechToText {
                 }
             }
 
-            sourceNode.connect(captureNode)
+            const gainNode = ac.createGain()
+            gainNode.gain.value = dbToGain(get(ai)?.stt?.inputGainDb ?? 0)
+            this.gainNode = gainNode
+            sourceNode.connect(gainNode)
+            gainNode.connect(captureNode)
             captureNode.connect(ac.destination)
 
             return ac

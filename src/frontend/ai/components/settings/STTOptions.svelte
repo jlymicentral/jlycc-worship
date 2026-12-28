@@ -10,7 +10,8 @@
     import MaterialToggleSwitch from "../../../components/inputs/MaterialToggleSwitch.svelte"
     import Tip from "../../../components/main/Tip.svelte"
     import { ai, aiSttStatus, mediaDownloads } from "../../../stores"
-    import { SpeechToText } from "../../stt/stt"
+    import { SpeechToText, audioLevelStore } from "../../stt/stt"
+    import { clampGainDb, evaluateMicTest, MIC_TEST_DURATION_MS } from "../../stt/audioControls"
 
     $: options = $ai.stt || {}
     $: geminiLiveEnabled = Boolean(options.geminiLiveEnabled)
@@ -19,6 +20,60 @@
     let hasGeminiKey = false
     let encryptionAvailable = true
     let keyNotice = ""
+    let micTesting = false
+    let micTestSecsLeft = 0
+    let micTestResult = ""
+    let micTestTimer: ReturnType<typeof setInterval> | null = null
+
+    $: noiseSuppression = Boolean($ai?.stt?.noiseSuppression)
+    $: inputGainDb = clampGainDb(Number($ai?.stt?.inputGainDb ?? 0))
+
+    function toggleNoiseSuppression(checked: boolean) {
+        updateValue("noiseSuppression", checked)
+        if ($aiSttStatus.state === "listening") void SpeechToText.restartCapture()
+    }
+
+    function changeInputGain(db: number) {
+        const clamped = clampGainDb(db)
+        updateValue("inputGainDb", clamped)
+        SpeechToText.setInputGainDb(clamped)
+    }
+
+    async function toggleMicTest() {
+        if (micTesting) {
+            if (micTestTimer) clearInterval(micTestTimer)
+            micTestTimer = null
+            micTesting = false
+            return
+        }
+        micTesting = true
+        micTestResult = ""
+        micTestSecsLeft = Math.round(MIC_TEST_DURATION_MS / 1000)
+        const samples: number[] = []
+        let clipped = false
+        const unsub = SpeechToText.onAudioLevel((lvl) => {
+            samples.push(lvl)
+            if (lvl >= 0.98) clipped = true
+        })
+        const started = await SpeechToText.restartCapture()
+        if (!started.ok) {
+            unsub()
+            micTesting = false
+            micTestResult = started.error || "Could not access microphone."
+            return
+        }
+        micTestTimer = setInterval(() => {
+            micTestSecsLeft--
+            if (micTestSecsLeft <= 0 || !micTesting) {
+                if (micTestTimer) clearInterval(micTestTimer)
+                micTestTimer = null
+                unsub()
+                if ($aiSttStatus.state !== "listening") SpeechToText.disable()
+                micTesting = false
+                micTestResult = evaluateMicTest(samples, clipped).message
+            }
+        }, 1000)
+    }
     let keyBusy = false
 
     onMount(async () => {
@@ -102,6 +157,23 @@
 {:else}
     <Tip type="warning" value={status?.error || "No model available."} />
 {/if}
+
+<div class="gemini-live-box" data-testid="audio-input-controls">
+    <MaterialToggleSwitch
+        label="Noise cancellation (microphone)"
+        checked={noiseSuppression}
+        defaultValue={false}
+        on:change={(e) => toggleNoiseSuppression(Boolean(e.detail))}
+    />
+    <div class="key-row">
+        <label for="stt-gain-slider">Input gain: <strong>{inputGainDb >= 0 ? `+${inputGainDb}` : inputGainDb} dB</strong></label>
+        <input id="stt-gain-slider" type="range" min="-12" max="18" step="1" value={inputGainDb} on:input={(e) => changeInputGain(Number((e.target as HTMLInputElement).value))} />
+        <button type="button" class="key-btn" on:click={toggleMicTest}>
+            {micTesting ? `Testing (${micTestSecsLeft}s)...` : "20s Mic Test"}
+        </button>
+    </div>
+    {#if micTestResult}<p class="gemini-hint">{micTestResult}</p>{/if}
+</div>
 
 <div class="gemini-live-box" data-testid="gemini-live-stt-settings">
     <MaterialToggleSwitch
