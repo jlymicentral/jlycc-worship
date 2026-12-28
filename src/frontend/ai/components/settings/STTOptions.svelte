@@ -13,6 +13,9 @@
     import { SpeechToText, audioLevelStore } from "../../stt/stt"
     import { clampGainDb, evaluateMicTest, MIC_TEST_DURATION_MS } from "../../stt/audioControls"
     import { refreshAutopilotSongs } from "../../../components/drawer/bible/autopilot"
+    import { getSermonLanguagePack, SERMON_LANGUAGE_PACKS } from "../../../components/drawer/bible/languagePacks"
+    import { listenStore, updateListenConfig } from "../../../components/drawer/bible/listenStore"
+    import type { ListenLanguage } from "../../../components/drawer/bible/listenDetector"
 
     $: options = $ai.stt || {}
     $: geminiLiveEnabled = Boolean(options.geminiLiveEnabled)
@@ -31,6 +34,9 @@
     $: customPhrases = $ai?.stt?.customVoicePhrases || {}
     $: followDecks = Boolean($ai?.stt?.followDecks)
     $: followReading = Boolean($ai?.stt?.followReading)
+    $: sermonLanguage = $listenStore.config.language
+    $: sermonLanguagePack = getSermonLanguagePack(sermonLanguage)
+    const languagePackOptions = SERMON_LANGUAGE_PACKS.map((p) => ({ value: p.id, label: p.label }))
 
     function toggleFollowDecks(checked: boolean) {
         updateValue("followDecks", checked)
@@ -170,6 +176,16 @@
 {:else}
     <Tip type="warning" value={status?.error || "No model available."} />
 {/if}
+
+<div class="gemini-live-box" data-testid="sermon-language-packs">
+    <MaterialDropdown
+        label="Sermon language"
+        options={languagePackOptions}
+        value={sermonLanguage}
+        on:change={(e) => updateListenConfig({ language: e.detail as ListenLanguage })}
+    />
+    <p class="gemini-hint">{sermonLanguagePack.note}</p>
+</div>
 
 <div class="gemini-live-box" data-testid="audio-input-controls">
     <MaterialToggleSwitch
