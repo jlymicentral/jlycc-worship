@@ -8,6 +8,14 @@ export interface HelpSection {
 
 export const helpSections: HelpSection[] = [
   {
+    title: "1-Minute Quick Start Guide",
+    steps: [
+      "Use the Service | Live Sermon switch at the top left to move between running the service lineup and following preaching.",
+      "Press Help and click 1-Min Quick Guide anytime to replay the short volunteer walkthrough.",
+      "Press L for Go Live, B for Black, C for Clear, and F8 for Fail-safe; single-key shortcuts never fire while typing.",
+    ],
+  },
+  {
     title: "Show: run the service",
     steps: [
       "Press Show at the top.",
