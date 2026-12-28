@@ -124,7 +124,6 @@ mac:
 
 afterExtract: scripts/opus.js
 afterPack: scripts/afterPack.js
-afterSign: scripts/macos/notarize.js
 
 dmg:
     background: build/public/dmg.png
