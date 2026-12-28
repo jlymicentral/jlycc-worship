@@ -2,11 +2,9 @@ import { get, writable } from "svelte/store"
 import { getFirstActiveOutput } from "../components/helpers/output"
 import { _show } from "../components/helpers/shows"
 import { blackoutActive, failSafeActive, logoActive } from "../components/output/failSafe"
-import { Main } from "../../types/IPC/Main"
-import { requestMain } from "../IPC/main"
 import { activeProject, activeShow, outputs, projects, showsCache, special } from "../stores"
 import { DEFAULT_LIVE_SHARE_BASE_URL, createLiveShareClient, type LiveSlideInput } from "./liveShare"
-import { activeProgramme, readActiveLiveProgramme } from "./programmeStore"
+import { activeProgramme, getSavedTeamApiKey, readActiveLiveProgramme } from "./programmeStore"
 import { getShowTransposedForProject } from "./singerKeyStore"
 
 export interface LiveShareStatus {
@@ -96,12 +94,7 @@ export async function startLiveShare(): Promise<boolean> {
     const c = getClient()
     let deviceKey = String(get(special)?.liveShareDeviceKey || "").trim()
     if (!deviceKey) {
-        try {
-            const res = (await requestMain(Main.TEAM_PROGRAMME_GET_KEY)) as { key?: string } | undefined
-            deviceKey = String(res?.key || "").trim()
-        } catch {
-            // Fall through so client reports missing key cleanly.
-        }
+        deviceKey = await getSavedTeamApiKey()
     }
     liveShareStatus.update((s) => ({ ...s, busy: true, error: "" }))
     const session = await c.start(deviceKey)

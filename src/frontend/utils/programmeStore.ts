@@ -3,8 +3,10 @@ import { uid } from "uid"
 import { Main } from "../../types/IPC/Main"
 import { requestMain } from "../IPC/main"
 import { activeProject, activeShow, projects, projectView, shows, special } from "../stores"
+import { sendOutgoingChatMessage } from "../components/chat/chat"
 import {
     DEFAULT_TEAM_PROGRAMME_BASE_URL,
+    fetchTeamInviteUrl,
     fetchUpcomingProgrammes,
     matchProgrammeToLibrary,
     resolveProgrammeCurrentIndex,
@@ -16,10 +18,26 @@ import {
 
 export const activeProgramme = writable<LoadedProgramme | null>(null)
 
+export async function getSavedTeamApiKey(): Promise<string> {
+    const raw = await requestMain(Main.TEAM_PROGRAMME_GET_KEY).catch(() => "")
+    return typeof raw === "string" ? raw.trim() : ""
+}
+
 export async function loadUpcomingProgrammes() {
-    const teamKey = String((await requestMain(Main.TEAM_PROGRAMME_GET_KEY).catch(() => "")) || "")
+    const teamKey = await getSavedTeamApiKey()
     const baseUrl = String(get(special)?.teamProgrammeBaseUrl || DEFAULT_TEAM_PROGRAMME_BASE_URL).trim() || DEFAULT_TEAM_PROGRAMME_BASE_URL
     return fetchUpcomingProgrammes(teamKey, { baseUrl })
+}
+
+export async function sharePortalLinkToTeamChat(
+    options: { fetchFn?: typeof fetch } = {}
+): Promise<{ ok: true; inviteUrl: string } | { ok: false; error: string }> {
+    const apiKey = await getSavedTeamApiKey()
+    const baseUrl = String(get(special)?.teamProgrammeBaseUrl || DEFAULT_TEAM_PROGRAMME_BASE_URL).trim() || DEFAULT_TEAM_PROGRAMME_BASE_URL
+    const res = await fetchTeamInviteUrl(apiKey, { baseUrl, fetchFn: options.fetchFn })
+    if (!res.ok) return res
+    sendOutgoingChatMessage(`${res.teamName} Team Portal: ${res.inviteUrl}`, "Operator", undefined, false)
+    return { ok: true, inviteUrl: res.inviteUrl }
 }
 
 export function openProgrammeAsService(programme: RemoteProgramme): { projectId: string; missingSongs: MissingProgrammeSong[] } {

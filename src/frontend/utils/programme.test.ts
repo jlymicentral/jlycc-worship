@@ -418,10 +418,10 @@ describe("Team Dashboard programme & singer-key live integration", () => {
             inviteUrl: "https://myworship.jlycc.org/team?invite=inv_tok_abc123"
         })
 
-        // Verify LiveChatDock reuses sendOutgoingChatMessage(..., false) and phone client renders tappable links safely
+        // Verify LiveChatDock wires the one-click button to sharePortalLinkToTeamChat() and phone client renders tappable links safely
         const dock = fs.readFileSync(path.join(__dirname, "../components/chat/LiveChatDock.svelte"), "utf8")
         expect(dock).toContain('data-testid="share-portal-link-btn"')
-        expect(dock).toContain("sendOutgoingChatMessage(`${res.teamName} Team Portal: ${res.inviteUrl}`, \"Operator\", undefined, false)")
+        expect(dock).toContain("sharePortalLinkToTeamChat()")
 
         const phoneJs = fs.readFileSync(path.join(__dirname, "../../server/team/team.js"), "utf8")
         expect(phoneJs).toContain("appendMessageText")
