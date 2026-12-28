@@ -17,6 +17,7 @@ import {
     clearOutputKeepHistory,
     clearQueue,
     detectionIndexForKey,
+    filterQueueItems,
     highlightTranscript,
     isCertainDetection,
     liveDetections,
@@ -91,5 +92,14 @@ describe("Live Sermon screen helpers & store", () => {
         expect(detectionIndexForKey("4", 3, false)).toBe(-1)
         expect(detectionIndexForKey("1", 3, true)).toBe(-1)
         expect(detectionIndexForKey("a", 3, false)).toBe(-1)
+    })
+
+    it("P1 #5: filters queue items by All vs Scriptures tab", () => {
+        const items = [
+            { id: 1, reference: "Acts 3:19", key: "43:3:19:19", confidence: 0.92, certain: true, heardAt: 1, verseText: "", status: "queued" as const, kind: "scripture" as const },
+            { id: 2, reference: "Sermon Slide 2", key: "slide:2", confidence: 0.9, certain: true, heardAt: 2, verseText: "", status: "queued" as const, kind: "slide" as const }
+        ]
+        expect(filterQueueItems(items, "all")).toHaveLength(2)
+        expect(filterQueueItems(items, "scripture").map((x) => x.reference)).toEqual(["Acts 3:19"])
     })
 })

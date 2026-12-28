@@ -10,6 +10,7 @@
         clearOutputKeepHistory,
         clearQueue,
         detectionIndexForKey,
+        filterQueueItems,
         highlightTranscript,
         liveDetections,
         liveInterimText,
@@ -19,7 +20,8 @@
         queueDetection,
         removeQueued,
         selectedDetectionId,
-        type LiveDetection
+        type LiveDetection,
+        type QueueFilter
     } from "./liveSermon"
     import { checkSpeechModel, speechModel } from "./speechModel"
 
@@ -28,7 +30,9 @@
     let now = Date.now()
     let heardAt = Date.now()
     let rightTab: "preview" | "queue" = "preview"
+    let queueFilter: QueueFilter = "all"
     let transcriptBox: HTMLDivElement | null = null
+    $: visibleQueue = filterQueueItems($liveSermonQueue, queueFilter)
 
     $: onlineEngine = Boolean($ai?.stt?.geminiLiveEnabled)
     $: engineLabel = onlineEngine ? "Online · Gemini Live (+ Offline backup)" : "Offline · Unlimited (0 tokens)"
@@ -285,10 +289,18 @@
                     </div>
                 {:else}
                     <div class="queue-body" data-testid="sermon-queue">
-                        {#if !$liveSermonQueue.length}
+                        <div class="queue-filter-bar" role="tablist" aria-label="Queue filter">
+                            <button type="button" role="tab" class="qf-btn" class:active={queueFilter === "all"} aria-selected={queueFilter === "all"} on:click={() => (queueFilter = "all")}>
+                                All ({$liveSermonQueue.length})
+                            </button>
+                            <button type="button" role="tab" class="qf-btn" class:active={queueFilter === "scripture"} aria-selected={queueFilter === "scripture"} on:click={() => (queueFilter = "scripture")}>
+                                Scriptures ({filterQueueItems($liveSermonQueue, "scripture").length})
+                            </button>
+                        </div>
+                        {#if !visibleQueue.length}
                             <p class="empty">Click <strong>Queue</strong> on any detected verse to line it up for later in the sermon.</p>
                         {:else}
-                            {#each $liveSermonQueue as q (q.id)}
+                            {#each visibleQueue as q (q.id)}
                                 <div class="queue-row">
                                     <div class="queue-info">
                                         <strong>{q.reference}</strong>
@@ -734,6 +746,28 @@
         border-radius: 8px;
         background: var(--primary-darkest, #0c0d10);
         border: 1px solid var(--line, #2a2e37);
+    }
+    .queue-filter-bar {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 2px;
+    }
+    .qf-btn {
+        height: 24px;
+        padding: 0 10px;
+        border-radius: 99px;
+        border: 1px solid var(--line, #2a2e37);
+        background: transparent;
+        color: var(--text, #eef0f4);
+        opacity: 0.7;
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+    }
+    .qf-btn.active {
+        opacity: 1;
+        border-color: var(--secondary, #e04a32);
+        background: rgba(224, 74, 50, 0.16);
     }
     .queue-info {
         display: flex;
