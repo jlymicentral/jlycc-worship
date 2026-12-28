@@ -6,7 +6,7 @@
     import { openMenuFor, rememberMenuTarget } from "../../utils/buttonMenu"
     import { slide } from "svelte/transition"
     import { hasAlertsUpdate } from "../../../electron/updateLogic"
-    import { activeEdit, activePage, activePopup, activeProfile, activeProject, activeShow, cloudUsers, dictionary, disabledServers, outLocked, outputDisplay, outputs, profiles, projects, projectView, saved, settingsTab, special } from "../../stores"
+    import { activeEdit, activePage, activePopup, activeProfile, activeProject, activeShow, cloudUsers, dictionary, disabledServers, mainView, outLocked, outputDisplay, outputs, profiles, projects, projectView, saved, settingsTab, special } from "../../stores"
     import { keyTip, pageTabKey } from "../../utils/keytips"
     import { listenUpdateStatus, updateStatus } from "../../utils/updateStatus"
     import { getCloudUsers } from "../../utils/cloudSync"
@@ -96,6 +96,12 @@
         projectView.set(true)
     }
 
+    $: isLiveSermon = $activePage === "show" && $mainView === "live_sermon"
+    function switchMode(mode: "service" | "live_sermon") {
+        if (mode === "live_sermon") openNavTab("live_sermon", Math.max(300, window.innerHeight - 96))
+        else openNavTab("show", 0)
+    }
+
     function openSettings() {
         if (settingsDisabled) return
         settingsTab.set("general")
@@ -145,10 +151,15 @@
 <div class="top toolbar" class:drag={!isWindows}>
     <span class="brand">
         <span class="brand-mark" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17V7l4.5 5L12 6l3.5 6L20 7v10" /></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17V7l4.5 5L12 6l3.5 6L20 7v10" /></svg>
         </span>
         <span>My Worship</span>
     </span>
+
+    <div class="mode-switch" role="group" aria-label="Workspace mode">
+        <button type="button" class="mode-btn" class:active={!isLiveSermon} on:click={() => switchMode("service")}>Service</button>
+        <button type="button" class="mode-btn" class:active={isLiveSermon} on:click={() => switchMode("live_sermon")}>Live Sermon</button>
+    </div>
 
     <button type="button" class="tb-btn service" data-title="Services (projects)" on:click={openService}>
         <span class="dim">Project</span>
@@ -234,13 +245,13 @@
         position: relative;
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 7px;
         z-index: 30;
-        min-height: 48px;
-        height: 48px;
-        padding: 0 10px;
-        background: var(--primary-darker, #14161b);
-        border-bottom: 1px solid var(--line, #2a2e37);
+        min-height: 50px;
+        height: 50px;
+        padding: 0 12px;
+        background: rgba(18, 22, 32, 0.94);
+        border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.075));
         user-select: none;
         font-size: 12.5px;
     }
@@ -257,24 +268,56 @@
         display: inline-flex;
         align-items: center;
         gap: 7px;
-        font-weight: 700;
-        font-size: 14.5px;
-        letter-spacing: -0.01em;
+        font-weight: 600;
+        font-size: 13.5px;
+        letter-spacing: -0.02em;
         color: var(--text);
         white-space: nowrap;
         flex-shrink: 0;
-        margin-right: 4px;
+        margin-right: 2px;
     }
     .brand-mark {
-        width: 24px;
-        height: 24px;
-        border-radius: 6px;
-        border: 1px solid var(--line, #2a2e37);
-        background: var(--primary-darkest, #0c0d10);
-        color: var(--secondary, #e04a32);
+        width: 26px;
+        height: 26px;
+        border-radius: 7px;
+        border: none;
+        background: linear-gradient(135deg, #0d9488 0%, #2dd4bf 100%);
+        color: #042f2e;
+        box-shadow: 0 2px 10px rgba(45, 212, 191, 0.25);
         display: inline-flex;
         align-items: center;
         justify-content: center;
+    }
+    .mode-switch {
+        display: inline-flex;
+        align-items: center;
+        background: var(--bg-base, #0b0e14);
+        border: 1px solid var(--line, rgba(255, 255, 255, 0.075));
+        border-radius: 8px;
+        padding: 2px;
+        gap: 2px;
+        flex-shrink: 0;
+    }
+    .mode-btn {
+        height: 26px;
+        padding: 0 10px;
+        border-radius: 6px;
+        border: none;
+        background: transparent;
+        color: var(--text-muted, #94a3b8);
+        font: inherit;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+    .mode-btn:hover {
+        color: var(--text);
+    }
+    .mode-btn.active {
+        background: var(--bg-elevated, #181d2a);
+        color: var(--text);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.06);
     }
 
     .spacer {

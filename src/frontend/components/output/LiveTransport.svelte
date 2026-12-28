@@ -65,10 +65,10 @@
     .transport {
         display: flex;
         flex-direction: column;
-        gap: 6px;
-        padding: 8px 10px;
-        background: var(--primary);
-        border-bottom: 1px solid var(--line);
+        gap: 7px;
+        padding: 10px 12px;
+        background: var(--bg-panel, #121620);
+        border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.075));
     }
     .row {
         display: grid;
@@ -76,35 +76,45 @@
         gap: 6px;
     }
     button {
-        height: 34px;
+        height: 36px;
         white-space: nowrap;
-        border: 1px solid var(--line);
-        border-radius: var(--radius);
-        background: var(--primary-lighter);
-        color: var(--text);
+        border: 1px solid var(--line-strong, rgba(255, 255, 255, 0.14));
+        border-radius: var(--radius, 8px);
+        background: var(--bg-elevated, #181d2a);
+        color: var(--text, #f1f5f9);
         font: inherit;
-        font-size: 13px;
-        font-weight: bold;
+        font-size: 12.5px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
         cursor: pointer;
     }
     button:hover:not(:disabled) {
-        border-color: var(--line-strong);
+        background: var(--bg-hover, #202738);
+        border-color: rgba(255, 255, 255, 0.22);
     }
     button:disabled {
         opacity: 0.45;
         cursor: default;
     }
     button.active {
-        border-color: var(--secondary);
-        background: var(--secondary-opacity);
+        border-color: var(--secondary, #2dd4bf);
+        background: var(--secondary-opacity, rgba(45, 212, 191, 0.14));
+        color: var(--secondary, #2dd4bf);
     }
     .golive {
-        background: var(--live);
-        border-color: var(--live);
-        color: #06210f;
+        background: linear-gradient(180deg, #14c98d 0%, #10b981 100%);
+        border-color: #10b981;
+        color: #042f2e;
+        box-shadow: 0 2px 12px rgba(16, 185, 129, 0.26);
+        font-weight: 700;
+    }
+    .golive:hover:not(:disabled) {
+        background: linear-gradient(180deg, #22d397 0%, #10b981 100%);
+        border-color: #34d399;
     }
     .clear:not(:disabled) {
-        background: var(--danger-soft);
-        border-color: var(--danger);
+        background: var(--danger-soft, rgba(244, 63, 94, 0.14));
+        border-color: rgba(244, 63, 94, 0.45);
+        color: #fda4af;
     }
 </style>

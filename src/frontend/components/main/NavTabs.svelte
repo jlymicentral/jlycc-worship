@@ -104,10 +104,10 @@
         position: relative;
         display: flex;
         justify-content: center;
-        gap: 14px;
-        min-height: 42px;
-        background: var(--primary-darkest, #0c0d10);
-        border-bottom: 1px solid var(--line, #2a2e37);
+        gap: 10px;
+        min-height: 40px;
+        background: var(--bg-base, #0b0e14);
+        border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.075));
         z-index: 25;
     }
     nav > button,
@@ -115,30 +115,32 @@
         display: flex;
         align-items: center;
         gap: 7px;
-        height: 42px;
-        padding: 0 14px;
+        height: 40px;
+        padding: 0 13px;
         border: none;
         border-bottom: 2px solid transparent;
         background: transparent;
-        color: var(--text-muted);
+        color: var(--text-muted, #94a3b8);
         font: inherit;
-        font-weight: 600;
-        font-size: 13.5px;
+        font-weight: 500;
+        font-size: 13px;
+        letter-spacing: -0.01em;
         cursor: pointer;
         white-space: nowrap;
     }
     nav > button:hover,
     .more-trigger:hover {
-        color: var(--text);
+        color: var(--text, #f1f5f9);
     }
     nav > button.active,
     .more-trigger.active {
-        color: var(--text);
-        border-bottom-color: var(--secondary, #e04a32);
+        color: var(--text, #f1f5f9);
+        font-weight: 600;
+        border-bottom-color: var(--secondary, #2dd4bf);
     }
     nav > button.active :global(svg),
     .more-trigger.active :global(svg) {
-        color: var(--secondary, #e04a32);
+        color: var(--secondary, #2dd4bf);
     }
     .more-wrap {
         position: relative;
@@ -150,11 +152,11 @@
         top: calc(100% + 4px);
         right: 0;
         min-width: 240px;
-        background: var(--primary-darker, #14161b);
-        border: 1px solid var(--line-strong, #3b404d);
-        border-radius: 8px;
+        background: var(--bg-panel, #121620);
+        border: 1px solid var(--line-strong, rgba(255, 255, 255, 0.14));
+        border-radius: 10px;
         padding: 6px;
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6);
         display: flex;
         flex-direction: column;
         gap: 2px;
