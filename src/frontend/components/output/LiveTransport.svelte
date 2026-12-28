@@ -1,13 +1,10 @@
 <script lang="ts">
     // Live controls of the right column (were in the top toolbar). Previous/next and layer clears are Preview's own.
-    import { activeShow, outLocked, outputs, showsCache } from "../../stores"
+    import { outLocked, outputs } from "../../stores"
     import { ACTIONS } from "../../utils/keymap"
     import { keyTip } from "../../utils/keytips"
-    import { goLiveAction } from "../../utils/goLive"
-    import { getFirstActiveOutput, isOutCleared, setOutput } from "../helpers/output"
-    import { OutputHelper } from "../helpers/OutputHelper"
-    import { getLayoutRef } from "../helpers/show"
-    import { startShow, updateOut } from "../helpers/showActions"
+    import { triggerGoLive } from "../../utils/goLiveTrigger"
+    import { isOutCleared } from "../helpers/output"
     import { clearOverlays, clearSlide } from "./clear"
     import { previewSlide } from "./slidePreview"
     import { blackoutActive, failSafeActive, toggleBlackout, toggleFailSafe, logoActive, toggleLogo } from "./failSafe"
@@ -20,25 +17,7 @@
     $: overlaysCleared = isOutCleared("overlays", $outputs, true)
 
     function handleGoLive() {
-        if ($outLocked) return
-        logoActive.set(false) // going live takes the logo off
-        const action = goLiveAction($activeShow, getFirstActiveOutput($outputs)?.out?.slide?.id || "", allCleared, $previewSlide)
-        if (action === "slide") {
-            sendSlide($activeShow!.id, $previewSlide!)
-            return
-        }
-        if (action === "start") {
-            startShow($activeShow!.id)
-            return
-        }
-        OutputHelper.advanceOutputs("next")
-    }
-
-    function sendSlide(id: string, index: number) {
-        const ref = getLayoutRef(id)
-        if (!ref[index]) return
-        updateOut("active", index, ref)
-        setOutput("slide", { id, layout: $showsCache[id]?.settings?.activeLayout, index, line: 0 })
+        triggerGoLive()
     }
 
     function handleClear() {

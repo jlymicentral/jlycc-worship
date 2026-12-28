@@ -25,6 +25,8 @@
     import ProgrammeWindow from "./components/show/ProgrammeWindow.svelte"
     import Projects from "./components/show/Projects.svelte"
     import Show from "./components/show/Show.svelte"
+    import MakeSong from "./components/songs/MakeSong.svelte"
+    import { makingSong } from "./components/songs/songsView"
     import StageLayouts from "./components/stage/StageLayouts.svelte"
     import Resizeable from "./components/system/Resizeable.svelte"
     import Timeline from "./components/timeline/Timeline.svelte"
@@ -136,11 +138,15 @@
                 <div class="monitors-row">
                     <div class="monitor-card preview-card" data-testid="preview-monitor-card">
                         <header class="card-head">
-                            <span class="badge preview">PREVIEW</span>
-                            <span class="card-title">{currentShowName}</span>
+                            <span class="badge preview">{$makingSong ? "NEW SONG" : "PREVIEW"}</span>
+                            <span class="card-title">{$makingSong ? "Create a new song" : currentShowName}</span>
                         </header>
-                        <div class="card-body">
-                            <Show />
+                        <div class="card-body" class:making-song={$makingSong}>
+                            {#if $makingSong}
+                                <MakeSong />
+                            {:else}
+                                <Show />
+                            {/if}
                         </div>
                     </div>
 
@@ -439,6 +445,7 @@
         flex-direction: column;
         overflow: hidden;
     }
+    .card-body.making-song,
     .live-body {
         overflow-y: auto;
     }

@@ -36,6 +36,7 @@ import { send } from "./request"
 import { save } from "./save"
 import { isTypingTarget } from "./shortcutsHelper"
 import { digitReservedForView, resolveSundayShortcut } from "./sundayKeys"
+import { triggerGoLive } from "./goLiveTrigger"
 import { setShiftAnchor } from "../components/helpers/select"
 import { comboOf, readKeymap, recordingShortcut, route } from "./keymap"
 
@@ -277,7 +278,7 @@ export function keydown(e: KeyboardEvent) {
     })
     if (sundayAction) {
         e.preventDefault()
-        if (sundayAction.kind === "toggle_live") toggleOutputs()
+        if (sundayAction.kind === "toggle_live") triggerGoLive()
         else if (sundayAction.kind === "toggle_black") toggleBlackout()
         else if (sundayAction.kind === "toggle_clear") clearAll()
         else if (sundayAction.kind === "jump_verse") {

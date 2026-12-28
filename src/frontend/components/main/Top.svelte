@@ -29,7 +29,6 @@
         saved,
         settingsTab,
         showRecentlyUsedProjects,
-        showsCache,
         special
     } from "../../stores"
     import { keyTip, pageTabKey } from "../../utils/keytips"
@@ -41,10 +40,7 @@
     import { settingsTabs } from "../../values/tabs"
     import { history, redo, undo } from "../helpers/history"
     import Icon from "../helpers/Icon.svelte"
-    import { getFirstActiveOutput, isOutCleared, setOutput, toggleOutputs } from "../helpers/output"
-    import { OutputHelper } from "../helpers/OutputHelper"
-    import { getLayoutRef } from "../helpers/show"
-    import { startShow, updateOut } from "../helpers/showActions"
+    import { isOutCleared, toggleOutputs } from "../helpers/output"
     import T from "../helpers/T.svelte"
     import { chatOpen, liveQuickMessage, toggleChat, unreadChatCount } from "../chat/chat"
     import { autopilotMode, autopilotPanelOpen } from "../drawer/bible/autopilot"
@@ -58,8 +54,7 @@
     import LineIcon from "./LineIcon.svelte"
     import { openNavTab } from "../../utils/nav"
     import { reportFailure } from "../../ai/failureStore"
-    import { goLiveAction } from "../../utils/goLive"
-    import { previewSlide } from "../output/slidePreview"
+    import { triggerGoLive } from "../../utils/goLiveTrigger"
     import { clearOverlays, clearSlide } from "../output/clear"
     import { blackoutActive, failSafeActive, logoActive, toggleBlackout, toggleFailSafe } from "../output/failSafe"
 
@@ -93,26 +88,8 @@
         else openNavTab("show", 0)
     }
 
-    function sendSlide(id: string, index: number) {
-        const ref = getLayoutRef(id)
-        if (!ref[index]) return
-        updateOut("active", index, ref)
-        setOutput("slide", { id, layout: $showsCache[id]?.settings?.activeLayout, index, line: 0 })
-    }
-
     function handleGoLive() {
-        if ($outLocked) return
-        logoActive.set(false)
-        const action = goLiveAction($activeShow, getFirstActiveOutput($outputs)?.out?.slide?.id || "", allCleared, $previewSlide)
-        if (action === "slide") {
-            sendSlide($activeShow!.id, $previewSlide!)
-            return
-        }
-        if (action === "start") {
-            startShow($activeShow!.id)
-            return
-        }
-        OutputHelper.advanceOutputs("next")
+        triggerGoLive()
     }
 
     function handleClear() {
