@@ -24,12 +24,13 @@
         type QueueFilter
     } from "./liveSermon"
     import { checkSpeechModel, speechModel } from "./speechModel"
+    import { deleteSermonSession, endCurrentSermonSession, exportSessionFile, sermonSessions } from "./sermonSession"
 
     let listening = false
     let statusMsg = ""
     let now = Date.now()
     let heardAt = Date.now()
-    let rightTab: "preview" | "queue" = "preview"
+    let rightTab: "preview" | "queue" | "history" = "preview"
     let queueFilter: QueueFilter = "all"
     let transcriptBox: HTMLDivElement | null = null
     $: visibleQueue = filterQueueItems($liveSermonQueue, queueFilter)
@@ -72,6 +73,20 @@
         const res: any = await SpeechToText.enable().catch((err) => ({ ok: false, error: err?.message }))
         listening = !!res?.ok
         if (!listening) statusMsg = res?.error || "Could not start microphone."
+    }
+
+    function handleEndSession() {
+        if (listening) {
+            SpeechToText.disable()
+            listening = false
+        }
+        const saved = endCurrentSermonSession()
+        if (saved) {
+            newToast(`Session saved (${saved.detections.length} verses)`)
+            rightTab = "history"
+        } else {
+            newToast("Nothing to save yet.")
+        }
     }
 
     async function handlePresent(item: LiveDetection) {
@@ -138,6 +153,10 @@
 
             <button type="button" class="btn-clear" data-testid="sermon-clear-output" on:click={clearOutputKeepHistory} title="Clear live screen (keeps detection history)">
                 Clear Output
+            </button>
+
+            <button type="button" class="btn-toggle" data-testid="sermon-end-session" on:click={handleEndSession} title="Stop listening and archive this sermon to History">
+                End Session
             </button>
         </div>
     </header>
@@ -262,6 +281,9 @@
                         <button type="button" class="tab-btn" class:active={rightTab === "queue"} on:click={() => (rightTab = "queue")}>
                             Sermon Queue ({$liveSermonQueue.length})
                         </button>
+                        <button type="button" class="tab-btn" class:active={rightTab === "history"} on:click={() => (rightTab = "history")}>
+                            History ({$sermonSessions.length})
+                        </button>
                     </div>
                     {#if rightTab === "queue" && $liveSermonQueue.length}
                         <button type="button" class="btn-ghost" on:click={clearQueue}>Clear queue</button>
@@ -287,7 +309,7 @@
                             <p class="empty">Click any detected verse to preview it here before presenting.</p>
                         {/if}
                     </div>
-                {:else}
+                {:else if rightTab === "queue"}
                     <div class="queue-body" data-testid="sermon-queue">
                         <div class="queue-filter-bar" role="tablist" aria-label="Queue filter">
                             <button type="button" role="tab" class="qf-btn" class:active={queueFilter === "all"} aria-selected={queueFilter === "all"} on:click={() => (queueFilter = "all")}>
@@ -309,6 +331,27 @@
                                     <div class="queue-btns">
                                         <button type="button" class="btn-act present" on:click={() => handlePresent(q)}>Present</button>
                                         <button type="button" class="btn-ghost" on:click={() => removeQueued(q.id)}>Remove</button>
+                                    </div>
+                                </div>
+                            {/each}
+                        {/if}
+                    </div>
+                {:else}
+                    <div class="queue-body" data-testid="sermon-history">
+                        {#if !$sermonSessions.length}
+                            <p class="empty">Click <strong>End Session</strong> after preaching to archive the transcript and export as MD, PDF, or Word.</p>
+                        {:else}
+                            {#each $sermonSessions as s (s.id)}
+                                <div class="queue-row">
+                                    <div class="queue-info">
+                                        <strong>{s.title}</strong>
+                                        <span class="queue-snippet">{s.detections.length} verses · {s.transcript.length} lines</span>
+                                    </div>
+                                    <div class="queue-btns">
+                                        <button type="button" class="btn-act" on:click={() => exportSessionFile(s, "md")}>MD</button>
+                                        <button type="button" class="btn-act" on:click={() => exportSessionFile(s, "pdf")}>PDF</button>
+                                        <button type="button" class="btn-act" on:click={() => exportSessionFile(s, "doc")}>DOC</button>
+                                        <button type="button" class="btn-ghost" on:click={() => deleteSermonSession(s.id)}>Delete</button>
                                     </div>
                                 </div>
                             {/each}
