@@ -2,7 +2,10 @@
     import { onDestroy, onMount } from "svelte"
     import { get } from "svelte/store"
     import type { VoiceNote } from "../../../types/Chat"
+    import { Main } from "../../../types/IPC/Main"
+    import { requestMain } from "../../IPC/main"
     import { os, special } from "../../stores"
+    import { DEFAULT_TEAM_PROGRAMME_BASE_URL, fetchTeamInviteUrl } from "../../utils/programme"
     import { makeQrDataUrl } from "../../utils/qr"
     import CommandChatbox from "../../ai/components/CommandChatbox.svelte"
     import { clearStageMessage, operatorChatMessages, sendOutgoingChatMessage, sendOutgoingVoiceMessage, sendQuickMessage, stageMessage, teamMembers } from "./chat"
@@ -16,6 +19,7 @@
     // H2: Default muted so phone voice notes never autoplay onto PA/default output; persist operator choice
     let voiceMuted = typeof localStorage === "undefined" ? true : localStorage.getItem(VOICE_MUTE_KEY) !== "0"
     let voiceError = ""
+    let portalLinkBusy = false
     let recording = false
     let recHeld = false
     let recPending = false
@@ -202,6 +206,27 @@
         sendOutgoingChatMessage(text, "Operator", undefined, sendToStage)
     }
 
+    async function sharePortalLink() {
+        if (portalLinkBusy) return
+        portalLinkBusy = true
+        voiceError = ""
+        try {
+            const keyRes = (await requestMain(Main.TEAM_PROGRAMME_GET_KEY)) as { key?: string } | undefined
+            const apiKey = String(keyRes?.key || "").trim()
+            const baseUrl = String($special?.teamProgrammeBaseUrl || DEFAULT_TEAM_PROGRAMME_BASE_URL).trim() || DEFAULT_TEAM_PROGRAMME_BASE_URL
+            const res = await fetchTeamInviteUrl(apiKey, { baseUrl })
+            if (!res.ok) {
+                voiceError = res.error
+                return
+            }
+            sendOutgoingChatMessage(`${res.teamName} Team Portal: ${res.inviteUrl}`, "Operator", undefined, false)
+        } catch {
+            voiceError = "Could not post Team Portal link."
+        } finally {
+            portalLinkBusy = false
+        }
+    }
+
     async function handleOpenShare() {
         showAddress = false
         await openTeamAccess()
@@ -309,6 +334,16 @@
             {#each QUICK_MESSAGES as q}
                 <button type="button" class="q-btn" on:click={() => sendQuickMessage(q, sendToStage)}>{q}</button>
             {/each}
+            <button
+                type="button"
+                class="q-btn"
+                data-testid="share-portal-link-btn"
+                disabled={portalLinkBusy}
+                on:click={sharePortalLink}
+                title="Post the Team Dashboard invite link to Team Chat"
+            >
+                {portalLinkBusy ? "Posting..." : "Share portal link"}
+            </button>
             {#if $stageMessage}
                 <button type="button" class="q-btn clear" on:click={clearStageMessage}>Clear stage</button>
             {/if}

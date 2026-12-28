@@ -6,6 +6,7 @@ import type { Show, TrimmedShows } from "../../types/Show"
 import { createLiveShareClient, type LiveState } from "./liveShare"
 import {
     DEFAULT_TEAM_PROGRAMME_BASE_URL,
+    fetchTeamInviteUrl,
     fetchUpcomingProgrammes,
     matchProgrammeToLibrary,
     resolveProgrammeCurrentIndex,
@@ -386,5 +387,45 @@ describe("Team Dashboard programme & singer-key live integration", () => {
         expect(aiKeys).toMatch(/setTeamProgrammeKey[\s\S]*encryptSecret/)
         expect(preload).toMatch(/filteredChannelsData[\s\S]*"TEAM_PROGRAMME_SET_KEY"/)
         expect(preload).toMatch(/filteredChannelsData[\s\S]*"TEAM_PROGRAMME_GET_KEY"/)
+    })
+
+    it("fetches revocable Team Portal invite link and posts it via existing Team Chat send path", async () => {
+        const fakeFetch: typeof fetch = async (input, init) => {
+            const url = String(input)
+            const key = (init?.headers as Record<string, string>)?.["X-Team-Key"]
+            if (url === "https://myworship.jlycc.org/api/team/v1/invite" && key === "mwt_valid_key_1234567890") {
+                return new Response(
+                    JSON.stringify({
+                        team: { id: "team-1", name: "Grace Fellowship" },
+                        inviteUrl: "https://myworship.jlycc.org/team?invite=inv_tok_abc123"
+                    }),
+                    { status: 200, headers: { "content-type": "application/json" } }
+                )
+            }
+            return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 })
+        }
+
+        const missing = await fetchTeamInviteUrl("", { fetchFn: fakeFetch })
+        expect(missing.ok).toBe(false)
+
+        const bad = await fetchTeamInviteUrl("mwt_wrong", { fetchFn: fakeFetch })
+        expect(bad.ok).toBe(false)
+
+        const ok = await fetchTeamInviteUrl("mwt_valid_key_1234567890", { fetchFn: fakeFetch })
+        expect(ok).toEqual({
+            ok: true,
+            teamName: "Grace Fellowship",
+            inviteUrl: "https://myworship.jlycc.org/team?invite=inv_tok_abc123"
+        })
+
+        // Verify LiveChatDock reuses sendOutgoingChatMessage(..., false) and phone client renders tappable links safely
+        const dock = fs.readFileSync(path.join(__dirname, "../components/chat/LiveChatDock.svelte"), "utf8")
+        expect(dock).toContain('data-testid="share-portal-link-btn"')
+        expect(dock).toContain("sendOutgoingChatMessage(`${res.teamName} Team Portal: ${res.inviteUrl}`, \"Operator\", undefined, false)")
+
+        const phoneJs = fs.readFileSync(path.join(__dirname, "../../server/team/team.js"), "utf8")
+        expect(phoneJs).toContain("appendMessageText")
+        expect(phoneJs).toContain('rel = "noopener noreferrer"')
+        expect(phoneJs).not.toContain("innerHTML")
     })
 })

@@ -259,6 +259,43 @@ export function matchProgrammeToLibrary(programme: RemoteProgramme, shows: Trimm
     return { projectShows, missingSongs, projectToProgrammeIndex, showIdToProgrammeIndices }
 }
 
+export async function fetchTeamInviteUrl(
+    teamKey: string,
+    options: { baseUrl?: string; fetchFn?: typeof fetch; timeoutMs?: number } = {}
+): Promise<{ ok: true; teamName: string; inviteUrl: string } | { ok: false; error: string }> {
+    const trimmedKey = (teamKey || "").trim()
+    if (!trimmedKey) {
+        return { ok: false, error: "Add your Team Dashboard Read API key in Settings → Share first." }
+    }
+    const baseUrl = (options.baseUrl || DEFAULT_TEAM_PROGRAMME_BASE_URL).replace(/\/+$/, "")
+    const fetchFn = options.fetchFn || globalThis.fetch
+    const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
+    try {
+        const res = await fetchFn(`${baseUrl}/api/team/v1/invite`, {
+            method: "GET",
+            headers: { "X-Team-Key": trimmedKey },
+            signal: controller.signal
+        })
+        if (!res.ok) {
+            const body = await res.json().catch(() => ({}))
+            return { ok: false, error: (body as { error?: string })?.error || `Could not load portal invite link (${res.status}).` }
+        }
+        const data = (await res.json()) as { team?: { name?: string }; inviteUrl?: string }
+        const inviteUrl = String(data?.inviteUrl || "").trim()
+        if (!/^https?:\/\//i.test(inviteUrl)) {
+            return { ok: false, error: "Invalid portal invite link returned by server." }
+        }
+        return { ok: true, teamName: String(data?.team?.name || "Team").trim() || "Team", inviteUrl }
+    } catch (err: any) {
+        return { ok: false, error: err?.name === "AbortError" ? "Team Dashboard timed out." : "Could not reach Team Dashboard." }
+    } finally {
+        clearTimeout(timer)
+    }
+}
+
 /**
  * Resolves the current programme item index from the live show or selected lineup position.
  */

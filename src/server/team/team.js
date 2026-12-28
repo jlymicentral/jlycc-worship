@@ -159,6 +159,36 @@
         statusBadge.textContent = canControlSlides ? `Slides granted · ${senderName}` : `Connected · ${senderName}`
     }
 
+    function appendMessageText(el, raw) {
+        const text = String(raw || "").slice(0, MAX_LEN)
+        const parts = text.split(/(https?:\/\/[^\s<>'"]+)/g)
+        for (const part of parts) {
+            if (!part) continue
+            if (/^https?:\/\//i.test(part)) {
+                const match = part.match(/^(.*?)([.,)!?]+)?$/)
+                const clean = match ? match[1] : part
+                const trail = match && match[2] ? match[2] : ""
+                let safeHref = ""
+                try {
+                    const parsed = new URL(clean)
+                    if (parsed.protocol === "https:" || parsed.protocol === "http:") safeHref = parsed.href
+                } catch {}
+                if (safeHref) {
+                    const a = document.createElement("a")
+                    a.className = "chat-link"
+                    a.href = safeHref
+                    a.target = "_blank"
+                    a.rel = "noopener noreferrer"
+                    a.textContent = clean
+                    el.appendChild(a)
+                    if (trail) el.appendChild(document.createTextNode(trail))
+                    continue
+                }
+            }
+            el.appendChild(document.createTextNode(part))
+        }
+    }
+
     function renderMessages(list) {
         feed.textContent = ""
         if (!Array.isArray(list) || !list.length) {
@@ -199,7 +229,7 @@
                 if (m.sender !== senderName) newestIncomingVoice = { id: m.id, voice: m.voice, btn: playBtn }
             } else {
                 const body = document.createElement("div")
-                body.textContent = String(m.text || "").slice(0, MAX_LEN)
+                appendMessageText(body, m.text)
                 row.appendChild(body)
             }
             feed.appendChild(row)
