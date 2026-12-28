@@ -24,7 +24,7 @@ import { addSection } from "../converters/project"
 import { requestMain, sendMain } from "../IPC/main"
 import { changeSlidesView } from "../show/slides"
 import { isHeldCoverKey, toggleBlackout, toggleFailSafe } from "../components/output/failSafe"
-import { activeDrawerTab, activeEdit, activeFocus, activePage, activePopup, activeProject, activeStage, alertMessage, audioChannelsData, contextActive, drawer, editMode, focusedArea, focusMode, guideActive, media, os, outLocked, outputs, playingVideoState, projects, quickSearchActive, refreshEditSlide, selected, showRecentlyUsedProjects, special, spellcheck, styles, timelineRecordingAction, topContextActive } from "../stores"
+import { activeDrawerTab, activeEdit, activeFocus, activePage, activePopup, activeProject, activeScripture, activeStage, alertMessage, audioChannelsData, contextActive, drawer, editMode, focusedArea, focusMode, guideActive, mainView, media, openScripture, os, outLocked, outputs, playingVideoState, projects, quickSearchActive, refreshEditSlide, selected, showRecentlyUsedProjects, special, spellcheck, styles, timelineRecordingAction, topContextActive } from "../stores"
 import { audioExtensions, imageExtensions, videoExtensions } from "../values/extensions"
 import { drawerTabs } from "../values/tabs"
 import { activeShow } from "./../stores"
@@ -34,6 +34,7 @@ import { triggerPopupSubmit } from "./popup"
 import { send } from "./request"
 import { save } from "./save"
 import { isTypingTarget } from "./shortcutsHelper"
+import { digitReservedForView, resolveSundayShortcut } from "./sundayKeys"
 import { setShiftAnchor } from "../components/helpers/select"
 import { comboOf, readKeymap, recordingShortcut, route } from "./keymap"
 
@@ -254,9 +255,35 @@ export function keydown(e: KeyboardEvent) {
 
     if (isTypingTarget(document.activeElement) && e.key !== "Escape") return
 
-    // change tab with number keys
+    // P1 #1: Sunday shortcuts (L=Live, B=Black, C=Clear, 1-9=verse jump in Scripture) — never while typing
+    const sundayAction = resolveSundayShortcut({
+        key: e.key,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        altKey: e.altKey,
+        shiftKey: e.shiftKey,
+        isTyping: isTypingTarget(document.activeElement),
+        hasPopup: Boolean(get(activePopup)),
+        mainView: get(mainView),
+        activePage: get(activePage)
+    })
+    if (sundayAction) {
+        e.preventDefault()
+        if (sundayAction.kind === "toggle_live") toggleOutputs()
+        else if (sundayAction.kind === "toggle_black") toggleBlackout()
+        else if (sundayAction.kind === "toggle_clear") clearAll()
+        else if (sundayAction.kind === "jump_verse") {
+            const cur = get(activeScripture)?.reference
+            if (cur?.book && cur?.chapters?.[0]) {
+                openScripture.set({ book: cur.book, chapter: cur.chapters[0], verses: [[sundayAction.verse]], play: true })
+            }
+        }
+        return
+    }
+
+    // change tab with number keys (skip when digit is reserved for Live Sermon or Scripture)
     const menu = menus[Number(e.key) - 1]
-    if (document.activeElement === document.body && !get(special).numberKeys && menu) {
+    if (document.activeElement === document.body && !get(special).numberKeys && !digitReservedForView(get(activePage), get(mainView)) && menu) {
         activePage.set(menu)
 
         // open edit

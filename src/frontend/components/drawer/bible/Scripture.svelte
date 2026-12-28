@@ -885,12 +885,21 @@
             return
         }
 
+        if (e.key === "Tab" && (e.target as HTMLElement)?.closest?.(".search, .ew-ref-wrap")) {
+            e.preventDefault()
+            const refInput = document.querySelector<HTMLInputElement>(".ew-ref-input")
+            const kwInput = document.querySelector<HTMLInputElement>(".drawer_search")
+            if (document.activeElement === refInput && kwInput) kwInput.focus()
+            else if (refInput) refInput.focus()
+            return
+        }
+
         if (e.key === "Enter") {
-            // Enter in search to add to project or play
+            // Plain Enter in Scripture search goes live (Ctrl+Enter adds to project; swap via enterSwapped)
             if (e.target?.closest(".search")) {
                 const enterSwapped = $scriptureSettings.enterSwapped
                 const ctrlKey = e.ctrlKey || e.metaKey
-                if (enterSwapped ? !ctrlKey : ctrlKey) {
+                if (enterSwapped ? ctrlKey : !ctrlKey) {
                     playScripture()
                     ;(document.activeElement as any)?.blur()
                 } else {
