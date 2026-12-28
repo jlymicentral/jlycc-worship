@@ -55,10 +55,16 @@
                 if ($ai?.llm?.provider === "none") ai.update((a) => ({ ...a, llm: { ...(a.llm || {}), provider: "google" } }))
                 newToast(`${acc.label} connected`)
                 await refreshAll()
+            } else if (!res) {
+                accountState = { ...accountState, [acc.id]: "error" }
+                accountMsg = { ...accountMsg, [acc.id]: `${acc.label} test timed out after 30s. Check your internet connection or terminal sign-in, then try again.` }
             } else {
-                accountState = { ...accountState, [acc.id]: res?.state || "error" }
-                accountMsg = { ...accountMsg, [acc.id]: res?.message || `Could not connect ${acc.label}.` }
+                accountState = { ...accountState, [acc.id]: res.state || "error" }
+                accountMsg = { ...accountMsg, [acc.id]: res.message || `Could not connect ${acc.label}.` }
             }
+        } catch (err) {
+            accountState = { ...accountState, [acc.id]: "error" }
+            accountMsg = { ...accountMsg, [acc.id]: err instanceof Error ? err.message : `Could not connect ${acc.label}.` }
         } finally {
             busyAccount = { ...busyAccount, [acc.id]: false }
         }
@@ -85,8 +91,10 @@
                 newToast("Google AI Studio connected")
                 await refreshAll()
             } else {
-                googleMsg = res?.error || "Key test failed."
+                googleMsg = res?.error || (!res ? "Key test timed out after 30s. Try again." : "Key test failed.")
             }
+        } catch (err) {
+            googleMsg = err instanceof Error ? err.message : "Key test failed."
         } finally {
             busyGoogle = false
         }
@@ -106,6 +114,9 @@
                 openrouterMsg = res?.error || "Sign-in did not finish. Paste a key below instead."
                 showOpenRouterPaste = true
             }
+        } catch (err) {
+            openrouterMsg = err instanceof Error ? err.message : "Sign-in failed. Paste a key below instead."
+            showOpenRouterPaste = true
         } finally {
             busyOAuth = false
         }
@@ -125,8 +136,10 @@
                 newToast("OpenRouter connected")
                 await refreshAll()
             } else {
-                openrouterMsg = res?.error || "Key test failed."
+                openrouterMsg = res?.error || (!res ? "Key test timed out after 30s. Try again." : "Key test failed.")
             }
+        } catch (err) {
+            openrouterMsg = err instanceof Error ? err.message : "Key test failed."
         } finally {
             busyOpenRouter = false
         }
@@ -181,7 +194,9 @@
                 {/if}
             </div>
             {#if acc.installed && (!acc.loggedIn || accountState[acc.id] === "needs_login")}
-                <p class="hint">Sign in natively in your terminal ({acc.id === "claude" ? "claude auth login" : "agy login"}), then click <strong>Connect</strong>.</p>
+                <p class="hint">
+                    Sign in natively in your terminal (<code>{acc.loginCmd || (acc.id === "chatgpt" ? "codex login" : acc.id === "claude" ? "claude auth login" : "agy login")}</code>{acc.id === "chatgpt" ? " — Sign in with ChatGPT" : ""}), then click <strong>Connect</strong>.
+                </p>
             {/if}
             {#if !acc.installed || accountState[acc.id] === "missing"}
                 <p class="hint">Install in terminal: <code>{acc.installCmd}</code> — then click <strong>Connect</strong>.</p>
@@ -253,12 +268,48 @@
         gap: 10px;
         font-size: 13px;
     }
-    h3 { margin: 0; font-size: 16px; }
-    .section-label { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.78; margin-top: 2px; }
-    .intro, .privacy, .msg, .hint { margin: 0; line-height: 1.4; opacity: 0.85; white-space: normal; overflow: visible; text-overflow: clip; }
-    .privacy, .hint { font-size: 11.5px; opacity: 0.75; }
-    code { padding: 1px 5px; border-radius: 4px; background: var(--primary-darkest, #0c0d10); font-size: 11px; }
-    .warn { margin: 0; padding: 8px 10px; border-radius: 6px; background: rgba(239, 68, 68, 0.16); color: #fca5a5; font-size: 12px; }
+    h3 {
+        margin: 0;
+        font-size: 16px;
+    }
+    .section-label {
+        font-size: 11.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        opacity: 0.78;
+        margin-top: 2px;
+    }
+    .intro,
+    .privacy,
+    .msg,
+    .hint {
+        margin: 0;
+        line-height: 1.4;
+        opacity: 0.85;
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+    }
+    .privacy,
+    .hint {
+        font-size: 11.5px;
+        opacity: 0.75;
+    }
+    code {
+        padding: 1px 5px;
+        border-radius: 4px;
+        background: var(--primary-darkest, #0c0d10);
+        font-size: 11px;
+    }
+    .warn {
+        margin: 0;
+        padding: 8px 10px;
+        border-radius: 6px;
+        background: rgba(239, 68, 68, 0.16);
+        color: #fca5a5;
+        font-size: 12px;
+    }
     .card {
         border: 1px solid var(--line, #2a2e37);
         border-radius: 8px;
@@ -268,12 +319,37 @@
         flex-direction: column;
         gap: 7px;
     }
-    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .tag { font-size: 11px; opacity: 0.7; margin-left: 6px; }
-    .ok { font-size: 11px; font-weight: 700; color: #22c55e; }
-    .ready { font-size: 11px; font-weight: 700; color: #38bdf8; }
-    .muted { font-size: 11px; opacity: 0.6; }
-    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+    .tag {
+        font-size: 11px;
+        opacity: 0.7;
+        margin-left: 6px;
+    }
+    .ok {
+        font-size: 11px;
+        font-weight: 700;
+        color: #22c55e;
+    }
+    .ready {
+        font-size: 11px;
+        font-weight: 700;
+        color: #38bdf8;
+    }
+    .muted {
+        font-size: 11px;
+        opacity: 0.6;
+    }
+    .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
     input {
         flex: 1;
         min-width: 180px;
@@ -296,9 +372,31 @@
         font-weight: 600;
         cursor: pointer;
     }
-    .btn.primary { background: var(--secondary, #e04a32); border-color: var(--secondary, #e04a32); color: #fff; }
-    .btn.link { background: transparent; border-color: transparent; text-decoration: underline; opacity: 0.85; padding: 0 6px; }
-    .btn:disabled { opacity: 0.45; cursor: default; }
-    .footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
-    .footer-right { display: flex; gap: 8px; }
+    .btn.primary {
+        background: var(--secondary, #e04a32);
+        border-color: var(--secondary, #e04a32);
+        color: #fff;
+    }
+    .btn.link {
+        background: transparent;
+        border-color: transparent;
+        text-decoration: underline;
+        opacity: 0.85;
+        padding: 0 6px;
+    }
+    .btn:disabled {
+        opacity: 0.45;
+        cursor: default;
+    }
+    .footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-top: 4px;
+    }
+    .footer-right {
+        display: flex;
+        gap: 8px;
+    }
 </style>

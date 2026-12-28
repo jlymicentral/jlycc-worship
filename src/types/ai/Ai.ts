@@ -12,6 +12,7 @@ export interface CliAccountStatus {
     binaryName: string
     installCmd: string
     installUrl: string
+    loginCmd?: string
 }
 
 export interface CliAccountConnectResult {

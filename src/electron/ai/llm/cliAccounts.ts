@@ -1,7 +1,7 @@
 // Own-account CLI detection and strictly tool-free/read-only completion.
 // Strictly NEVER reads, parses, or stores vendor OAuth/login tokens; only invokes unmodified official CLI binaries.
-// Codex is disabled because `codex -s read-only` still allows shell execution and file reads outside the workspace.
 // `gemini` CLI is excluded per Google Gemini CLI Terms; `agy` (Antigravity CLI) is used for Google Gemini accounts.
+// ChatGPT uses the unmodified official OpenAI Codex CLI (`codex login` + `codex exec` in read-only, no-approval, ephemeral, ignore-user-config mode).
 
 import { execFile } from "child_process"
 import fs from "fs"
@@ -17,27 +17,30 @@ interface CliSpec {
     binaries: string[]
     installCmd: string
     installUrl: string
+    loginCmd: string
     loginHint: string
     allowAppLoginLaunch: boolean
     buildPromptArgs: (binName: string, prompt: string, isCmdShim?: boolean) => string[]
     useStdin: boolean
 }
 
-// Active order: Antigravity (Google) -> Claude Code (user-authenticated unmodified binary)
-export const CLI_ACCOUNT_ORDER: CliAccountId[] = ["gemini", "claude"]
+// Active order: Antigravity (Google) -> Claude Code -> ChatGPT (OpenAI Codex CLI)
+export const CLI_ACCOUNT_ORDER: CliAccountId[] = ["gemini", "claude", "chatgpt"]
 
 export const CLI_SPECS: Record<CliAccountId, CliSpec> = {
     chatgpt: {
         id: "chatgpt",
-        label: "ChatGPT (Disabled)",
-        subtitle: "Codex CLI disabled — read-only sandbox still allows shell/file reads",
-        binaries: [],
-        installCmd: "",
-        installUrl: "",
-        loginHint: "",
+        label: "ChatGPT",
+        subtitle: "Unmodified OpenAI Codex CLI · read-only mode",
+        binaries: ["codex"],
+        installCmd: "npm install -g @openai/codex",
+        installUrl: "https://developers.openai.com/codex/cli/",
+        loginCmd: "codex login",
+        loginHint: "Sign in with ChatGPT in your own terminal (`codex login`), then click Connect.",
         allowAppLoginLaunch: false,
+        // Read-only sandbox, never prompt/approve writes or escalations, no user config/MCP/rules, no session persistence, prompt via stdin
         useStdin: true,
-        buildPromptArgs: () => []
+        buildPromptArgs: () => ["exec", "--sandbox", "read-only", "-c", "approval_policy=never", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--color", "never", "-"]
     },
     gemini: {
         id: "gemini",
@@ -46,12 +49,18 @@ export const CLI_SPECS: Record<CliAccountId, CliSpec> = {
         binaries: ["agy"],
         installCmd: "See Antigravity CLI docs",
         installUrl: "https://antigravity.google",
+        loginCmd: "agy login",
         loginHint: "Run `agy login` in your terminal, then click Connect.",
         allowAppLoginLaunch: false,
         // 0911-H4: agy reads prompt from -p argument (not stdin); sanitize newlines/quotes only if running via a .cmd shim
         useStdin: false,
         buildPromptArgs: (_bin, prompt, isCmdShim) => {
-            const safePrompt = isCmdShim ? prompt.replace(/[\r\n]+/g, " ").replace(/["%]/g, "'").trim() : prompt
+            const safePrompt = isCmdShim
+                ? prompt
+                      .replace(/[\r\n]+/g, " ")
+                      .replace(/["%]/g, "'")
+                      .trim()
+                : prompt
             return ["--mode", "plan", "--sandbox", "--output-format", "text", "-p", safePrompt]
         }
     },
@@ -62,6 +71,7 @@ export const CLI_SPECS: Record<CliAccountId, CliSpec> = {
         binaries: ["claude"],
         installCmd: "npm install -g @anthropic-ai/claude-code",
         installUrl: "https://docs.anthropic.com/en/docs/claude-code/overview",
+        loginCmd: "claude auth login",
         loginHint: "Sign in to Claude Code in your own terminal (`claude auth login`), then click Connect.",
         allowAppLoginLaunch: false,
         // Strictly tool-free: disables built-ins, MCP servers, and user/project settings/hooks; prompt via stdin
@@ -79,12 +89,7 @@ interface Env {
 export function findCliBinary(names: string[], { env = process.env, home = os.homedir(), platform = process.platform }: Env = {}): { path: string; name: string } | null {
     if (!names.length) return null
     const win = platform === "win32"
-    const dirs = [
-        ...(env.PATH || env.Path || "").split(path.delimiter),
-        path.join(home, ".local", "bin"),
-        path.join(home, ".claude", "local"),
-        ...(win ? [path.join(env.APPDATA || "", "npm"), path.join(env.LOCALAPPDATA || "", "Programs")] : ["/usr/local/bin", "/opt/homebrew/bin"])
-    ]
+    const dirs = [...(env.PATH || env.Path || "").split(path.delimiter), path.join(home, ".local", "bin"), path.join(home, ".claude", "local"), ...(win ? [path.join(env.APPDATA || "", "npm"), path.join(env.LOCALAPPDATA || "", "Programs")] : ["/usr/local/bin", "/opt/homebrew/bin"])]
     for (const base of names) {
         const candidates = win ? [`${base}.exe`, `${base}.cmd`, `${base}.bat`] : [base]
         for (const dir of dirs) {
@@ -106,24 +111,60 @@ export interface ExecOpts {
     timeoutMs?: number
 }
 
-function runExec(cliPath: string, args: string[], opts: ExecOpts = {}): Promise<{ ok: boolean; stdout: string; stderr: string }> {
+export function runExec(cliPath: string, args: string[], opts: ExecOpts = {}): Promise<{ ok: boolean; stdout: string; stderr: string }> {
     const cmd = cliCommand(cliPath, args)
     if (!cmd) return Promise.resolve({ ok: false, stdout: "", stderr: "Invalid CLI arguments" })
+    const timeoutMs = opts.timeoutMs ?? 25000
+    const timeoutSecs = Math.max(1, Math.round(timeoutMs / 1000))
     return new Promise((resolve) => {
+        let settled = false
+        let killTimer: NodeJS.Timeout | null = null
+        const finish = (result: { ok: boolean; stdout: string; stderr: string }) => {
+            if (settled) return
+            settled = true
+            clearTimeout(watchdog)
+            if (killTimer) clearTimeout(killTimer)
+            resolve(result)
+        }
         const child = execFile(
             cmd.file,
             cmd.args,
             {
                 shell: cmd.shell,
-                timeout: opts.timeoutMs ?? 25000,
+                timeout: timeoutMs,
                 maxBuffer: 1024 * 1024,
                 cwd: opts.cwd || os.tmpdir(),
                 windowsHide: true
             },
             (err, stdout, stderr) => {
-                resolve({ ok: !err, stdout: String(stdout || "").trim(), stderr: String(stderr || "").trim() })
+                const killed = Boolean(err && (err as NodeJS.ErrnoException & { killed?: boolean }).killed)
+                const stderrText = String(stderr || "").trim()
+                finish({
+                    ok: !err,
+                    stdout: String(stdout || "").trim(),
+                    stderr: killed && !stderrText ? `Test timed out after ${timeoutSecs}s. Check your internet connection or terminal sign-in, then try again.` : stderrText
+                })
             }
         )
+        const watchdog = setTimeout(() => {
+            try {
+                if (process.platform === "win32" && child.pid) {
+                    execFile("taskkill", ["/T", "/F", "/PID", String(child.pid)], { windowsHide: true }, () => {})
+                } else {
+                    child.kill("SIGTERM")
+                    killTimer = setTimeout(() => {
+                        try {
+                            child.kill("SIGKILL")
+                        } catch {}
+                    }, 500)
+                }
+            } catch {}
+            finish({
+                ok: false,
+                stdout: "",
+                stderr: `Test timed out after ${timeoutSecs}s. Check your internet connection or terminal sign-in, then try again.`
+            })
+        }, timeoutMs + 250)
         if (child.stdin) {
             if (opts.stdin) child.stdin.write(opts.stdin, "utf8")
             child.stdin.end()
@@ -131,9 +172,13 @@ function runExec(cliPath: string, args: string[], opts: ExecOpts = {}): Promise<
     })
 }
 
-async function checkLoggedIn(id: CliAccountId, bin: { path: string; name: string }): Promise<boolean> {
+async function checkLoggedIn(id: CliAccountId, bin: { path: string; name: string }, exec = runExec): Promise<boolean> {
+    if (id === "chatgpt") {
+        const res = await exec(bin.path, ["login", "status"], { timeoutMs: 6000 })
+        return res.ok && /logged in/i.test(res.stdout) && !/not logged in/i.test(`${res.stdout}\n${res.stderr}`)
+    }
     if (id === "claude") {
-        const res = await runExec(bin.path, ["auth", "status"], { timeoutMs: 6000 })
+        const res = await exec(bin.path, ["auth", "status"], { timeoutMs: 6000 })
         if (!res.ok) return false
         try {
             return Boolean(JSON.parse(res.stdout)?.loggedIn)
@@ -142,7 +187,7 @@ async function checkLoggedIn(id: CliAccountId, bin: { path: string; name: string
         }
     }
     if (bin.name === "agy") {
-        const res = await runExec(bin.path, ["usage"], { timeoutMs: 6000 })
+        const res = await exec(bin.path, ["usage"], { timeoutMs: 6000 })
         return res.ok && !/not logged in|sign in|login required/i.test(`${res.stdout}\n${res.stderr}`)
     }
     return false
@@ -202,7 +247,7 @@ export class CliAccountsManager {
                 const spec = CLI_SPECS[id]
                 const found = this.find(spec.binaries)
                 const installed = Boolean(found)
-                const loggedIn = found ? await checkLoggedIn(id, found) : false
+                const loggedIn = found ? await checkLoggedIn(id, found, this.exec) : false
                 return {
                     id,
                     label: spec.label,
@@ -212,7 +257,8 @@ export class CliAccountsManager {
                     connected: installed && connectedSet.has(id),
                     binaryName: found?.name || spec.binaries[0] || "",
                     installCmd: spec.installCmd,
-                    installUrl: spec.installUrl
+                    installUrl: spec.installUrl,
+                    loginCmd: spec.loginCmd
                 }
             })
         )

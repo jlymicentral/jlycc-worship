@@ -2,168 +2,91 @@ import { writable } from "svelte/store"
 import { LAN_CONTROL_FEATURE_ENABLED } from "../../types/featureFlags"
 // Text of the in-app Help guide. English only; bundled, so it works offline (0 tokens, no network).
 export interface HelpSection {
-  title: string;
-  steps: string[];
+    title: string
+    steps: string[]
 }
 
 export const helpSections: HelpSection[] = [
-  {
-    title: "Show: run the service",
-    steps: [
-      "Press Show at the top.",
-      "Click Service to pick or create a project, then add songs and items to it.",
-      "Click an item in the list to see its slides.",
-      "Press Go Live to send it to the screen. Press it again for the next slide.",
-    ],
-  },
-  {
-    title: "Songs: find or add a song",
-    steps: [
-      "Press Songs at the top.",
-      "Search by title or lyrics, or press New song and paste the lyrics.",
-      "Press Add to Service to put it in the project, or Go Live to show it now.",
-    ],
-  },
-  {
-    title: "Scripture: show a Bible verse",
-    steps: [
-      "Five public-domain Bibles ship built in for offline use (KJV, ADB1905, BSB, WEB, RV1909).",
-      "Open the Scripture tab, pick a version tab, and type a reference like John 3:16.",
-      "Double-click any verse in the list (or press Enter in the reference box) to send it live.",
-      "Press Ctrl+B from anywhere to jump to a verse fast; use arrows to step verses and Tab to switch versions.",
-    ],
-  },
-  {
-    title: "Default Backgrounds: preview and download loops",
-    steps: [
-      "Open Media > Default Backgrounds to browse 350 free Creative Commons (CC BY) worship loops.",
-      "Click any thumbnail to stream a muted looping preview inside the popup without saving or sending it to any output.",
-      "Click Download on loops you want offline, then press Use as background to show them on screen.",
-    ],
-  },
-  {
-    title: "Voice verse hold (Autopilot)",
-    steps: [
-      "Turn on Listen / Autopilot in the toolbar so heard Bible references or quoted verses go live automatically.",
-      "A heard verse stays on screen (holds) instead of auto-returning to the preacher slide.",
-      "Press Space or click Back to slide to return to the preacher slide; a newer heard verse replaces the current one.",
-      "Say next verse, previous verse, or in KJV / can I get NLT to step or switch to an installed Bible version.",
-    ],
-  },
-  {
-    title: "Live column: Go Live, Black, Clear, Fail-safe",
-    steps: [
-      "Go Live sends the selected slide; the arrows move to the previous or next slide.",
-      "Black hides the screen and Fail-safe shows your backup logo. Press the same button again to go back.",
-      "Logo removes the slide and background. Clear removes the slide and overlays.",
-      "Lock prevents accidental changes to the live output.",
-    ],
-  },
-  {
-    title: "Local command words (0 tokens, offline)",
-    steps: [
-      "In the AI Command box, type next or back to step slides, or black / clear to hide or clear the screen.",
-      "Type a Bible reference like John 3:16 or Romans 8:35 to preview, then press Enter to Go Live.",
-      "Type a song title to preview that song, or countdown 5 to preview a 5-minute timer.",
-      "Type share team to open Team chat with a 6-digit code. All local commands cost 0 tokens.",
-    ],
-  },
-  {
-    title: "Team chat",
-    steps: [
-      "Open Team chat from the toolbar or type share team in the AI Command box.",
-      "Share the 6-digit code with media volunteers on the same local network.",
-      "Volunteers can message the booth without touching the live projector screen.",
-    ],
-  },
-  {
-    title: "Share to musicians (band share)",
-    steps: [
-      "Press Share to musicians in the live column.",
-      "Add your device key the first time, in Settings then Share.",
-      "Musicians scan the code or open the link to follow the words and chords on their phone.",
-      "Stop sharing when the service ends.",
-    ],
-  },
-  {
-    title: "How to connect AI (Own Account or Free API Key)",
-    steps: [
-      "Click Connect AI in the AI Command box to use natural-language commands.",
-      "Option 1 (Your Own Account): connect Gemini (Antigravity agy CLI) or Claude (unmodified claude CLI) in tool-free read-only mode.",
-      "Option 2 (Free API Key): connect Google AI Studio or OpenRouter as an automatic fallback.",
-      "Without either, My Worship runs in Manual mode (0 tokens) with local commands and this offline guide.",
-    ],
-  },
-  {
-    title: "Media: pictures and videos",
-    steps: [
-      "Press Media at the top.",
-      "Add a folder, import files, or pick from Default backgrounds.",
-      "Click a picture or video to show it.",
-    ],
-  },
-  {
-    title: "Auto Fire",
-    steps: [
-      "When Auto Fire is on, a mouse click on a song in your service or on a Bible verse shows it at once.",
-      "Turn it off in Settings > General if you want to check first.",
-      "With it off, nothing is shown until you press Go Live.",
-    ],
-  },
-  {
-    title: "Open programme",
-    steps: [
-      "On the Show tab, press Open programme under the list.",
-      "Pick the upcoming programme from app.jlycc.org.",
-      "The service order becomes your project. Songs not in your library are listed.",
-    ],
-  },
-  {
-    title: "Programme window",
-    steps: [
-      "Press Programme next to Open programme.",
-      "It shows the full order with time, leader, key and notes, plus Now and Next.",
-      "Click an item to jump to it. Nothing is shown until you press Go Live.",
-      "Drag the title bar to move it, pull the corner to resize, press X to close.",
-    ],
-  },
-  {
-    title: "Update",
-    steps: [
-      "A small card appears when a new version is ready.",
-      "Press Update to install it, or Later to carry on.",
-      "Updates never restart the app while something is on screen.",
-    ],
-  },
-  ...(LAN_CONTROL_FEATURE_ENABLED
-    ? [
-        {
-          title: "LAN PCs: control another My Worship PC",
-          steps: [
-            "LAN Control is OFF by default. Turn it ON in Settings > Connection on both PCs on a trusted church LAN.",
-            "Click Open Pairing on the target PC, enter the 6-digit PIN on the other PC, then click Approve on the target PC.",
-            "Use one-click buttons to control slides, songs, Bible verses, Black, or Clear, or Revoke trusted PCs anytime.",
-            "For full mouse and keyboard sharing across two Windows PCs, install Microsoft Mouse Without Borders (free from Microsoft PowerToys).",
-          ],
-        },
-      ]
-    : []),
-  {
-    title: "Settings",
-    steps: [
-      "Press the gear button at the top right.",
-      "General has language and Auto Fire. Outputs sets up the projector screen.",
-      "Connection has phone and tablet remotes.",
-    ],
-  },
-];
+    {
+        title: "Show: run the service",
+        steps: ["Press Show at the top.", "Click Service to pick or create a project, then add songs and items to it.", "Click an item in the list to see its slides.", "Press Go Live to send it to the screen. Press it again for the next slide."]
+    },
+    {
+        title: "Songs: find or add a song",
+        steps: ["Press Songs at the top.", "Search by title or lyrics, or press New song and paste the lyrics.", "Press Add to Service to put it in the project, or Go Live to show it now."]
+    },
+    {
+        title: "Scripture: show a Bible verse",
+        steps: ["Five public-domain Bibles ship built in for offline use (KJV, ADB1905, BSB, WEB, RV1909).", "Open the Scripture tab, pick a version tab, and type a reference like John 3:16.", "Double-click any verse in the list (or press Enter in the reference box) to send it live.", "Press Ctrl+B from anywhere to jump to a verse fast; use arrows to step verses and Tab to switch versions."]
+    },
+    {
+        title: "Default Backgrounds: preview and download loops",
+        steps: ["Open Media > Default Backgrounds to browse 350 free Creative Commons (CC BY) worship loops.", "Click any thumbnail to stream a muted looping preview inside the popup without saving or sending it to any output.", "Click Download on loops you want offline, then press Use as background to show them on screen."]
+    },
+    {
+        title: "Voice verse hold (Autopilot)",
+        steps: ["Turn on Listen / Autopilot in the toolbar so heard Bible references or quoted verses go live automatically.", "A heard verse stays on screen (holds) instead of auto-returning to the preacher slide.", "Press Space or click Back to slide to return to the preacher slide; a newer heard verse replaces the current one.", "Say next verse, previous verse, or in KJV / can I get NLT to step or switch to an installed Bible version."]
+    },
+    {
+        title: "Live column: Go Live, Black, Clear, Fail-safe",
+        steps: ["Go Live sends the selected slide; the arrows move to the previous or next slide.", "Black hides the screen and Fail-safe shows your backup logo. Press the same button again to go back.", "Logo removes the slide and background. Clear removes the slide and overlays.", "Lock prevents accidental changes to the live output."]
+    },
+    {
+        title: "Local command words (0 tokens, offline)",
+        steps: ["In the AI Command box, type next or back to step slides, or black / clear to hide or clear the screen.", "Type a Bible reference like John 3:16 or Romans 8:35 to preview, then press Enter to Go Live.", "Type a song title to preview that song, or countdown 5 to preview a 5-minute timer.", "Type share team to open Team chat with a 6-digit code. All local commands cost 0 tokens."]
+    },
+    {
+        title: "Team chat",
+        steps: ["Open Team chat from the toolbar or type share team in the AI Command box.", "Share the 6-digit code with media volunteers on the same local network.", "Volunteers can message the booth without touching the live projector screen."]
+    },
+    {
+        title: "Share to musicians (band share)",
+        steps: ["Press Share to musicians in the live column.", "Add your device key the first time, in Settings then Share.", "Musicians scan the code or open the link to follow the words and chords on their phone.", "Stop sharing when the service ends."]
+    },
+    {
+        title: "How to connect AI (Own Account or Free API Key)",
+        steps: ["Click Connect AI in the AI Command box to use natural-language commands.", "Option 1 (Your Own Account): connect Gemini (Antigravity agy CLI), Claude (claude CLI), or ChatGPT (OpenAI codex CLI via codex login) in read-only, no-tools mode.", "Option 2 (Free API Key): connect Google AI Studio or OpenRouter as an automatic fallback.", "Without either, My Worship runs in Manual mode (0 tokens) with local commands and this offline guide."]
+    },
+    {
+        title: "Media: pictures and videos",
+        steps: ["Press Media at the top.", "Add a folder, import files, or pick from Default backgrounds.", "Click a picture or video to show it."]
+    },
+    {
+        title: "Auto Fire",
+        steps: ["When Auto Fire is on, a mouse click on a song in your service or on a Bible verse shows it at once.", "Turn it off in Settings > General if you want to check first.", "With it off, nothing is shown until you press Go Live."]
+    },
+    {
+        title: "Open programme",
+        steps: ["On the Show tab, press Open programme under the list.", "Pick the upcoming programme from app.jlycc.org.", "The service order becomes your project. Songs not in your library are listed."]
+    },
+    {
+        title: "Programme window",
+        steps: ["Press Programme next to Open programme.", "It shows the full order with time, leader, key and notes, plus Now and Next.", "Click an item to jump to it. Nothing is shown until you press Go Live.", "Drag the title bar to move it, pull the corner to resize, press X to close."]
+    },
+    {
+        title: "Update",
+        steps: ["A small card appears when a new version is ready.", "Press Update to install it, or Later to carry on.", "Updates never restart the app while something is on screen."]
+    },
+    ...(LAN_CONTROL_FEATURE_ENABLED
+        ? [
+              {
+                  title: "LAN PCs: control another My Worship PC",
+                  steps: ["LAN Control is OFF by default. Turn it ON in Settings > Connection on both PCs on a trusted church LAN.", "Click Open Pairing on the target PC, enter the 6-digit PIN on the other PC, then click Approve on the target PC.", "Use one-click buttons to control slides, songs, Bible verses, Black, or Clear, or Revoke trusted PCs anytime.", "For full mouse and keyboard sharing across two Windows PCs, install Microsoft Mouse Without Borders (free from Microsoft PowerToys)."]
+              }
+          ]
+        : []),
+    {
+        title: "Settings",
+        steps: ["Press the gear button at the top right.", "General has language and Auto Fire. Outputs sets up the projector screen.", "Connection has phone and tablet remotes."]
+    }
+]
 
 export function searchHelp(query: string) {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  return helpSections.filter((section) => {
-    const text = [section.title, ...section.steps].join(" ").toLowerCase();
-    return words.every((word) => text.includes(word));
-  });
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+    return helpSections.filter((section) => {
+        const text = [section.title, ...section.steps].join(" ").toLowerCase()
+        return words.every((word) => text.includes(word))
+    })
 }
 
 // the Windows menu bar and AI Command manual mode open the guide
