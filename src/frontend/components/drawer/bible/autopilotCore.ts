@@ -225,6 +225,10 @@ export function createAutopilot(options: AutopilotOptions) {
             const hit = options.detect(clean)
             // a chapter alone ("Romans 13") is not enough to put words on the screen
             if (hit && hit.endVerse !== null) {
+                if (current && tSec - lastSongMatchAt > idleClear) {
+                    current = pending = null
+                    events.push({ kind: "clear", at: tSec })
+                }
                 const last = lastVerseAt.get(hit.key)
                 if (last === undefined || tSec - last >= verseDedupeSec) {
                     events.push({ kind: "verse", at: tSec, reference: hit.reference, key: hit.key, confidence: hit.confidence })
