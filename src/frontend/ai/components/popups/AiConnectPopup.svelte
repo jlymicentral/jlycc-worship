@@ -195,7 +195,7 @@
             </div>
             {#if acc.installed && (!acc.loggedIn || accountState[acc.id] === "needs_login")}
                 <p class="hint">
-                    Sign in natively in your terminal (<code>{acc.loginCmd || (acc.id === "chatgpt" ? "codex login" : acc.id === "claude" ? "claude auth login" : "agy login")}</code>{acc.id === "chatgpt" ? " — Sign in with ChatGPT" : ""}), then click <strong>Connect</strong>.
+                    Sign in natively in your terminal (<code>{acc.loginCmd || (acc.id === "claude" ? "claude auth login" : "agy login")}</code>), then click <strong>Connect</strong>.
                 </p>
             {/if}
             {#if !acc.installed || accountState[acc.id] === "missing"}

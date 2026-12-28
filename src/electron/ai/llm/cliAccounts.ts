@@ -172,10 +172,6 @@ export function runExec(cliPath: string, args: string[], opts: ExecOpts = {}): P
 }
 
 async function checkLoggedIn(id: CliAccountId, bin: { path: string; name: string }, exec = runExec): Promise<boolean> {
-    if (id === "chatgpt") {
-        const res = await exec(bin.path, ["login", "status"], { timeoutMs: 6000 })
-        return res.ok && /logged in/i.test(res.stdout) && !/not logged in/i.test(`${res.stdout}\n${res.stderr}`)
-    }
     if (id === "claude") {
         const res = await exec(bin.path, ["auth", "status"], { timeoutMs: 6000 })
         if (!res.ok) return false
