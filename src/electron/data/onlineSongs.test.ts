@@ -148,10 +148,23 @@ describe("validateAndSanitizeShow", () => {
         })
     })
 
-    it("strips unsafe CSS url(), expression(), @import, and invalid slide colors while keeping safe typography", () => {
+    it("enforces CSS function/URI allowlist and strips image-set, src, url, expression, @import while keeping normal song styles", () => {
         expect(sanitizeCssStyle("font-size: 100px; background-image: url(https://evil.test/p.png); color: #FFFFFF")).toBe("font-size: 100px;color: #FFFFFF;")
         expect(sanitizeCssStyle("background: /*bypass*/url('file:///etc/passwd'); text-align: center")).toBe("text-align: center;")
         expect(sanitizeCssStyle("width: expression(alert(1)); @import 'https://evil.test/a.css'; behavior: url(x.htc); font-weight: bold")).toBe("font-weight: bold;")
+        // Bypasses from QA round 2: image-set, -webkit-image-set, src(), URI schemes, unclosed comments, backslashes
+        expect(sanitizeCssStyle('background-image: image-set("https://evil.test/x.png" 1x); color: #fff')).toBe("color: #fff;")
+        expect(sanitizeCssStyle('background-image: -webkit-image-set("https://evil.test/x.png" 1x); font-size: 80px')).toBe("font-size: 80px;")
+        expect(sanitizeCssStyle('background-image: src("https://evil.test/x.png"); color: #eee')).toBe("color: #eee;")
+        expect(sanitizeCssStyle("background: data:image/png;base64,AAA; color: #111")).toBe("color: #111;")
+        expect(sanitizeCssStyle("color: #222; background: \\75rl(x)")).toBe("color: #222;")
+        expect(sanitizeCssStyle("color: #333; /* unclosed comment background: url(https://evil.test/x)")).toBe("color: #333;")
+        // Normal song styles survive unchanged (quoted font-family, rgb/rgba/hsl/calc/gradients)
+        const realSongStyle = "font-family: 'Montserrat';font-weight: bold;color: #FFFFFF;text-shadow: 2px 2px 10px rgb(0 0 0 / 80%);font-size: 100px;"
+        expect(sanitizeCssStyle(realSongStyle)).toBe(realSongStyle)
+        expect(sanitizeCssStyle("background: linear-gradient(180deg, rgba(0,0,0,0.5), hsla(200, 50%, 50%, 0.8)); width: calc(100% - 20px);")).toBe(
+            "background: linear-gradient(180deg, rgba(0,0,0,0.5), hsla(200, 50%, 50%, 0.8));width: calc(100% - 20px);"
+        )
         expect(sanitizeSlideColor("#7c2d54")).toBe("#7c2d54")
         expect(sanitizeSlideColor("rgb(255, 255, 255)")).toBe("rgb(255, 255, 255)")
         expect(sanitizeSlideColor("red; background: url(https://evil.test/x)")).toBeNull()

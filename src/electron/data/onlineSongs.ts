@@ -108,16 +108,53 @@ function safeString(val: unknown, maxLen = 10000): string {
     return typeof val === "string" ? val.slice(0, maxLen) : ""
 }
 
-const UNSAFE_CSS_RE = /(?:url\s*\(|expression\s*\(|@import|behavior\s*:|-moz-binding|javascript\s*:|\\)/i
+const ALLOWED_CSS_FUNCTIONS = new Set([
+    "rgb",
+    "rgba",
+    "hsl",
+    "hsla",
+    "calc",
+    "linear-gradient",
+    "radial-gradient",
+    "translate",
+    "translatex",
+    "translatey",
+    "scale",
+    "rotate"
+])
+const CSS_PROP_RE = /^[a-zA-Z-]{1,50}$/
+const DISALLOWED_CSS_PROPS = new Set(["behavior", "-moz-binding"])
+const CSS_URI_RE = /(?:[a-z][a-z0-9+.-]*:\/\/|(?:data|file|javascript|vbscript|blob)\s*:)/i
+const CSS_FUNC_RE = /([a-zA-Z_-][a-zA-Z0-9_-]*)\s*\(/g
 const SAFE_COLOR_RE = /^(?:#[0-9a-fA-F]{3,8}|(?:rgb|rgba|hsl|hsla)\(\s*[\d.,%\s/]+\s*\)|[a-zA-Z]{3,20})$/
+
+function isSafeCssDeclaration(decl: string): boolean {
+    if (!decl || decl.includes("\\") || decl.includes("@") || CSS_URI_RE.test(decl)) return false
+    const colon = decl.indexOf(":")
+    if (colon <= 0) return false
+    const prop = decl.slice(0, colon).trim().toLowerCase()
+    const value = decl.slice(colon + 1).trim()
+    if (!value || !CSS_PROP_RE.test(prop) || DISALLOWED_CSS_PROPS.has(prop)) return false
+
+    CSS_FUNC_RE.lastIndex = 0
+    let match: RegExpExecArray | null
+    while ((match = CSS_FUNC_RE.exec(value)) !== null) {
+        if (!ALLOWED_CSS_FUNCTIONS.has(match[1].toLowerCase())) return false
+    }
+    return true
+}
 
 export function sanitizeCssStyle(val: unknown, maxLen = 1000): string {
     if (typeof val !== "string" || !val.trim()) return ""
-    const noComments = val.slice(0, maxLen).replace(/\/\*[\s\S]*?\*\//g, "")
+    // Strip complete comments and anything after an unclosed comment
+    const noComments = val
+        .slice(0, maxLen)
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/\/\*[\s\S]*$/, "")
     const safeDecls = noComments
         .split(";")
         .map((part) => part.trim())
-        .filter((part) => part && !UNSAFE_CSS_RE.test(part))
+        .filter(isSafeCssDeclaration)
     return safeDecls.length ? `${safeDecls.join(";")};` : ""
 }
 
