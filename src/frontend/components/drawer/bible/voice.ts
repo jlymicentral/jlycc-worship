@@ -2,6 +2,7 @@
 // Rule: unsure means `suggest`, never a wrong verse on the screen.
 import type { DetectFn } from "./autopilotCore"
 import { BOOKS, formatReference } from "./listenDetector"
+import type { SemanticIndex } from "./semanticMatch"
 
 export interface QuoteVerse {
     book: number // 1-66
@@ -116,8 +117,9 @@ const VERSION = new RegExp(`(?:^| )(?:(?:can|could) (?:i|we) (?:get|have|see)|gi
 const FILLER = /^(ok|okay|and|so|alright|now|please|po|ang|yung|then|amen|next|sige)$/
 const NAMED: Record<string, string> = { "king james": "kjv", filipino: "tagalog", adb: "tagalog", adb1905: "tagalog", "ang dating biblia": "tagalog", ingles: "english", berean: "bsb", "reina valera": "rv1909", rvr: "rv1909", "world english": "web", message: "msg", mbb: "mbbtag", "magandang balita": "mbbtag" }
 
-export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typeof createQuoteIndex> | null }) {
+export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typeof createQuoteIndex> | null; semantic?: SemanticIndex | null }) {
     let quotes = options.quotes || null
+    let semantic = options.semantic || null
     let line: string[] = [] // words not yet acted on
     let lastAt = -Infinity
     let saidSinceAct = 0
@@ -230,6 +232,16 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
         return { kind: "verse", reference, key, confidence: sure ? 0.9 : 0.6, suggest: !sure, hold: 0, quoted: true }
     }
 
+    function paraphrase(at: number): VoiceHit | null {
+        if (!semantic || at - spokenRefAt <= 10_000) return null
+        const found = semantic.matchParaphrase(line.slice(-24))
+        if (!found) return null
+        if (shown.has(found.key) || offered.has(found.key)) return null
+        offered.add(found.key)
+        // Strict safety: semantic/paraphrase matches are ALWAYS suggest-only, never auto-shown.
+        return { kind: "verse", reference: found.reference, key: found.key, confidence: found.confidence, suggest: true, hold: 0, quoted: true }
+    }
+
     function gap(at: number) {
         if (at - lastAt > NEW_LINE_MS) line = []
         if (at - lastAt > PAUSE_MS) sincePause = 0
@@ -238,6 +250,9 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
     return {
         setQuotes(next: ReturnType<typeof createQuoteIndex> | null) {
             quotes = next
+        },
+        setSemantic(next: SemanticIndex | null) {
+            semantic = next
         },
         // a held verse that did go out, or one that was blocked and may be said again
         commit(key: string, at: number) {
@@ -301,7 +316,13 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
 
             const quoted = quote(meta.at)
             if (quoted?.kind === "verse" && !quoted.suggest) line = []
-            return quoted ? [quoted] : []
+            if (quoted) return [quoted]
+
+            if (meta.settled) {
+                const semi = paraphrase(meta.at)
+                if (semi) return [semi]
+            }
+            return []
         }
     }
 }

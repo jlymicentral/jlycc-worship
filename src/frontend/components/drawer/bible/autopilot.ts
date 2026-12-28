@@ -13,6 +13,7 @@ import { detectionLanguage, detectProgressiveHint, detectReferences, type Progre
 import { listenStore } from "./listenStore"
 import { createVerseReturn } from "./verseReturn"
 import { createVerseAutoClear, matchesNextVerseReading } from "./readingFollow"
+import { createSemanticIndex } from "./semanticMatch"
 import { createQuoteIndex, createVoice, type QuoteVerse, type VoiceHit } from "./voice"
 
 // Autopilot runtime: listens to transcript lines, decides with the pure brain, and either suggests or acts.
@@ -109,6 +110,7 @@ async function refreshQuotes() {
     quotesFor = verses.ids
     allVerses = verses.list
     voice.setQuotes(createQuoteIndex(verses.list))
+    voice.setSemantic(createSemanticIndex(verses.list))
 }
 
 export function killAutopilot() {
