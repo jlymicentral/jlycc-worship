@@ -235,6 +235,10 @@
         box-sizing: border-box;
     }
 
+    .defaults-wrap.inline .bar {
+        padding-right: 76px;
+    }
+
     .bar {
         display: flex;
         align-items: center;

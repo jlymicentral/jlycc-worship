@@ -72,7 +72,12 @@
     }
 </script>
 
-<svelte:window on:resize={placePanel} />
+<svelte:window
+    on:resize={placePanel}
+    on:keydown={(e) => {
+        if (e.key === "Escape" && open) open = false
+    }}
+/>
 
 <div class="live-share">
     <button bind:this={toggle} type="button" class="toggle" class:active={status.active} aria-expanded={open} on:click={handleToggleOpen}>

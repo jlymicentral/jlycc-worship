@@ -233,12 +233,12 @@
     />
     <p class="gemini-hint"><strong>Custom voice phrases</strong> (comma-separated, e.g. "move on, tuloy"):</p>
     <div class="key-row">
-        <input type="text" placeholder="Next verse phrases" value={customPhrases.nextVerse || ""} on:input={(e) => onCustomPhraseInput("nextVerse", e)} />
-        <input type="text" placeholder="Previous verse phrases" value={customPhrases.prevVerse || ""} on:input={(e) => onCustomPhraseInput("prevVerse", e)} />
+        <input type="text" placeholder="Next verse phrases" aria-label="Next verse phrases" value={customPhrases.nextVerse || ""} on:input={(e) => onCustomPhraseInput("nextVerse", e)} />
+        <input type="text" placeholder="Previous verse phrases" aria-label="Previous verse phrases" value={customPhrases.prevVerse || ""} on:input={(e) => onCustomPhraseInput("prevVerse", e)} />
     </div>
     <div class="key-row">
-        <input type="text" placeholder="Next slide phrases" value={customPhrases.nextSlide || ""} on:input={(e) => onCustomPhraseInput("nextSlide", e)} />
-        <input type="text" placeholder="Previous slide phrases" value={customPhrases.prevSlide || ""} on:input={(e) => onCustomPhraseInput("prevSlide", e)} />
+        <input type="text" placeholder="Next slide phrases" aria-label="Next slide phrases" value={customPhrases.nextSlide || ""} on:input={(e) => onCustomPhraseInput("nextSlide", e)} />
+        <input type="text" placeholder="Previous slide phrases" aria-label="Previous slide phrases" value={customPhrases.prevSlide || ""} on:input={(e) => onCustomPhraseInput("prevSlide", e)} />
     </div>
 </div>
 

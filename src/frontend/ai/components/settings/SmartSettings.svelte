@@ -18,6 +18,7 @@
     let importStatus = ""
     let importedSongs: ImportedSong[] = []
     let dragging = false
+    let keyHelpOpen = false
 
     function updateValue(key: string, value: any) {
         ai.update((a) => {
@@ -73,19 +74,21 @@
     <MaterialButton variant="outlined" icon="ai" on:click={() => openAiConnectSafely()}>Connect AI (Google / OpenRouter / Claude / OpenAI)</MaterialButton>
 </div>
 
-<details class="key-help">
+<details class="key-help" bind:open={keyHelpOpen}>
     <summary>How to get your free key (Google AI Studio &amp; OpenRouter)</summary>
-    <p><strong>Google AI Studio (Main):</strong> <button type="button" class="link-btn" on:click={() => sendMain(Main.URL, "https://aistudio.google.com/api-keys")}>Open Google AI Studio</button></p>
-    <ol>
-        <li>Open the link in your browser and sign in with Google.</li>
-        <li>Click Create API key (choose or create a project if asked).</li>
-        <li>Copy the key, open Connect AI above, paste it, and click Test.</li>
-    </ol>
-    <p><strong>OpenRouter (Free Fallback):</strong> <button type="button" class="link-btn" on:click={() => sendMain(Main.URL, "https://openrouter.ai/workspaces/default/keys")}>Open OpenRouter keys</button></p>
-    <ol>
-        <li>Click Connect OpenRouter (or open the keys link) and sign in or create an account.</li>
-        <li>Click Create Key, copy it, paste it in Connect AI, and click Test.</li>
-    </ol>
+    {#if keyHelpOpen}
+        <p><strong>Google AI Studio (Main):</strong> <button type="button" class="link-btn" aria-label="Open Google AI Studio" on:click={() => sendMain(Main.URL, "https://aistudio.google.com/api-keys")}>Open Google AI Studio</button></p>
+        <ol>
+            <li>Open the link in your browser and sign in with Google.</li>
+            <li>Click Create API key (choose or create a project if asked).</li>
+            <li>Copy the key, open Connect AI above, paste it, and click Test.</li>
+        </ol>
+        <p><strong>OpenRouter (Free Fallback):</strong> <button type="button" class="link-btn" aria-label="Open OpenRouter keys" on:click={() => sendMain(Main.URL, "https://openrouter.ai/workspaces/default/keys")}>Open OpenRouter keys</button></p>
+        <ol>
+            <li>Click Connect OpenRouter (or open the keys link) and sign in or create an account.</li>
+            <li>Click Create Key, copy it, paste it in Connect AI, and click Test.</li>
+        </ol>
+    {/if}
 </details>
 
 <MaterialToggleSwitch label="Paid API key (enable Premium AI help)" checked={!!$ai.paidKeyEnabled} on:change={(e) => updateValue("paidKeyEnabled", e.detail)} />

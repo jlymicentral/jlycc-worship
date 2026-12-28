@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { onMount } from "svelte"
     import { uid } from "uid"
     import type { ContentProviderId } from "../../../../electron/contentProviders/base/types"
     import { Main } from "../../../../types/IPC/Main"
@@ -132,6 +133,14 @@
 
     let prevActive: null | string = null
     let prevTab = ""
+    onMount(() => {
+        const onFocus = () => {
+            if (active === "all") requestFiles(Object.values($mediaFolders).map((a) => a.path!))
+            else if (path?.length) requestFiles(path, 0, true)
+        }
+        window.addEventListener("focus", onFocus)
+        return () => window.removeEventListener("focus", onFocus)
+    })
     $: if (active || path) updateContent()
     async function updateContent() {
         if (prevActive === "online" && active !== "online") setView("all")
