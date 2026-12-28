@@ -70,7 +70,7 @@
 <MaterialToggleSwitch label={translateText("actions.enable_specific", null, ["settings.ai"])} checked={isEnabled} on:change={(e) => updateValue("enabled", e.detail)} />
 
 <div style="margin: 10px 0;">
-    <MaterialButton variant="outlined" icon="ai" on:click={() => openAiConnectSafely()}>Connect AI (Google AI Studio / OpenRouter)</MaterialButton>
+    <MaterialButton variant="outlined" icon="ai" on:click={() => openAiConnectSafely()}>Connect AI (Google / OpenRouter / Claude / OpenAI)</MaterialButton>
 </div>
 
 <details class="key-help">

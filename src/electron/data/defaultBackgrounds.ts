@@ -9,7 +9,7 @@ export type { DefaultBackground }
 const STALL_MS = 30000
 const DAMAGED = "The download was damaged. Please retry."
 
-class DownloadError extends Error {}
+export class DownloadError extends Error {}
 
 const filePath = (folder: string, item: DefaultBackground) => path.join(folder, `${item.id}.mp4`)
 
@@ -26,21 +26,23 @@ export function listBackgrounds(items: DefaultBackground[], folder: string) {
 }
 
 // "confirm=t" answers the "too large to scan for viruses" page Drive shows for big files
-const link = (id: string) => `https://drive.usercontent.google.com/download?id=${encodeURIComponent(id)}&export=download&confirm=t`
+export const driveDownloadUrl = (id: string) => `https://drive.usercontent.google.com/download?id=${encodeURIComponent(id)}&export=download&confirm=t`
+const link = driveDownloadUrl
 
 // the download may bounce between Google servers; a hotel or captive Wi-Fi must not send us elsewhere
-const fromGoogle = (url: URL) => url.protocol === "https:" && /(^|\.)(google|googleusercontent)\.com$/.test(url.hostname)
+export const isGoogleHost = (url: URL) => url.protocol === "https:" && /(^|\.)(google|googleusercontent)\.com$/.test(url.hostname)
 const MAX_HOPS = 5
 
-async function fetchFromGoogle(address: string, signal: AbortSignal) {
+export async function fetchFromGoogle(address: string, signal: AbortSignal) {
     let url = new URL(address)
+    if (!isGoogleHost(url)) throw new DownloadError("Only Google Drive HTTPS links are allowed.")
     for (let hop = 0; hop <= MAX_HOPS; hop++) {
         const res = await fetch(url.href, { signal, redirect: "manual" })
         const location = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null
         if (!location) return res
 
         url = new URL(location, url)
-        if (!fromGoogle(url)) break
+        if (!isGoogleHost(url)) break
     }
     throw new DownloadError("Google Drive did not send the file: the network redirected the download. Please retry later.")
 }

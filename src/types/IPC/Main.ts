@@ -1,6 +1,7 @@
 import type { TeamChatRequest, TeamChatStatus, WebPage, WebRemoteStatus } from "../WebRemote"
 import type { AiApp, AiSongResult } from "../AiApp"
 import type { DefaultBackground } from "../DefaultBackground"
+import type { OnlineSongEntry, OnlineSongPreview } from "../OnlineSong"
 import type { AiCliStatus } from "../../electron/aiCliLogic"
 import type { LanCommandPayload, LanControlStatus } from "../../electron/data/lanControl"
 import type { Display } from "electron"
@@ -192,6 +193,8 @@ export enum Main {
     BIBLE_DOWNLOAD = "BIBLE_DOWNLOAD",
     BACKGROUNDS = "BACKGROUNDS",
     BACKGROUND_DOWNLOAD = "BACKGROUND_DOWNLOAD",
+    ONLINE_SONGS_LIST = "ONLINE_SONGS_LIST",
+    ONLINE_SONG_FETCH = "ONLINE_SONG_FETCH",
     BIBLE_BUNDLED = "BIBLE_BUNDLED",
     FILE_INFO = "FILE_INFO",
     READ_FOLDER = "READ_FOLDER",
@@ -268,6 +271,8 @@ export interface MainSendPayloads {
     [Main.BIBLE_DOWNLOAD]: { bible: CatalogBible; url?: string }
     [Main.BACKGROUNDS]: undefined
     [Main.BACKGROUND_DOWNLOAD]: { id: string }
+    [Main.ONLINE_SONGS_LIST]: { url: string }
+    [Main.ONLINE_SONG_FETCH]: { fileId: string; name?: string }
     [Main.BIBLE_BUNDLED]: undefined
     [Main.SHOW]: { id: string; name: string }
     [Main.SAVE]: SaveData
@@ -524,6 +529,8 @@ export interface MainReturnPayloads {
     [Main.BIBLE_DOWNLOAD]: Promise<{ name?: string; error?: string }>
     [Main.BACKGROUNDS]: { folder: string; items: DefaultBackground[] }
     [Main.BACKGROUND_DOWNLOAD]: Promise<{ path?: string; error?: string }>
+    [Main.ONLINE_SONGS_LIST]: Promise<{ folderId?: string; songs?: OnlineSongEntry[]; error?: string }>
+    [Main.ONLINE_SONG_FETCH]: Promise<{ id?: string; show?: Record<string, any>; preview?: OnlineSongPreview; error?: string }>
     [Main.BIBLE_BUNDLED]: Promise<{ bibles: { id: string; name: string; copyright: string }[]; error?: string }>
     [Main.FILE_INFO]: { path: string; stat: Stats; extension: string; folder: boolean } | null
     [Main.READ_FOLDER]: Promise<{ [key: string]: FileFolder }>

@@ -7,9 +7,12 @@
     import { newToast } from "../../../utils/common"
     import { helpGuideOpen } from "../../../utils/helpContent"
     import { aiAccountStatus, refreshAiAccounts, refreshAiKeyStatus } from "../../llm/llmManager"
+    import AiKeyCard from "./AiKeyCard.svelte"
 
     const GEMINI_KEYS_URL = "https://aistudio.google.com/api-keys"
     const OPENROUTER_KEYS_URL = "https://openrouter.ai/workspaces/default/keys"
+    const ANTHROPIC_KEYS_URL = "https://console.anthropic.com/settings/keys"
+    const OPENAI_KEYS_URL = "https://platform.openai.com/api-keys"
 
     let status: AiKeyStatus = { google: false, openrouter: false, anthropic: false, openai: false, connected: false, hasPaidKey: false, encryptionAvailable: true }
     let accounts: CliAccountStatus[] = []
@@ -17,16 +20,11 @@
     let accountMsg: Record<string, string> = {}
     let accountState: Record<string, string> = {}
 
-    let geminiKey = ""
-    let openrouterKey = ""
-    let busyGoogle = false
-    let busyOpenRouter = false
     let busyOAuth = false
-    let googleMsg = ""
-    let openrouterMsg = ""
+    let openrouterOAuthMsg = ""
     let showOpenRouterPaste = false
 
-    $: anyConnected = accounts.some((a) => a.connected) || status.google || status.openrouter
+    $: anyConnected = accounts.some((a) => a.connected) || status.google || status.openrouter || status.anthropic || status.openai
 
     async function refreshAll() {
         const [k, a] = await Promise.all([refreshAiKeyStatus(), refreshAiAccounts()])
@@ -77,71 +75,25 @@
         await refreshAll()
     }
 
-    async function testAndSaveGoogle() {
-        const key = geminiKey.trim()
-        if (!key || busyGoogle) return
-        busyGoogle = true
-        googleMsg = "Testing key..."
-        try {
-            const res = await requestMain(Main.AI_SET_KEY, { providerId: "google", key }, undefined, 30000)
-            if (res?.ok) {
-                geminiKey = ""
-                if ($ai?.llm?.provider === "none") ai.update((a) => ({ ...a, llm: { ...(a.llm || {}), provider: "google" } }))
-                googleMsg = "Connected to Google AI Studio."
-                newToast("Google AI Studio connected")
-                await refreshAll()
-            } else {
-                googleMsg = res?.error || (!res ? "Key test timed out after 30s. Try again." : "Key test failed.")
-            }
-        } catch (err) {
-            googleMsg = err instanceof Error ? err.message : "Key test failed."
-        } finally {
-            busyGoogle = false
-        }
-    }
-
     async function connectOpenRouterPkce() {
         if (busyOAuth) return
         busyOAuth = true
-        openrouterMsg = "Opening browser for OpenRouter sign-in..."
+        openrouterOAuthMsg = "Opening browser for OpenRouter sign-in..."
         try {
             const res = await requestMain(Main.AI_OPENROUTER_OAUTH)
             if (res?.ok) {
-                openrouterMsg = "Connected to OpenRouter."
+                openrouterOAuthMsg = "Connected to OpenRouter."
                 newToast("OpenRouter connected")
                 await refreshAll()
             } else {
-                openrouterMsg = res?.error || "Sign-in did not finish. Paste a key below instead."
+                openrouterOAuthMsg = res?.error || "Sign-in did not finish. Paste a key below instead."
                 showOpenRouterPaste = true
             }
         } catch (err) {
-            openrouterMsg = err instanceof Error ? err.message : "Sign-in failed. Paste a key below instead."
+            openrouterOAuthMsg = err instanceof Error ? err.message : "Sign-in failed. Paste a key below instead."
             showOpenRouterPaste = true
         } finally {
             busyOAuth = false
-        }
-    }
-
-    async function testAndSaveOpenRouter() {
-        const key = openrouterKey.trim()
-        if (!key || busyOpenRouter) return
-        busyOpenRouter = true
-        openrouterMsg = "Testing key..."
-        try {
-            const res = await requestMain(Main.AI_SET_KEY, { providerId: "openrouter", key }, undefined, 30000)
-            if (res?.ok) {
-                openrouterKey = ""
-                if ($ai?.llm?.provider === "none") ai.update((a) => ({ ...a, llm: { ...(a.llm || {}), provider: "openrouter" } }))
-                openrouterMsg = "Connected to OpenRouter."
-                newToast("OpenRouter connected")
-                await refreshAll()
-            } else {
-                openrouterMsg = res?.error || (!res ? "Key test timed out after 30s. Try again." : "Key test failed.")
-            }
-        } catch (err) {
-            openrouterMsg = err instanceof Error ? err.message : "Key test failed."
-        } finally {
-            busyOpenRouter = false
         }
     }
 
@@ -162,7 +114,7 @@
 
 <div class="ai-connect" data-testid="ai-connect-popup">
     <h3>Connect AI</h3>
-    <p class="intro">Use your own AI account (paid or free) or a free API key. Without either, My Worship stays in Manual mode (0 tokens) with local commands and the offline How to use guide.</p>
+    <p class="intro">Use your own AI account (paid or free), a free API key, or a paid API key. Without one, My Worship stays in Manual mode (0 tokens) with local commands and the offline How to use guide.</p>
 
     <div class="section-label">1. Your Own Account (Paid or Free · Read-Only Mode)</div>
     {#each accounts as acc (acc.id)}
@@ -210,41 +162,62 @@
         <p class="warn" role="alert">OS keychain encryption is unavailable on this machine. Keys cannot be saved in plaintext.</p>
     {/if}
 
-    <div class="card">
-        <div class="card-head">
-            <div>
-                <strong>Google AI Studio</strong> <span class="tag">Free key · gemini-flash-latest</span>
-            </div>
-            {#if status.google}<span class="ok">Connected</span>{/if}
-        </div>
-        <div class="row">
-            <button type="button" class="btn secondary" on:click={() => openUrl(GEMINI_KEYS_URL)}>Get free key</button>
-            <input type="password" bind:value={geminiKey} placeholder="Paste Google AI Studio key" aria-label="Google AI Studio API key" autocomplete="off" />
-            <button type="button" class="btn primary" disabled={busyGoogle || !geminiKey.trim()} on:click={testAndSaveGoogle}>{busyGoogle ? "Testing..." : "Test"}</button>
-        </div>
-        {#if googleMsg}<p class="msg">{googleMsg}</p>{/if}
-    </div>
+    <AiKeyCard
+        providerId="google"
+        title="Google AI Studio"
+        tag="Free key · gemini-flash-latest"
+        keyUrl={GEMINI_KEYS_URL}
+        keyLinkLabel="Get free key"
+        placeholder="Paste Google AI Studio key"
+        inputAriaLabel="Google AI Studio API key"
+        connected={status.google}
+        on:connected={refreshAll}
+    />
 
-    <div class="card">
-        <div class="card-head">
-            <div>
-                <strong>OpenRouter</strong> <span class="tag">Free key · openrouter/free</span>
-            </div>
-            {#if status.openrouter}<span class="ok">Connected</span>{/if}
-        </div>
-        <div class="row">
-            <button type="button" class="btn primary" disabled={busyOAuth} on:click={connectOpenRouterPkce}>{busyOAuth ? "Waiting for browser..." : "Connect OpenRouter"}</button>
-            <button type="button" class="btn secondary" on:click={() => (showOpenRouterPaste = !showOpenRouterPaste)}>Paste key instead</button>
-            <button type="button" class="btn link" on:click={() => openUrl(OPENROUTER_KEYS_URL)}>OpenRouter keys</button>
-        </div>
-        {#if showOpenRouterPaste}
-            <div class="row" style="margin-top: 6px;">
-                <input type="password" bind:value={openrouterKey} placeholder="Paste OpenRouter API key" aria-label="OpenRouter API key" autocomplete="off" />
-                <button type="button" class="btn primary" disabled={busyOpenRouter || !openrouterKey.trim()} on:click={testAndSaveOpenRouter}>{busyOpenRouter ? "Testing..." : "Test"}</button>
-            </div>
-        {/if}
-        {#if openrouterMsg}<p class="msg">{openrouterMsg}</p>{/if}
-    </div>
+    <AiKeyCard
+        providerId="openrouter"
+        title="OpenRouter"
+        tag="Free key · openrouter/free"
+        keyUrl={OPENROUTER_KEYS_URL}
+        keyLinkLabel="OpenRouter keys"
+        placeholder="Paste OpenRouter API key"
+        inputAriaLabel="OpenRouter API key"
+        connected={status.openrouter}
+        oauthLabel="Connect OpenRouter"
+        {busyOAuth}
+        externalMsg={openrouterOAuthMsg}
+        bind:showPaste={showOpenRouterPaste}
+        on:oauth={connectOpenRouterPkce}
+        on:connected={refreshAll}
+    />
+
+    <div class="section-label">3. Paid API Keys (Billed by Provider)</div>
+
+    <AiKeyCard
+        providerId="anthropic"
+        title="Anthropic (Claude)"
+        tag="Paid API key · claude-haiku-4-5"
+        keyUrl={ANTHROPIC_KEYS_URL}
+        keyLinkLabel="Get paid key"
+        placeholder="Paste Anthropic API key (sk-ant-...)"
+        inputAriaLabel="Anthropic Claude API key"
+        connected={status.anthropic}
+        paid
+        on:connected={refreshAll}
+    />
+
+    <AiKeyCard
+        providerId="openai"
+        title="OpenAI"
+        tag="Paid API key · gpt-4o-mini"
+        keyUrl={OPENAI_KEYS_URL}
+        keyLinkLabel="Get paid key"
+        placeholder="Paste OpenAI API key (sk-...)"
+        inputAriaLabel="OpenAI API key"
+        connected={status.openai}
+        paid
+        on:connected={refreshAll}
+    />
 
     <p class="privacy">Safety note: Connected CLI accounts run in read-only, no-tools mode (cannot edit files or run commands). My Worship never reads or stores your account login tokens. API keys are encrypted in your OS keychain and never logged.</p>
 
@@ -302,6 +275,9 @@
         background: var(--primary-darkest, #0c0d10);
         font-size: 11px;
     }
+    .ai-connect > :global(*) {
+        flex-shrink: 0;
+    }
     .warn {
         margin: 0;
         padding: 8px 10px;
@@ -349,17 +325,6 @@
         align-items: center;
         gap: 8px;
         flex-wrap: wrap;
-    }
-    input {
-        flex: 1;
-        min-width: 180px;
-        height: 30px;
-        padding: 0 10px;
-        border-radius: 6px;
-        border: 1px solid var(--line, #2a2e37);
-        background: var(--primary-darkest, #0c0d10);
-        color: var(--text, #eef0f4);
-        font-size: 12.5px;
     }
     .btn {
         height: 30px;

@@ -30,6 +30,7 @@
     import CLogo from "./CLogo.svelte"
     import Canva from "./Canva.svelte"
     import ContentLibraryBrowser from "./ContentLibraryBrowser.svelte"
+    import DefaultBackgrounds from "../../main/popups/DefaultBackgrounds.svelte"
     import Folder from "./Folder.svelte"
     import Media from "./MediaCard.svelte"
     import MediaGrid from "./MediaGrid.svelte"
@@ -604,6 +605,11 @@
                     {/if}
                 {/key}
             </div>
+            {#if !active || active === "all"}
+                <DefaultBackgrounds inline {searchValue} />
+            {/if}
+        {:else if !active || active === "all"}
+            <DefaultBackgrounds inline {searchValue} />
         {:else}
             <div class={specialTabs.includes(active || "") ? "" : "context #media"} style="display: contents;">
                 <Center style="opacity: 0.2;">
@@ -655,20 +661,6 @@
 
     <MaterialZoom hidden columns={$mediaOptions.columns} defaultValue={5} on:change={(e) => mediaOptions.set({ ...$mediaOptions, columns: e.detail })} />
 {:else}
-    <div class="defaults">
-        <MaterialButton
-            variant="outlined"
-            small
-            on:click={() => {
-                popupData.set({})
-                activePopup.set("default_backgrounds")
-            }}
-        >
-            <Icon id="media" white />
-            Default backgrounds
-        </MaterialButton>
-    </div>
-
     {#if active !== "all" && active !== "favourites"}
         {#if rootPath !== path}
             <FloatingInputs side="left">
@@ -723,12 +715,6 @@
 {/if}
 
 <style>
-    .defaults {
-        display: flex;
-        justify-content: flex-start;
-        padding: 5px 8px;
-    }
-
     .tabs {
         display: flex;
         position: relative;

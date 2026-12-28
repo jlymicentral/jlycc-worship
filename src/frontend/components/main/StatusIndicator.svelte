@@ -89,7 +89,7 @@
 <style>
     .status {
         position: absolute;
-        top: 0;
+        top: 54px;
         left: 0;
 
         width: 40px;

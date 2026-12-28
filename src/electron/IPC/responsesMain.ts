@@ -1,5 +1,6 @@
 import type { BrowserWindow, DesktopCapturerSource } from "electron"
 import { downloadBackground, listBackgrounds, type DefaultBackground } from "../data/defaultBackgrounds"
+import { fetchOnlineSong, listOnlineSongs } from "../data/onlineSongs"
 import { app, desktopCapturer, screen, shell, systemPreferences } from "electron"
 import os from "os"
 import fs from "fs"
@@ -270,6 +271,8 @@ export const mainResponses: MainResponses = {
         sendToMain(ToMain.MEDIA_DOWNLOAD_PROGRESS, { ...progress, progress: 0, status: result.error ? "error" : "complete" })
         return result
     },
+    [Main.ONLINE_SONGS_LIST]: (data) => listOnlineSongs(data.url),
+    [Main.ONLINE_SONG_FETCH]: (data) => fetchOnlineSong(data.fileId, data.name),
     [Main.BACKGROUNDS]: () => {
         const folder = backgroundsFolder()
         return { folder, items: listBackgrounds(backgroundManifest(), folder) }
@@ -290,6 +293,8 @@ export const mainResponses: MainResponses = {
         sendToMain(ToMain.MEDIA_DOWNLOAD_PROGRESS, { ...progress, progress: 0, status: result.error ? "error" : "complete" })
         return result
     },
+    [Main.ONLINE_SONGS_LIST]: (data) => listOnlineSongs(data.url),
+    [Main.ONLINE_SONG_FETCH]: (data) => fetchOnlineSong(data.fileId, data.name),
     [Main.BIBLE_BUNDLED]: () => installBundledBibles(path.join(app.getAppPath(), "public", "bibles")),
     [Main.FILE_INFO]: (data) => getFileInfo(data),
     [Main.READ_FOLDER]: (data) => readFolderContent(data),

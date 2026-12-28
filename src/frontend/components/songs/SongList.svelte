@@ -9,6 +9,7 @@
     import { getTextSnippet } from "../quicksearch/searchHighlight"
     import SelectElem from "../system/SelectElem.svelte"
     import { makingSong, openYouTubeSearch, songCategory, songSearch } from "./songsView"
+    import OnlineSongs from "./OnlineSongs.svelte"
 
     // only categories that hold a song
     $: all = songList($shows, $categories)
@@ -20,7 +21,9 @@
         { id: "locked", name: "Locked", count: all.filter((a) => a.locked).length }
     ].filter((c) => c.count || c.id === "all")
 
-    $: baseList = songList($shows, $categories, $songCategory, "")
+    $: isOnline = $songCategory === "online"
+
+    $: baseList = isOnline ? [] : songList($shows, $categories, $songCategory, "")
     $: trimmedQuery = $songSearch.trim()
     // Re-run lyric+title search when query, category list, or textCache changes
     $: list = trimmedQuery && $textCache ? showSearch(trimmedQuery, baseList) : baseList
@@ -54,43 +57,54 @@
         <span>Songs <b>{all.length}</b></span>
         <button type="button" class="primary" on:click={() => makingSong.set(true)}>+ New song</button>
     </div>
-    <input class="edit" type="search" placeholder="Search title or lyrics" aria-label="Search songs" bind:value={$songSearch} />
-    <div class="chips">
+    <input
+        class="edit"
+        type="search"
+        placeholder={isOnline ? "Search online songs by title" : "Search title or lyrics"}
+        aria-label={isOnline ? "Search online songs by title" : "Search songs"}
+        bind:value={$songSearch}
+    />
+    <div class="chips" role="tablist" aria-label="Song library views">
         {#each chips as chip}
-            <button type="button" class:active={$songCategory === chip.id} on:click={() => songCategory.set(chip.id)}>{chip.name} ({chip.count})</button>
+            <button type="button" role="tab" aria-selected={$songCategory === chip.id} class:active={$songCategory === chip.id} on:click={() => songCategory.set(chip.id)}>{chip.name} ({chip.count})</button>
         {/each}
+        <button type="button" role="tab" data-songs-tab="online" aria-selected={isOnline} class:active={isOnline} on:click={() => songCategory.set("online")}>Online</button>
     </div>
 
-    <!-- same ids as the library drawer, so right click gives the same menu -->
-    <div class="list context #drawer_show">
-        {#each list as song (song.id)}
-            {@const sub = subtitleFor(song)}
-            <SelectElem id="show_drawer" data={{ id: song.id }} shiftRange={list} draggable>
-                <button type="button" class="row context #drawer_show_button" id={song.id} class:active={$activeShow?.id === song.id} on:click={() => activeShow.set({ id: song.id, type: "show" })}>
-                    <LineIcon id="songs" />
-                    <span class="row-text">
-                        <span class="name">{song.name || "Untitled"}</span>
-                        {#if sub}<span class="sub">{sub}</span>{/if}
-                    </span>
-                    {#if song.locked}<LineIcon id="lock" />{/if}
-                </button>
-            </SelectElem>
-        {:else}
-            {#if trimmedQuery}
-                <div class="empty-search">
-                    <p>No songs matched "{trimmedQuery}".</p>
-                    <button type="button" class="primary" on:click={() => openYouTubeSearch(trimmedQuery)}>Search YouTube for "{trimmedQuery}"</button>
-                </div>
+    {#if isOnline}
+        <OnlineSongs searchValue={$songSearch} />
+    {:else}
+        <!-- same ids as the library drawer, so right click gives the same menu -->
+        <div class="list context #drawer_show">
+            {#each list as song (song.id)}
+                {@const sub = subtitleFor(song)}
+                <SelectElem id="show_drawer" data={{ id: song.id }} shiftRange={list} draggable>
+                    <button type="button" class="row context #drawer_show_button" id={song.id} class:active={$activeShow?.id === song.id} on:click={() => activeShow.set({ id: song.id, type: "show" })}>
+                        <LineIcon id="songs" />
+                        <span class="row-text">
+                            <span class="name">{song.name || "Untitled"}</span>
+                            {#if sub}<span class="sub">{sub}</span>{/if}
+                        </span>
+                        {#if song.locked}<LineIcon id="lock" />{/if}
+                    </button>
+                </SelectElem>
             {:else}
-                <p>No songs here yet.</p>
-            {/if}
-        {/each}
-    </div>
+                {#if trimmedQuery}
+                    <div class="empty-search">
+                        <p>No songs matched "{trimmedQuery}".</p>
+                        <button type="button" class="primary" on:click={() => openYouTubeSearch(trimmedQuery)}>Search YouTube for "{trimmedQuery}"</button>
+                    </div>
+                {:else}
+                    <p>No songs here yet.</p>
+                {/if}
+            {/each}
+        </div>
 
-    <div class="foot">
-        <button type="button" data-title="Split every song to 2 lines per slide (backup first)" on:click={splitLibrary}>2-line split</button>
-        <button type="button" data-title="Undo the last 2-line split" on:click={undoSplitLibrary}>Undo split</button>
-    </div>
+        <div class="foot">
+            <button type="button" data-title="Split every song to 2 lines per slide (backup first)" on:click={splitLibrary}>2-line split</button>
+            <button type="button" data-title="Undo the last 2-line split" on:click={undoSplitLibrary}>Undo split</button>
+        </div>
+    {/if}
 </div>
 
 <style>

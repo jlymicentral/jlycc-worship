@@ -58,7 +58,7 @@ export function setTempShows(tempShows: { id: string; show: Show }[], options: {
     if (!options.suppressFinishedToast) newToast("main.finished")
 }
 
-export async function importShow(files: { content: string; name?: string; extension?: string }[]) {
+export async function importShow(files: { content: string; name?: string; extension?: string }[], options: { suppressFinishedToast?: boolean } = {}) {
     const tempShows: { id: string; show: Show }[] = []
 
     await Promise.all(files.map(async (a) => loadShow(a as any)))
@@ -107,7 +107,7 @@ export async function importShow(files: { content: string; name?: string; extens
         tempShows.push({ id, show: { ...show, name: checkName(show.name, id) } })
     }
 
-    setTempShows(tempShows, { asIs: true })
+    setTempShows(tempShows, { asIs: true, ...options })
 }
 
 /// TEMPLATE ///

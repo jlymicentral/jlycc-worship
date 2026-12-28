@@ -269,9 +269,7 @@
     <!-- LEFT: Brand + Mode Switch + Active Service Pill -->
     <div class="top-left">
         <span class="brand">
-            <span class="brand-mark" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17V7l4.5 5L12 6l3.5 6L20 7v10" /></svg>
-            </span>
+            <img class="brand-logo" src="./icon.png" alt="My Worship logo" draggable="false" />
             <span>My Worship</span>
         </span>
 
@@ -432,16 +430,12 @@
         white-space: nowrap;
         padding-right: 2px;
     }
-    .brand-mark {
-        width: 26px;
-        height: 26px;
-        border-radius: 7px;
-        background: linear-gradient(135deg, #0d9488 0%, #2dd4bf 100%);
-        color: #042f2e;
-        box-shadow: 0 2px 10px rgba(45, 212, 191, 0.25);
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
+    .brand-logo {
+        width: 28px;
+        height: 28px;
+        object-fit: contain;
+        flex-shrink: 0;
+        display: block;
     }
 
     .mode-switch {
