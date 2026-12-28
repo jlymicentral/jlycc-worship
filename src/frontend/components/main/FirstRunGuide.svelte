@@ -157,6 +157,9 @@
         font-size: 14px;
         line-height: 1.55;
         color: #e2e8f0;
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
     }
     .fr-tip {
         margin: 0;
@@ -167,6 +170,9 @@
         font-size: 12.5px;
         line-height: 1.45;
         color: #99f6e4;
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
     }
     .fr-foot {
         display: flex;
