@@ -28,9 +28,9 @@ export const helpSections: HelpSection[] = [
     title: "Scripture: show a Bible verse",
     steps: [
       "Five public-domain Bibles ship built in for offline use (KJV, ADB1905, BSB, WEB, RV1909).",
-      "Open the Scripture tab, pick a version tab, and type a reference like John 3:16.",
-      "Double-click any verse in the list (or press Enter in the reference box) to send it live.",
-      "Press Ctrl+B from anywhere to jump to a verse fast; use arrows to step verses and Tab to switch versions.",
+      "Open the Scripture tab, pick a version tab, and type a reference like John 3:16 or a concept/meaning query.",
+      "Double-click any verse in the list (or press Enter) to send it live; press 1-9 in Scripture view to jump straight to a verse.",
+      "Press Ctrl+B from anywhere to jump to a verse fast; press Tab to toggle Reference/Keyword search.",
     ],
   },
   {
@@ -44,19 +44,19 @@ export const helpSections: HelpSection[] = [
   {
     title: "Voice verse hold (Autopilot)",
     steps: [
-      "Turn on Listen / Autopilot in the toolbar so heard Bible references or quoted verses go live automatically.",
-      "A heard verse stays on screen (holds) instead of auto-returning to the preacher slide.",
-      "Press Space or click Back to slide to return to the preacher slide; a newer heard verse replaces the current one.",
-      "Say next verse, previous verse, or in KJV / can I get NLT to step or switch to an installed Bible version.",
+      "Turn on Listen / Autopilot (or press Ctrl+Shift+L to start, Ctrl+Shift+S to stop) so heard Bible references or quoted verses go live automatically.",
+      "A heard verse stays on screen (holds) instead of auto-returning to the preacher slide. Press Space or click Back to slide to return.",
+      "Say next verse, previous verse, verse N (in the active chapter), next/previous slide, or in KJV / can I get NLT. Add custom voice phrases in Settings.",
+      "Paraphrased verses are offered as suggestions only (never auto-shown). Optional toggles in Settings: Follow the reading, Follow sermon decks, Noise cancellation, Input gain, 20s Mic Test, and Sermon language.",
       "Optional: enable Online speech engine (Gemini Live) in Settings with your own Gemini API key for higher Taglish accuracy; offline Nemotron takes over automatically if offline.",
     ],
   },
   {
     title: "Live column: Go Live, Black, Clear, Fail-safe",
     steps: [
-      "Go Live sends the selected slide; the arrows move to the previous or next slide.",
-      "Black hides the screen and Fail-safe shows your backup logo. Press the same button again to go back.",
-      "Logo removes the slide and background. Clear removes the slide and overlays.",
+      "Go Live (L) sends the selected slide; the arrows move to the previous or next slide.",
+      "Black (B) hides the screen and Fail-safe shows your backup logo. Press the same button again to go back.",
+      "Logo removes the slide and background. Clear (C) removes the slide and overlays. Shortcuts never fire while typing.",
       "Lock prevents accidental changes to the live output.",
     ],
   },
@@ -90,9 +90,10 @@ export const helpSections: HelpSection[] = [
     title: "Live Sermon (follow preaching & Bible verses)",
     steps: [
       "Press Live Sermon at the top for a one-screen volunteer view.",
-      "Press Start Listening to follow Taglish and English preaching word by word (works 100% offline with no time limit, or online with Gemini Live).",
-      "Press keys 1 to 9 (or click Present) to show a detected verse, or click Queue to line it up.",
+      "Press Start Listening (or Ctrl+Shift+L) to follow Taglish and English preaching word by word (works 100% offline with no time limit, or online with Gemini Live).",
+      "Press keys 1 to 9 (or click Present) to show a detected verse, or click Queue to line it up and filter All vs Scriptures.",
       "Uncertain detections are clearly marked and never auto-presented. Press Space when a verse is held to return to the preacher slide; Clear Output keeps your detection history.",
+      "Click End Session to archive the service transcript and verses in History, or export to Markdown, Word (.doc), or printable PDF.",
     ],
   },
   {
