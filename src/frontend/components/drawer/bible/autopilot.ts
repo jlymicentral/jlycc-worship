@@ -52,6 +52,7 @@ export const heldVerseReturn = writable<{ label: string } | null>(null)
 const brain = createAutopilot({ detect: () => null })
 const liveDetect = toDetectFn(detectReferences, undefined, () => detectionLanguage(get(listenStore).config.language))
 const voice = createVoice({ detect: liveDetect })
+ai.subscribe((a) => voice.setCustomPhrases(a?.stt?.customVoicePhrases))
 let held: ReturnType<typeof setTimeout> | null = null
 let heldMs = 0
 let quotesFor = ""

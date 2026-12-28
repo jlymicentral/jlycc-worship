@@ -27,6 +27,11 @@
 
     $: noiseSuppression = Boolean($ai?.stt?.noiseSuppression)
     $: inputGainDb = clampGainDb(Number($ai?.stt?.inputGainDb ?? 0))
+    $: customPhrases = $ai?.stt?.customVoicePhrases || {}
+
+    function updateCustomPhrase(field: "nextVerse" | "prevVerse" | "nextSlide" | "prevSlide", value: string) {
+        updateValue("customVoicePhrases", { ...customPhrases, [field]: value })
+    }
 
     function toggleNoiseSuppression(checked: boolean) {
         updateValue("noiseSuppression", checked)
@@ -173,6 +178,18 @@
         </button>
     </div>
     {#if micTestResult}<p class="gemini-hint">{micTestResult}</p>{/if}
+</div>
+
+<div class="gemini-live-box" data-testid="custom-voice-phrases">
+    <p class="gemini-hint"><strong>Custom voice phrases</strong> (comma-separated, e.g. "move on, tuloy"):</p>
+    <div class="key-row">
+        <input type="text" placeholder="Next verse phrases" value={customPhrases.nextVerse || ""} on:input={(e) => updateCustomPhrase("nextVerse", (e.target as HTMLInputElement).value)} />
+        <input type="text" placeholder="Previous verse phrases" value={customPhrases.prevVerse || ""} on:input={(e) => updateCustomPhrase("prevVerse", (e.target as HTMLInputElement).value)} />
+    </div>
+    <div class="key-row">
+        <input type="text" placeholder="Next slide phrases" value={customPhrases.nextSlide || ""} on:input={(e) => updateCustomPhrase("nextSlide", (e.target as HTMLInputElement).value)} />
+        <input type="text" placeholder="Previous slide phrases" value={customPhrases.prevSlide || ""} on:input={(e) => updateCustomPhrase("prevSlide", (e.target as HTMLInputElement).value)} />
+    </div>
 </div>
 
 <div class="gemini-live-box" data-testid="gemini-live-stt-settings">

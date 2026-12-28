@@ -11,6 +11,13 @@ export interface QuoteVerse {
     text: string
 }
 
+export interface CustomVoicePhrases {
+    nextVerse?: string
+    prevVerse?: string
+    nextSlide?: string
+    prevSlide?: string
+}
+
 export type VoiceHit =
     | { kind: "verse"; reference: string; key: string; confidence: number; suggest: boolean; hold: number /* ms to wait for the rest of the number, 0 = show now */; quoted?: boolean }
     | { kind: "step"; dir: 1 | -1; suggest: boolean }
@@ -117,9 +124,21 @@ const VERSION = new RegExp(`(?:^| )(?:(?:can|could) (?:i|we) (?:get|have|see)|gi
 const FILLER = /^(ok|okay|and|so|alright|now|please|po|ang|yung|then|amen|next|sige)$/
 const NAMED: Record<string, string> = { "king james": "kjv", filipino: "tagalog", adb: "tagalog", adb1905: "tagalog", "ang dating biblia": "tagalog", ingles: "english", berean: "bsb", "reina valera": "rv1909", rvr: "rv1909", "world english": "web", message: "msg", mbb: "mbbtag", "magandang balita": "mbbtag" }
 
-export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typeof createQuoteIndex> | null; semantic?: SemanticIndex | null }) {
+function matchCustomPhrase(text: string, rawList?: string): string | null {
+    if (!rawList) return null
+    for (const part of rawList.split(",")) {
+        const norm = words(part).join(" ")
+        if (!norm) continue
+        if (!norm.includes(" ") && norm.length < 5) continue
+        if (text === norm || text.endsWith(` ${norm}`)) return norm
+    }
+    return null
+}
+
+export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typeof createQuoteIndex> | null; semantic?: SemanticIndex | null; customPhrases?: CustomVoicePhrases | null }) {
     let quotes = options.quotes || null
     let semantic = options.semantic || null
+    let customPhrases: CustomVoicePhrases | null = options.customPhrases || null
     let line: string[] = [] // words not yet acted on
     let lastAt = -Infinity
     let saidSinceAct = 0
@@ -145,8 +164,16 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
         // "on its own": nothing but filler between the last pause and the command
         const onOwn = (matched: string) => all.slice(all.length - alone, all.length - words(matched).length).every((w) => FILLER.test(w))
         if (step) return { kind: "step", dir: /^(next|susunod|sunod)/.test(step[0]) ? 1 : -1, suggest: !onOwn(step[0]) }
+        const cNextV = matchCustomPhrase(text, customPhrases?.nextVerse)
+        if (cNextV) return { kind: "step", dir: 1, suggest: !onOwn(cNextV) }
+        const cPrevV = matchCustomPhrase(text, customPhrases?.prevVerse)
+        if (cPrevV) return { kind: "step", dir: -1, suggest: !onOwn(cPrevV) }
         const slideStep = SLIDE_STEP.exec(text)
         if (slideStep) return { kind: "slide_step", dir: /^(next|susunod|sunod)/.test(slideStep[0]) ? 1 : -1, suggest: !onOwn(slideStep[0]) }
+        const cNextS = matchCustomPhrase(text, customPhrases?.nextSlide)
+        if (cNextS) return { kind: "slide_step", dir: 1, suggest: !onOwn(cNextS) }
+        const cPrevS = matchCustomPhrase(text, customPhrases?.prevSlide)
+        if (cPrevS) return { kind: "slide_step", dir: -1, suggest: !onOwn(cPrevS) }
         if (activeChapter && at - activeChapter.at <= ACTIVE_CHAPTER_TTL_MS) {
             const rel = VERSE_IN_CHAPTER.exec(text)
             if (rel) {
@@ -253,6 +280,9 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
         },
         setSemantic(next: SemanticIndex | null) {
             semantic = next
+        },
+        setCustomPhrases(next?: CustomVoicePhrases | null) {
+            customPhrases = next || null
         },
         // a held verse that did go out, or one that was blocked and may be said again
         commit(key: string, at: number) {
