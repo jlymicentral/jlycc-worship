@@ -2,7 +2,7 @@
     import { Main } from "../../../types/IPC/Main"
     import { requestMain, sendMain } from "../../IPC/main"
     import { showsCache } from "../../stores"
-    import { buildStoredSongYtRef, readSongYtRef } from "../../utils/songYtRef"
+    import { addRehearsalLink, buildStoredSongYtRef, readRehearsalLinks, readSongYtRef, removeRehearsalLink, type RehearsalLink } from "../../utils/songYtRef"
     import { history } from "../helpers/history"
     import type { YtSearchItem } from "./songsView"
 
@@ -12,13 +12,39 @@
     let searching = false
     let searchError = ""
     let candidates: YtSearchItem[] = []
+    let newLinkUrl = ""
+    let linkError = ""
 
     $: showObj = $showsCache[showId]
     $: savedRef = readSongYtRef(showObj)
+    $: rehearsalLinks = readRehearsalLinks(showObj as any)
 
     $: if (showId) {
         candidates = []
         searchError = ""
+        newLinkUrl = ""
+        linkError = ""
+    }
+
+    function saveRehearsalLinks(next: RehearsalLink[]) {
+        if (!showId || !$showsCache[showId]) return
+        history({
+            id: "UPDATE",
+            newData: { key: "rehearsalLinks", data: next },
+            oldData: { id: showId },
+            location: { page: "show", id: "show_key" }
+        })
+    }
+
+    function handleAddLink() {
+        const next = addRehearsalLink(rehearsalLinks, newLinkUrl)
+        if (!next) {
+            linkError = "Enter a valid http:// or https:// URL (YouTube, MP3, etc.)."
+            return
+        }
+        linkError = ""
+        newLinkUrl = ""
+        saveRehearsalLinks(next)
     }
 
     // Stored on top-level show.youtubeRef (NEVER show.meta, so it never prints on program output)
@@ -93,6 +119,27 @@
 
     {#if searchError}
         <div class="yt-err">{searchError}</div>
+    {/if}
+
+    <div class="yt-ref-row" data-testid="song-rehearsal-links" style="margin-top: 4px;">
+        <span class="yt-label">Rehearsal links:</span>
+        {#each rehearsalLinks as link, i (link.url)}
+            <button type="button" class="btn" title={link.url} on:click={() => openInBrowser(link.url)}>{link.label}</button>
+            <button type="button" class="btn" aria-label={`Remove ${link.label}`} on:click={() => saveRehearsalLinks(removeRehearsalLink(rehearsalLinks, i))}>×</button>
+        {/each}
+        <input
+            type="url"
+            class="btn"
+            style="min-width: 170px; max-width: 240px; cursor: text;"
+            placeholder="Paste YouTube or MP3 URL…"
+            aria-label="Rehearsal link URL"
+            bind:value={newLinkUrl}
+            on:keydown={(e) => e.key === "Enter" && handleAddLink()}
+        />
+        <button type="button" class="btn" on:click={handleAddLink}>+ Add link</button>
+    </div>
+    {#if linkError}
+        <div class="yt-err">{linkError}</div>
     {/if}
 
     {#if candidates.length}

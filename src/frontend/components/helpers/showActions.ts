@@ -21,6 +21,7 @@ import { getInteraction } from "../drawer/pages/interactions"
 import { getCurrentTimerValue, getTimeUntilClock, playPauseGlobal } from "../drawer/timers/timers"
 import { getDynamicValue } from "../edit/scripts/itemHelpers"
 import { getTextLines } from "../edit/scripts/textStyle"
+import { resolveInheritedBackground } from "../../utils/inheritBackground"
 import { clearBackground, clearOverlays, clearTimers } from "../output/clear"
 import {
     activeEdit,
@@ -378,6 +379,20 @@ export function updateOut(showId: string, index: number, layout: LayoutRef[], ex
                     if (showMedia && (showMedia?.loop === false || showMedia?.videoType === "foreground")) background = null
                 }
             })
+        }
+
+        // inherit background from previous service item when enabled and slide has no explicit background
+        if (!background) {
+            const inherited = resolveInheritedBackground({
+                slideBackground: null,
+                hasClearBackgroundAction: slideHasAction(data.actions, "clear_background"),
+                inheritEnabled: Boolean(get(special)?.inheritBackground),
+                previousBackgroundPath: get(outputs)[outputId]?.out?.background?.path || null
+            })
+            if (inherited.inherited && inherited.background) {
+                background = inherited.background
+                isSlideBg = true
+            }
         }
 
         // nextTimer - start next slide timer immediately before any awaits

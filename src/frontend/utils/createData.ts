@@ -9,6 +9,7 @@ import { stageShows, templateCategories } from "./../stores"
 import { translateText } from "./language"
 import { SONG_STYLE, SONG_TEMPLATE } from "../show/twoLines"
 import { save } from "./save"
+import { buildCameraBibleSplitTemplate, buildScrollingTickerOverlay } from "./worshipPresets"
 
 export function createData(paths: MainFilePaths) {
     if (!get(shows).default) {
@@ -896,6 +897,7 @@ function getDefaultTemplates() {
             }
         ]
     }
+    a.cameraBibleSplit = buildCameraBibleSplitTemplate()
 
     // blue theme
     a.blueHeader = {
@@ -1300,6 +1302,8 @@ function getDefaultScriptureTemplates() {
             }
         ]
     }
+
+    a.scrollingTicker = buildScrollingTickerOverlay()
 
     return a
 }

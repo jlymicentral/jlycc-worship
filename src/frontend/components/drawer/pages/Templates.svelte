@@ -3,6 +3,7 @@
     import type { Template } from "../../../../types/Show"
     import { activeEdit, activePage, activePopup, activeShow, alertMessage, categories, labelsDisabled, mediaOptions, outputs, selected, showsCache, special, styles, templateApplied, templateCategories, templates } from "../../../stores"
     import { translateText } from "../../../utils/language"
+    import { buildCameraBibleSplitTemplate } from "../../../utils/worshipPresets"
     import { getAccess } from "../../../utils/profile"
     import { clone, keysToID, sortByName } from "../../helpers/array"
     import { history } from "../../helpers/history"
@@ -36,7 +37,7 @@
     $: if ($templates || active || $templateCategories) updateTemplates()
 
     function updateTemplates() {
-        filteredTemplates = sortByName(keysToID(clone($templates)).filter((s) => (active === "all" && !$templateCategories[s?.category || ""]?.isArchive) || active === s.category || (active === "unlabeled" && (s.category === null || !$templateCategories[s.category])))).filter((a) => a?.settings?.mode !== "text")
+        filteredTemplates = sortByName(keysToID(clone($templates)).filter((s) => ((!active || active === "all") && !$templateCategories[s?.category || ""]?.isArchive) || active === s.category || (active === "unlabeled" && (s.category === null || !$templateCategories[s.category])))).filter((a) => a?.settings?.mode !== "text")
 
         filterSearch()
     }
@@ -246,7 +247,16 @@
     </FloatingInputs>
 {/if}
 
-<FloatingInputs onlyOne>
+<FloatingInputs>
+    <MaterialButton
+        disabled={readOnly}
+        icon="add"
+        title="Create Camera + Bible Split layout preset"
+        data-testid="create-camera-bible-preset"
+        on:click={() => history({ id: "UPDATE", newData: { data: buildCameraBibleSplitTemplate() }, location: { page: "drawer", id: "template" } })}
+    >
+        {#if !$labelsDisabled}Camera + Bible{/if}
+    </MaterialButton>
     <MaterialButton disabled={readOnly} icon="add" title="new.template" on:click={() => history({ id: "UPDATE", location: { page: "drawer", id: "template" } })}>
         {#if !$labelsDisabled}<T id="new.template" />{/if}
     </MaterialButton>

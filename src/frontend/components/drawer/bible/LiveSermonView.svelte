@@ -23,8 +23,29 @@
         type LiveDetection,
         type QueueFilter
     } from "./liveSermon"
+    import { Main } from "../../../../types/IPC/Main"
+    import { requestMain } from "../../../IPC/main"
     import { checkSpeechModel, speechModel } from "./speechModel"
-    import { deleteSermonSession, endCurrentSermonSession, exportSessionFile, sermonSessions } from "./sermonSession"
+    import { deleteSermonSession, endCurrentSermonSession, exportSessionFile, generateSermonNotes, sermonSessions } from "./sermonSession"
+
+    let generatingNotesId = ""
+    async function handleGenerateNotes(sessionId: string) {
+        if (generatingNotesId) return
+        generatingNotesId = sessionId
+        try {
+            const res = await generateSermonNotes(sessionId, async ({ systemPrompt, prompt }) => {
+                const reply = await requestMain(Main.AI_LLM_COMPLETE, {
+                    providerId: "auto",
+                    options: { systemPrompt, prompt, temperature: 0.3, maxTokens: 900 }
+                }, undefined, 60000)
+                return { ok: Boolean(reply?.text?.trim()) && !reply?.error, text: reply?.text, error: reply?.error }
+            })
+            if (res.ok) newToast("AI sermon notes ready — export as PDF or Word.")
+            else newToast(res.error || "Could not generate sermon notes.")
+        } finally {
+            generatingNotesId = ""
+        }
+    }
 
     let statusMsg = ""
     let now = Date.now()
@@ -366,9 +387,18 @@
                                 <div class="queue-row">
                                     <div class="queue-info">
                                         <strong>{s.title}</strong>
-                                        <span class="queue-snippet">{s.detections.length} verses · {s.transcript.length} lines</span>
+                                        <span class="queue-snippet">{s.detections.length} verses · {s.transcript.length} lines{s.notes ? " · AI notes ready" : ""}</span>
                                     </div>
                                     <div class="queue-btns">
+                                        <button
+                                            type="button"
+                                            class="btn-act"
+                                            data-testid="sermon-ai-notes"
+                                            disabled={generatingNotesId === s.id}
+                                            on:click={() => handleGenerateNotes(s.id)}
+                                        >
+                                            {generatingNotesId === s.id ? "Writing…" : s.notes ? "Refresh Notes" : "AI Notes"}
+                                        </button>
                                         <button type="button" class="btn-act" on:click={() => exportSessionFile(s, "md")}>MD</button>
                                         <button type="button" class="btn-act" on:click={() => exportSessionFile(s, "pdf")}>PDF</button>
                                         <button type="button" class="btn-act" on:click={() => exportSessionFile(s, "doc")}>DOC</button>

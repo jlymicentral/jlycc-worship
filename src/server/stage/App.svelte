@@ -5,6 +5,7 @@
     import { requestWakeLock } from "../common/util/wakeLock"
     import Slide from "./components/Slide.svelte"
     import TtsSettings from "./components/TtsSettings.svelte"
+    import { applyPedalScroll, resolvePedalAction } from "./util/footPedal"
     import { openLayout, translate } from "./util/helpers"
     import OfflineBar from "../common/util/OfflineBar.svelte"
     import { initSocket, online } from "./util/socket"
@@ -112,11 +113,20 @@
             if (text) speakText(text)
         }
     }
+    function onFootPedalKey(e: KeyboardEvent) {
+        const el = e.target as HTMLElement | null
+        const isTyping = !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)
+        const action = resolvePedalAction(e.key, isTyping, e.repeat)
+        if (!action) return
+        e.preventDefault()
+        const scroller = (document.querySelector(".main, .slide, main") as HTMLElement | null) || document.documentElement
+        applyPedalScroll(scroller, action)
+    }
 </script>
 
 {#if !$online}<OfflineBar />{/if}
 
-<svelte:window on:click={click} />
+<svelte:window on:click={click} on:keydown={onFootPedalKey} />
 
 {#if $errors.length && !$passwordRequiredLayout}
     <div class="error">

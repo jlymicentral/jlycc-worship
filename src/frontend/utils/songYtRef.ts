@@ -60,3 +60,59 @@ export function buildStoredSongYtRef(
         confirmed: Boolean(ref.confirmed)
     }
 }
+
+// Per-song rehearsal links (YouTube / MP3 / audio reference URLs), stored on top-level show.rehearsalLinks (never show.meta).
+export interface RehearsalLink {
+    url: string
+    label: string
+}
+
+export function normalizeRehearsalUrl(input: string): string {
+    const raw = String(input || "").trim()
+    if (!raw) return ""
+    try {
+        const parsed = new URL(raw)
+        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return ""
+        return parsed.href
+    } catch {
+        return ""
+    }
+}
+
+export function readRehearsalLinks(show: { rehearsalLinks?: RehearsalLink[] | null } | null | undefined): RehearsalLink[] {
+    const list = show?.rehearsalLinks
+    if (!Array.isArray(list)) return []
+    const out: RehearsalLink[] = []
+    const seen = new Set<string>()
+    for (const item of list) {
+        const url = normalizeRehearsalUrl(item?.url || "")
+        if (!url || seen.has(url)) continue
+        seen.add(url)
+        const label = String(item?.label || "").trim().slice(0, 120) || defaultRehearsalLabel(url)
+        out.push({ url, label })
+    }
+    return out
+}
+
+function defaultRehearsalLabel(url: string): string {
+    if (/youtube\.com|youtu\.be/i.test(url)) return "YouTube"
+    if (/\.mp3(\?|$)/i.test(url)) return "MP3"
+    if (/\.wav(\?|$)/i.test(url)) return "WAV"
+    try {
+        return new URL(url).hostname.replace(/^www\./, "")
+    } catch {
+        return "Link"
+    }
+}
+
+export function addRehearsalLink(existing: RehearsalLink[], rawUrl: string, rawLabel = ""): RehearsalLink[] | null {
+    const url = normalizeRehearsalUrl(rawUrl)
+    if (!url) return null
+    if (existing.some((l) => l.url === url)) return existing
+    const label = String(rawLabel || "").trim().slice(0, 120) || defaultRehearsalLabel(url)
+    return [...existing, { url, label }]
+}
+
+export function removeRehearsalLink(existing: RehearsalLink[], index: number): RehearsalLink[] {
+    return existing.filter((_, i) => i !== index)
+}

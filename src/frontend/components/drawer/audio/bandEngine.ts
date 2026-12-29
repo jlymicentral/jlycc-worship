@@ -345,6 +345,19 @@ function scheduleCueTick(ctx: AudioContext, dest: AudioNode, time: number, accen
     osc.stop(time + 0.05)
 }
 
+export function extractSongBpm(show: any): number | null {
+    if (!show || typeof show !== "object") return null
+    const meta = show.meta || show.quickAccess?.metadata || {}
+    let raw: unknown = meta.BPM ?? meta.bpm ?? meta.Tempo ?? meta.tempo
+    if (raw === undefined || raw === null || raw === "") {
+        const key = Object.keys(meta).find((k) => k.toLowerCase().includes("bpm") || k.toLowerCase() === "tempo")
+        if (key) raw = meta[key]
+    }
+    const parsed = Math.round(parseFloat(String(raw ?? "")))
+    if (!Number.isFinite(parsed) || parsed <= 0) return null
+    return Math.max(40, Math.min(240, parsed))
+}
+
 export async function startCueClick(bpm?: number, beats?: number): Promise<boolean> {
     const st = get(bandState)
     const nextBpm = Math.max(40, Math.min(240, Number(bpm ?? st.cueBpm) || 120))

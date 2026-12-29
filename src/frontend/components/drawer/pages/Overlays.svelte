@@ -4,6 +4,7 @@
     import { addProjectItem } from "../../../converters/project"
     import { activeEdit, activePage, activeShow, labelsDisabled, mediaOptions, outLocked, outputs, overlayCategories, overlays, styles, timelineRecordingAction } from "../../../stores"
     import { translateText } from "../../../utils/language"
+    import { buildScrollingTickerOverlay } from "../../../utils/worshipPresets"
     import { getAccess } from "../../../utils/profile"
     import { runAction } from "../../actions/actions"
     import { clone, keysToID, sortByName } from "../../helpers/array"
@@ -209,7 +210,16 @@
         </MaterialButton>
     </FloatingInputs>
 {:else}
-    <FloatingInputs onlyOne>
+    <FloatingInputs>
+        <MaterialButton
+            disabled={readOnly}
+            icon="add"
+            title="Create Scrolling Ticker overlay preset"
+            data-testid="create-ticker-preset"
+            on:click={() => history({ id: "UPDATE", newData: { data: buildScrollingTickerOverlay() }, location: { page: "drawer", id: "overlay" } })}
+        >
+            {#if !$labelsDisabled}Scrolling Ticker{/if}
+        </MaterialButton>
         <MaterialButton disabled={readOnly} icon="add" title="new.overlay" on:click={() => history({ id: "UPDATE", location: { page: "drawer", id: "overlay" } })}>
             {#if !$labelsDisabled}<T id="new.overlay" />{/if}
         </MaterialButton>

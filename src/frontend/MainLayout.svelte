@@ -26,6 +26,7 @@
     import Projects from "./components/show/Projects.svelte"
     import Show from "./components/show/Show.svelte"
     import MakeSong from "./components/songs/MakeSong.svelte"
+    import SongYtRef from "./components/songs/SongYtRef.svelte"
     import { makingSong } from "./components/songs/songsView"
     import StageLayouts from "./components/stage/StageLayouts.svelte"
     import Resizeable from "./components/system/Resizeable.svelte"
@@ -125,6 +126,17 @@
                     {/key}
                 </div>
                 <footer class="schedule-footer">
+                    <button
+                        type="button"
+                        class="rail-btn"
+                        data-testid="inherit-bg-toggle"
+                        aria-pressed={Boolean($special?.inheritBackground)}
+                        title="Keep previous service item's background on items without their own background"
+                        on:click={() => special.update((s) => ({ ...s, inheritBackground: !s?.inheritBackground }))}
+                    >
+                        <span>Inherit BG</span>
+                        <span class="rail-pill" class:on={Boolean($special?.inheritBackground)}>{$special?.inheritBackground ? "ON" : "OFF"}</span>
+                    </button>
                     <button type="button" class="rail-btn" data-autopilot on:click={() => autopilotPanelOpen.update((a) => !a)}>
                         <span>Autopilot</span>
                         <span class="rail-pill" class:on={$autopilotMode !== "off"}>{autopilotLabel($autopilotMode, $speechModel.ready)}</span>
@@ -145,6 +157,9 @@
                             {#if $makingSong}
                                 <MakeSong />
                             {:else}
+                                {#if $activeShow?.id && (!$activeShow.type || $activeShow.type === "show")}
+                                    <SongYtRef showId={$activeShow.id} songTitle={currentShowName} />
+                                {/if}
                                 <Show />
                             {/if}
                         </div>

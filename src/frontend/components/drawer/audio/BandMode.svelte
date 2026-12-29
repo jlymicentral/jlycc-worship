@@ -3,7 +3,7 @@
     import { activeShow, metronome, outLocked, outputs, showsCache, special } from "../../../stores"
     import { selectSlideByIndex } from "../../actions/apiHelper"
     import { _show } from "../../helpers/shows"
-    import { bandState, confirmCueOutput, filterSecondCueOutputs, PAD_KEYS, playCueTestTone, playSectionCue, setBlockedProgramOutputs, setCueOutputDevice, setPadVolume, startCueClick, startOrCrossfadePad, stopCueClick, stopPad, type PadKey } from "./bandEngine"
+    import { bandState, confirmCueOutput, extractSongBpm, filterSecondCueOutputs, PAD_KEYS, playCueTestTone, playSectionCue, setBlockedProgramOutputs, setCueOutputDevice, setPadVolume, startCueClick, startOrCrossfadePad, stopCueClick, stopPad, type PadKey } from "./bandEngine"
 
     interface ShowSection {
         label: string
@@ -31,6 +31,20 @@
 
     $: showId = $activeShow?.type === "show" ? $activeShow.id : ""
     $: sections = buildSections(showId, $showsCache)
+
+    // Auto-load song BPM metadata into Band Mode metronome when switching songs
+    let lastAutoBpmKey = ""
+    $: if (showId && $showsCache?.[showId]) {
+        const songBpm = extractSongBpm($showsCache[showId])
+        const key = `${showId}:${songBpm ?? ""}`
+        if (songBpm && key !== lastAutoBpmKey) {
+            lastAutoBpmKey = key
+            if ($metronome?.tempo !== songBpm) {
+                metronome.update((m) => ({ ...m, tempo: songBpm }))
+                if ($bandState.cueClickRunning) void startCueClick(songBpm, $metronome?.beats || 4)
+            }
+        }
+    }
 
     function buildSections(id: string, cache: Record<string, any>): ShowSection[] {
         if (!id || !cache?.[id]) return []
