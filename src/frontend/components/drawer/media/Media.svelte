@@ -137,7 +137,7 @@
     onMount(() => {
         const onFocus = () => {
             if (isOutputLive($outputDisplay, $outputs)) return
-            if (active === "all") {
+            if (!active || active === "all") {
                 const folderPaths = Object.values($mediaFolders)
                     .map((a) => a.path!)
                     .filter(Boolean)
@@ -170,9 +170,9 @@
                 })
 
             openFolder("favourites")
-        } else if (active === "all") {
-            if (active === prevActive) return
-            prevActive = active
+        } else if (!active || active === "all") {
+            if ((active || "all") === prevActive) return
+            prevActive = active || "all"
 
             requestFiles(Object.values($mediaFolders).map((a) => a.path!))
         } else if (path?.length) {
@@ -259,7 +259,7 @@
 
         allRelevantFiles = nextRelevantFiles
 
-        openFolder(active === "all" ? "all" : (path as string), isFocusRefresh)
+        openFolder(!active || active === "all" ? "all" : (path as string), isFocusRefresh)
     }
 
     function openFolder(path: string, preserveUi: boolean = false) {

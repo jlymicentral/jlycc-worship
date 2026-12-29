@@ -66,9 +66,9 @@
             })
 
             openFolder("effects_library")
-        } else if (active === "all") {
-            if (active === prevActive) return
-            prevActive = active
+        } else if (!active || active === "all") {
+            if ((active || "all") === prevActive) return
+            prevActive = active || "all"
 
             requestFiles(Object.values($audioFolders).map((a) => a.path!))
         } else if (path.length) {
@@ -105,7 +105,7 @@
             return getMediaType(getExtension(a.name)) === "audio"
         })
 
-        openFolder(active === "all" ? "all" : (path as string))
+        openFolder(!active || active === "all" ? "all" : (path as string))
     }
 
     function openFolder(path: string) {
@@ -465,7 +465,7 @@
             <Icon size={1.1} id="options" white={!playlistSettings} />
         </MaterialButton>
     </FloatingInputs>
-{:else if active === "all" || active === "favourites"}
+{:else if !active || active === "all" || active === "favourites"}
     <!-- nothing -->
 {:else}
     <!--  -->
