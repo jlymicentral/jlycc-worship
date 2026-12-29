@@ -1,11 +1,6 @@
 <script lang="ts">
     import { autoFireEnabled } from "../../../utils/autoFire"
-    import { updateReadyText } from "../../../../electron/updateLogic"
-    import { Main } from "../../../../types/IPC/Main"
-    import { sendMain } from "../../../IPC/main"
-    import { autoUpdate, autoUpdateConsent, dictionary, fullColors, groups, labelsDisabled, language, special, timeFormat } from "../../../stores"
-    import { listenUpdateStatus, updateStatus } from "../../../utils/updateStatus"
-    import MaterialButton from "../../inputs/MaterialButton.svelte"
+    import { dictionary, fullColors, groups, labelsDisabled, language, special, timeFormat } from "../../../stores"
     import { getLanguageList, setLanguage, translateText } from "../../../utils/language"
     import { isGroupHidden } from "../../../utils/profile"
     import { sortByName } from "../../helpers/array"
@@ -40,19 +35,6 @@
 
     // WIP set calendar starting day
     // WIP change date format (DD.MM.YYYY, YYYY-MM-DD)
-
-    listenUpdateStatus()
-    function toggleAutoUpdate(value: boolean) {
-        autoUpdate.set(value)
-        sendMain(Main.AUTO_UPDATE_ENABLED, value)
-    }
-    function toggleAutoUpdateConsent(value: boolean) {
-        autoUpdateConsent.set(value)
-        sendMain(Main.AUTO_UPDATE_CONSENT, value)
-    }
-    const updateLabels = { idle: "", checking: "Checking for updates...", available: "Downloading", downloaded: "", error: "" }
-    $: updateLabel = $updateStatus.state === "available" && $updateStatus.url ? "New version available" : updateLabels[$updateStatus.state]
-    $: updateText = $updateStatus.state === "error" ? $updateStatus.message || "" : $updateStatus.state === "downloaded" ? updateReadyText($updateStatus.version, $autoUpdateConsent) : `${updateLabel}${$updateStatus.version ? ` v${$updateStatus.version}` : ""}`
 
     $: groupsString = updateGroups($groups, $dictionary)
     function updateGroups(groups: any, _updater: any) {
@@ -89,15 +71,6 @@
 <MaterialTextarea label="Quick messages (one per line)" value={$special.quickMessages ?? DEFAULT_QUICK_MESSAGES.join("\n")} rows={6} on:change={(e) => updateSpecial(e.detail, "quickMessages")} />
 <MaterialDropdown label="Clear message after" value={$special.quickMessageClear || "never"} options={AUTO_CLEAR_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} on:change={(e) => updateSpecial(e.detail, "quickMessageClear")} />
 <MaterialToggleSwitch label="Flash message on stage screens" checked={!!$special.quickMessageFlash} defaultValue={false} on:change={(e) => updateSpecial(e.detail, "quickMessageFlash")} />
-
-<!-- UPDATES -->
-<Title label="Updates" icon="download" />
-<MaterialToggleSwitch label="Automatic updates" checked={$autoUpdate} defaultValue={true} on:change={(e) => toggleAutoUpdate(e.detail)} />
-<MaterialToggleSwitch label="Install updates automatically" checked={$autoUpdateConsent} defaultValue={false} on:change={(e) => toggleAutoUpdateConsent(e.detail)} />
-<MaterialButton variant="outlined" icon="refresh" disabled={!$autoUpdate || $updateStatus.state === "checking" || ($updateStatus.state === "available" && !$updateStatus.url)} on:click={() => sendMain(Main.AUTO_UPDATE)}>Check for updates</MaterialButton>
-{#if updateText}
-    <div style="font-size: 0.8em;opacity: 0.8;margin-top: 4px;">{updateText}</div>
-{/if}
 
 <!-- SLIDES -->
 

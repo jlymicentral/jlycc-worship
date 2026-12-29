@@ -47,7 +47,7 @@ export enum ToMain {
     UPDATE_STATUS = "UPDATE_STATUS",
     UPDATE_OPEN_DIALOG = "UPDATE_OPEN_DIALOG"
 }
-export type UpdateStatus = { state: "idle" | "checking" | "available" | "downloaded" | "error"; version?: string; url?: string; message?: string; notes?: string[]; progress?: number }
+export type UpdateStatus = { state: "idle" | "checking" | "available" | "downloaded" | "error"; version?: string; url?: string; message?: string; notes?: string[]; progress?: number; checkedAt?: number }
 
 export interface ToMainSendPayloads {
     [ToMain.ALERT]: string

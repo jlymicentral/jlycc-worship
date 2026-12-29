@@ -204,12 +204,13 @@ async function checkGithubRelease() {
     const release: any = await res.json()
     if (!enabled) return
 
-    if (release.draft || release.prerelease || !isNewerVersion(release.tag_name, app.getVersion())) return setStatus({ state: "idle" })
+    if (release.draft || release.prerelease || !isNewerVersion(release.tag_name, app.getVersion())) return setStatus({ state: "idle", checkedAt: Date.now() })
     setStatus({
         state: "available",
         version: String(release.tag_name).replace(/^v/, ""),
         url: String(release.html_url || `https://github.com/${OWNER_REPO}/releases/latest`),
-        notes: parseReleaseNotes(release.body)
+        notes: parseReleaseNotes(release.body),
+        checkedAt: Date.now()
     })
 }
 
@@ -227,7 +228,7 @@ async function getAutoUpdater() {
 
     autoUpdater.on("update-available", (info) => {
         if (!enabled) return
-        setStatus({ state: "available", version: info.version, notes: parseReleaseNotes(info.releaseNotes) })
+        setStatus({ state: "available", version: info.version, notes: parseReleaseNotes(info.releaseNotes), checkedAt: Date.now() })
     })
     autoUpdater.on("download-progress", (p) => {
         if (!enabled || isDownloaded()) return
@@ -235,13 +236,13 @@ async function getAutoUpdater() {
     })
     autoUpdater.on("update-not-available", () => {
         if (!enabled) return
-        setStatus({ state: "idle" })
+        setStatus({ state: "idle", checkedAt: Date.now() })
     })
     autoUpdater.on("update-downloaded", (info) => {
         if (!enabled) return
         const shouldInstall = installAfterDownload
         installAfterDownload = false
-        setStatus({ state: "downloaded", version: info.version, notes: parseReleaseNotes(info.releaseNotes), progress: 100 })
+        setStatus({ state: "downloaded", version: info.version, notes: parseReleaseNotes(info.releaseNotes), progress: 100, checkedAt: status.checkedAt || Date.now() })
         if (shouldInstall && !outputLive) startInstall()
     })
     autoUpdater.on("error", (err) => {

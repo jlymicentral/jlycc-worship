@@ -100,3 +100,39 @@ export function updateReadyText(version: string | undefined, consent: boolean): 
 export function updateLiveHintText(consent: boolean): string {
     return consent ? "Output is live - will install when you close" : "Output is live - stop Live to update"
 }
+
+export type UpdatePreference = "automatic" | "notify" | "off"
+
+export function updatePreferenceFromFlags(autoUpdate: boolean, autoUpdateConsent: boolean): UpdatePreference {
+    if (!autoUpdate) return "off"
+    return autoUpdateConsent ? "automatic" : "notify"
+}
+
+export function flagsFromUpdatePreference(pref: UpdatePreference): { autoUpdate: boolean; autoUpdateConsent: boolean } {
+    if (pref === "automatic") return { autoUpdate: true, autoUpdateConsent: true }
+    if (pref === "notify") return { autoUpdate: true, autoUpdateConsent: false }
+    return { autoUpdate: false, autoUpdateConsent: false }
+}
+
+export function formatCheckedTime(checkedAt: number): string {
+    const d = new Date(checkedAt)
+    const hh = String(d.getHours()).padStart(2, "0")
+    const mm = String(d.getMinutes()).padStart(2, "0")
+    return `${hh}:${mm}`
+}
+
+export function formatUpdateCheckStatus(status: { state?: string; version?: string; message?: string; checkedAt?: number; progress?: number; url?: string } | null | undefined, pref: UpdatePreference): string {
+    if (pref === "off") return "Automatic update checks are off."
+    const state = status?.state || "idle"
+    if (state === "checking") return "Checking for updates..."
+    if (state === "error") return status?.message || "Could not check for updates."
+    if (state === "downloaded") return updateReadyText(status?.version, pref === "automatic")
+    if (state === "available") {
+        const v = status?.version ? ` v${status.version}` : ""
+        if (status?.url) return `Update${v} available.`
+        const pct = typeof status?.progress === "number" ? ` (${status.progress}%)` : ""
+        return `Downloading update${v}${pct}...`
+    }
+    if (typeof status?.checkedAt === "number") return `Up to date. Checked at ${formatCheckedTime(status.checkedAt)}.`
+    return "Up to date."
+}

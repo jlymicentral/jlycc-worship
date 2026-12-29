@@ -6,31 +6,7 @@
     import { rememberMenuTarget } from "../../utils/buttonMenu"
     import { slide } from "svelte/transition"
     import { hasAlertsUpdate } from "../../../electron/updateLogic"
-    import {
-        activeDrawerTab,
-        activeEdit,
-        activePage,
-        activePopup,
-        activeProfile,
-        activeProject,
-        activeShow,
-        cloudUsers,
-        dictionary,
-        disabledServers,
-        drawerTabsData,
-        mainView,
-        outLocked,
-        outputDisplay,
-        outputs,
-        profiles,
-        projects,
-        projectView,
-        quickSearchActive,
-        saved,
-        settingsTab,
-        showRecentlyUsedProjects,
-        special
-    } from "../../stores"
+    import { activeDrawerTab, activeEdit, activePage, activePopup, activeProfile, activeProject, activeShow, cloudUsers, dictionary, disabledServers, drawerTabsData, mainView, outLocked, outputDisplay, outputs, profiles, projects, projectView, quickSearchActive, saved, settingsTab, showRecentlyUsedProjects, special } from "../../stores"
     import { keyTip, pageTabKey } from "../../utils/keytips"
     import { listenUpdateStatus, updateStatus } from "../../utils/updateStatus"
     import { getCloudUsers } from "../../utils/cloudSync"
@@ -284,15 +260,7 @@
 
     <!-- RIGHT: Calm utility pills + Settings + More menu -->
     <div class="top-right">
-        <button
-            type="button"
-            id="output_window_button"
-            class="util-btn outputs-pill context #output display {$outputDisplay ? 'on' : 'off'}"
-            class:live-on={$outputDisplay}
-            data-title={translateText(`menu.${$outputDisplay ? (confirm ? "again_confirm" : "_title_display_stop") : "_title_display"} [Ctrl+O]`, $dictionary)}
-            on:click={toggleOutput}
-            disabled={disableClick}
-        >
+        <button type="button" id="output_window_button" class="util-btn outputs-pill context #output display {$outputDisplay ? 'on' : 'off'}" class:live-on={$outputDisplay} data-title={translateText(`menu.${$outputDisplay ? (confirm ? "again_confirm" : "_title_display_stop") : "_title_display"} [Ctrl+O]`, $dictionary)} on:click={toggleOutput} disabled={disableClick}>
             <span class="dot" />
             <span>Outputs</span>
             {#if activeOutputCount > 0}<span class="pill-count">{activeOutputCount}</span>{/if}
@@ -322,7 +290,7 @@
             <span>Remote</span>
         </button>
 
-        <button type="button" class="util-btn icon-only" data-title={keyTip("Settings", pageTabKey("settings", !!$special.numberKeys))} disabled={settingsDisabled} on:click={openSettings}>
+        <button type="button" class="util-btn icon-only" aria-label="Settings" data-action="settings" data-title={keyTip("Settings", pageTabKey("settings", !!$special.numberKeys))} disabled={settingsDisabled} on:click={openSettings}>
             <LineIcon id="settings" />
         </button>
 
@@ -332,30 +300,144 @@
             </button>
             {#if moreOpen}
                 <div class="more-menu" role="menu">
-                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; programmeModalOpen = true }}>Open programme</button>
-                    <button type="button" role="menuitem" data-action="listen" on:click={() => { moreOpen = false; toggleListenPanel() }}>Listen (Verse detection){$listenStore.panelOpen ? " · Open" : ""}</button>
-                    <button type="button" role="menuitem" data-autopilot on:click={() => { moreOpen = false; autopilotPanelOpen.update((a) => !a) }}>{autopilotLabel($autopilotMode, $speechModel.ready)}</button>
+                    <button
+                        type="button"
+                        role="menuitem"
+                        on:click={() => {
+                            moreOpen = false
+                            programmeModalOpen = true
+                        }}>Open programme</button
+                    >
+                    <button
+                        type="button"
+                        role="menuitem"
+                        data-action="listen"
+                        on:click={() => {
+                            moreOpen = false
+                            toggleListenPanel()
+                        }}>Listen (Verse detection){$listenStore.panelOpen ? " · Open" : ""}</button
+                    >
+                    <button
+                        type="button"
+                        role="menuitem"
+                        data-autopilot
+                        on:click={() => {
+                            moreOpen = false
+                            autopilotPanelOpen.update((a) => !a)
+                        }}>{autopilotLabel($autopilotMode, $speechModel.ready)}</button
+                    >
                     <div class="sep" />
                     <button type="button" role="menuitem" on:click={handleSave}>{$saved ? "Saved" : "Save"} <span class="hint-k">Ctrl+S</span></button>
-                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; outLocked.set(!$outLocked) }}>{$outLocked ? "Unlock outputs" : "Lock outputs"} <span class="hint-k">Ctrl+L</span></button>
-                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; undo() }}>Undo <span class="hint-k">Ctrl+Z</span></button>
-                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; redo() }}>Redo <span class="hint-k">Ctrl+Y</span></button>
+                    <button
+                        type="button"
+                        role="menuitem"
+                        on:click={() => {
+                            moreOpen = false
+                            outLocked.set(!$outLocked)
+                        }}>{$outLocked ? "Unlock outputs" : "Lock outputs"} <span class="hint-k">Ctrl+L</span></button
+                    >
+                    <button
+                        type="button"
+                        role="menuitem"
+                        on:click={() => {
+                            moreOpen = false
+                            undo()
+                        }}>Undo <span class="hint-k">Ctrl+Z</span></button
+                    >
+                    <button
+                        type="button"
+                        role="menuitem"
+                        on:click={() => {
+                            moreOpen = false
+                            redo()
+                        }}>Redo <span class="hint-k">Ctrl+Y</span></button
+                    >
                     <div class="sep" />
-                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; activePage.set("stage") }}>Stage layouts</button>
-                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; activePage.set("edit") }}>Edit slide</button>
-                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; activePage.set("draw") }}>Draw</button>
+                    <button
+                        type="button"
+                        role="menuitem"
+                        on:click={() => {
+                            moreOpen = false
+                            activePage.set("stage")
+                        }}>Stage layouts</button
+                    >
+                    <button
+                        type="button"
+                        role="menuitem"
+                        on:click={() => {
+                            moreOpen = false
+                            activePage.set("edit")
+                        }}>Edit slide</button
+                    >
+                    <button
+                        type="button"
+                        role="menuitem"
+                        on:click={() => {
+                            moreOpen = false
+                            activePage.set("draw")
+                        }}>Draw</button
+                    >
                     <button type="button" role="menuitem" on:click={() => openLibraryTab("calendar")}>Calendar</button>
                     <button type="button" role="menuitem" on:click={() => openLibraryTab("audio")}>Audio</button>
-                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; activePopup.set("reports") }}>Reports</button>
-                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; activePopup.set("views") }}>Views</button>
+                    <button
+                        type="button"
+                        role="menuitem"
+                        on:click={() => {
+                            moreOpen = false
+                            activePopup.set("reports")
+                        }}>Reports</button
+                    >
+                    <button
+                        type="button"
+                        role="menuitem"
+                        on:click={() => {
+                            moreOpen = false
+                            activePopup.set("views")
+                        }}>Views</button
+                    >
                     <div class="sep" />
                     <button type="button" role="menuitem" data-action="newProject" on:click={handleNewProject}>New project</button>
-                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; activePopup.set("import") }}>Open / Import</button>
-                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; quickSearchActive.set(true) }}>Quick Search <span class="hint-k">Ctrl+G</span></button>
-                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; special.update((a) => ({ ...a, programmeWindow: { ...a.programmeWindow, open: !a.programmeWindow?.open } })) }}>Programme window</button>
+                    <button
+                        type="button"
+                        role="menuitem"
+                        on:click={() => {
+                            moreOpen = false
+                            activePopup.set("import")
+                        }}>Open / Import</button
+                    >
+                    <button
+                        type="button"
+                        role="menuitem"
+                        on:click={() => {
+                            moreOpen = false
+                            quickSearchActive.set(true)
+                        }}>Quick Search <span class="hint-k">Ctrl+G</span></button
+                    >
+                    <button
+                        type="button"
+                        role="menuitem"
+                        on:click={() => {
+                            moreOpen = false
+                            special.update((a) => ({ ...a, programmeWindow: { ...a.programmeWindow, open: !a.programmeWindow?.open } }))
+                        }}>Programme window</button
+                    >
                     <div class="sep" />
-                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; helpGuideOpen.set(true) }}>Help &amp; How-To Guide</button>
-                    <button type="button" role="menuitem" on:click={() => { moreOpen = false; firstRunGuideOpen.set(true) }}>1-Min Quick Guide</button>
+                    <button
+                        type="button"
+                        role="menuitem"
+                        on:click={() => {
+                            moreOpen = false
+                            helpGuideOpen.set(true)
+                        }}>Help &amp; How-To Guide</button
+                    >
+                    <button
+                        type="button"
+                        role="menuitem"
+                        on:click={() => {
+                            moreOpen = false
+                            firstRunGuideOpen.set(true)
+                        }}>1-Min Quick Guide</button
+                    >
                 </div>
             {/if}
         </div>
@@ -443,7 +525,9 @@
     .mode-btn.active {
         background: var(--bg-elevated, #181d2a);
         color: var(--text, #f1f5f9);
-        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        box-shadow:
+            0 1px 2px rgba(0, 0, 0, 0.4),
+            inset 0 1px 0 rgba(255, 255, 255, 0.06);
     }
 
     .service-pill {

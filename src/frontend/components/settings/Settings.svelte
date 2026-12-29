@@ -25,23 +25,10 @@
     import Theme from "./tabs/Theme.svelte"
     import ThemeButtons from "./tabs/ThemeButtons.svelte"
     import ThemeTabs from "./tabs/ThemeTabs.svelte"
+    import Updates from "./tabs/Updates.svelte"
+    import LineIcon from "../main/LineIcon.svelte"
 
-    type RailId =
-        | "main_output"
-        | "alternate_output"
-        | "foldback"
-        | "service_intervals"
-        | "slide_labels"
-        | "advanced"
-        | "listen"
-        | "share"
-        | "ai"
-        | "remote"
-        | "audio"
-        | "files"
-        | "profiles"
-        | "theme"
-        | "shortcuts"
+    type RailId = "main_output" | "alternate_output" | "foldback" | "service_intervals" | "slide_labels" | "advanced" | "listen" | "share" | "ai" | "remote" | "audio" | "files" | "profiles" | "theme" | "shortcuts" | "updates"
 
     type InnerTab = "general" | "song" | "scripture" | "presentations" | "transitions" | "alerts"
 
@@ -69,7 +56,7 @@
         { name: "VERSE", color: "#274178", shortcut: "V" }
     ]
 
-    const RAIL_GROUPS: { id: string; items: { id: RailId; label: string }[] }[] = [
+    const RAIL_GROUPS: { id: string; items: { id: RailId; label: string; icon?: "refresh" }[] }[] = [
         {
             id: "outputs",
             items: [
@@ -96,7 +83,8 @@
                 { id: "share", label: "Share" },
                 { id: "ai", label: "AI" },
                 { id: "remote", label: "Remote" },
-                { id: "shortcuts", label: "Keyboard shortcuts" }
+                { id: "shortcuts", label: "Keyboard shortcuts" },
+                { id: "updates", label: "Updates", icon: "refresh" }
             ]
         }
     ]
@@ -117,6 +105,7 @@
         if (tab === "connection") activeRail = "remote"
         else if (tab === "ai") activeRail = "ai"
         else if (tab === "share") activeRail = "share"
+        else if (tab === "updates") activeRail = "updates"
         else if (tab === "display_settings") {
             activeRail = "main_output"
             innerTab = "general"
@@ -174,8 +163,9 @@
                             <div class="mw-rail-sep" />
                         {/if}
                         {#each group.items as item}
-                            <button class="mw-rail-btn" class:active={activeRail === item.id} on:click={() => selectRail(item.id)}>
-                                {item.label}
+                            <button class="mw-rail-btn" class:active={activeRail === item.id} data-rail={item.id} on:click={() => selectRail(item.id)}>
+                                {#if item.icon}<LineIcon id={item.icon} />{/if}
+                                <span>{item.label}</span>
                             </button>
                         {/each}
                     {/each}
@@ -292,14 +282,7 @@
                     </div>
                 {:else if activeRail === "advanced"}
                     <div class="mw-inner-tabs">
-                        {#each [
-                            { id: "general", label: "General" },
-                            { id: "other", label: "Other" },
-                            { id: "files", label: "Files" },
-                            { id: "audio", label: "Audio" },
-                            { id: "profiles", label: "Profiles" },
-                            { id: "theme", label: "Theme" }
-                        ] as sec}
+                        {#each [{ id: "general", label: "General" }, { id: "other", label: "Other" }, { id: "files", label: "Files" }, { id: "audio", label: "Audio" }, { id: "profiles", label: "Profiles" }, { id: "theme", label: "Theme" }] as sec}
                             <button class="mw-inner-tab" class:active={advancedSection === sec.id} on:click={() => (advancedSection = sec.id)}>
                                 {sec.label}
                             </button>
@@ -353,6 +336,8 @@
                 {:else if activeRail === "remote"}
                     <div class="mw-section-head"><span>Remote &amp; Connections</span></div>
                     <div class="mw-scroll"><Connection /></div>
+                {:else if activeRail === "updates"}
+                    <div class="mw-scroll"><Updates /></div>
                 {/if}
             </section>
         </div>
@@ -458,6 +443,7 @@
     .mw-rail-btn {
         display: flex;
         align-items: center;
+        gap: 8px;
         width: 100%;
         padding: 8px 14px;
         border: none;

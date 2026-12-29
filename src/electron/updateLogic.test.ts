@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { confirmUpdateAction, hasAlertsUpdate, isNewerVersion, isStreaming, parseReleaseNotes, shouldAutoInstallOnQuit, updateActionKind, updateLiveHintText, updateMode, updatePromptDecision, updateReadyText } from "./updateLogic"
+import { confirmUpdateAction, flagsFromUpdatePreference, formatCheckedTime, formatUpdateCheckStatus, hasAlertsUpdate, isNewerVersion, isStreaming, parseReleaseNotes, shouldAutoInstallOnQuit, updateActionKind, updateLiveHintText, updateMode, updatePreferenceFromFlags, updatePromptDecision, updateReadyText } from "./updateLogic"
 
 describe("isNewerVersion", () => {
     it("is true only for a strictly newer x.y.z tag", () => {
@@ -129,5 +129,33 @@ describe("Alerts update helpers", () => {
         expect(updateReadyText(undefined, true)).toBe("Update ready: installs when you close My Worship")
         expect(updateLiveHintText(false)).toBe("Output is live - stop Live to update")
         expect(updateLiveHintText(true)).toBe("Output is live - will install when you close")
+    })
+
+    it("maps UpdatePreference segmented modes cleanly to existing flags and formats status", () => {
+        // Default existing settings (autoUpdate: true, autoUpdateConsent: false) map to Notify only
+        expect(updatePreferenceFromFlags(true, false)).toBe("notify")
+        expect(updatePreferenceFromFlags(true, true)).toBe("automatic")
+        expect(updatePreferenceFromFlags(false, false)).toBe("off")
+        expect(updatePreferenceFromFlags(false, true)).toBe("off")
+
+        expect(flagsFromUpdatePreference("automatic")).toEqual({ autoUpdate: true, autoUpdateConsent: true })
+        expect(flagsFromUpdatePreference("notify")).toEqual({ autoUpdate: true, autoUpdateConsent: false })
+        expect(flagsFromUpdatePreference("off")).toEqual({ autoUpdate: false, autoUpdateConsent: false })
+
+        // Off must resolve to skip mode so no checks ever run
+        const offFlags = flagsFromUpdatePreference("off")
+        expect(updateMode({ isPackaged: true, platform: "win32", enabled: offFlags.autoUpdate, appImage: false })).toBe("skip")
+        expect(shouldAutoInstallOnQuit({ enabled: offFlags.autoUpdate, consent: offFlags.autoUpdateConsent, mode: "auto" })).toBe(false)
+
+        const ts = new Date(2026, 11, 29, 9, 2, 0).getTime()
+        expect(formatCheckedTime(ts)).toBe("09:02")
+        expect(formatUpdateCheckStatus({ state: "idle" }, "notify")).toBe("Up to date.")
+        expect(formatUpdateCheckStatus({ state: "idle", checkedAt: ts }, "notify")).toBe("Up to date. Checked at 09:02.")
+        expect(formatUpdateCheckStatus({ state: "idle", checkedAt: ts }, "off")).toBe("Automatic update checks are off.")
+        expect(formatUpdateCheckStatus({ state: "checking" }, "automatic")).toBe("Checking for updates...")
+        expect(formatUpdateCheckStatus({ state: "available", version: "0.9.21", url: "https://example.com" }, "notify")).toBe("Update v0.9.21 available.")
+        expect(formatUpdateCheckStatus({ state: "available", version: "0.9.21", progress: 42 }, "automatic")).toBe("Downloading update v0.9.21 (42%)...")
+        expect(formatUpdateCheckStatus({ state: "downloaded", version: "0.9.20" }, "automatic")).toBe("Update ready: v0.9.20 - installs when you close My Worship")
+        expect(formatUpdateCheckStatus({ state: "error" }, "notify")).toBe("Could not check for updates.")
     })
 })
