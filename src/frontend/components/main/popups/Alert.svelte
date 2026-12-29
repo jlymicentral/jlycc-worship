@@ -2,10 +2,12 @@
     import { confirmUpdateAction, hasAlertsUpdate, updateLiveHintText, updateReadyText } from "../../../../electron/updateLogic"
     import { Main } from "../../../../types/IPC/Main"
     import { sendMain } from "../../../IPC/main"
-    import { activePopup, alertMessage, autoUpdateConsent } from "../../../stores"
+    import { activePopup, alertMessage, autoUpdateConsent, outputs, overlays } from "../../../stores"
     import { translateText } from "../../../utils/language"
+    import { buildNurseryAlertOverlay, NURSERY_ALERT_OVERLAY_ID, pushNurseryQueue } from "../../../utils/nurseryAlert"
     import { registerPopupSubmit } from "../../../utils/popup"
     import { listenUpdateStatus, outputLive, updateConfirmOpen, updateStatus } from "../../../utils/updateStatus"
+    import { getFirstActiveOutput, setOutput } from "../../helpers/output"
     import Icon from "../../helpers/Icon.svelte"
     import Link from "../../inputs/Link.svelte"
     import MaterialButton from "../../inputs/MaterialButton.svelte"
@@ -37,6 +39,27 @@
 
     let msg = ""
     $: msg = $alertMessage.toString()
+
+    // Nursery / audience alert quick-sender (EasyWorship guide row #32)
+    let nurseryCode = ""
+    let nurseryQueue: string[] = []
+    $: nurseryActive = Boolean(getFirstActiveOutput($outputs)?.out?.overlays?.includes(NURSERY_ALERT_OVERLAY_ID))
+
+    function sendNurseryAlert(codeOverride?: string) {
+        const code = (codeOverride ?? nurseryCode).trim()
+        const ov = buildNurseryAlertOverlay(code)
+        if (!ov) return
+        overlays.update((a) => ({ ...a, [NURSERY_ALERT_OVERLAY_ID]: ov }))
+        setOutput("overlays", [NURSERY_ALERT_OVERLAY_ID], false, "", true)
+        nurseryQueue = pushNurseryQueue(nurseryQueue, code)
+        if (!codeOverride) nurseryCode = ""
+    }
+
+    function clearNurseryAlert() {
+        const cur = getFirstActiveOutput($outputs)?.out?.overlays || []
+        const next = cur.filter((id: string) => id !== NURSERY_ALERT_OVERLAY_ID)
+        setOutput("overlays", next)
+    }
 
     function close() {
         activePopup.set(null)
@@ -91,6 +114,36 @@
         </section>
     {/if}
 
+    <section class="nursery-section" data-testid="nursery-alert-panel">
+        <div class="update-header">
+            <strong>Nursery / Audience Alert</strong>
+            {#if nurseryActive}<span class="version-pill">ON SCREEN</span>{/if}
+        </div>
+        <div class="nursery-row">
+            <input
+                type="text"
+                class="nursery-input"
+                placeholder="Parent / pager # (e.g. 104)"
+                aria-label="Nursery alert number"
+                bind:value={nurseryCode}
+                on:keydown={(e) => e.key === "Enter" && sendNurseryAlert()}
+            />
+            <MaterialButton variant="contained" data-testid="nursery-alert-send" disabled={!nurseryCode.trim()} on:click={() => sendNurseryAlert()}>
+                Send Alert
+            </MaterialButton>
+            <MaterialButton variant="outlined" data-testid="nursery-alert-clear" disabled={!nurseryActive} on:click={clearNurseryAlert}>
+                Clear
+            </MaterialButton>
+        </div>
+        {#if nurseryQueue.length}
+            <div class="nursery-queue">
+                {#each nurseryQueue as code (code)}
+                    <button type="button" class="nursery-chip" on:click={() => sendNurseryAlert(code)}>#{code}</button>
+                {/each}
+            </div>
+        {/if}
+    </section>
+
     <p>
         {#key msg}
             {#if !msg}
@@ -118,6 +171,43 @@
 <style>
     p {
         white-space: initial;
+    }
+    .nursery-section {
+        margin-bottom: 14px;
+        padding: 10px 12px;
+        border: 1px solid var(--primary-lighter);
+        border-radius: 8px;
+        background: var(--primary-darker);
+    }
+    .nursery-row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-top: 8px;
+    }
+    .nursery-input {
+        flex: 1;
+        padding: 7px 10px;
+        border-radius: 6px;
+        border: 1px solid var(--primary-lighter);
+        background: var(--primary-darkest);
+        color: var(--text);
+        font-size: 0.9em;
+    }
+    .nursery-queue {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 8px;
+    }
+    .nursery-chip {
+        padding: 3px 9px;
+        border-radius: 99px;
+        border: 1px solid var(--primary-lighter);
+        background: transparent;
+        color: var(--text);
+        font-size: 0.8em;
+        cursor: pointer;
     }
 
     p :global(a) {
