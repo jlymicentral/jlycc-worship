@@ -21,6 +21,7 @@ export let stageLayout: Writable<(StageLayout & { id?: string }) | null> = writa
 export let passwordRequiredLayout: Writable<{ id: string; name: string } | null> = writable(null)
 
 export let output: Writable<Output | null> = writable(null)
+export let pedalSlideOffset: Writable<number> = writable(0)
 export let outputSlideCache: Writable<any> = writable({})
 export let background: Writable<any> = writable({})
 export let media: Writable<{ [key: string]: string }> = writable({})

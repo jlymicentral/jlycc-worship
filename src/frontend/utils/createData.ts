@@ -492,6 +492,8 @@ function getDefaultOverlays() {
     //     items: [{ style: "left: 0px;width: calc(1920px * (var(--variable-slide) / var(--variable-slides)));height:20px;top:1060px;background-color:#FF851B;", lines: [{ align: "", text: [{ value: "", style: "" }] }] }]
     // }
 
+    a.scrollingTicker = buildScrollingTickerOverlay()
+
     return a
 }
 
@@ -1302,8 +1304,6 @@ function getDefaultScriptureTemplates() {
             }
         ]
     }
-
-    a.scrollingTicker = buildScrollingTickerOverlay()
 
     return a
 }

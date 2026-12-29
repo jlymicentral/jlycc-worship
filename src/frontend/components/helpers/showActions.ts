@@ -21,7 +21,7 @@ import { getInteraction } from "../drawer/pages/interactions"
 import { getCurrentTimerValue, getTimeUntilClock, playPauseGlobal } from "../drawer/timers/timers"
 import { getDynamicValue } from "../edit/scripts/itemHelpers"
 import { getTextLines } from "../edit/scripts/textStyle"
-import { resolveInheritedBackground } from "../../utils/inheritBackground"
+import { findPreviousServiceItemBackground, resolveInheritedBackground } from "../../utils/inheritBackground"
 import { clearBackground, clearOverlays, clearTimers } from "../output/clear"
 import {
     activeEdit,
@@ -383,11 +383,13 @@ export function updateOut(showId: string, index: number, layout: LayoutRef[], ex
 
         // inherit background from previous service item when enabled and slide has no explicit background
         if (!background) {
+            const activeProj = get(projects)[get(activeProject) || ""]
+            const prevServiceBg = findPreviousServiceItemBackground(activeProj?.shows, showId, get(showsCache))
             const inherited = resolveInheritedBackground({
                 slideBackground: null,
                 hasClearBackgroundAction: slideHasAction(data.actions, "clear_background"),
                 inheritEnabled: Boolean(get(special)?.inheritBackground),
-                previousBackgroundPath: get(outputs)[outputId]?.out?.background?.path || null
+                previousBackgroundPath: prevServiceBg || get(outputs)[outputId]?.out?.background?.path || null
             })
             if (inherited.inherited && inherited.background) {
                 background = inherited.background

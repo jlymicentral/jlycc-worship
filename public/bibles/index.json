@@ -60,6 +60,18 @@
       "size": 1335122,
       "sha256": "e443f6300539be46641dffbee3d99e0dd3f7bf84662a9a4f936af19978d7c2c5",
       "file": "rv1909.json.gz"
+    },
+    {
+      "id": "asv",
+      "abbreviation": "ASV",
+      "name": "American Standard Version",
+      "language": "English",
+      "year": 1901,
+      "license": "Public domain",
+      "copyright": "Public domain",
+      "size": 1305240,
+      "sha256": "b9d9bb0db0e07bce0228e793c44db226a3af30fcfb2538d8c6d18e6f057a6f9b",
+      "file": "asv.json.gz"
     }
   ]
 }

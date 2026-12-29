@@ -6,12 +6,12 @@ import { keysToID, sortByName } from "../../common/util/helpers"
 import { getCurrentTimerValue } from "../../common/util/time"
 import { getDynamicValue, getLayoutRef, replaceDynamicValues } from "../helpers/show"
 import { getItemText } from "../helpers/textStyle"
-import { activeTimers, output, outputSlideCache, showsCache, timers, variables } from "./stores"
+import { activeTimers, output, outputSlideCache, pedalSlideOffset, showsCache, timers, variables } from "./stores"
 
 export function getSlideTextItems(stageLayout: StageLayout, item: StageItem, _updater: any = null) {
     console.log(stageLayout)
 
-    const slideOffset = Number(item.slideOffset || 0)
+    const slideOffset = Number(item.slideOffset || 0) + get(pedalSlideOffset)
     const currentOutput = get(output)
     const currentSlide = currentOutput?.out?.slide || (slideOffset !== 0 ? get(outputSlideCache)[currentOutput?.id || ""] || null : null)
     const showRef = currentSlide ? getLayoutRef(currentSlide.id, currentSlide.layout, get(showsCache)) : []

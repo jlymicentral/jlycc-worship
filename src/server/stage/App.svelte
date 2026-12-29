@@ -5,11 +5,12 @@
     import { requestWakeLock } from "../common/util/wakeLock"
     import Slide from "./components/Slide.svelte"
     import TtsSettings from "./components/TtsSettings.svelte"
-    import { applyPedalScroll, resolvePedalAction } from "./util/footPedal"
+    import { getLayoutRef } from "./helpers/show"
+    import { resolvePedalAction, stepPedalOffset } from "./util/footPedal"
     import { openLayout, translate } from "./util/helpers"
     import OfflineBar from "../common/util/OfflineBar.svelte"
     import { initSocket, online } from "./util/socket"
-    import { _set, dictionary, errors, layouts, output, passwordRequiredLayout, selectedLayout, stageLayout } from "./util/stores"
+    import { _set, dictionary, errors, layouts, output, passwordRequiredLayout, pedalSlideOffset, selectedLayout, showsCache, stageLayout } from "./util/stores"
     import { getCurrentSlideText, speakText, stopSpeech } from "./util/tts"
 
     initSocket()
@@ -113,20 +114,46 @@
             if (text) speakText(text)
         }
     }
+    let lastLiveSlideKey = ""
+    $: {
+        const s = $output?.out?.slide
+        const key = s ? `${s.id}:${s.layout}:${s.index}` : ""
+        if (key !== lastLiveSlideKey) {
+            lastLiveSlideKey = key
+            if ($pedalSlideOffset !== 0) pedalSlideOffset.set(0)
+        }
+    }
+
     function onFootPedalKey(e: KeyboardEvent) {
         const el = e.target as HTMLElement | null
         const isTyping = !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)
         const action = resolvePedalAction(e.key, isTyping, e.repeat)
         if (!action) return
         e.preventDefault()
-        const scroller = (document.querySelector(".main, .slide, main") as HTMLElement | null) || document.documentElement
-        applyPedalScroll(scroller, action)
+
+        const currentSlide = $output?.out?.slide
+        if (!currentSlide || currentSlide.id === "temp") return
+        const showRef = getLayoutRef(currentSlide.id, currentSlide.layout, $showsCache)
+        const slideIndex = Number(currentSlide.index || 0)
+        const nextOffset = stepPedalOffset($pedalSlideOffset, action, slideIndex, showRef.length)
+        pedalSlideOffset.set(nextOffset)
     }
 </script>
 
 {#if !$online}<OfflineBar />{/if}
 
 <svelte:window on:click={click} on:keydown={onFootPedalKey} />
+
+{#if $pedalSlideOffset !== 0}
+    <button
+        type="button"
+        data-testid="pedal-offset-badge"
+        style="position: fixed; top: 10px; right: 10px; z-index: 300; padding: 6px 12px; border-radius: 99px; border: 1px solid #2dd4bf; background: rgba(11,14,20,0.9); color: #2dd4bf; font-weight: 700; cursor: pointer;"
+        on:click|stopPropagation={() => pedalSlideOffset.set(0)}
+    >
+        Page {$pedalSlideOffset > 0 ? `+${$pedalSlideOffset}` : $pedalSlideOffset} · Live
+    </button>
+{/if}
 
 {#if $errors.length && !$passwordRequiredLayout}
     <div class="error">

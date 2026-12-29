@@ -15,7 +15,7 @@
     import SlideProgress from "../items/SlideProgress.svelte"
     import SlideText from "../items/SlideText.svelte"
     import { _getDynamicValue } from "../util/itemHelpers"
-    import { activeTimers, background, media, output, outputSlideCache, progressData, stream, timers, variables } from "../util/stores"
+    import { activeTimers, background, media, output, outputSlideCache, pedalSlideOffset, progressData, stream, timers, variables } from "../util/stores"
     import MediaOutput from "./MediaOutput.svelte"
     import PreviewCanvas from "./PreviewCanvas.svelte"
     import Textbox from "./Textbox.svelte"
@@ -92,7 +92,7 @@
     }
     $: autoSize = isAutoSized ? size : fontSize
 
-    $: slideOffset = item.type ? Number(item.slideOffset || 0) : id.includes("next") ? 1 : 0
+    $: slideOffset = (item.type ? Number(item.slideOffset || 0) : id.includes("next") ? 1 : 0) + $pedalSlideOffset
 
     $: isDisabledVariable = id.includes("variables") && $variables[id.split("#")[1]]?.enabled === false
 

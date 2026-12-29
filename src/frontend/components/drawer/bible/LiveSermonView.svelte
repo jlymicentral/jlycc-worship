@@ -42,6 +42,8 @@
             })
             if (res.ok) newToast("AI sermon notes ready — export as PDF or Word.")
             else newToast(res.error || "Could not generate sermon notes.")
+        } catch (err: any) {
+            newToast(err?.message || "Could not generate sermon notes.")
         } finally {
             generatingNotesId = ""
         }

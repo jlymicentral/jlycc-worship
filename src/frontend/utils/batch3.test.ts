@@ -7,10 +7,10 @@ vi.mock("../components/drawer/bible/scripture", () => ({ ensureBundledBibles: vi
 
 import { extractSongBpm } from "../components/drawer/audio/bandEngine"
 import { formatSessionHtml, formatSessionMarkdown, formatSessionWordDoc, generateSermonNotes, sermonSessions } from "../components/drawer/bible/sermonSession"
-import { resolveInheritedBackground } from "./inheritBackground"
+import { findPreviousServiceItemBackground, resolveInheritedBackground } from "./inheritBackground"
 import { addRehearsalLink, readRehearsalLinks, removeRehearsalLink } from "./songYtRef"
 import { buildCameraBibleSplitTemplate, buildScrollingTickerOverlay } from "./worshipPresets"
-import { applyPedalScroll, resolvePedalAction } from "../../server/stage/util/footPedal"
+import { resolvePedalAction, stepPedalOffset } from "../../server/stage/util/footPedal"
 
 describe("Batch 3 (v0.9.18) — 7 worship UX features", () => {
     it("1. extracts and clamps song BPM from show metadata for Band Mode metronome", () => {
@@ -77,22 +77,25 @@ describe("Batch 3 (v0.9.18) — 7 worship UX features", () => {
     })
 
     it("6. inherits previous service item background only when enabled and not cleared or overridden", () => {
+        expect(findPreviousServiceItemBackground([{ id: "/m/bg-002.mp4", type: "video" }, { id: "song2", type: "show" }], "song2", {})).toBe("/m/bg-002.mp4")
+        expect(findPreviousServiceItemBackground([{ id: "song1", type: "show" }, { id: "song2", type: "show" }], "song2", { song1: { settings: { activeLayout: "l1" }, layouts: { l1: { slides: [{ id: "s1", background: "m1" }] } }, media: { m1: { path: "/m/loop.mp4" } } } })).toBe("/m/loop.mp4")
         expect(resolveInheritedBackground({ slideBackground: null, hasClearBackgroundAction: false, inheritEnabled: true, previousBackgroundPath: "/bg.mp4" })).toEqual({ background: "/bg.mp4", inherited: true })
         expect(resolveInheritedBackground({ slideBackground: "/own.mp4", hasClearBackgroundAction: false, inheritEnabled: true, previousBackgroundPath: "/bg.mp4" })).toEqual({ background: "/own.mp4", inherited: false })
         expect(resolveInheritedBackground({ slideBackground: null, hasClearBackgroundAction: true, inheritEnabled: true, previousBackgroundPath: "/bg.mp4" })).toEqual({ background: null, inherited: false })
         expect(resolveInheritedBackground({ slideBackground: null, hasClearBackgroundAction: false, inheritEnabled: false, previousBackgroundPath: "/bg.mp4" })).toEqual({ background: null, inherited: false })
     })
 
-    it("7. maps Bluetooth foot pedal PageDown/PageUp to page turns on musician phone/tablet view", () => {
+    it("7. maps Bluetooth foot pedal PageDown/PageUp to clamped musician slide page turns", () => {
         expect(resolvePedalAction("PageDown", false, false)).toBe("next")
         expect(resolvePedalAction("PageUp", false, false)).toBe("prev")
         expect(resolvePedalAction("PageDown", true, false)).toBeNull()
         expect(resolvePedalAction("PageDown", false, true)).toBeNull()
         expect(resolvePedalAction("Enter", false, false)).toBeNull()
 
-        const scrollBy = vi.fn()
-        expect(applyPedalScroll({ scrollBy, clientHeight: 800 }, "next")).toBe(640)
-        expect(scrollBy).toHaveBeenCalledWith({ top: 640, behavior: "smooth" })
-        expect(applyPedalScroll({ scrollBy, clientHeight: 800 }, "prev")).toBe(-640)
+        expect(stepPedalOffset(0, "next", 0, 3)).toBe(1)
+        expect(stepPedalOffset(1, "next", 0, 3)).toBe(2)
+        expect(stepPedalOffset(2, "next", 0, 3)).toBe(2) // clamped at last slide
+        expect(stepPedalOffset(2, "prev", 0, 3)).toBe(1)
+        expect(stepPedalOffset(0, "prev", 0, 3)).toBe(0) // clamped at first slide
     })
 })
