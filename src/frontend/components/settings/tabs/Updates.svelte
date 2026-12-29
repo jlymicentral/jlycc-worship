@@ -17,8 +17,10 @@
     $: currentMode = updatePreferenceFromFlags($autoUpdate, $autoUpdateConsent)
     $: activeOption = MODE_OPTIONS.find((o) => o.id === currentMode) || MODE_OPTIONS[1]
     $: statusText = formatUpdateCheckStatus($updateStatus, currentMode)
-    $: checkDisabled = currentMode === "off" || $updateStatus.state === "checking" || ($updateStatus.state === "available" && !$updateStatus.url)
+    $: isDownloading = $updateStatus.state === "available" && !$updateStatus.url && (typeof $updateStatus.progress === "number" || currentMode === "automatic")
+    $: checkDisabled = currentMode === "off" || $updateStatus.state === "checking" || isDownloading
     $: canInstallNow = currentMode !== "off" && $updateStatus.state === "downloaded" && !$outputLive
+    $: canDownloadNow = currentMode === "notify" && $updateStatus.state === "available" && !$updateStatus.url && typeof $updateStatus.progress !== "number" && !$outputLive
 
     function selectMode(pref: UpdatePreference) {
         const flags = flagsFromUpdatePreference(pref)
@@ -67,6 +69,8 @@
                 <div class="row-actions">
                     {#if canInstallNow}
                         <button type="button" class="action-btn primary" on:click={() => sendMain(Main.AUTO_UPDATE_INSTALL_NOW)}>Restart &amp; install</button>
+                    {:else if canDownloadNow}
+                        <button type="button" class="action-btn primary" data-testid="updates-download-now" on:click={() => sendMain(Main.AUTO_UPDATE_INSTALL_NOW)}>Download &amp; install</button>
                     {/if}
                     <button type="button" class="action-btn" data-testid="updates-check-now" disabled={checkDisabled} on:click={handleCheckNow}>
                         {$updateStatus.state === "checking" ? "Checking..." : "Check now"}

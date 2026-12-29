@@ -9,12 +9,17 @@ const mockAutoUpdater = Object.assign(new EventEmitter(), {
     allowPrerelease: true,
     logger: {} as any,
     checkForUpdates: vi.fn(),
+    downloadUpdate: vi.fn(),
     quitAndInstall: vi.fn()
 })
 
+class MockCancellationToken {
+    cancel = vi.fn()
+}
+
 vi.mock("electron", () => ({ app: mockApp }))
 vi.mock("./IPC/main", () => ({ sendToMain: mockSendToMain }))
-vi.mock("electron-updater", () => ({ autoUpdater: mockAutoUpdater }))
+vi.mock("electron-updater", () => ({ autoUpdater: mockAutoUpdater, CancellationToken: MockCancellationToken }))
 
 describe("updater downloadPromise & cancellation", () => {
     const origPlatform = process.platform
@@ -24,6 +29,7 @@ describe("updater downloadPromise & cancellation", () => {
         mockSendToMain.mockClear()
         mockAutoUpdater.removeAllListeners()
         mockAutoUpdater.checkForUpdates.mockReset()
+        mockAutoUpdater.downloadUpdate.mockReset()
         Object.defineProperty(process, "platform", { value: "win32", configurable: true })
     })
 
@@ -81,6 +87,7 @@ describe("update prompt wiring", () => {
         mockSendToMain.mockClear()
         mockAutoUpdater.removeAllListeners()
         mockAutoUpdater.checkForUpdates.mockReset()
+        mockAutoUpdater.downloadUpdate.mockReset()
         mockAutoUpdater.quitAndInstall.mockReset()
         Object.defineProperty(process, "platform", { value: "win32", configurable: true })
     })
@@ -180,5 +187,78 @@ describe("update prompt wiring", () => {
         await updater.installUpdateNow(vi.fn())
         expect(mockAutoUpdater.checkForUpdates).not.toHaveBeenCalled()
         expect(mockSendToMain.mock.calls.some(([id, data]) => id === "UPDATE_STATUS" && data?.state === "checking")).toBe(false)
+    })
+
+    it("Notify only keeps autoDownload & autoInstallOnAppQuit false and downloads only on explicit user action", async () => {
+        const close = vi.fn()
+        const updater = await import("./updater")
+        updater.setAutoUpdate(true)
+        updater.setAutoUpdateConsent(false)
+        mockAutoUpdater.checkForUpdates.mockResolvedValue({ downloadPromise: null })
+        mockAutoUpdater.downloadUpdate.mockResolvedValue(["installer.exe"])
+
+        await updater.checkForUpdates()
+        expect(mockAutoUpdater.autoDownload).toBe(false)
+        expect(mockAutoUpdater.autoInstallOnAppQuit).toBe(false)
+        expect(mockAutoUpdater.downloadUpdate).not.toHaveBeenCalled()
+
+        mockAutoUpdater.emit("update-available", info)
+        expect(mockAutoUpdater.downloadUpdate).not.toHaveBeenCalled()
+
+        await updater.installUpdateNow(close)
+        expect(mockAutoUpdater.downloadUpdate).toHaveBeenCalledTimes(1)
+        expect(mockAutoUpdater.autoInstallOnAppQuit).toBe(false)
+
+        mockAutoUpdater.emit("update-downloaded", info)
+        expect(close).toHaveBeenCalledTimes(1)
+        expect(await updater.quitAndInstallIfRequested()).toBe(true)
+        expect(mockAutoUpdater.quitAndInstall).toHaveBeenCalledTimes(1)
+    })
+
+    it("cancelling quit after installUpdateNow in Notify only does not flip consent or auto-install on later close", async () => {
+        const updater = await import("./updater")
+        updater.setAutoUpdate(true)
+        updater.setAutoUpdateConsent(false)
+        mockAutoUpdater.checkForUpdates.mockResolvedValue({ downloadPromise: null })
+        mockAutoUpdater.downloadUpdate.mockResolvedValue(["installer.exe"])
+        await updater.checkForUpdates()
+
+        mockAutoUpdater.emit("update-available", info)
+        mockAutoUpdater.emit("update-downloaded", info)
+
+        await updater.installUpdateNow(vi.fn())
+        expect(mockAutoUpdater.autoInstallOnAppQuit).toBe(false)
+        expect(mockAutoUpdater.autoDownload).toBe(false)
+
+        updater.cancelInstallOnExit()
+        expect(mockAutoUpdater.autoInstallOnAppQuit).toBe(false)
+        expect(await updater.quitAndInstallIfRequested()).toBe(false)
+        expect(mockAutoUpdater.quitAndInstall).not.toHaveBeenCalled()
+    })
+
+    it("switching from Automatic to Notify only mid-download cancels the background download", async () => {
+        const cancel = vi.fn()
+        const updater = await import("./updater")
+        updater.setAutoUpdate(true)
+        updater.setAutoUpdateConsent(true)
+        mockAutoUpdater.checkForUpdates.mockResolvedValue({
+            cancellationToken: { cancel },
+            downloadPromise: new Promise(() => {})
+        })
+
+        await updater.checkForUpdates()
+        expect(mockAutoUpdater.autoDownload).toBe(true)
+        expect(mockAutoUpdater.autoInstallOnAppQuit).toBe(true)
+
+        mockAutoUpdater.emit("update-available", info)
+        mockAutoUpdater.emit("download-progress", { percent: 35 })
+
+        updater.setAutoUpdateConsent(false)
+        expect(cancel).toHaveBeenCalledTimes(1)
+        expect(mockAutoUpdater.autoDownload).toBe(false)
+        expect(mockAutoUpdater.autoInstallOnAppQuit).toBe(false)
+        const lastStatus = mockSendToMain.mock.calls.filter(([id]) => id === "UPDATE_STATUS").at(-1)?.[1]
+        expect(lastStatus?.state).toBe("available")
+        expect(lastStatus?.progress).toBeUndefined()
     })
 })

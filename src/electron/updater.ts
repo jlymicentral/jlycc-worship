@@ -19,6 +19,7 @@ const INTERVAL_MS = 6 * 60 * 60 * 1000
 let timers: NodeJS.Timeout[] = []
 let status: UpdateStatus = { state: "idle" }
 let wired: (typeof import("electron-updater"))["autoUpdater"] | null = null
+let CancellationTokenCtor: (typeof import("electron-updater"))["CancellationToken"] | null = null
 let enabled = false // off until the renderer sends the saved setting
 let consent = false
 let outputLive = false
@@ -29,10 +30,12 @@ let installOnExit = false
 let closeForInstall: () => void = () => {}
 let activeCancel: { cancel(): void } | null = null
 
-function syncAutoInstall() {
-    const mode = getMode(enabled)
-    const allowQuitInstall = shouldAutoInstallOnQuit({ enabled, consent, mode })
-    if (wired) wired.autoInstallOnAppQuit = allowQuitInstall
+function syncAutoUpdaterFlags() {
+    const allowAuto = shouldAutoInstallOnQuit({ enabled, consent, mode: getMode(enabled) })
+    if (wired) {
+        wired.autoDownload = allowAuto
+        wired.autoInstallOnAppQuit = allowAuto
+    }
 }
 
 function promptUpdate() {
@@ -76,7 +79,7 @@ export function setAutoUpdate(value: boolean) {
     enabled = value
     clearTimers()
     // turning it off also cancels an already downloaded update (no install on quit)
-    syncAutoInstall()
+    syncAutoUpdaterFlags()
 
     if (!enabled) {
         installAfterDownload = false
@@ -99,7 +102,15 @@ export function setAutoUpdate(value: boolean) {
 
 export function setAutoUpdateConsent(value: boolean) {
     consent = value === true
-    syncAutoInstall()
+    syncAutoUpdaterFlags()
+    // Switching from Automatic -> Notify only mid-download: stop the background download
+    if (!consent && !installAfterDownload && activeCancel) {
+        activeCancel.cancel()
+        activeCancel = null
+        if (status.state === "available" && status.progress !== undefined) {
+            setStatus({ ...status, progress: undefined })
+        }
+    }
 }
 
 export function setOutputLive(live: boolean) {
@@ -122,14 +133,29 @@ export async function installUpdateNow(close: () => void) {
     closeForInstall = close
     if (outputLive) return // non-negotiable: never restart while output/show is live
     if (getMode(enabled) !== "auto") return
-    consent = true
-    syncAutoInstall()
     if (isDownloaded()) {
         startInstall()
         return
     }
     installAfterDownload = true
     if (status.state !== "available") await checkForUpdates()
+    if (installAfterDownload && status.state === "available" && !activeCancel) {
+        await startManualDownload()
+    }
+}
+
+async function startManualDownload() {
+    if (activeCancel || isDownloaded()) return
+    const updater = await getAutoUpdater()
+    const token = CancellationTokenCtor ? new CancellationTokenCtor() : undefined
+    activeCancel = token ?? null
+    setStatus({ ...status, state: "available", progress: status.progress ?? 0 })
+    updater
+        .downloadUpdate(token)
+        ?.catch(() => {})
+        .finally(() => {
+            if (activeCancel === token) activeCancel = null
+        })
 }
 
 function startInstall() {
@@ -180,7 +206,7 @@ export async function checkForUpdates() {
         if (mode === "notify") await checkGithubRelease()
         else {
             const res = await (await getAutoUpdater()).checkForUpdates()
-            const token = res?.cancellationToken ?? null
+            const token = res?.downloadPromise ? (res.cancellationToken ?? null) : null
             activeCancel = token
             res?.downloadPromise
                 ?.catch(() => {})
@@ -217,12 +243,15 @@ async function checkGithubRelease() {
 async function getAutoUpdater() {
     if (wired) return wired
     // loaded lazily so dev/unpackaged runs never touch electron-updater
-    const { autoUpdater } = await import("electron-updater")
+    const mod = await import("electron-updater")
     if (wired) return wired
+    const { autoUpdater } = mod
     wired = autoUpdater
+    CancellationTokenCtor = mod.CancellationToken ?? null
 
-    autoUpdater.autoDownload = true
-    autoUpdater.autoInstallOnAppQuit = shouldAutoInstallOnQuit({ enabled, consent, mode: getMode(enabled) })
+    const allowAuto = shouldAutoInstallOnQuit({ enabled, consent, mode: getMode(enabled) })
+    autoUpdater.autoDownload = allowAuto
+    autoUpdater.autoInstallOnAppQuit = allowAuto
     autoUpdater.allowPrerelease = false
     autoUpdater.logger = null
 

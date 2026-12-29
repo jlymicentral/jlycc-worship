@@ -130,8 +130,8 @@ export function formatUpdateCheckStatus(status: { state?: string; version?: stri
     if (state === "available") {
         const v = status?.version ? ` v${status.version}` : ""
         if (status?.url) return `Update${v} available.`
-        const pct = typeof status?.progress === "number" ? ` (${status.progress}%)` : ""
-        return `Downloading update${v}${pct}...`
+        if (typeof status?.progress === "number") return `Downloading update${v} (${status.progress}%)...`
+        return pref === "automatic" ? `Downloading update${v}...` : `Update${v} available.`
     }
     if (typeof status?.checkedAt === "number") return `Up to date. Checked at ${formatCheckedTime(status.checkedAt)}.`
     return "Up to date."
