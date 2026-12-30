@@ -10,6 +10,23 @@ export function normalizeTitleKey(title: string): string {
         .trim()
 }
 
+/** Folder songs that are not in the library yet, filtered by title. */
+export function notInLibrary<T extends { name: string }>(entries: T[], localKeys: Set<string>, query = ""): T[] {
+    const text = query.trim().toLowerCase()
+    return entries.filter((e) => !localKeys.has(normalizeTitleKey(e.name)) && (!text || e.name.toLowerCase().includes(text)))
+}
+
+/** Pack songs to import: not in the library, and one per title. */
+export function newSongs<T extends { name: string }>(entries: T[], localKeys: Set<string>): T[] {
+    const seen = new Set(localKeys)
+    return entries.filter((e) => {
+        const key = normalizeTitleKey(e.name) || e.name.toLowerCase()
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+    })
+}
+
 /** A show of a song category, or without a category. */
 export function isSongEntry(show: { category: null | string }, categories: Categories) {
     const category = show.category

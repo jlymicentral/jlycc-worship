@@ -6,6 +6,7 @@ import type { LanCommandPayload } from "../../electron/data/lanControl"
 
 export enum ToMain {
     ALERT = "ALERT",
+    SONG_PACK_OPEN = "SONG_PACK_OPEN",
     TOAST = "TOAST",
     MENU = "MENU",
     API = "API",
@@ -51,6 +52,7 @@ export type UpdateStatus = { state: "idle" | "checking" | "available" | "downloa
 
 export interface ToMainSendPayloads {
     [ToMain.ALERT]: string
+    [ToMain.SONG_PACK_OPEN]: boolean
     [ToMain.TOAST]: string
     [ToMain.MENU]: string
     [ToMain.API]: { action: string; data?: any }

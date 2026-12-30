@@ -1,4 +1,5 @@
 import { get } from "svelte/store"
+import { startSongPacks } from "../components/songs/songPack"
 import type { ContentProviderId } from "../../electron/contentProviders/base/types"
 import { OUTPUT, STARTUP } from "../../types/Channels"
 import { Main } from "../../types/IPC/Main"
@@ -95,6 +96,7 @@ async function startupMain() {
     await wait(2000)
 
     ensureBundledBibles()
+    void startSongPacks()
     autoBackup()
     await wait(3000)
 

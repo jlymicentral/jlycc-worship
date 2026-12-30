@@ -15,3 +15,9 @@ export interface OnlineSongPreview {
     copyright: string
     slides: OnlineSongPreviewSlide[]
 }
+
+export interface SongPackResult {
+    songs?: { id: string; name: string; show: Record<string, any> }[]
+    invalid?: number
+    error?: string
+}

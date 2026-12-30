@@ -1,15 +1,20 @@
 <script lang="ts">
-    import { activeShow, categories, shows, textCache } from "../../stores"
+    import type { OnlineSongEntry } from "../../../types/OnlineSong"
+    import { activeShow, categories, shows, special, textCache } from "../../stores"
+    import { newToast } from "../../utils/common"
     import { translateText } from "../../utils/language"
     import { showSearch } from "../../utils/search"
-    import { songList } from "../../utils/songs"
+    import { localSongTitleKeys, notInLibrary, songList } from "../../utils/songs"
     import { splitLibrary, undoSplitLibrary } from "../../utils/twoLinesLibrary"
     import { normalizeTitleKey } from "../../utils/ytSongLyrics"
+    import LocalSavedBadge from "../helpers/LocalSavedBadge.svelte"
     import LineIcon from "../main/LineIcon.svelte"
     import { getTextSnippet } from "../quicksearch/searchHighlight"
     import SelectElem from "../system/SelectElem.svelte"
     import { makingSong, openYouTubeSearch, songCategory, songSearch } from "./songsView"
+    import { downloadingId, downloadSong, loadFolder, onlineFolder } from "./onlineFolder"
     import OnlineSongs from "./OnlineSongs.svelte"
+    import { addSongPack } from "./songPack"
 
     // only categories that hold a song
     $: all = songList($shows, $categories)
@@ -27,6 +32,17 @@
     $: trimmedQuery = $songSearch.trim()
     // Re-run lyric+title search when query, category list, or textCache changes
     $: list = trimmedQuery && $textCache ? showSearch(trimmedQuery, baseList) : baseList
+
+    // the saved Drive folder's songs that are not downloaded yet, in the All list only
+    $: savedUrl = String($special?.onlineSongsUrl || "").trim()
+    $: isAll = $songCategory === "all"
+    $: if (isAll && savedUrl && savedUrl !== $onlineFolder.url) void loadFolder(savedUrl)
+    $: cloud = isAll && savedUrl ? notInLibrary($onlineFolder.songs, localSongTitleKeys($shows, $categories), trimmedQuery) : []
+
+    async function download(entry: OnlineSongEntry) {
+        const { outcome, message } = await downloadSong(entry)
+        if (outcome !== "imported") newToast(message)
+    }
 
     // Count normalized titles so duplicate-title songs show artist + first lyric line
     $: titleCounts = list.reduce((map, s) => {
@@ -55,6 +71,7 @@
 <div class="songs">
     <div class="head">
         <span>Songs <b>{all.length}</b></span>
+        <button type="button" on:click={addSongPack}>Add song pack</button>
         <button type="button" class="primary" on:click={() => makingSong.set(true)}>+ New song</button>
     </div>
     <input
@@ -76,6 +93,19 @@
     {:else}
         <!-- same ids as the library drawer, so right click gives the same menu -->
         <div class="list context #drawer_show">
+            {#if isAll && !savedUrl}
+                <button type="button" class="row connect" data-testid="connect-song-folder" on:click={() => songCategory.set("online")}>
+                    <LineIcon id="songs" />
+                    <span class="row-text">Connect song folder</span>
+                </button>
+            {:else if isAll && $onlineFolder.loading}
+                <p role="status">Loading song folder...</p>
+            {:else if isAll && $onlineFolder.error}
+                <div class="folder-error" role="alert">
+                    <span>{$onlineFolder.error}</span>
+                    <button type="button" on:click={() => loadFolder(savedUrl, true)}>Retry</button>
+                </div>
+            {/if}
             {#each list as song (song.id)}
                 {@const sub = subtitleFor(song)}
                 <SelectElem id="show_drawer" data={{ id: song.id }} shiftRange={list} draggable>
@@ -89,7 +119,9 @@
                     </button>
                 </SelectElem>
             {:else}
-                {#if trimmedQuery}
+                {#if cloud.length}
+                    <!-- only songs still in the folder -->
+                {:else if trimmedQuery}
                     <div class="empty-search">
                         <p>No songs matched "{trimmedQuery}".</p>
                         <button type="button" class="primary" on:click={() => openYouTubeSearch(trimmedQuery)}>Search YouTube for "{trimmedQuery}"</button>
@@ -97,6 +129,13 @@
                 {:else}
                     <p>No songs here yet.</p>
                 {/if}
+            {/each}
+            {#each cloud as entry (entry.id)}
+                <div class="row" data-testid="cloud-song-row">
+                    <LineIcon id="songs" />
+                    <span class="row-text"><span class="name">{entry.name}</span></span>
+                    <LocalSavedBadge state={$downloadingId === entry.id ? "downloading" : "cloud"} downloadLabel="Download {entry.name}" disabled={!!$downloadingId} on:download={() => download(entry)} />
+                </div>
             {/each}
         </div>
 
@@ -151,6 +190,9 @@
         font-weight: bold;
         cursor: pointer;
     }
+    .head span {
+        flex: 1;
+    }
     .primary {
         background: var(--secondary);
         border-color: var(--secondary);
@@ -175,6 +217,14 @@
         background: transparent;
         text-align: left;
         font-size: 13px;
+    }
+    .folder-error {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px;
+        font-size: 12px;
+        color: #fca5a5;
     }
     .row:hover {
         background: var(--hover);

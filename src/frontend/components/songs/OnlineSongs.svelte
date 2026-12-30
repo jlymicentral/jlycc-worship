@@ -1,38 +1,21 @@
-<script context="module" lang="ts">
-    import type { OnlineSongEntry } from "../../../types/OnlineSong"
-
-    // Cache parsed folder entries across tab switches until Refresh / Change link / Remove
-    const folderListCache = new Map<string, OnlineSongEntry[]>()
-</script>
-
 <script lang="ts">
     import { onDestroy, onMount } from "svelte"
-    import { uid } from "uid"
-    import type { OnlineSongPreview } from "../../../types/OnlineSong"
-    import { Main } from "../../../types/IPC/Main"
-    import { requestMain } from "../../IPC/main"
-    import { importShow } from "../../converters/importHelpers"
+    import type { OnlineSongEntry } from "../../../types/OnlineSong"
     import { categories, shows, special } from "../../stores"
     import { newToast } from "../../utils/common"
-    import { localSongTitleKeys } from "../../utils/songs"
-    import { normalizeTitleKey } from "../../utils/ytSongLyrics"
+    import { localSongTitleKeys, notInLibrary } from "../../utils/songs"
     import LocalSavedBadge from "../helpers/LocalSavedBadge.svelte"
+    import { downloadingId, downloadSong, fetchEntry, loadFolder, onlineFolder, onlinePreviews, removeFolder } from "./onlineFolder"
 
     export let searchValue = ""
 
     let folderInput = ""
     let editingLink = false
-    let loadingList = false
-    let listError = ""
-    let songs: OnlineSongEntry[] = []
-    let loadedUrl = ""
 
     let selected: OnlineSongEntry | null = null
     let previewLoading = false
     let previewError = ""
-    let previewCache: Record<string, { id: string; show: Record<string, any>; preview: OnlineSongPreview }> = {}
 
-    let downloadingId = ""
     let downloadingAll = false
     let stopRequested = false
     let batchDone = 0
@@ -42,20 +25,22 @@
     let statusMessage = ""
 
     $: savedUrl = String($special?.onlineSongsUrl || "").trim()
-    $: if (savedUrl && savedUrl !== loadedUrl && !loadingList && !editingLink) {
+    $: if (savedUrl && savedUrl !== $onlineFolder.url && !$onlineFolder.loading && !editingLink) {
         void loadFolder(savedUrl)
     }
+    $: songs = $onlineFolder.songs
+    $: loadingList = $onlineFolder.loading
+    $: listError = $onlineFolder.error
 
     $: existingTitles = localSongTitleKeys($shows, $categories)
 
     $: query = searchValue.trim().toLowerCase()
     $: filtered = query ? songs.filter((s) => s.name.toLowerCase().includes(query)) : songs
-    $: missingSongs = songs.filter((s) => !isAlreadyInSongs(s.name, existingTitles))
-    $: activePreview = selected ? previewCache[selected.id]?.preview || null : null
+    $: missingSongs = notInLibrary(songs, existingTitles)
+    $: activePreview = selected ? $onlinePreviews[selected.id]?.preview || null : null
 
-    function isAlreadyInSongs(name: string, titles: Set<string> = existingTitles): boolean {
-        const key = normalizeTitleKey(name)
-        return Boolean(key && titles.has(key))
+    function isAlreadyInSongs(name: string, titles: Set<string>): boolean {
+        return !notInLibrary([{ name }], titles).length
     }
 
     onMount(() => {
@@ -70,86 +55,31 @@
         downloadingAll = false
     })
 
-    async function loadFolder(url: string, force = false) {
-        const trimmed = url.trim()
-        if (!trimmed) return
-        if (!force && folderListCache.has(trimmed)) {
-            songs = folderListCache.get(trimmed) || []
-            loadedUrl = trimmed
-            editingLink = false
-            listError = ""
-            return
-        }
-        loadingList = true
-        listError = ""
-        statusMessage = ""
-        const res = await requestMain(Main.ONLINE_SONGS_LIST, { url: trimmed }, undefined, 30000)
-        loadingList = false
-
-        if (!res) {
-            listError = "Timed out while loading the Google Drive folder. Please try again."
-            return
-        }
-        if (res.error && (!res.songs || !res.songs.length)) {
-            listError = res.error
-            songs = []
-            return
-        }
-
-        songs = res.songs || []
-        folderListCache.set(trimmed, songs)
-        loadedUrl = trimmed
-        editingLink = false
-        special.update((a) => ({ ...a, onlineSongsUrl: trimmed }))
-    }
-
     async function saveLink() {
-        const trimmed = folderInput.trim()
-        if (!trimmed) return
-        folderListCache.delete(trimmed)
-        await loadFolder(trimmed, true)
+        if (!folderInput.trim()) return
+        statusMessage = ""
+        if (await loadFolder(folderInput, true)) editingLink = false
     }
 
     function startChangeLink() {
         folderInput = savedUrl
         editingLink = true
-        listError = ""
     }
 
     function removeLink() {
         stopRequested = true
         downloadingAll = false
-        if (savedUrl) folderListCache.delete(savedUrl)
-        special.update((a) => {
-            const next = { ...a }
-            delete next.onlineSongsUrl
-            return next
-        })
+        removeFolder()
         folderInput = ""
-        loadedUrl = ""
-        songs = []
         selected = null
-        previewCache = {}
-        listError = ""
         statusMessage = ""
         editingLink = false
-    }
-
-    async function fetchEntry(entry: OnlineSongEntry) {
-        if (previewCache[entry.id]) return { ok: true as const, data: previewCache[entry.id] }
-        const res = await requestMain(Main.ONLINE_SONG_FETCH, { fileId: entry.id, name: entry.name }, undefined, 30000)
-        if (!res || res.error || !res.show || !res.preview) {
-            return { ok: false as const, error: res?.error || "Could not load song from Google Drive." }
-        }
-        const cached = { id: res.id || uid(), show: res.show, preview: res.preview }
-        previewCache = { ...previewCache, [entry.id]: cached }
-        return { ok: true as const, data: cached }
     }
 
     async function openPreview(entry: OnlineSongEntry) {
         selected = entry
         previewError = ""
-        if (previewCache[entry.id]) {
+        if ($onlinePreviews[entry.id]) {
             previewLoading = false
             return
         }
@@ -160,30 +90,8 @@
         if (!fetched.ok) previewError = fetched.error
     }
 
-    async function downloadOne(entry: OnlineSongEntry, suppressToast = false): Promise<"imported" | "skipped" | "failed"> {
-        if (isAlreadyInSongs(entry.name)) return "skipped"
-        downloadingId = entry.id
-        try {
-            const fetched = await fetchEntry(entry)
-            if (!fetched.ok) {
-                if (!suppressToast) statusMessage = `${entry.name}: ${fetched.error}`
-                return "failed"
-            }
-            // Re-check right before import to never overwrite an existing song of the same name
-            if (isAlreadyInSongs(entry.name) || isAlreadyInSongs(fetched.data.show.name || "")) return "skipped"
-            const safeId = $shows[fetched.data.id] ? uid() : fetched.data.id
-            await importShow([{ content: JSON.stringify([safeId, fetched.data.show]), name: entry.fileName }], { suppressFinishedToast: suppressToast })
-            if (!suppressToast) {
-                statusMessage = `Added "${entry.name}" to Songs.`
-                newToast(`Added "${entry.name}" to Songs`)
-            }
-            return "imported"
-        } catch {
-            if (!suppressToast) statusMessage = `${entry.name}: Failed to import song.`
-            return "failed"
-        } finally {
-            if (downloadingId === entry.id) downloadingId = ""
-        }
+    async function downloadOne(entry: OnlineSongEntry) {
+        statusMessage = (await downloadSong(entry)).message
     }
 
     async function downloadAll() {
@@ -200,7 +108,7 @@
         let imported = 0
         for (const entry of targets) {
             if (stopRequested) break
-            const outcome = await downloadOne(entry, true)
+            const { outcome } = await downloadSong(entry, true)
             if (outcome === "imported") imported++
             else if (outcome === "skipped") batchSkipped++
             else batchFailed++
@@ -295,7 +203,7 @@
                                 {entry.name}
                             </button>
                             <LocalSavedBadge
-                                state={inSongs ? "local" : downloadingId === entry.id ? "downloading" : "cloud"}
+                                state={inSongs ? "local" : $downloadingId === entry.id ? "downloading" : "cloud"}
                                 downloadLabel="Download {entry.name}"
                                 localText="Already in Songs"
                                 disabled={downloadingAll}
@@ -319,7 +227,7 @@
                         </div>
                         <div class="preview-actions">
                             <LocalSavedBadge
-                                state={isAlreadyInSongs(selected.name, existingTitles) ? "local" : downloadingId === selected.id ? "downloading" : "cloud"}
+                                state={isAlreadyInSongs(selected.name, existingTitles) ? "local" : $downloadingId === selected.id ? "downloading" : "cloud"}
                                 downloadLabel="Download {selected.name}"
                                 localText="Already in Songs"
                                 disabled={downloadingAll}

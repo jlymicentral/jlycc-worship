@@ -5,7 +5,7 @@ const found = vi.hoisted(() => [] as ((value: any) => void)[])
 vi.mock("../../utils/aiSong", () => ({ findOnWeb: () => new Promise((resolve) => found.push(resolve)) }))
 
 import { makeSong, resetMakeSong, searchWeb } from "./songsView"
-import { localSongTitleKeys } from "../../utils/songs"
+import { localSongTitleKeys, newSongs, notInLibrary } from "../../utils/songs"
 
 describe("Gumawa ng kanta state", () => {
     it("receives the search result even when the card is not on screen", async () => {
@@ -48,5 +48,26 @@ describe("localSongTitleKeys", () => {
         expect(keys.has("archived song")).toBe(false)
         expect(keys.has("10000 reasons")).toBe(true)
         expect(keys.has("uncategorized hymn")).toBe(true)
+    })
+})
+
+describe("notInLibrary", () => {
+    const folder = [{ name: "Harbor Light" }, { name: "Quiet Field" }, { name: "River (Live)" }]
+    const local: any = { s1: { name: "harbor light!", category: "song" }, s2: { name: "River", category: null } }
+
+    it("lists only the folder songs that are not downloaded, so none appears twice", () => {
+        expect(notInLibrary(folder, localSongTitleKeys(local, {})).map((s) => s.name)).toEqual(["Quiet Field"])
+    })
+
+    it("applies the search box to the folder songs", () => {
+        expect(notInLibrary(folder, new Set(), " fIeLd ").map((s) => s.name)).toEqual(["Quiet Field"])
+        expect(notInLibrary(folder, new Set(), "zzz")).toEqual([])
+    })
+})
+
+describe("newSongs", () => {
+    it("skips songs already in the library and repeats inside the pack", () => {
+        const pack = [{ name: "Mock Harbor" }, { name: "Mock Meadow" }, { name: "mock meadow!" }]
+        expect(newSongs(pack, new Set(["mock harbor"])).map((s) => s.name)).toEqual(["Mock Meadow"])
     })
 })

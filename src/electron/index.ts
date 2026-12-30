@@ -10,6 +10,7 @@ import { LAN_CONTROL_FEATURE_ENABLED } from "../types/featureFlags"
 import { getLanControlManager } from "./data/lanControl"
 import { sendToMain } from "./IPC/main"
 import type { Dictionary } from "../types/Settings"
+import { isSongPack, queueSongPacks } from "./data/songPack"
 import { cleanupProtectedCache, PROTOCOL_SCHEMES, registerProtectedProtocol } from "./data/protected"
 import { config, setupStores } from "./data/store"
 import { receiveMain, sendMain } from "./IPC/main"
@@ -67,6 +68,27 @@ export function setAutoProfile(profile: string) {
 
 // parse command line arguments
 parseCommandLineArgs()
+
+// song packs opened from the file manager. The first instance holds the lock; a later launch
+// that carries a pack hands it over and quits, other later launches run as before
+const openedPacks = queueSongPacks(process.argv.slice(1))
+if (!app.requestSingleInstanceLock() && openedPacks) app.exit(0)
+app.on("second-instance", (_e, argv, workingDirectory) => {
+    if (queueSongPacks(argv, workingDirectory)) showSongPacks()
+})
+// macOS
+app.on("open-file", (e, file) => {
+    if (!isSongPack(file)) return
+    e.preventDefault()
+    queueSongPacks([file])
+    if (app.isReady()) showSongPacks()
+})
+function showSongPacks() {
+    if (!mainWindow || mainWindow.isDestroyed()) return // the window asks for them once it has started
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    mainWindow.focus()
+    sendToMain(ToMain.SONG_PACK_OPEN, true)
+}
 
 // check if store works
 config.set("loaded", true)

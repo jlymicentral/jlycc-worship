@@ -14,6 +14,14 @@ releaseInfo:
 electronLanguages:
     - en-US
 
+# double-click a song pack to import it
+fileAssociations:
+    - ext: mwpack
+      name: My Worship Song Pack
+      description: My Worship Song Pack
+      mimeType: application/x-mwpack
+      role: Viewer
+
 files:
     - build/electron/**
     - build/types/**

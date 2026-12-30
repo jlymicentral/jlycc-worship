@@ -1,4 +1,5 @@
 import { get } from "svelte/store"
+import { openPendingPacks } from "../components/songs/songPack"
 import { uid } from "uid"
 import type { ContentProviderId } from "../../electron/contentProviders/base/types"
 import type { ToMainSendPayloads } from "../../types/IPC/ToMain"
@@ -178,6 +179,7 @@ export const mainResponses: MainResponses = {
     [ToMain.MENU]: (a) => menuClick(a),
     [ToMain.API]: async (a) => await API_ACTIONS[a.action]?.(a.data),
     [Main.DATA_PATH]: (a) => dataPath.set(a),
+    [ToMain.SONG_PACK_OPEN]: () => openPendingPacks(),
     [ToMain.ALERT]: (a) => {
         alertMessage.set(a || "")
 
