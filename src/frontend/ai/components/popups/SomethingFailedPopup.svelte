@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { micControl } from "../floating/micControl"
     import { onMount } from "svelte"
     import { get } from "svelte/store"
     import { Main } from "../../../../types/IPC/Main"
@@ -16,7 +17,6 @@
     let askConsent = false
     let runningPaid = false
     let paidAdvice = ""
-    let canUndo = false
 
     $: failure = $activeFailure
     // M4: Instantiate controller once so undoSnapshot & consent survive reactive updates
@@ -81,24 +81,9 @@
         }
     }
 
-    function applySafeResetSetting() {
-        if (!failure) return
-        const res = controller.applySuggestedFix({ ...$ai }, { showOrb: true }, true)
-        if (!res.applied || !res.nextSettings) {
-            newToast(res.reason || "Could not apply setup change")
-            return
-        }
-        ai.set(res.nextSettings as any)
-        canUndo = true
-        newToast("Enabled AI button so you can inspect the microphone")
-    }
-
-    function undoFix() {
-        const restored = controller.undo()
-        if (!restored) return
-        ai.set(restored as any)
-        canUndo = false
-        newToast("Reverted setup change")
+    function openMicPanel() {
+        close()
+        $micControl?.panel()
     }
 
     function close() {
@@ -127,10 +112,6 @@
             <button type="button" class="btn secondary" disabled={runningPaid} on:click={clickPremiumHelp}>Premium AI help</button>
         {/if}
 
-        {#if canUndo}
-            <button type="button" class="btn secondary" on:click={undoFix}>Undo</button>
-        {/if}
-
         <button type="button" class="btn secondary" on:click={close}>Dismiss</button>
     </div>
 
@@ -150,7 +131,7 @@
         <div class="advice">
             <p>{paidAdvice}</p>
             {#if failure?.kind === "mic"}
-                <button type="button" class="btn secondary" on:click={applySafeResetSetting}>Show AI mic panel</button>
+                <button type="button" class="btn secondary" on:click={openMicPanel}>Show AI mic panel</button>
             {/if}
         </div>
     {/if}

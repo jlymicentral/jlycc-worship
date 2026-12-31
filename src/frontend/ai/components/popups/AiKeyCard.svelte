@@ -2,15 +2,15 @@
     import { createEventDispatcher } from "svelte"
     import type { AIProviderId } from "../../../../types/ai/Ai"
     import { Main } from "../../../../types/IPC/Main"
+    import { readClipboardText } from "../../../components/helpers/caretHelper"
     import { requestMain, sendMain } from "../../../IPC/main"
     import { ai } from "../../../stores"
     import { newToast } from "../../../utils/common"
+    import { KEY_GUIDES } from "./keyGuides"
 
     export let providerId: AIProviderId
     export let title: string
     export let tag: string
-    export let keyUrl: string
-    export let keyLinkLabel = "Get API key"
     export let placeholder: string
     export let inputAriaLabel: string
     export let connected = false
@@ -19,6 +19,9 @@
     export let busyOAuth = false
     export let externalMsg = ""
     export let showPaste = true
+
+    $: guide = KEY_GUIDES[providerId]
+    const keyLinkLabel = "Open the key page"
 
     const dispatch = createEventDispatcher<{ connected: void; oauth: void }>()
 
@@ -29,7 +32,13 @@
     $: displayMsg = msg || externalMsg
 
     function openUrl() {
-        sendMain(Main.URL, keyUrl)
+        sendMain(Main.URL, guide.url)
+    }
+
+    async function paste() {
+        const text = await readClipboardText()
+        if (text) keyValue = text
+        msg = text ? "" : "Nothing to paste."
     }
 
     async function testAndSave() {
@@ -73,6 +82,16 @@
         {#if connected}<span class="ok">Connected</span>{/if}
     </div>
 
+    <details class="guide">
+        <summary>How to get an API key</summary>
+        <ol>
+            {#each guide.steps as step}
+                <li>{step}</li>
+            {/each}
+        </ol>
+        <p class="msg">{guide.note}</p>
+    </details>
+
     {#if oauthLabel}
         <div class="row">
             <button
@@ -102,10 +121,14 @@
                 {placeholder}
                 aria-label={inputAriaLabel}
                 autocomplete="off"
+                on:copy|preventDefault
+                on:cut|preventDefault
+                on:dragstart|preventDefault
                 on:keydown={(e) => {
                     if (e.key === "Enter") void testAndSave()
                 }}
             />
+            <button type="button" class="btn secondary" aria-label="Paste {inputAriaLabel}" disabled={busy} on:click={paste}>Paste</button>
             <button type="button" class="btn primary" disabled={busy || !keyValue.trim()} on:click={testAndSave}>
                 {busy ? "Testing..." : "Test"}
             </button>
@@ -124,6 +147,18 @@
         display: flex;
         flex-direction: column;
         gap: 7px;
+    }
+    .guide summary {
+        cursor: pointer;
+        font-weight: 600;
+    }
+    .guide ol {
+        margin: 6px 0;
+        padding-inline-start: 20px;
+        line-height: 1.4;
+    }
+    .guide li {
+        white-space: normal;
     }
     .card-head {
         display: flex;

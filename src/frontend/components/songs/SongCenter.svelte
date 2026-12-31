@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { activeEdit, activePage, activeProject, activeShow, outLocked, projects, shows, showsCache } from "../../stores"
+    import { activeEdit, activePage, activePopup, activeProject, activeShow, outLocked, projects, shows, showsCache } from "../../stores"
     import { newToast } from "../../utils/common"
     import { ACTIONS } from "../../utils/keymap"
     import { keyTip } from "../../utils/keytips"
@@ -9,6 +9,8 @@
     import Slides from "../show/Slides.svelte"
     import MakeSong from "./MakeSong.svelte"
     import SongYtRef from "./SongYtRef.svelte"
+    import SongAudio from "./SongAudio.svelte"
+    import { openSongStyle } from "./lineUp"
     import { makingSong } from "./songsView"
 
     let ytRefComp: SongYtRef | null = null
@@ -36,14 +38,26 @@
         {#if song}
             <div class="actions">
                 <button type="button" on:click={addToService}>+ Add to Service</button>
-                <button type="button" class="golive" data-title={keyTip("Go Live / Next Slide", ACTIONS.goLive.def)} disabled={$outLocked} on:click={() => { ytRefComp?.stopPreview(); startShow(id) }}>&#9654; Go Live</button>
+                <button
+                    type="button"
+                    class="golive"
+                    data-title={keyTip("Go Live / Next Slide", ACTIONS.goLive.def)}
+                    disabled={$outLocked}
+                    on:click={() => {
+                        ytRefComp?.stopPreview()
+                        startShow(id)
+                    }}>&#9654; Go Live</button
+                >
                 <button type="button" on:click={edit}>Edit</button>
+                <button type="button" data-testid="open-song-style" on:click={() => openSongStyle(id)}>Style and animation</button>
             </div>
         {/if}
     </div>
 
     {#if song && !$makingSong}
-        <SongYtRef bind:this={ytRefComp} showId={id} songTitle={song.name} />
+        <SongYtRef bind:this={ytRefComp} showId={id} />
+        <!-- not under the lyrics popup, which has its own player -->
+        {#if $activePopup !== "song_lyrics"}<div class="reference"><SongAudio audio={$showsCache[id]?.referenceAudio} /></div>{/if}
     {/if}
 
     {#if $makingSong}
@@ -61,6 +75,10 @@
 </div>
 
 <style>
+    .reference:not(:empty) {
+        padding: 6px 14px;
+        background: var(--primary);
+    }
     .center {
         display: flex;
         flex-direction: column;
@@ -128,4 +146,5 @@
     p {
         padding: 20px;
         color: var(--text-muted);
-    }</style>
+    }
+</style>

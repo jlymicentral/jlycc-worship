@@ -1,4 +1,5 @@
-// Sunday-operation keyboard shortcuts: L (Live), B (Black), C (Clear / show again), and 1-9 verse jump.
+// Sunday-operation keyboard shortcuts: Alt+L (Live), Alt+B (Black), Alt+C (Clear / show again), and Alt+1-9 verse jump.
+// `key` is the letter or digit of the Alt press (hotkeyOf).
 // Pure decision logic so it is unit-tested and never fires while typing in any input/field.
 
 export type SundayShortcutAction =
@@ -20,8 +21,15 @@ export interface SundayShortcutContext {
     activePage: string
 }
 
+/** Live/clear/blackout control keys (Alt+C/L/B) must never trigger slide/group/action shortcuts, even while a popup is open. */
+export function isReservedControlShortcut(ctx: Pick<SundayShortcutContext, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">): boolean {
+    if (!ctx.altKey || ctx.ctrlKey || ctx.metaKey || ctx.shiftKey) return false
+    const k = (ctx.key || "").toLowerCase()
+    return k === "c" || k === "l" || k === "b"
+}
+
 export function resolveSundayShortcut(ctx: SundayShortcutContext): SundayShortcutAction {
-    if (ctx.isTyping || ctx.hasPopup || ctx.ctrlKey || ctx.metaKey || ctx.altKey || ctx.shiftKey) return null
+    if (ctx.isTyping || ctx.hasPopup || !ctx.altKey || ctx.ctrlKey || ctx.metaKey || ctx.shiftKey) return null
     const k = ctx.key.toLowerCase()
     if (k === "l") return { kind: "toggle_live" }
     if (k === "b") return { kind: "toggle_black" }

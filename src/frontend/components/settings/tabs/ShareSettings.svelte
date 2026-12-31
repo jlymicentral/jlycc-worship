@@ -1,4 +1,7 @@
 <script lang="ts">
+    import { newToast } from "../../../utils/common"
+    import { moveLiveKeyToMain } from "../../../utils/liveShareStore"
+    import { readClipboardText } from "../../helpers/caretHelper"
     import { onMount } from "svelte"
     import { Main } from "../../../../types/IPC/Main"
     import { requestMain, sendMain } from "../../../IPC/main"
@@ -48,14 +51,15 @@
     let lastCreatedUrl = ""
     let lastCreatedQr = ""
     let copiedKey = ""
-    let liveKeySaved = false
+    let liveKeyNotice = ""
     let teamKeyInput = ""
     let teamKeyBusy = false
     let hasTeamKey = false
     let teamKeyEncAvailable = true
     let teamKeyNotice = ""
 
-    $: liveDeviceKey = String($special?.liveShareDeviceKey || "")
+    let liveKeyInput = ""
+    let hasLiveKey = false
     $: teamProgrammeBaseUrl = String($special?.teamProgrammeBaseUrl || "")
 
     function updateTeamBaseUrl(e: Event) {
@@ -85,16 +89,23 @@
         teamKeyNotice = hasTeamKey ? "Read API key saved securely." : "Read API key cleared."
     }
 
-    function updateLiveDeviceKey(e: Event) {
-        const value = (e.target as HTMLInputElement).value
-        special.update((a) => ({ ...a, liveShareDeviceKey: value }))
-        liveKeySaved = true
-        setTimeout(() => (liveKeySaved = false), 1500)
+    async function refreshLiveKeyStatus() {
+        await moveLiveKeyToMain()
+        hasLiveKey = Boolean((await requestMain(Main.LIVE_SHARE_KEY_STATUS).catch(() => null))?.hasKey)
     }
 
-    function clearLiveDeviceKey() {
-        special.update((a) => ({ ...a, liveShareDeviceKey: "" }))
-        liveKeySaved = false
+    async function saveLiveKey(key: string) {
+        const res = await requestMain(Main.LIVE_SHARE_SET_KEY, { key }).catch(() => null)
+        liveKeyNotice = !res?.ok ? res?.error || "Could not save key." : key.trim() ? "Saved securely." : "Cleared."
+        if (!res?.ok) return
+        hasLiveKey = Boolean(key.trim())
+        liveKeyInput = ""
+    }
+
+    async function pasteKey(set: (text: string) => void) {
+        const text = await readClipboardText()
+        if (text) set(text)
+        else newToast("Nothing to paste.")
     }
 
     async function refreshStatus() {
@@ -222,34 +233,24 @@
     onMount(() => {
         refreshStatus()
         refreshTeamKeyStatus()
+        refreshLiveKeyStatus()
     })
 </script>
 
 <div class="share-panel">
     <div class="share-card" data-testid="team-programme-settings">
         <div class="share-card-title">Team Dashboard Programme</div>
-        <div class="share-sub">Paste the Read API key (<code>mwt_...</code>) from myworship.jlycc.org/team → Members &amp; Invite. Used when you click Open programme and Share to musicians.</div>
+        <div class="share-sub">Paste the Read API key (<code>mwt_...</code>) from myworship.jlycc.org/team → Members &amp; Invite. Used when you click Open programme and Share to Band.</div>
         <div class="share-copy-row">
-            <input
-                type="password"
-                autocomplete="off"
-                bind:value={teamKeyInput}
-                placeholder={hasTeamKey ? "Key saved securely — paste new key to replace" : "Read API key (mwt_...)"}
-                aria-label="Team Dashboard Read API key"
-            />
+            <input type="password" autocomplete="off" bind:value={teamKeyInput} placeholder={hasTeamKey ? "Key saved securely — paste new key to replace" : "Read API key (mwt_...)"} aria-label="Team Dashboard Read API key" on:copy|preventDefault on:cut|preventDefault on:dragstart|preventDefault />
+            <button type="button" class="share-btn" aria-label="Paste Team Dashboard key" disabled={teamKeyBusy} on:click={() => pasteKey((text) => (teamKeyInput = text))}>Paste</button>
             <button type="button" class="share-btn primary" disabled={teamKeyBusy || !teamKeyInput.trim()} on:click={() => saveTeamKey(teamKeyInput)}>Save key</button>
             {#if hasTeamKey}
                 <button type="button" class="share-btn" disabled={teamKeyBusy} on:click={() => saveTeamKey("")}>Clear</button>
             {/if}
         </div>
         <div class="share-copy-row">
-            <input
-                type="url"
-                value={teamProgrammeBaseUrl}
-                placeholder="https://myworship.jlycc.org (default)"
-                aria-label="Team Dashboard URL"
-                on:change={updateTeamBaseUrl}
-            />
+            <input type="url" value={teamProgrammeBaseUrl} placeholder="https://myworship.jlycc.org (default)" aria-label="Team Dashboard URL" on:change={updateTeamBaseUrl} />
         </div>
         {#if !teamKeyEncAvailable}
             <div class="share-error">OS keychain encryption is unavailable on this PC; keys cannot be stored in plaintext.</div>
@@ -261,15 +262,17 @@
 
     <div class="share-card">
         <div class="share-card-title">Musician Live Link</div>
-        <div class="share-sub">Optional key override for Share to musicians. Leave blank to use the Team Dashboard Read API key above (myworship.jlycc.org).</div>
+        <div class="share-sub">Optional key override for Share to Band. Leave blank to use the Team Dashboard Read API key above (myworship.jlycc.org).</div>
         <div class="share-copy-row">
-            <input type="password" value={liveDeviceKey} placeholder="Device key" aria-label="Musician live share device key" on:input={updateLiveDeviceKey} />
-            {#if liveDeviceKey}
-                <button type="button" class="share-btn" on:click={clearLiveDeviceKey}>Clear</button>
+            <input type="password" autocomplete="off" bind:value={liveKeyInput} placeholder={hasLiveKey ? "Key saved securely — paste new key to replace" : "Device key"} aria-label="Musician live share device key" on:copy|preventDefault on:cut|preventDefault on:dragstart|preventDefault />
+            <button type="button" class="share-btn" aria-label="Paste device key" on:click={() => pasteKey((text) => (liveKeyInput = text))}>Paste</button>
+            <button type="button" class="share-btn primary" disabled={!liveKeyInput.trim()} on:click={() => saveLiveKey(liveKeyInput)}>Save key</button>
+            {#if hasLiveKey}
+                <button type="button" class="share-btn" on:click={() => saveLiveKey("")}>Clear</button>
             {/if}
         </div>
-        {#if liveKeySaved}
-            <div class="share-sub">Saved</div>
+        {#if liveKeyNotice}
+            <div class="share-sub">{liveKeyNotice}</div>
         {/if}
     </div>
 

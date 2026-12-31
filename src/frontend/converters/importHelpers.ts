@@ -43,9 +43,28 @@ export function createCategory(name: string, icon = "song", { isDefault, isArchi
     return id
 }
 
+// while a folder import is being reviewed, converted songs are held here instead of saved
+let holdShows: ((shows: { id: string; show: Show }[]) => void) | null = null
+
+/** Runs one converter and returns what it would have saved. */
+export function collectShows(convert: () => void, timeoutMs = 30_000) {
+    return new Promise<{ id: string; show: Show }[]>((resolve) => {
+        const done = (shows: { id: string; show: Show }[]) => {
+            clearTimeout(timer)
+            holdShows = null
+            resolve(shows)
+        }
+        const timer = setTimeout(() => done([]), timeoutMs)
+        holdShows = done
+        convert()
+    })
+}
+
 export function setTempShows(tempShows: { id: string; show: Show }[], options: { suppressFinishedToast?: boolean; asIs?: boolean } = {}) {
     // asIs: the operator's own My Worship files stay as exported
     if (!options.asIs) tempShows = tempShows.map((a) => ({ ...a, show: prepareSongShow(a.show, get(categories)) }))
+
+    if (holdShows) return holdShows(tempShows)
 
     if (tempShows.length === 1) {
         const selectedIndex = get(activeShow)?.index === undefined ? undefined : get(activeShow)!.index! + 1

@@ -1,40 +1,31 @@
 import { get, writable } from "svelte/store"
 import { uid } from "uid"
 import { Main } from "../../types/IPC/Main"
+import { SAVED_TEAM_KEY } from "../../types/SavedKeys"
 import { requestMain } from "../IPC/main"
 import { activeProject, activeShow, projects, projectView, shows, special } from "../stores"
 import { sendOutgoingChatMessage } from "../components/chat/chat"
-import {
-    DEFAULT_TEAM_PROGRAMME_BASE_URL,
-    fetchTeamInviteUrl,
-    fetchUpcomingProgrammes,
-    matchProgrammeToLibrary,
-    resolveProgrammeCurrentIndex,
-    type LiveProgrammeState,
-    type LoadedProgramme,
-    type MissingProgrammeSong,
-    type RemoteProgramme
-} from "./programme"
+import { DEFAULT_TEAM_PROGRAMME_BASE_URL, fetchTeamInviteUrl, fetchUpcomingProgrammes, matchProgrammeToLibrary, resolveProgrammeCurrentIndex, type LiveProgrammeState, type LoadedProgramme, type MissingProgrammeSong, type RemoteProgramme } from "./programme"
+import { teamApiFetch } from "./teamApi"
 
 export const activeProgramme = writable<LoadedProgramme | null>(null)
 
+/** Stands for the saved key, which stays in main. Empty when none is saved. */
 export async function getSavedTeamApiKey(): Promise<string> {
-    const raw = await requestMain(Main.TEAM_PROGRAMME_GET_KEY).catch(() => "")
-    return typeof raw === "string" ? raw.trim() : ""
+    const status = await requestMain(Main.TEAM_PROGRAMME_KEY_STATUS).catch(() => null)
+    return status?.hasKey ? SAVED_TEAM_KEY : ""
 }
 
 export async function loadUpcomingProgrammes() {
     const teamKey = await getSavedTeamApiKey()
     const baseUrl = String(get(special)?.teamProgrammeBaseUrl || DEFAULT_TEAM_PROGRAMME_BASE_URL).trim() || DEFAULT_TEAM_PROGRAMME_BASE_URL
-    return fetchUpcomingProgrammes(teamKey, { baseUrl })
+    return fetchUpcomingProgrammes(teamKey, { baseUrl, fetchFn: teamApiFetch })
 }
 
-export async function sharePortalLinkToTeamChat(
-    options: { fetchFn?: typeof fetch } = {}
-): Promise<{ ok: true; inviteUrl: string } | { ok: false; error: string }> {
+export async function sharePortalLinkToTeamChat(options: { fetchFn?: typeof fetch } = {}): Promise<{ ok: true; inviteUrl: string } | { ok: false; error: string }> {
     const apiKey = await getSavedTeamApiKey()
     const baseUrl = String(get(special)?.teamProgrammeBaseUrl || DEFAULT_TEAM_PROGRAMME_BASE_URL).trim() || DEFAULT_TEAM_PROGRAMME_BASE_URL
-    const res = await fetchTeamInviteUrl(apiKey, { baseUrl, fetchFn: options.fetchFn })
+    const res = await fetchTeamInviteUrl(apiKey, { baseUrl, fetchFn: options.fetchFn || teamApiFetch })
     if (!res.ok) return res
     sendOutgoingChatMessage(`${res.teamName} Team Portal: ${res.inviteUrl}`, "Operator", undefined, false)
     return { ok: true, inviteUrl: res.inviteUrl }

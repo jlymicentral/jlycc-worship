@@ -1,4 +1,5 @@
 import { app } from "electron"
+import { findSongFiles } from "./songFolder"
 import fs from "fs"
 import path, { join } from "path"
 import protobufjs from "protobufjs"
@@ -124,6 +125,11 @@ export async function importShow(id: string, files: string[] | null) {
     }
     if (!files?.length) return
 
+    if (id === "song_folder") {
+        await importSongFolder(files[0])
+        return
+    }
+
     let importId = id
     let data: (FileData | string)[] = []
 
@@ -187,6 +193,26 @@ export async function importShow(id: string, files: string[] | null) {
     }
 
     sendToMain(ToMain.IMPORT2, { channel: id, data })
+}
+
+// every kind of song file in one message, so they are reviewed together
+async function importSongFolder(folder: string) {
+    const { groups, count, full } = findSongFiles(folder)
+    if (!count) {
+        sendToMain(ToMain.ALERT, "No song files were found in that folder (TXT, Word, ChordPro or ProPresenter).")
+        return
+    }
+    if (full) console.warn("Song folder import stopped at the file limit")
+
+    const data: any[] = []
+    for (const [kind, files] of Object.entries(groups)) {
+        const read: any[] = []
+        if (kind === "word") read.push(...(await specialImports.word(files)))
+        else await asyncPool(20, files, async (file) => void read.push(await readFile(file, "utf8", kind)))
+        data.push({ kind, files: read })
+    }
+
+    sendToMain(ToMain.IMPORT2, { channel: "song_folder", data })
 }
 
 async function readFile(filePath: string, encoding: BufferEncoding = "utf8", id?: string) {

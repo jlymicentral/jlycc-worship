@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { hotkeyLabel } from "../../utils/hotkey"
     import type { Output } from "../../../types/Output"
     import type { Show, Slide } from "../../../types/Show"
     import { activeShow, groups, outputs, showsCache, special, templates } from "../../stores"
@@ -153,11 +154,11 @@
         <div class="button white" style="border: 1px solid var(--secondary);">
             {#if shortcut.type === "slide"}
                 <Button style="padding: 3px;" title={translateText("actions.remove: actions.play_with_shortcut")} {zoom} on:click={() => changeAction("slide_shortcut")} redHover>
-                    <p style="font-weight: bold;text-transform: capitalize;padding: 0 4px;font-size: 1.2em;">{shortcut.value}</p>
+                    <p style="font-weight: bold;text-transform: capitalize;padding: 0 4px;font-size: 1.2em;">{hotkeyLabel(shortcut.value)}</p>
                 </Button>
             {:else}
                 <Button style="padding: 1px;" {zoom}>
-                    <p style="font-weight: bold;text-transform: capitalize;padding: 0 3px;font-size: 0.8em;">{shortcut.value}</p>
+                    <p style="font-weight: bold;text-transform: capitalize;padding: 0 3px;font-size: 0.8em;">{hotkeyLabel(shortcut.value)}</p>
                 </Button>
             {/if}
         </div>

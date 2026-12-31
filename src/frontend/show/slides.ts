@@ -1,4 +1,5 @@
 import { get } from "svelte/store"
+import { splitLineChords, wordPivot } from "./wordBreak"
 import { uid } from "uid"
 import type { Item, Layout, LayoutRef, Line, Show, Slide, SlideData } from "../../types/Show"
 import { getItemText, getLineText } from "../components/edit/scripts/textStyle"
@@ -962,12 +963,17 @@ export function breakLongLines(slides: { [key: string]: Slide }, breakPoint: num
                     if (words.length > Number(breakPoint)) {
                         const center = Math.floor(fullLineText.length / 2)
                         const res = findBestBreak(fullLineText, center, center / 2)
-                        const pivot = res > -1 ? res : center
+                        const pivot = wordPivot(fullLineText, center, res)
 
                         const firstPart = fullLineText.slice(0, pivot).trim()
                         const secondPart = fullLineText.slice(pivot).trim()
                         const firstLine = { ...clone(line), text: [{ ...clone(lineText), value: firstPart }] }
                         const secondLine = { ...clone(line), text: [{ ...clone(lineText), value: secondPart }] }
+                        if (line.chords?.length) {
+                            const [first, second] = splitLineChords(fullLineText, pivot, line.chords)
+                            firstLine.chords = first
+                            secondLine.chords = second
+                        }
 
                         newLines.push(firstLine)
                         newLines.push(secondLine)

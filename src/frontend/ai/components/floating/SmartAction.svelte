@@ -38,7 +38,7 @@
         >
             <!-- borderRadius="20px 10px 10px 20px" -->
             <AiRing opacity={0.85}>
-                <div class="suggestion" style="margin-right: calc((62px / 2) - 4px);">
+                <div class="suggestion">
                     {#if smartAction?.action === "presented"}
                         <Icon id="check" white />
                         <p>Presented:</p>
@@ -73,16 +73,13 @@
 {/if}
 
 <style>
-    /* on the closed bubble's row, to its left (bubble: 62px at 45px/45px) */
     .ticker-wrap {
         display: flex;
         max-width: 60vw;
 
         position: fixed;
-        /* right: 112px; */
-        right: calc(45px + (62px / 2));
-        bottom: calc(45px + (62px / 2));
-        transform: translateY(50%);
+        right: 16px;
+        bottom: 16px;
         z-index: 4998;
 
         /* the ring's inner card is opaque; the drop shadow lifts it off whatever panel is behind */

@@ -9,7 +9,6 @@ import { getTimeFromInterval } from "../components/helpers/time"
 import { requestMain, requestMainMultiple, sendMain, sendMainMultiple } from "../IPC/main"
 import { cameraManager } from "../media/cameraManager"
 import { activePopup, activeProfile, alertMessage, cachePath, cloudSyncData, contentProviderData, currentWindow, dataPath, deviceId, driveKeys, isDev, isOptimizedMode, loaded, loadedState, os, outputs, profiles, providerConnections, shows, special, version, windowState } from "../stores"
-import { askAiCli } from "./aiCli"
 import { askEasyWorship } from "./easyworshipPrompt"
 import { startTracking } from "./analytics"
 import { setupCloudSync } from "./cloudSync"
@@ -104,7 +103,7 @@ async function startupMain() {
     windowFocusListener()
     cameraManager.initializeCameraWarming()
     syncIcsCalendars()
-    askEasyWorship().then(askAiCli) // one question at a time
+    askEasyWorship()
 
     // CHECK LISTENERS
     // console.log(window.api.getListeners())

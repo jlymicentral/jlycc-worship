@@ -1,10 +1,12 @@
 <script lang="ts">
     import { get } from "svelte/store"
-    import { onDestroy, onMount } from "svelte"
+    import { createEventDispatcher, onDestroy, onMount, tick } from "svelte"
     import type { DefaultBackground } from "../../../../types/DefaultBackground"
     import { Main } from "../../../../types/IPC/Main"
     import { requestMain } from "../../../IPC/main"
-    import { activePopup, drawerTabsData, media, mediaDownloads, mediaFolders, outLocked, styles } from "../../../stores"
+    import { activePopup, drawerTabsData, media, mediaDownloads, mediaFolders, outLocked, outputs, styles } from "../../../stores"
+    import { newToast } from "../../../utils/common"
+    import { confirmCustom } from "../../../utils/popup"
     import { addDrawerFolder } from "../../helpers/dropActions"
     import { encodeFilePath, getMediaStyle } from "../../helpers/media"
     import { getFirstActiveOutput, setOutput } from "../../helpers/output"
@@ -13,6 +15,8 @@
 
     export let inline = false
     export let searchValue = ""
+
+    const dispatch = createEventDispatcher<{ removed: string }>()
 
     let items: DefaultBackground[] = []
     let folder = ""
@@ -24,6 +28,7 @@
     let previewItem: DefaultBackground | null = null
     let previewLoading = false
     let previewError = ""
+    let hovered = ""
 
     const driveStreamUrl = (driveId: string) => `https://drive.usercontent.google.com/download?id=${encodeURIComponent(driveId)}&export=download&confirm=t`
 
@@ -97,13 +102,41 @@
         busy = { ...busy, [item.id]: false }
 
         if (!result?.path) {
-            error = `${item.name}: ${result?.error || "Download failed. Please retry."}`
+            error = `${item.name}: ${!navigator.onLine ? "No internet. Connect to download it. Downloaded backgrounds still work." : result?.error || "Download failed. Please retry."}`
+            // the message at the top can be scrolled out of view
+            newToast(error)
             return false
         }
 
         items = items.map((a) => (a.id === item.id ? { ...a, path: result.path } : a))
         register(result.path)
         return true
+    }
+
+    const onOutput = (path: string) => Object.values($outputs).some((a) => a.out?.background?.path === path)
+
+    async function remove(item: DefaultBackground) {
+        const path = item.path
+        if (!path) return
+        const inUse = () => {
+            if (!onOutput(path)) return false
+            newToast("This background is on an output. Clear it first.")
+            return true
+        }
+        if (inUse() || !(await confirmCustom(`Remove "${item.name}" from this computer? You can download it again.`))) return
+        // it can have been shown while the question was open
+        if (inUse()) return
+
+        // let go of the file before it is deleted
+        if (previewItem?.id === item.id) closePreview()
+        hovered = ""
+        await tick()
+
+        const result = await requestMain(Main.BACKGROUND_REMOVE, { id: item.id })
+        if (!result || result.error) return newToast(result?.error || "Could not remove the background.")
+
+        items = items.map((a) => (a.id === item.id ? { ...a, path: undefined } : a))
+        dispatch("removed", path)
     }
 
     async function downloadAll() {
@@ -125,107 +158,98 @@
 </script>
 
 <div class="defaults-wrap" class:inline data-testid="default-backgrounds">
-<div class="bar">
-    {#if inline}
-        <span class="heading">Default background loops ({visibleItems.length})</span>
-    {/if}
-    <div class="bar-actions">
-        {#if !credits}
-            {#if downloadingAll}
-                <MaterialButton variant="outlined" small={inline} on:click={() => (downloadingAll = false)}>Stop after this one</MaterialButton>
-            {:else if missing.length}
-                <MaterialButton variant="outlined" small={inline} on:click={downloadAll}>Download all ({missing.length}, {missingSize})</MaterialButton>
-            {/if}
+    <div class="bar">
+        {#if inline}
+            <span class="heading">Default background loops ({visibleItems.length})</span>
         {/if}
-        <MaterialButton
-            variant="outlined"
-            small={inline}
-            on:click={() => {
-                credits = !credits
-                if (credits) closePreview()
-            }}>{credits ? "Back to backgrounds" : "Credits"}</MaterialButton
-        >
-    </div>
-</div>
-
-{#if error}<p class="error" role="alert">{error}</p>{/if}
-{#if loading}<p>Loading...</p>{/if}
-
-{#if !credits && previewItem}
-    <div class="preview-box" data-testid="bg-preview" aria-label="Loop preview">
-        <div class="preview-head">
-            <span class="name" title={previewItem.name}>Preview: {previewItem.name}</span>
-            <MaterialButton variant="outlined" small on:click={closePreview}>Close preview</MaterialButton>
-        </div>
-        {#if previewError}
-            <p class="error" role="alert">{previewError}</p>
-        {:else}
-            {#key previewItem.id}
-                <video
-                    class="preview-video"
-                    src={previewItem.path ? encodeFilePath(previewItem.path) : driveStreamUrl(previewItem.drive)}
-                    muted
-                    loop
-                    autoplay
-                    playsinline
-                    on:playing={() => (previewLoading = false)}
-                    on:error={() => {
-                        previewLoading = false
-                        previewError = previewItem?.path
-                            ? "Could not play the downloaded preview file."
-                            : "Could not stream preview from Google Drive. Check your internet connection or try again later."
-                    }}
-                />
-            {/key}
-            {#if previewLoading}<p class="progress" role="status">Streaming preview...</p>{/if}
-        {/if}
-    </div>
-{/if}
-
-{#if credits}
-    <p>These videos are shared on YouTube under Creative Commons Attribution (CC BY): https://creativecommons.org/licenses/by/3.0/</p>
-    <ul class="credits">
-        {#each items as item (item.id)}
-            <li>{item.name} — by {item.author}, {item.license}, {item.source}</li>
-        {/each}
-    </ul>
-{:else}
-    <div class="grid">
-        {#each visibleItems as item (item.id)}
-            {@const progress = $mediaDownloads.get(`background:${item.id}`)}
-            {@const isDownloading = Boolean(busy[item.id] || progress?.status === "downloading")}
-            {@const syncState = item.path ? "local" : isDownloading ? "downloading" : "cloud"}
-            <figure class:previewing={previewItem?.id === item.id}>
-                <div class="thumb-wrap">
-                    <button
-                        type="button"
-                        class="thumb-btn"
-                        aria-label="Preview {item.name}"
-                        on:click={() => openPreview(item)}
-                        title="Click to preview loop (muted)"
-                    >
-                        <img src="./backgrounds/{item.id}.jpg" alt={item.name} loading="lazy" />
-                    </button>
-                    <LocalSavedBadge
-                        state={syncState}
-                        progress={isDownloading ? percent(progress) : null}
-                        downloadLabel="Download ({size(item.size)})"
-                        overlay
-                        disabled={downloadingAll}
-                        on:download={() => download(item)}
-                    />
-                </div>
-                <div class="caption">
-                    <span class="name" title={item.name}>{item.name}</span>
-                    <span class="author" title={`by ${item.author} · ${item.license}`}>by {item.author} · {item.license}</span>
-                </div>
-                {#if item.path}
-                    <MaterialButton variant="contained" small on:click={() => use(item)} disabled={$outLocked}>Use as background</MaterialButton>
+        <div class="bar-actions">
+            {#if !credits}
+                {#if downloadingAll}
+                    <MaterialButton variant="outlined" small={inline} on:click={() => (downloadingAll = false)}>Stop after this one</MaterialButton>
+                {:else if missing.length}
+                    <MaterialButton variant="outlined" small={inline} on:click={downloadAll}>Download all ({missing.length}, {missingSize})</MaterialButton>
                 {/if}
-            </figure>
-        {/each}
+            {/if}
+            <MaterialButton
+                variant="outlined"
+                small={inline}
+                on:click={() => {
+                    credits = !credits
+                    if (credits) closePreview()
+                }}>{credits ? "Back to backgrounds" : "Credits"}</MaterialButton
+            >
+        </div>
     </div>
-{/if}
+
+    {#if error}<p class="error" role="alert">{error}</p>{/if}
+    {#if loading}<p>Loading...</p>{/if}
+
+    {#if !credits && previewItem}
+        <div class="preview-box" data-testid="bg-preview" aria-label="Loop preview">
+            <div class="preview-head">
+                <span class="name" title={previewItem.name}>Preview: {previewItem.name}</span>
+                <MaterialButton variant="outlined" small on:click={closePreview}>Close preview</MaterialButton>
+            </div>
+            {#if previewError}
+                <p class="error" role="alert">{previewError}</p>
+            {:else}
+                {#key previewItem.id}
+                    <video
+                        class="preview-video"
+                        src={previewItem.path ? encodeFilePath(previewItem.path) : driveStreamUrl(previewItem.drive)}
+                        muted
+                        loop
+                        autoplay
+                        playsinline
+                        on:playing={() => (previewLoading = false)}
+                        on:error={() => {
+                            previewLoading = false
+                            previewError = previewItem?.path ? "Could not play the downloaded preview file." : "Could not stream preview from Google Drive. Check your internet connection or try again later."
+                        }}
+                    />
+                {/key}
+                {#if previewLoading}<p class="progress" role="status">Streaming preview...</p>{/if}
+            {/if}
+        </div>
+    {/if}
+
+    {#if credits}
+        <p>These videos are shared on YouTube under Creative Commons Attribution (CC BY): https://creativecommons.org/licenses/by/3.0/</p>
+        <ul class="credits">
+            {#each items as item (item.id)}
+                <li>{item.name} — by {item.author}, {item.license}, {item.source}</li>
+            {/each}
+        </ul>
+    {:else}
+        <div class="grid">
+            {#each visibleItems as item (item.id)}
+                {@const progress = $mediaDownloads.get(`background:${item.id}`)}
+                {@const isDownloading = Boolean(busy[item.id] || progress?.status === "downloading")}
+                {@const syncState = isDownloading ? "downloading" : "cloud"}
+                <figure class:previewing={previewItem?.id === item.id}>
+                    <div class="thumb-wrap">
+                        <button type="button" class="thumb-btn" aria-label="Preview {item.name}" on:click={() => openPreview(item)} title={item.name} on:mouseenter={() => (hovered = item.id)} on:mouseleave={() => (hovered = "")}>
+                            {#if hovered === item.id}
+                                <video src={item.path ? encodeFilePath(item.path) : driveStreamUrl(item.drive)} poster="./backgrounds/{item.id}.jpg" muted loop autoplay playsinline />
+                            {:else}
+                                <img src="./backgrounds/{item.id}.jpg" alt={item.name} loading="lazy" />
+                            {/if}
+                        </button>
+                        {#if !item.path}
+                            <LocalSavedBadge state={syncState} progress={isDownloading ? percent(progress) : null} downloadLabel="Download ({size(item.size)})" overlay disabled={downloadingAll} on:download={() => download(item)} />
+                        {/if}
+                    </div>
+                    <div class="caption">
+                        <span class="author" title={`by ${item.author} · ${item.license}`}>by {item.author} · {item.license}</span>
+                    </div>
+                    {#if item.path}
+                        <MaterialButton variant="contained" small on:click={() => use(item)} disabled={$outLocked}>Use as background</MaterialButton>
+                        <MaterialButton variant="outlined" small on:click={() => remove(item)}>Remove from this computer</MaterialButton>
+                    {/if}
+                </figure>
+            {/each}
+        </div>
+    {/if}
 </div>
 
 <style>
@@ -335,7 +359,8 @@
         align-self: center;
     }
 
-    img {
+    img,
+    .thumb-btn video {
         display: block;
         width: 100%;
         aspect-ratio: 16 / 9;

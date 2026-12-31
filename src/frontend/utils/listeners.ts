@@ -7,7 +7,7 @@ import { hidInListen } from "../components/actions/hid"
 import { getAllActiveOutputIds, getAllNormalOutputs, updateSyncedOutputs } from "../components/helpers/output"
 import { loadShows } from "../components/helpers/setShow"
 import { getShowCacheId, syncCachedShows, updateCachedShow, updateCachedShows, updateShowsList } from "../components/helpers/show"
-import {
+import { videoMarkers,
     $,
     actions,
     actionTags,
@@ -285,6 +285,11 @@ export function storeSubscriber() {
         send(OUTPUT, ["TRANSITION"], data)
     })
 
+    // timed lyrics on video
+    videoMarkers.subscribe((data) => {
+        send(OUTPUT, ["VIDEO_MARKERS"], data)
+    })
+
     // used by stage output
     media.subscribe((data) => {
         send(OUTPUT, ["MEDIA"], data)
@@ -503,6 +508,7 @@ const initalOutputData = {
 
     VISUALIZER_DATA: "visualizerData",
     MEDIA: "media",
+    VIDEO_MARKERS: "videoMarkers",
     EFFECTS: "effects",
     TIMERS: "timers",
     VARIABLES: "variables",

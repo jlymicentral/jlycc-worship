@@ -17,6 +17,7 @@
     import { changeSingleOutputStyle } from "../../helpers/showActions"
     import InputRow from "../../input/InputRow.svelte"
     import Title from "../../input/Title.svelte"
+    import Link from "../../inputs/Link.svelte"
     import MaterialButton from "../../inputs/MaterialButton.svelte"
     import MaterialCheckbox from "../../inputs/MaterialCheckbox.svelte"
     import MaterialDropdown from "../../inputs/MaterialDropdown.svelte"
@@ -432,6 +433,7 @@
 
 {#if currentOutput?.ndi}
     <Title label="NDI®" icon="ndi" />
+    <Link url="https://ndi.video/">ndi.video</Link>
 
     <InputRow>
         {#if currentOutput.invisible && !currentOutput.blackmagic}

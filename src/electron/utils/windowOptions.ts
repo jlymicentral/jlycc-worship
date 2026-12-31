@@ -8,7 +8,7 @@ import { isMac, isProd } from ".."
 
 export const loadingOptions: BrowserWindowConstructorOptions = {
     width: 500,
-    height: 280,
+    height: 400,
     icon: "public/icon.png",
     transparent: true,
     alwaysOnTop: true,

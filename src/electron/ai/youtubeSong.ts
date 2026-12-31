@@ -170,22 +170,47 @@ function decodeHtmlEntities(s: string): string {
         .replace(/&gt;/g, ">")
         .replace(/&quot;/g, '"')
         .replace(/&#39;|&apos;/g, "'")
+        .replace(/&#x([0-9a-f]+);/gi, (_m, h) => String.fromCharCode(parseInt(h, 16)))
         .replace(/&#(\d+);/g, (_m, n) => String.fromCharCode(Number(n)))
 }
 
-/** Parse YouTube timedtext XML captions into clean stanza lines. */
+const CAPTION_JUNK_RE = /(?:\[|\()\s*(?:music|applause|laughter|cheering|singing|instrumental|crowd|audience)\s*(?:\]|\))/gi
+const LEADING_TS_RE = /^(?:\[?\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?\]?\s*[-–—]?\s*)+/
+
+function normLine(s: string): string {
+    return s
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s]/gu, "")
+        .replace(/\s+/g, " ")
+        .trim()
+}
+
+/** Parse YouTube timedtext XML captions (both <text> and srv3 <p> formats) into clean stanza lines. */
 export function parseCaptionXml(xml: string): string {
     if (!xml || typeof xml !== "string") return ""
-    const lines: string[] = []
-    const re = /<text[^>]*>([\s\S]*?)<\/text>/gi
+    const rawItems: string[] = []
+    const textRe = /<text[^>]*>([\s\S]*?)<\/text>/gi
     let m: RegExpExecArray | null
-    while ((m = re.exec(xml))) {
-        const cleaned = decodeHtmlEntities(m[1].replace(/<[^>]+>/g, " "))
-            .replace(/\[(?:music|applause|laughter|cheering|singing)\]/gi, "")
-            .replace(/♪/g, "")
+    while ((m = textRe.exec(xml))) rawItems.push(m[1])
+    if (!rawItems.length) {
+        const pRe = /<p\b[^>]*>([\s\S]*?)<\/p>/gi
+        while ((m = pRe.exec(xml))) rawItems.push(m[1])
+    }
+
+    const lines: string[] = []
+    let prevKey = ""
+    for (const raw of rawItems) {
+        const cleaned = decodeHtmlEntities(raw.replace(/<[^>]+>/g, " "))
+            .replace(CAPTION_JUNK_RE, "")
+            .replace(/[♪♫]/g, "")
+            .replace(LEADING_TS_RE, "")
             .replace(/\s+/g, " ")
             .trim()
-        if (cleaned) lines.push(cleaned)
+        if (!cleaned) continue
+        const key = normLine(cleaned)
+        if (!key || key === prevKey) continue
+        prevKey = key
+        lines.push(cleaned)
     }
     if (!lines.length) return ""
     // Group every 4 lines into a stanza so repeat detection can work cleanly
@@ -231,6 +256,7 @@ export async function extractYouTubeLyrics(urlOrId: string): Promise<YtExtractRe
     let title = ""
     let channel = ""
     let captionLyrics = ""
+    let botBlocked = false
 
     // 1. Try YouTube captions first (no API key needed)
     try {
@@ -243,16 +269,20 @@ export async function extractYouTubeLyrics(urlOrId: string): Promise<YtExtractRe
         if (info) {
             title = info.title
             channel = info.channel
-            if (info.status && info.status !== "OK") {
+            const isWebBotChallenge = info.status === "LOGIN_REQUIRED" && /not a bot/i.test(info.reason)
+            if (isWebBotChallenge) {
+                botBlocked = true
+            } else if (info.status && info.status !== "OK") {
                 const why = info.reason || info.status
                 return { ok: false, videoId, title, channel, error: `Video is unavailable (${why}). Private or blocked videos cannot be read.` }
-            }
-            // Prefer manual captions over auto-generated (kind === "asr")
-            const sorted = [...info.captionTracks].sort((a, b) => Number(a.kind === "asr") - Number(b.kind === "asr"))
-            const chosen = sorted.find((t) => /^(en|tl|fil)/i.test(t.languageCode)) || sorted[0]
-            if (chosen?.baseUrl) {
-                const capRes = await fetchRequest<string>(chosen.baseUrl, { method: "GET", headers: { "User-Agent": UA }, timeout: 10000 })
-                captionLyrics = parseCaptionXml(typeof capRes.data === "string" ? capRes.data : "")
+            } else {
+                // Prefer manual captions over auto-generated (kind === "asr")
+                const sorted = [...info.captionTracks].sort((a, b) => Number(a.kind === "asr") - Number(b.kind === "asr"))
+                const chosen = sorted.find((t) => /^(en|tl|fil)/i.test(t.languageCode)) || sorted[0]
+                if (chosen?.baseUrl) {
+                    const capRes = await fetchRequest<string>(chosen.baseUrl, { method: "GET", headers: { "User-Agent": UA }, timeout: 10000 })
+                    captionLyrics = parseCaptionXml(typeof capRes.data === "string" ? capRes.data : "")
+                }
             }
         }
     } catch {
@@ -271,7 +301,9 @@ export async function extractYouTubeLyrics(urlOrId: string): Promise<YtExtractRe
             videoId,
             title,
             channel,
-            error: "No usable YouTube captions found. Connect a free Google AI Studio key in Connect AI to transcribe lyrics from YouTube, or paste lyrics manually."
+            error: botBlocked
+                ? "YouTube blocked automatic caption reading on this network. Connect a free Google AI Studio key in Connect AI to transcribe from YouTube, or paste the lyrics directly."
+                : "No usable YouTube captions found. Connect a free Google AI Studio key in Connect AI to transcribe lyrics from YouTube, or paste lyrics manually."
         }
     }
 
@@ -290,7 +322,17 @@ export async function extractYouTubeLyrics(urlOrId: string): Promise<YtExtractRe
         }
         return { ok: true, videoId, title, channel, lyrics: text, source: "gemini" }
     } catch (err: any) {
-        const msg = err?.response?.data?.error?.message || err?.message || "Gemini request failed"
-        return { ok: false, videoId, title, channel, error: `Could not transcribe from YouTube: ${msg}` }
+        const status = err?.response?.status
+        const raw = String(err?.response?.data?.error?.message || err?.message || "")
+        if (status === 401 || status === 403 || /api key|permission|unauthorized/i.test(raw)) {
+            return { ok: false, videoId, title, channel, error: "Google AI Studio rejected the API key. Check it in Connect AI, or paste the lyrics directly." }
+        }
+        if (status === 429 || /\bquota\b|\brate[\s_-]?limit|\btoo many requests\b|\bresource_exhausted\b/i.test(raw)) {
+            return { ok: false, videoId, title, channel, error: "Google AI Studio quota was reached. Try again later, or paste the lyrics directly." }
+        }
+        if (/timeout|aborted|enotfound|econnrefused|fetch failed|network/i.test(raw)) {
+            return { ok: false, videoId, title, channel, error: "Could not reach Google AI Studio. Check your connection, or paste the lyrics directly." }
+        }
+        return { ok: false, videoId, title, channel, error: "Could not transcribe lyrics from this YouTube video. Try another video, or paste the lyrics directly." }
     }
 }

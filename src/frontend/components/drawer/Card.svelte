@@ -22,6 +22,7 @@
     export let color: null | string = null
     export let white = true
     export let showPlayOnHover = false
+    export let hideLabel = false
     export let showApplyOnHover = false
     export let checkered = false
     export let mode: "grid" | "list" | "lyrics" = "grid"
@@ -32,13 +33,13 @@
 
 <!-- display: table; -->
 <div class="main" style="{outlineColor ? 'outline: 2px solid ' + outlineColor + ';' : ''}flex-direction: {mode === 'grid' ? 'column' : 'row'};width: {mainWidth}%;" class:preview class:active>
-    <div class="over" style="flex-direction: {mode === 'grid' ? 'column' : 'row'};width: 100%;" on:mousedown on:click on:dblclick on:keydown={triggerClickOnEnterSpace} tabindex="0" role="button">
+    <div class="over" style="flex-direction: {mode === 'grid' ? 'column' : 'row'};width: 100%;" on:mousedown on:click on:dblclick on:keydown={triggerClickOnEnterSpace} tabindex="0" role="button" aria-label={hideLabel ? label : undefined}>
         {#if preview}
             <div class="overlay" />
         {:else}
             <div class="hover overlay" />
         {/if}
-        <div data-title={showPlayOnHover ? translateText(active ? "clear.general" : "media.play") : ""} data-media={mediaData} class="card {$$props.class || ''}" class:checkered style="{$$props.style || ''};aspect-ratio: {resolution.width}/{resolution.height};" on:mouseenter on:mouseleave on:mousemove>
+        <div data-title={hideLabel ? label : showPlayOnHover ? translateText(active ? "clear.general" : "media.play") : ""} data-media={mediaData} class="card {$$props.class || ''}" class:checkered style="{$$props.style || ''};aspect-ratio: {resolution.width}/{resolution.height};" on:mouseenter on:mouseleave on:mousemove>
             {#if !loaded}
                 <div class="loader">
                     <Loader />
@@ -54,7 +55,9 @@
             {/if}
             <slot />
         </div>
-        <Label {label} {count} {renameId} {title} {icon} {white} {color} {mode} />
+        {#if !hideLabel}
+            <Label {label} {count} {renameId} {title} {icon} {white} {color} {mode} />
+        {/if}
     </div>
 </div>
 

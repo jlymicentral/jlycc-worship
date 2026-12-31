@@ -77,7 +77,7 @@
     $: customResolution = resolution || getResolution(null, { $outputs, $styles })
 
     $: if (mediaStyle.speed && videoElem) videoElem.playbackRate = Number(mediaStyle.speed || 0)
-    $: if (type === "camera" && videoElem) {
+    $: if ((type === "camera" || type === "video") && videoElem) {
         if (hover) videoElem.play()?.catch(() => {})
         else videoElem.pause()
     }
@@ -186,7 +186,7 @@
                         <track kind="captions" />
                     </video>
                 {/if}
-                <video style={mediaStyleString} bind:this={videoElem} on:error={reload} src={encodeFilePath(path)} on:canplaythrough={getCurrentDuration} muted>
+                <video style={mediaStyleString} bind:this={videoElem} on:error={reload} src={encodeFilePath(path)} on:canplaythrough={getCurrentDuration} muted loop>
                     <track kind="captions" />
                 </video>
             {/if}

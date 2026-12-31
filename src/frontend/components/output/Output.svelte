@@ -130,6 +130,8 @@
         }
     }
     $: if (outputId) updateOutData()
+    // a new or edited overlay can arrive after the output already lists it (alerts)
+    $: if ($overlays) updateOutData("overlays")
     function updateOutData(type = "", forceUpdate = false) {
         if (!type || type === "slide") {
             let noLineCurrent = clone(slide)

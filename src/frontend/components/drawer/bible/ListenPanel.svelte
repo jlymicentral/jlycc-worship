@@ -125,10 +125,9 @@
     .listen-panel {
         position: fixed;
         right: 16px;
-        /* shortcut: fixed clearance above DEFAULT_ORB_POS (bottom 100px + 62px orb + 14px gap); if user drags the orb into the panel area, offset from a shared orb-position store when one exists */
-        bottom: 176px;
+        bottom: 16px;
         width: 320px;
-        max-height: min(440px, calc(100vh - 244px));
+        max-height: min(440px, calc(100vh - 80px));
         display: flex;
         flex-direction: column;
         gap: 8px;

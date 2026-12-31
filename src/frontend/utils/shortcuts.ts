@@ -17,7 +17,7 @@ import { getExtension, getMedia, getMediaLayerType, getMediaStyle, getMediaType 
 import { getFirstActiveOutput, refreshOut, setOutput, startFolderTimer, toggleOutputs } from "../components/helpers/output"
 import { OutputHelper } from "../components/helpers/OutputHelper"
 import { VideoPlayer } from "../components/media/video/videoPlayer"
-import { clearAll, clearBackground, clearSlide } from "../components/output/clear"
+import { clearAll, clearBackground, clearSlide, toggleClearSlide } from "../components/output/clear"
 import { chatOpen } from "../components/chat/chat"
 import { getRecentlyUsedProjects, openProject } from "../components/show/project"
 import { importFromClipboard } from "../converters/importHelpers"
@@ -37,6 +37,7 @@ import { save } from "./save"
 import { isTypingTarget } from "./shortcutsHelper"
 import { digitReservedForView, resolveSundayShortcut } from "./sundayKeys"
 import { triggerGoLive } from "./goLiveTrigger"
+import { hotkeyOf } from "./hotkey"
 import { setShiftAnchor } from "../components/helpers/select"
 import { comboOf, readKeymap, recordingShortcut, route } from "./keymap"
 
@@ -194,6 +195,9 @@ export function keydown(e: KeyboardEvent) {
         return !!anchorElem?.closest(".edit")
     }
 
+    // AltGr types a character, it is not Ctrl
+    if ((e.ctrlKey || e.metaKey) && e.altKey) return
+
     if (e.ctrlKey || e.metaKey) {
         const drawerMenus = Object.keys(drawerTabs) as DrawerTabIds[]
         if (document.activeElement === document.body && Object.keys(drawerMenus).includes((Number(e.key) - 1).toString())) {
@@ -254,7 +258,9 @@ export function keydown(e: KeyboardEvent) {
         return
     }
 
-    if (e.altKey) return
+    // Alt is only for letter and digit shortcuts here
+    const hot = hotkeyOf(e)
+    if (e.altKey && !hot) return
 
     // Enter to submit popup
     if (get(activePopup) && e.key === "Enter" && !e.repeat && triggerPopupSubmit(e)) {
@@ -264,9 +270,9 @@ export function keydown(e: KeyboardEvent) {
 
     if (isTypingTarget(document.activeElement) && e.key !== "Escape") return
 
-    // P1 #1: Sunday shortcuts (L=Live, B=Black, C=Clear, 1-9=verse jump in Scripture) — never while typing
+    // P1 #1: Sunday shortcuts (Alt+L=Live, Alt+B=Black, Alt+C=Clear, Alt+1-9=verse jump in Scripture) — never while typing
     const sundayAction = resolveSundayShortcut({
-        key: e.key,
+        key: hot,
         ctrlKey: e.ctrlKey,
         metaKey: e.metaKey,
         altKey: e.altKey,
@@ -280,7 +286,7 @@ export function keydown(e: KeyboardEvent) {
         e.preventDefault()
         if (sundayAction.kind === "toggle_live") triggerGoLive()
         else if (sundayAction.kind === "toggle_black") toggleBlackout()
-        else if (sundayAction.kind === "toggle_clear") clearAll()
+        else if (sundayAction.kind === "toggle_clear") toggleClearSlide()
         else if (sundayAction.kind === "jump_verse") {
             const cur = get(activeScripture)?.reference
             if (cur?.book && cur?.chapters?.[0]) {
@@ -290,8 +296,8 @@ export function keydown(e: KeyboardEvent) {
         return
     }
 
-    // change tab with number keys (skip when digit is reserved for Live Sermon or Scripture)
-    const menu = menus[Number(e.key) - 1]
+    // change tab with Alt+number (skip when digit is reserved for Live Sermon or Scripture)
+    const menu = menus[Number(hot) - 1]
     if (document.activeElement === document.body && !get(special).numberKeys && !digitReservedForView(get(activePage), get(mainView)) && menu) {
         activePage.set(menu)
 

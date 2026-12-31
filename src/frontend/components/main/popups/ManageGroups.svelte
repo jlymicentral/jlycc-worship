@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { hotkeyLabel } from "../../../utils/hotkey"
     import { activePopup, groupNumbers, groups, groupsMoreOptionsEnabled, special, templates } from "../../../stores"
     import { newToast } from "../../../utils/common"
     import { translateText } from "../../../utils/language"
@@ -101,7 +102,7 @@
                     style="width: 28%;"
                     id={group.id}
                     value={group.shortcut}
-                    name={typeof group.shortcut === "string" ? group.shortcut.toUpperCase() : ""}
+                    name={typeof group.shortcut === "string" ? hotkeyLabel(group.shortcut) : ""}
                     icon="shortcut"
                     popupId="assign_shortcut"
                     data={{

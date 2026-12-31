@@ -25,6 +25,18 @@ export function listBackgrounds(items: DefaultBackground[], folder: string) {
     return items.map((item) => (isInstalled(folder, item) ? { ...item, path: filePath(folder, item) } : { ...item, path: undefined }))
 }
 
+/** Deletes the downloaded file of one listed background. A file of a different size is not ours. */
+export async function removeBackground(item: DefaultBackground, folder: string): Promise<{ error?: string }> {
+    if (!isInstalled(folder, item)) return { error: "This file is not the downloaded background, so it was kept." }
+    try {
+        await fs.promises.rm(filePath(folder, item))
+        return {}
+    } catch (err) {
+        console.error("Default background:", err)
+        return { error: "Could not remove the file. Stop anything that is playing it, then retry." }
+    }
+}
+
 // "confirm=t" answers the "too large to scan for viruses" page Drive shows for big files
 export const driveDownloadUrl = (id: string) => `https://drive.usercontent.google.com/download?id=${encodeURIComponent(id)}&export=download&confirm=t`
 const link = driveDownloadUrl

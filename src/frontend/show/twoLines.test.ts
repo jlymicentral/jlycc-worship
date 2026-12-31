@@ -130,3 +130,15 @@ describe("splitting edges", () => {
         expect(texts(out, "v")).toEqual([["1", "2"], ["3"]])
     })
 })
+
+describe("lines per slide", () => {
+    const lines = ["one", "two", "three", "four", "five"].map((value) => ({ align: "", text: [{ style: "", value }] }))
+    const song = (linesPerSlide?: number) => ({ settings: { linesPerSlide }, slides: { a: { group: "Verse", settings: {}, notes: "", items: [{ lines }] } }, layouts: { l: { slides: [{ id: "a" }] } } }) as any
+
+    it("follows the song's own number, 2 when it has none", () => {
+        const count = (linesPerSlide?: number) => Object.values(twoLineShow(song(linesPerSlide)).show.slides).map((slide: any) => slide.items[0].lines.length)
+        expect(count()).toEqual([2, 2, 1])
+        expect(count(4)).toEqual([4, 1])
+        expect(count(6)).toEqual([5])
+    })
+})

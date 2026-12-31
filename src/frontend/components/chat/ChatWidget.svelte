@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { liveDockTab } from "./teamChatStore"
     import { fade, fly } from "svelte/transition"
     import { special } from "../../stores"
     import { translateText } from "../../utils/language"
@@ -49,7 +50,8 @@
         </div>
     {/if}
 
-    {#if $chatOpen}
+    <!-- not over the assistant: it has the whole dock -->
+    {#if $chatOpen && $liveDockTab !== "ai"}
     <div class="chat-widget is-open">
             <div class="modal-view" transition:fade={{ duration: 100 }}>
                 <div class="card-header">

@@ -14,6 +14,14 @@ export function pasteText(elem: any) {
         })
 }
 
+/** For fields bound to a variable (API keys), where pasteText's DOM write would not reach it. Never log the result. */
+export function readClipboardText(): Promise<string> {
+    return navigator.clipboard
+        .readText()
+        .then((text) => text.trim())
+        .catch(() => "")
+}
+
 function insertValue(elem: any, text: string) {
     const value: string = elem.value
     if (!text) return value

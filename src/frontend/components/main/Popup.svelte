@@ -60,6 +60,8 @@
                                         {translateText($popupData.popupTitle)}
                                     {:else if popupId === "new_update"}
                                         <T id="about.new_update" />: <span style="color: var(--secondary);">v{$popupData.latestVersion}</span>
+                                    {:else if popupId === "song_lyrics"}
+                                        {$popupData.name}
                                     {:else if popupId === "pco_picker"}
                                         Planning Center
                                     {:else if popupId === "audio_effect" && $popupData?.effect}

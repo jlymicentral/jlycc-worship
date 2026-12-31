@@ -4,6 +4,7 @@
     import { special } from "../../../stores"
     import { destroy, receive, send } from "../../../utils/request"
     import T from "../../helpers/T.svelte"
+    import Link from "../../inputs/Link.svelte"
     import Loader from "../../main/Loader.svelte"
     import Center from "../../system/Center.svelte"
     import NDIStream from "./NDIStream.svelte"
@@ -31,6 +32,8 @@
         dispatch("click", { event, screen })
     }
 </script>
+
+<Link url="https://ndi.video/">ndi.video</Link>
 
 {#if loading}
     <Center>

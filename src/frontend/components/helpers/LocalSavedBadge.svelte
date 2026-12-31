@@ -13,13 +13,7 @@
 </script>
 
 {#if state === "local"}
-    <span
-        class="sync-badge local"
-        class:overlay
-        title={localLabel}
-        aria-label={localLabel}
-        data-testid="local-saved-badge"
-    >
+    <span class="sync-badge local" class:overlay title={localLabel} aria-label={localLabel} data-testid="local-saved-badge">
         <span class="circle check" aria-hidden="true">
             <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M3.2 8.4l3.1 3.1 6.5-6.6" />
@@ -28,31 +22,16 @@
         {#if localText}<span class="badge-text">{localText}</span>{/if}
     </span>
 {:else if state === "downloading"}
-    <span
-        class="sync-badge downloading"
-        class:overlay
-        role="status"
-        aria-label={progress !== null ? `Downloading ${progress}%` : "Downloading"}
-        data-testid="sync-downloading-badge"
-    >
+    <span class="sync-badge downloading" class:overlay role="status" aria-label={progress !== null ? `Downloading ${progress}%` : "Downloading"} data-testid="sync-downloading-badge">
         <span class="progress-pill">{progress !== null ? `${progress}%` : "..."}</span>
     </span>
 {:else}
-    <button
-        type="button"
-        class="sync-badge cloud"
-        class:overlay
-        title={downloadLabel}
-        aria-label={downloadLabel}
-        {disabled}
-        data-testid="cloud-download-btn"
-        on:click|stopPropagation={() => dispatch("download")}
-    >
+    <button type="button" class="sync-badge cloud" class:overlay title={downloadLabel} aria-label={downloadLabel} {disabled} data-testid="cloud-download-btn" on:click|stopPropagation={() => dispatch("download")}>
         <span class="circle cloud-circle" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M7 18a4.6 4.4 0 0 1 0-9 5 4.5 0 0 1 11 2h1a3.5 3.5 0 0 1 0 7h-1" />
-                <path d="M12 13v8" />
-                <path d="M9 18l3 3 3-3" />
+                <path d="M12 4v11" />
+                <path d="M7 10l5 5 5-5" />
+                <path d="M5 20h14" />
             </svg>
         </span>
     </button>
@@ -121,7 +100,10 @@
         background: rgba(15, 23, 42, 0.82);
         border: 1px solid rgba(255, 255, 255, 0.25);
         color: #e2e8f0;
-        transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        transition:
+            background-color 0.15s ease,
+            color 0.15s ease,
+            border-color 0.15s ease;
     }
 
     .progress-pill {

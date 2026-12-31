@@ -19,8 +19,11 @@
     import { isOutCleared, toggleOutputs } from "../helpers/output"
     import T from "../helpers/T.svelte"
     import { chatOpen, liveQuickMessage, toggleChat, unreadChatCount } from "../chat/chat"
+    import { liveDockTab } from "../chat/teamChatStore"
+    import { pendingMcpSteps } from "../../ai/command/commandHistory"
     import { autopilotMode, autopilotPanelOpen } from "../drawer/bible/autopilot"
     import ListenPanel from "../drawer/bible/ListenPanel.svelte"
+    import MicButton from "../../ai/components/floating/MicButton.svelte"
     import { listenStore, toggleListenPanel } from "../drawer/bible/listenStore"
     import OpenProgrammeModal from "../show/OpenProgrammeModal.svelte"
     import EwExtrasModal from "./popups/EwExtrasModal.svelte"
@@ -31,7 +34,7 @@
     import { openNavTab } from "../../utils/nav"
     import { reportFailure } from "../../ai/failureStore"
     import { triggerGoLive } from "../../utils/goLiveTrigger"
-    import { clearOverlays, clearSlide } from "../output/clear"
+    import { clearedSlides, toggleClearSlide } from "../output/clear"
     import { blackoutActive, failSafeActive, logoActive, toggleBlackout, toggleFailSafe } from "../output/failSafe"
 
     export let isWindows = false
@@ -44,9 +47,8 @@
     $: activeOutputCount = Object.values($outputs).filter((a) => a.enabled).length
     $: remoteEnabled = $disabledServers?.remote !== true
 
-    $: allCleared = isOutCleared(null, $outputs)
     $: slideCleared = isOutCleared("slide", $outputs)
-    $: overlaysCleared = isOutCleared("overlays", $outputs, true)
+    $: canShowAgain = slideCleared && !!$clearedSlides
 
     let confirm = false
     let disableClick = false
@@ -66,12 +68,6 @@
 
     function handleGoLive() {
         triggerGoLive()
-    }
-
-    function handleClear() {
-        if ($outLocked) return
-        clearSlide()
-        if (!overlaysCleared) clearOverlays()
     }
 
     function toggleOutput(e: any) {
@@ -138,6 +134,12 @@
     function handleAlerts() {
         moreOpen = false
         activePopup.set("alert")
+    }
+
+    // the assistant lives in the chat dock: open it on its AI tab
+    function openAssistant() {
+        liveDockTab.set("ai")
+        if (!$chatOpen) toggleChat()
     }
 
     function openTimers() {
@@ -239,18 +241,18 @@
 
     <!-- CENTER: Big, unmistakable LIVE / BLACK / CLEAR / LOGO transport -->
     <div class="top-transport" role="group" aria-label="Live output transport">
-        <button type="button" class="tr-btn tr-live golive" data-title="Go Live / Next Slide [L]" disabled={$outLocked} on:click={handleGoLive}>
+        <button type="button" class="tr-btn tr-live golive" data-title="Go Live / Next Slide [Alt+L]" disabled={$outLocked} on:click={handleGoLive}>
             <span class="live-dot" />
             <span>LIVE</span>
-            <kbd>L</kbd>
+            <kbd>Alt+L</kbd>
         </button>
-        <button type="button" class="tr-btn" class:active={$blackoutActive} aria-pressed={$blackoutActive} data-title="Black screen [B / F6]" on:click={toggleBlackout}>
+        <button type="button" class="tr-btn" class:active={$blackoutActive} aria-pressed={$blackoutActive} data-title="Black screen [Alt+B / F6]" on:click={toggleBlackout}>
             <span>BLACK</span>
-            <kbd>B</kbd>
+            <kbd>Alt+B</kbd>
         </button>
-        <button type="button" class="tr-btn" class:active={slideCleared && overlaysCleared && !allCleared} data-title="Clear slide and overlays [C]" disabled={$outLocked || (slideCleared && overlaysCleared)} on:click={handleClear}>
-            <span>CLEAR</span>
-            <kbd>C</kbd>
+        <button type="button" class="tr-btn" class:active={canShowAgain} data-title={canShowAgain ? "Show the last verse or slide again [Alt+C]" : "Clear the verse or slide, keep the background [Alt+C]"} disabled={$outLocked || (slideCleared && !$clearedSlides)} on:click={toggleClearSlide}>
+            <span>{canShowAgain ? "SHOW AGAIN" : "CLEAR"}</span>
+            <kbd>Alt+C</kbd>
         </button>
         <button type="button" class="tr-btn" class:active={$failSafeActive || $logoActive} data-action="logo" data-title="Logo / Fail-safe [F8]" on:click={toggleFailSafe}>
             <span>LOGO</span>
@@ -278,6 +280,19 @@
 
         <button type="button" class="util-btn" data-title="Timers & countdowns" on:click={openTimers}>
             <span>Timers</span>
+        </button>
+
+        <button type="button" class="util-btn" data-action="ds-monitor" data-title="Screen for singers and musicians" on:click={() => activePopup.set("ds_monitor")}>Band Monitor</button>
+        <button type="button" class="util-btn top-search" data-action="search" aria-label="Search songs and verses" data-title="Search songs, lyrics and verses [Ctrl+G]" on:click|stopPropagation={() => quickSearchActive.set(true)}>
+            <Icon id="search" white />
+            <span>Search songs, verses</span>
+        </button>
+
+        <MicButton />
+
+        <button type="button" class="util-btn" class:active={$chatOpen && $liveDockTab === "ai"} data-action="assistant" data-title="Ask the AI Assistant to set things up" on:click={openAssistant}>
+            <span>AI Assistant</span>
+            {#if $pendingMcpSteps.length}<span class="badge-dot red" data-testid="mcp-pending-badge" title="{$pendingMcpSteps.length} pending AI confirmation(s)" />{/if}
         </button>
 
         <button type="button" class="util-btn" class:active={$chatOpen} data-action="chat" data-title="Team & AI chat" on:click={toggleChat}>
@@ -604,6 +619,13 @@
         border-radius: 4px;
         background: rgba(255, 255, 255, 0.08);
         color: var(--text-muted, #94a3b8);
+    }
+    /* narrow laptops: the tooltips still name the keys, and the menu button stays on screen */
+    @media (max-width: 1500px) {
+        .tr-btn kbd,
+        .top-search span {
+            display: none;
+        }
     }
     .tr-live {
         background: linear-gradient(180deg, #14c98d 0%, #10b981 100%);

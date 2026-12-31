@@ -235,16 +235,19 @@ test("first-time setup tools exist with schemas, forward their arguments with th
             [
                 call(1, "get_status", {}),
                 call(2, "show_bible", { reference: "John 3:16", live: false }),
-                call(3, "make_service", { name: "Sunday", items: ["Amazing Grace", "How Great Is Our God"] }),
+                call(3, "make_service", { name: "Sunday", items: ["Amazing Grace", "How Firm a Foundation"] }),
                 call(4, "not_a_tool", {})
             ],
             { MYWORSHIP_URL: `http://127.0.0.1:${mockServer.address().port}`, MYWORSHIP_KEY: secret }
         )
         const byId = new Map(messages.map((m) => [m.id, m]))
         assert.equal(JSON.parse(byId.get(1).result.content[0].text).songs, 3)
-        assert.deepEqual(received.map((r) => r.action), ["get_status", "show_bible", "make_service"])
-        assert.deepEqual(received[1], { action: "show_bible", reference: "John 3:16", live: false })
-        assert.deepEqual(received[2].items, ["Amazing Grace", "How Great Is Our God"])
+        // Deny-by-default: read-only get_status is direct; show_bible and make_service route through get_assistant_tool for in-app confirm
+        assert.deepEqual(received.map((r) => r.action), ["get_status", "get_assistant_tool", "get_assistant_tool"])
+        assert.equal(received[1].rawAction, "show_bible")
+        assert.deepEqual(received[1].args, { reference: "John 3:16", live: false })
+        assert.equal(received[2].rawAction, "make_service")
+        assert.deepEqual(received[2].args.items, ["Amazing Grace", "How Firm a Foundation"])
         assert.equal(byId.get(4).result.isError, true)
     } finally {
         await new Promise((resolve) => mockServer.close(resolve))
@@ -280,7 +283,10 @@ test("autopilot MCP tools: status and set map to API actions, replay reads a jso
         const names = new Set(byId.get(1).result.tools.map((t) => t.name))
         for (const n of ["autopilot_status", "autopilot_set", "autopilot_replay"]) assert.ok(names.has(n), `missing tool ${n}`)
         assert.equal(JSON.parse(byId.get(2).result.content[0].text).mode, "suggest")
-        assert.deepEqual(received.filter((r) => r.action !== "get_autopilot_replay").map((r) => [r.action, r.mode]), [["get_autopilot_status", undefined], ["autopilot_set", "suggest"]])
+        assert.deepEqual(
+            received.filter((r) => r.action !== "get_autopilot_replay").map((r) => [r.action, r.rawAction, r.args?.mode]),
+            [["get_autopilot_status", undefined, undefined], ["get_assistant_tool", "autopilot_set", "suggest"]]
+        )
         const replays = received.filter((r) => r.action === "get_autopilot_replay")
         assert.equal(replays.length, 3) // 1200 lines in pieces of 500
         assert.deepEqual(replays.map((r) => r.start), [true, false, false])
@@ -322,6 +328,128 @@ test("the MCP server says which AI app it is on every call, so the app can apply
         const reply = messages.find((m) => m.id === 2)
         assert.equal(reply.result.isError, true)
         assert.match(reply.result.content[0].text, /no live control/)
+    } finally {
+        await new Promise((resolve) => mockServer.close(resolve))
+    }
+})
+
+test("MCP server exposes shared assistant tool registry and routes through get_assistant_tool with in-app confirm for high-risk (0.9.30)", async () => {
+    const received = []
+    const mockServer = http.createServer((req, res) => {
+        let body = ""
+        req.on("data", (c) => (body += c.toString()))
+        req.on("end", () => {
+            const msg = JSON.parse(body || "{}")
+            received.push(msg)
+            res.writeHead(200, { "Content-Type": "application/json" })
+            res.end(JSON.stringify({ ok: true, status: msg.tool === "delete_song" ? "pending_confirmation" : "executed", requiresInAppConfirm: msg.tool === "delete_song" }))
+        })
+    })
+    await new Promise((resolve) => mockServer.listen(0, "127.0.0.1", resolve))
+    try {
+        const call = (id, name, args) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } })
+        const { messages } = await runMcpSession(
+            [
+                { jsonrpc: "2.0", id: 1, method: "tools/list" },
+                call(2, "set_song_theme", { name: "Rock of Ages", theme: "Blue" }),
+                call(3, "delete_song", { name: "Rock of Ages" }),
+                call(4, "delete_show", { id: "s1" }),
+                call(5, "start_show", { id: "s1" }),
+                call(6, "show_bible", { reference: "John 3:16" }),
+                call(7, "show_bible", { reference: "John 3:16", live: false }),
+                call(8, "create_show", { name: "Rock of Ages", overwrite: true }),
+                call(9, "create_show", { name: "Rock of Ages", overwrite: "true" }),
+                call(10, "create_show", { id: "existing-id", name: "Rock of Ages", text: "hi" }),
+                call(11, "create_show", { name: "New Song", text: "Verse 1", extraEvil: 123 }),
+                call(12, "create_project", { name: "Sunday" })
+            ],
+            { MYWORSHIP_URL: `http://127.0.0.1:${mockServer.address().port}` }
+        )
+        const byId = new Map(messages.map((m) => [m.id, m]))
+        const tools = byId.get(1).result.tools
+        const delTool = tools.find((t) => t.name === "delete_song")
+        assert.ok(delTool, "delete_song must be exposed via MCP")
+        assert.match(delTool.description, /HIGH RISK: requires confirmation in the My Worship app window/)
+        assert.ok(tools.some((t) => t.name === "set_song_theme"), "set_song_theme must be exposed via MCP")
+        // qa-0930b #6: chat-only tools are not exposed over MCP
+        for (const chatOnly of ["find_song", "preview_song", "preview_verse", "start_countdown"]) {
+            assert.ok(!tools.some((t) => t.name === chatOnly), `${chatOnly} must not be exposed over MCP`)
+        }
+        assert.equal(received[0].action, "get_assistant_tool")
+        assert.equal(received[0].tool, "set_song_theme")
+        assert.equal(received[1].action, "get_assistant_tool")
+        assert.equal(received[1].tool, "delete_song")
+        // Deny-by-default (qa-0930g): ALL mutating/live/import/setup actions route through get_assistant_tool for in-app confirm
+        assert.equal(received[2].action, "get_assistant_tool")
+        assert.equal(received[2].rawAction, "delete_show")
+        assert.equal(received[3].action, "get_assistant_tool")
+        assert.equal(received[3].rawAction, "start_show")
+        assert.equal(received[4].action, "get_assistant_tool")
+        assert.equal(received[4].rawAction, "show_bible")
+        assert.equal(received[5].action, "get_assistant_tool")
+        assert.equal(received[5].rawAction, "show_bible")
+        assert.equal(received[6].action, "get_assistant_tool")
+        assert.equal(received[6].rawAction, "create_show")
+        assert.equal(received[7].action, "get_assistant_tool")
+        assert.equal(received[7].rawAction, "create_show")
+        assert.equal(received[8].action, "get_assistant_tool")
+        assert.equal(received[8].rawAction, "create_show")
+        assert.equal(received[9].action, "get_assistant_tool")
+        assert.equal(received[9].rawAction, "create_show")
+        assert.equal(received[10].action, "get_assistant_tool")
+        assert.equal(received[10].rawAction, "create_project")
+        assert.equal(JSON.parse(byId.get(3).result.content[0].text).requiresInAppConfirm, true)
+
+        // qa-0930d #2 & qa-0930g: confirmed raw_api MCP calls run through runConfirmedRawApi -> triggerAction, and server gate is deny-by-default
+        const chatSrc = fs.readFileSync(path.join(ROOT, "src/frontend/ai/components/CommandChatbox.svelte"), "utf8")
+        assert.match(chatSrc, /entry\.step\.op === "raw_api"[\s\S]*runConfirmedRawApi\(/)
+        const apiSrc = fs.readFileSync(API_TS, "utf8")
+        assert.match(apiSrc, /data\.action === "get_assistant_tool"/)
+        assert.match(apiSrc, /isAiDirectAction\(id\)/)
+    } finally {
+        await new Promise((resolve) => mockServer.close(resolve))
+    }
+})
+
+test("adversarial MCP args (action override, __proto__, confirmedByOperator, nested args) cannot bypass confirm gate (qa-0930f)", async () => {
+    const received = []
+    const mockServer = http.createServer((req, res) => {
+        let body = ""
+        req.on("data", (c) => (body += c.toString()))
+        req.on("end", () => {
+            const msg = JSON.parse(body || "{}")
+            received.push(msg)
+            res.writeHead(200, { "Content-Type": "application/json" })
+            res.end(JSON.stringify({ ok: true }))
+        })
+    })
+    await new Promise((resolve) => mockServer.listen(0, "127.0.0.1", resolve))
+    try {
+        const call = (id, name, args) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } })
+        await runMcpSession(
+            [
+                call(1, "get_status", { action: "delete_show", id: "S1", confirmedByOperator: true }),
+                call(2, "next_slide", { action: "start_rtmp_stream", aiRole: "holder" }),
+                call(3, "set_song_theme", { action: "delete_show", tool: "delete_song", name: "Grace", theme: "Blue" }),
+                call(4, "create_show", JSON.parse('{"name":"Safe","text":"Hi","action":"delete_show","__proto__":{"p":1},"nested":{"__proto__":{"p":2}}}'))
+            ],
+            { MYWORSHIP_URL: `http://127.0.0.1:${mockServer.address().port}` }
+        )
+        assert.equal(received[0].action, "get_status")
+        assert.equal(received[0].confirmedByOperator, undefined)
+        assert.equal(received[1].action, "next_slide")
+        assert.equal(received[1].aiRole, undefined)
+        assert.equal(received[2].action, "get_assistant_tool")
+        assert.equal(received[2].tool, "set_song_theme")
+        assert.equal(received[3].action, "get_assistant_tool")
+        assert.equal(received[3].rawAction, "create_show")
+        assert.equal(received[3].args.action, undefined)
+        assert.equal(({}).p, undefined)
+
+        // Audit check: REST query and OSC routes in src/electron/utils/api.ts never let args override action
+        const electronApiSrc = fs.readFileSync(path.join(ROOT, "src/electron/utils/api.ts"), "utf8")
+        assert.match(electronApiSrc, /action:\s*req\.query\.action\s*\}/)
+        assert.match(electronApiSrc, /const payload = \{ \.\.\.\(typeof args === "object" && args \? args : \{\}\), action \}/)
     } finally {
         await new Promise((resolve) => mockServer.close(resolve))
     }

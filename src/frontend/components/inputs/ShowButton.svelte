@@ -3,6 +3,8 @@
     import { AudioPlayer } from "../../audio/audioPlayer"
     import { activeEdit, activeFocus, activePage, activeProject, activeShow, categories, editingProjectTemplate, effects, focusMode, globalTags, media, notFound, outLocked, outputs, overlayCategories, overlays, playerVideos, playingAudio, projects, projectTemplates, refreshEditSlide, shows, showsCache, special, styles, textCache } from "../../stores"
     import { translateText } from "../../utils/language"
+    import { isSongEntry } from "../../utils/songs"
+    import { cancelNameClick, songNameClicked } from "../songs/lyricsPopup"
     import { getAccess } from "../../utils/profile"
     import { autoFireEnabled, autoFireSong, stillWanted } from "../../utils/autoFire"
     import { customIconsColors } from "../../values/customIcons"
@@ -104,8 +106,12 @@
         const { ctrl, shift, target } = e.detail
         if (editActive || ctrl || shift || target.closest("input")) return
 
+        // a click on the name of a song opens its lyrics, and never sends it live
+        const onName = type === "show" && !!target.closest(".name-text") && !!$shows[id] && isSongEntry($shows[id], $categories)
+        if (onName) songNameClicked(id)
+
         // Auto Fire: songs in the service lineup only
-        const fire = isProject && type === "show" && autoFireSong({ on: autoFireEnabled($special), locked: $outLocked }, e.detail, { id, liveShowId: getFirstActiveOutput($outputs)?.out?.slide?.id || "", show: $shows[id], categories: $categories, template: !!$editingProjectTemplate })
+        const fire = !onName && isProject && type === "show" && autoFireSong({ on: autoFireEnabled($special), locked: $outLocked }, e.detail, { id, liveShowId: getFirstActiveOutput($outputs)?.out?.slide?.id || "", show: $shows[id], categories: $categories, template: !!$editingProjectTemplate })
         if (isActive) {
             if (fire) fireSong(index)
             return
@@ -162,6 +168,7 @@
     }
 
     async function doubleClick(e: ClickEvent) {
+        cancelNameClick()
         if (type === "show_placeholder") return
         if (editActive || $outLocked || e.detail.target.closest("input")) return
 

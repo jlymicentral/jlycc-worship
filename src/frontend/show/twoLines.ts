@@ -30,6 +30,7 @@ const shape = (slide: Slide) => JSON.stringify([slide.settings || {}, itemsOf(sl
 
 export function twoLineShow(input: Show, makeId: () => string = () => uid()) {
     if (input.locked) return { show: input, changed: false }
+    const max = input.settings?.linesPerSlide || MAX
     const show: Show = copy(input)
     let changed = false
 
@@ -64,7 +65,7 @@ export function twoLineShow(input: Show, makeId: () => string = () => uid()) {
         const slides = run.map((id) => show.slides[id])
         if (slides[0].locked) return run
 
-        const conforms = slides.every((slide, i) => itemsOf(slide).every((item) => !isText(item) || (item.lines!.length <= MAX && (i === slides.length - 1 || !content(item).length || content(item).length === MAX))))
+        const conforms = slides.every((slide, i) => itemsOf(slide).every((item) => !isText(item) || (item.lines!.length <= max && (i === slides.length - 1 || !content(item).length || content(item).length === max))))
         if (conforms) return run
 
         const all = itemsOf(slides[0]).map((_, i) => slides.flatMap((slide) => content(itemsOf(slide)[i])))
@@ -73,9 +74,9 @@ export function twoLineShow(input: Show, makeId: () => string = () => uid()) {
             const own = content(itemsOf(slides[0])[i])
             const same = slides.length > 1 && slides.every((slide) => JSON.stringify(content(itemsOf(slide)[i])) === JSON.stringify(own))
             const longest = Math.max(...all.map((lines, j) => (j === i ? 0 : lines.length)))
-            return same && own.length <= MAX && longest > MAX ? own : null
+            return same && own.length <= max && longest > max ? own : null
         })
-        const count = Math.max(1, ...all.map((lines, i) => (fixed[i] ? 1 : Math.ceil(lines.length / MAX))))
+        const count = Math.max(1, ...all.map((lines, i) => (fixed[i] ? 1 : Math.ceil(lines.length / max))))
 
         const result: string[] = []
         for (let part = 0; part < count; part++) {
@@ -83,7 +84,7 @@ export function twoLineShow(input: Show, makeId: () => string = () => uid()) {
             const base = slides[Math.min(part, slides.length - 1)]
             const items = itemsOf(slides[0]).map((item, i) => {
                 if (!isText(item)) return copy(item)
-                let lines = fixed[i] || all[i].slice(part * MAX, (part + 1) * MAX)
+                let lines = fixed[i] || all[i].slice(part * max, (part + 1) * max)
                 if (!lines.length) lines = [{ align: item.lines![0]?.align || "", text: [{ value: "", style: item.lines![0]?.text?.[0]?.style || "" }] }]
                 const next = copy({ ...item, lines })
                 delete next.autoFontSize

@@ -56,7 +56,14 @@
         num: "SEPARATOR",
 
         // arrow keys, space, tabs, enter, ...
-        "actions.change_tab": "1-5",
+        "actions.change_tab": "Alt+1-5",
+        "Go Live": "Alt+L",
+        "Black screens": "Alt+B",
+        "Clear slide / show again": "Alt+C",
+        "Group, slide or action shortcut": "Alt+letter",
+        "Previous slide of a group": "Alt+Shift+letter",
+        "Slide by number (when turned on)": "Alt+number",
+        "Bible verse / Live Sermon suggestion": "Alt+1-9",
         "actions.change_drawer_tab": "Ctrl+1-8",
         "actions.change_slide": "← / →",
         "actions.change_project_item": "↑ / ↓",

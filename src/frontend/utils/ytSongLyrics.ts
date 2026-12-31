@@ -1,3 +1,4 @@
+import { inlineChords, isChordLine, splitChords } from "../show/chordSheet"
 import { uid } from "uid"
 import type { Show, Slide, TrimmedShows } from "../../types/Show"
 import { ShowObj } from "../classes/Show"
@@ -20,7 +21,192 @@ export interface StructuredLyrics {
     layoutOrder: number[] // indexes into sections[]
 }
 
-const SECTION_HEADER_RE = /^\[?\s*(verse|chorus|pre-?chorus|bridge|tag|outro|intro|ending|hook|refrain)(?:\s*\d+)?\s*:?\s*\]?$/i
+const SECTION_HEADER_RE = /^\[?\s*(verse|chorus|pre-?chorus|bridge|tag|outro|intro|ending|hook|refrain)(?:\s*\d+)?(?:\s*\(?(?:x\s*\d+|\d+\s*x)\)?)?\s*:?\s*\]?$/i
+const HEADER_REPEAT_RE = /\s*\(?(?:x\s*(\d+)|(\d+)\s*x)\)?\s*$/i
+const YT_URL_INLINE_RE = /(?:https?:\/\/)?(?:(?:www|m|music)\.)?(?:youtube\.com\/(?:watch\?[^\s]*?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?:[^\s]*)?/i
+const ANY_HTTP_URL_RE = /^(?:https?:\/\/\S+|www\.\S+\.\S+)$/i
+const STANDALONE_URL_LINE_RE = /^(?:https?:\/\/\S+|(?:www\.|m\.|music\.)?(?:youtube\.com\/\S+|youtu\.be\/\S+)|www\.\S+\.\S+)$/i
+const INLINE_URL_RE = /(?:https?:\/\/\S+|(?:www\.|m\.|music\.)?(?:youtube\.com\/\S+|youtu\.be\/\S+)|www\.\S+\.\S+)/gi
+const WHOLE_LINE_JUNK_RE = /^(?:[♪♫\s]+|(?:\[|\()\s*(?:music|applause|laughter|cheering|singing|instrumental|crowd|audience)\s*(?:\]|\))[\s♪♫]*)+$/i
+const SRT_CUE_RE = /^\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?\s*-->\s*\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?.*$/
+const STANDALONE_TS_RE = /^(?:[\[(]\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?[\])]|0\d?:\d{2}(?::\d{2})?(?:[.,]\d+)?|\d{1,2}:\d{2}:\d{2}(?:[.,]\d+)?)$/
+const LEADING_TS_RE = /^(?:(?:[\[(]\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?[\])]|0\d?:\d{2}(?::\d{2})?(?:[.,]\d+)?|\d{1,2}:\d{2}:\d{2}(?:[.,]\d+)?)\s*[-–—]?\s*)+/
+const ANY_TS_START_RE = /^[\[(]?(\d{1,2}):([0-5]\d)(?::([0-5]\d))?(?:[.,]\d+)?[\])]?(?:\s*[-–—]?\s*|$)/
+const ANY_STANDALONE_TS_RE = /^[\[(]?\d{1,2}:[0-5]\d(?::[0-5]\d)?(?:[.,]\d+)?[\])]?$/
+const ANY_LEADING_TS_RE = /^(?:[\[(]?\d{1,2}:[0-5]\d(?::[0-5]\d)?(?:[.,]\d+)?[\])]?\s*[-–—]?\s*)+/
+const MAX_WRAP_CHARS = 64
+
+export type PasteInputKind = { kind: "empty" } | { kind: "youtube"; url: string } | { kind: "other-url" } | { kind: "text"; text: string }
+
+function parseTimestampSeconds(trimmed: string): number | null {
+    const m = trimmed.match(ANY_TS_START_RE)
+    if (!m) return null
+    const a = Number(m[1])
+    const b = Number(m[2])
+    const c = m[3] !== undefined ? Number(m[3]) : null
+    return c !== null ? a * 3600 + b * 60 + c : a * 60 + b
+}
+
+/** True when a paste has multiple non-decreasing timestamps (YouTube transcript panel format), so any minute value is stripped. */
+function hasTranscriptTimestamps(rawLines: string[]): boolean {
+    const times: number[] = []
+    for (const raw of rawLines) {
+        const trimmed = raw.trim()
+        if (!trimmed || SRT_CUE_RE.test(trimmed)) continue
+        const sec = parseTimestampSeconds(trimmed)
+        if (sec !== null) times.push(sec)
+    }
+    if (times.length < 2) return false
+    for (let i = 1; i < times.length; i++) {
+        if (times[i] < times[i - 1]) return false
+    }
+    return times[times.length - 1] > times[0]
+}
+
+/** Classifies a single unified paste box input: YouTube URL (with/without scheme or share title+URL), non-YouTube URL, or lyrics text. */
+export function classifyPasteInput(raw: string): PasteInputKind {
+    const trimmed = String(raw || "").trim()
+    if (!trimmed) return { kind: "empty" }
+    const lines = trimmed
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean)
+    if (lines.length === 1) {
+        const yt = lines[0].match(YT_URL_INLINE_RE)
+        if (yt) {
+            const url = /^https?:\/\//i.test(yt[0]) ? yt[0] : `https://${yt[0]}`
+            return { kind: "youtube", url }
+        }
+        if (ANY_HTTP_URL_RE.test(lines[0])) return { kind: "other-url" }
+    } else if (lines.length <= 3) {
+        const ytMatch = lines.map((l) => l.match(YT_URL_INLINE_RE)).find(Boolean)
+        const nonUrlLines = lines.filter((l) => !STANDALONE_URL_LINE_RE.test(l))
+        if (ytMatch && nonUrlLines.length <= 2 && nonUrlLines.every((l) => l.length <= 120)) {
+            const url = /^https?:\/\//i.test(ytMatch[0]) ? ytMatch[0] : `https://${ytMatch[0]}`
+            return { kind: "youtube", url }
+        }
+    }
+    return { kind: "text", text: trimmed }
+}
+
+function wrapLongLine(line: string, maxChars = MAX_WRAP_CHARS): string[] {
+    if (line.length <= maxChars || SECTION_HEADER_RE.test(line) || isChordLine(line)) return [line]
+    const words = line.split(/\s+/).filter(Boolean)
+    if (words.length <= 1) return [line]
+    const out: string[] = []
+    let buf = ""
+    for (const word of words) {
+        if (buf && buf.length + 1 + word.length > maxChars) {
+            out.push(buf)
+            buf = word
+        } else {
+            buf = buf ? `${buf} ${word}` : word
+        }
+    }
+    if (buf) out.push(buf)
+    return out
+}
+
+/**
+ * Cleans pasted lyrics or YouTube captions while preserving chord-line spacing, real repeated lines, and Bible refs.
+ * Deduplication of consecutive identical lines runs ONLY when opts.dedupe is true (YouTube captions).
+ */
+export function cleanPastedLyrics(raw: string, opts: { dedupe?: boolean } = {}): string {
+    const dedupe = Boolean(opts.dedupe)
+    const src = String(raw || "").replace(/\r\n?/g, "\n")
+    const rawLines = src.split("\n")
+    const stripAllTs = hasTranscriptTimestamps(rawLines)
+    const standaloneTsRe = stripAllTs ? ANY_STANDALONE_TS_RE : STANDALONE_TS_RE
+    const leadingTsRe = stripAllTs ? ANY_LEADING_TS_RE : LEADING_TS_RE
+    const cleaned: string[] = []
+    let prevKey = ""
+
+    for (let i = 0; i < rawLines.length; i++) {
+        const rawLine = rawLines[i]
+        const trimmed = rawLine.trim()
+        if (!trimmed) {
+            if (cleaned.length && cleaned[cleaned.length - 1] !== "") cleaned.push("")
+            prevKey = ""
+            continue
+        }
+        // Preserve chord lines verbatim (spacing encodes alignment above lyrics)
+        if (isChordLine(rawLine)) {
+            cleaned.push(rawLine.trimEnd())
+            prevKey = ""
+            continue
+        }
+        // Skip standalone URL lines, SRT cue numbers/ranges, standalone timestamps, and whole-line junk ([Music], (Applause))
+        if (STANDALONE_URL_LINE_RE.test(trimmed)) continue
+        if (SRT_CUE_RE.test(trimmed) || standaloneTsRe.test(trimmed)) continue
+        if (/^\d+$/.test(trimmed) && SRT_CUE_RE.test((rawLines[i + 1] || "").trim())) continue
+        if (WHOLE_LINE_JUNK_RE.test(trimmed)) continue
+
+        if (SECTION_HEADER_RE.test(trimmed)) {
+            cleaned.push(trimmed)
+            prevKey = ""
+            continue
+        }
+
+        // Preserve leading and internal spacing for lyric lines directly under a chord line so chord columns stay aligned
+        const underChord = cleaned.length > 0 && isChordLine(cleaned[cleaned.length - 1])
+        if (underChord) {
+            const kept = rawLine.replace(INLINE_URL_RE, "").replace(/[♪♫]/g, "").trimEnd()
+            if (!kept.trim() || WHOLE_LINE_JUNK_RE.test(kept.trim())) continue
+            cleaned.push(kept)
+            prevKey = ""
+            continue
+        }
+
+        const stripped = trimmed
+            .replace(INLINE_URL_RE, "")
+            .replace(/[♪♫]/g, "")
+            .replace(leadingTsRe, "")
+            .replace(/\s+/g, " ")
+            .trim()
+        if (!stripped || WHOLE_LINE_JUNK_RE.test(stripped)) continue
+
+        if (dedupe) {
+            const key = normalizeStanza([stripped])
+            if (key && key === prevKey) continue
+            prevKey = key
+        }
+        cleaned.push(...wrapLongLine(stripped))
+    }
+
+    while (cleaned.length && cleaned[cleaned.length - 1] === "") cleaned.pop()
+
+    const hasBlanks = cleaned.includes("")
+    const hasHeaders = cleaned.some((l) => SECTION_HEADER_RE.test(l))
+    if (!hasBlanks && !hasHeaders && cleaned.length > 4) {
+        // Group each chord line with its following lyric line as one atomic unit so chunking never separates them
+        const units: string[] = []
+        for (let i = 0; i < cleaned.length; i++) {
+            if (isChordLine(cleaned[i]) && i + 1 < cleaned.length && !isChordLine(cleaned[i + 1])) {
+                units.push(`${cleaned[i]}\n${cleaned[i + 1]}`)
+                i++
+            } else {
+                units.push(cleaned[i])
+            }
+        }
+        if (units.length > 4) {
+            const stanzas: string[] = []
+            for (let i = 0; i < units.length; i += 4) stanzas.push(units.slice(i, i + 4).join("\n"))
+            return stanzas.join("\n\n")
+        }
+    }
+
+    return cleaned.join("\n")
+}
+
+/** Infers a clean default song title from the first lyric line (skipping section headers and chord lines). */
+export function inferSongTitle(lyrics: string): string {
+    for (const raw of String(lyrics || "").replace(/\r\n?/g, "\n").split("\n")) {
+        const line = raw.trim()
+        if (!line || SECTION_HEADER_RE.test(line) || isChordLine(line)) continue
+        return line.replace(/[,.;:!?]+$/, "").trim().slice(0, 80)
+    }
+    return ""
+}
 
 function normalizeStanza(lines: string[]): string {
     return lines
@@ -31,8 +217,19 @@ function normalizeStanza(lines: string[]): string {
         .trim()
 }
 
-function groupFromHeader(raw: string): { label: string; globalGroup: string } {
+function repeatCountFromHeader(raw: string): number {
     const cleaned = raw.replace(/^\[|\]$/g, "").replace(/:$/, "").trim()
+    const m = cleaned.match(HEADER_REPEAT_RE)
+    const n = m ? Number(m[1] || m[2]) : 1
+    return Number.isInteger(n) && n >= 2 ? Math.min(n, 6) : 1
+}
+
+function groupFromHeader(raw: string): { label: string; globalGroup: string } {
+    const cleaned = raw
+        .replace(/^\[|\]$/g, "")
+        .replace(/:$/, "")
+        .replace(HEADER_REPEAT_RE, "")
+        .trim()
     const low = cleaned.toLowerCase()
     if (low.startsWith("pre")) return { label: cleaned, globalGroup: "pre_chorus" }
     if (low.startsWith("chorus") || low.startsWith("refrain") || low.startsWith("hook")) return { label: cleaned, globalGroup: "chorus" }
@@ -60,9 +257,7 @@ export function detectRepeatedSections(rawLyrics: string): StructuredLyrics {
         )
         .filter((b) => b.length > 0)
 
-    type ParsedEntry =
-        | { kind: "stanza"; header: string | null; lines: string[]; key: string }
-        | { kind: "repeat"; header: string }
+    type ParsedEntry = { kind: "stanza"; header: string | null; lines: string[]; key: string } | { kind: "repeat"; header: string }
 
     const entries: ParsedEntry[] = []
     let pendingHeader: string | null = null
@@ -112,25 +307,25 @@ export function detectRepeatedSections(rawLyrics: string): StructuredLyrics {
     for (const e of entries) {
         if (e.kind === "repeat") {
             const want = groupFromHeader(e.header)
-            const matchIdx =
-                sections.findIndex((s) => s.label.toLowerCase() === want.label.toLowerCase()) !== -1
-                    ? sections.findIndex((s) => s.label.toLowerCase() === want.label.toLowerCase())
-                    : sections.findIndex((s) => s.globalGroup === want.globalGroup)
+            const times = repeatCountFromHeader(e.header)
+            const matchIdx = sections.findIndex((s) => s.label.toLowerCase() === want.label.toLowerCase()) !== -1 ? sections.findIndex((s) => s.label.toLowerCase() === want.label.toLowerCase()) : sections.findIndex((s) => s.globalGroup === want.globalGroup)
             if (matchIdx !== -1) {
-                sections[matchIdx].count++
-                layoutOrder.push(matchIdx)
+                sections[matchIdx].count += times
+                for (let t = 0; t < times; t++) layoutOrder.push(matchIdx)
             }
             continue
         }
 
         const b = e
+        const times = b.header ? repeatCountFromHeader(b.header) : 1
         const existingIdx = sectionIndexByKey.get(b.key)
         if (existingIdx !== undefined) {
-            layoutOrder.push(existingIdx)
+            if (times > 1) sections[existingIdx].count += times - 1
+            for (let t = 0; t < times; t++) layoutOrder.push(existingIdx)
             continue
         }
 
-        const count = freq.get(b.key) || 1
+        const count = (freq.get(b.key) || 1) + (times - 1)
         let label: string
         let globalGroup: string
 
@@ -156,20 +351,13 @@ export function detectRepeatedSections(rawLyrics: string): StructuredLyrics {
         const idx = sections.length
         sections.push({ key: b.key, label, globalGroup, lines: b.lines, count })
         sectionIndexByKey.set(b.key, idx)
-        layoutOrder.push(idx)
+        for (let t = 0; t < times; t++) layoutOrder.push(idx)
     }
 
     return { sections, layoutOrder }
 }
 
-export function buildShowFromStructuredLyrics(opts: {
-    title: string
-    artist?: string
-    lyrics: string
-    category?: string | null
-    categories?: Categories
-    sourceUrl?: string
-}): { id: string; show: Show } {
+export function buildShowFromStructuredLyrics(opts: { title: string; artist?: string; lyrics: string; category?: string | null; categories?: Categories; linesPerSlide?: number; sourceUrl?: string }): { id: string; show: Show } {
     const id = uid()
     const layoutID = uid()
     let show: Show = new ShowObj(false, opts.category ?? "song", layoutID)
@@ -181,7 +369,7 @@ export function buildShowFromStructuredLyrics(opts: {
     if (artist) show = setQuickAccessMetadata(show, "author", artist) as Show
     if (opts.sourceUrl) show.origin = "youtube"
 
-    const { sections, layoutOrder } = detectRepeatedSections(opts.lyrics)
+    const { sections, layoutOrder } = detectRepeatedSections(inlineChords(opts.lyrics))
     const slides: Record<string, Slide> = {}
     const sectionGroupIds: string[] = []
 
@@ -197,7 +385,10 @@ export function buildShowFromStructuredLyrics(opts: {
             items: [
                 {
                     style: DEFAULT_ITEM_STYLE,
-                    lines: sec.lines.map((line) => ({ align: "", text: [{ style: "", value: line }] }))
+                    lines: sec.lines.map((line) => {
+                        const { text, chords } = splitChords(line)
+                        return { align: "", text: [{ style: "", value: text }], ...(chords.length ? { chords } : {}) }
+                    })
                 }
             ]
         }
@@ -212,6 +403,7 @@ export function buildShowFromStructuredLyrics(opts: {
         }
     }
     show.settings.template = "default"
+    if (opts.linesPerSlide) show.settings.linesPerSlide = opts.linesPerSlide
 
     return { id, show: prepareSongShow(show, opts.categories || {}) }
 }

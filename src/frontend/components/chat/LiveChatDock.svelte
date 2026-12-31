@@ -231,10 +231,10 @@
 
 <svelte:window on:blur={stopRecording} />
 
-<section class="live-chat-dock" data-testid="live-chat-dock" aria-label="Team and AI Chat">
+<section class="live-chat-dock" class:fill={$liveDockTab === "ai"} data-testid="live-chat-dock" aria-label="Team and AI Chat">
     <div class="dock-tabs">
         <button type="button" class="dock-tab" class:active={$liveDockTab === "team"} on:click={() => liveDockTab.set("team")}>Team</button>
-        <button type="button" class="dock-tab" class:active={$liveDockTab === "ai"} on:click={() => liveDockTab.set("ai")}>AI</button>
+        <button type="button" class="dock-tab" class:active={$liveDockTab === "ai"} on:click={() => liveDockTab.set("ai")}>AI Assistant</button>
         {#if $liveDockTab === "team"}
             <button type="button" class="dock-mute" class:muted={voiceMuted} on:click={toggleVoiceMute} title="Toggle voice note autoplay (never plays on live output)">
                 {voiceMuted ? "Voice: Muted" : "Voice: Auto"}
@@ -361,9 +361,11 @@
             <input type="checkbox" bind:checked={sendToStage} />
             <span>Send to stage screen (never public output)</span>
         </label>
-    {:else}
-        <CommandChatbox />
     {/if}
+    <!-- Keep CommandChatbox mounted across tab switches so in-flight searches, Cancel, and found song previews persist -->
+    <div class="ai-tab-wrap" class:hidden={$liveDockTab !== "ai"}>
+        <CommandChatbox />
+    </div>
 </section>
 
 <style>
@@ -376,6 +378,19 @@
         border-top: 1px solid var(--line, #2a2e37);
         font-size: 12px;
         flex-shrink: 0;
+    }
+    .live-chat-dock.fill {
+        flex: 1;
+        min-height: 0;
+    }
+    .ai-tab-wrap {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+    }
+    .ai-tab-wrap.hidden {
+        display: none;
     }
     .dock-tabs { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line, #2a2e37); padding-bottom: 5px; }
     .dock-tab {

@@ -5,7 +5,9 @@ import AiChat from "../ai/components/floating/AiChat.svelte"
 import AiConnectPopup from "../ai/components/popups/AiConnectPopup.svelte"
 import AiModelManager from "../ai/components/popups/AiModelManager.svelte"
 import SomethingFailedPopup from "../ai/components/popups/SomethingFailedPopup.svelte"
+import Licenses from "../components/main/popups/Licenses.svelte"
 import About from "../components/main/popups/About.svelte"
+import ImportReview from "../components/main/popups/ImportReview.svelte"
 import Action from "../components/main/popups/Action.svelte"
 import ActionHistory from "../components/main/popups/ActionHistory.svelte"
 import ActiveLayers from "../components/main/popups/ActiveLayers.svelte"
@@ -67,6 +69,7 @@ import ManageMetadata from "../components/main/popups/ManageMetadata.svelte"
 import ManageTags from "../components/main/popups/ManageTags.svelte"
 import MaxLines from "../components/main/popups/MaxLines.svelte"
 import MediaFit from "../components/main/popups/MediaFit.svelte"
+import MediaPreview from "../components/main/popups/MediaPreview.svelte"
 import MetadataDisplay from "../components/main/popups/MetadataDisplay.svelte"
 import NewUpdate from "../components/main/popups/NewUpdate.svelte"
 import NextTimer from "../components/main/popups/NextTimer.svelte"
@@ -93,6 +96,10 @@ import Timecode from "../components/main/popups/Timecode.svelte"
 import TimelineSettings from "../components/main/popups/TimelineSettings.svelte"
 import Timer from "../components/main/popups/Timer.svelte"
 import Transition from "../components/main/popups/Transition.svelte"
+import DsMonitor from "../components/main/popups/DsMonitor.svelte"
+import ChordBook from "../components/main/popups/ChordBook.svelte"
+import SongStyle from "../components/main/popups/SongStyle.svelte"
+import SongLyrics from "../components/songs/SongLyrics.svelte"
 import Unsaved from "../components/main/popups/Unsaved.svelte"
 import UpdateManager from "../components/main/popups/UpdateManager.svelte"
 import PerformanceMonitor from "../components/settings/tabs/PerformanceMonitor.svelte"
@@ -101,6 +108,7 @@ import { activePopup, popupData } from "../stores"
 
 export const popups: { [key in Popups]: ComponentType } = {
     initialize: Initialize,
+    import_review: ImportReview,
     confirm: Confirm,
     custom_text: CustomText,
     import: Import,
@@ -119,6 +127,10 @@ export const popups: { [key in Popups]: ComponentType } = {
     manage_icons: ManageIcons,
     manage_colors: ManageColors,
     manage_metadata: ManageMetadata,
+    song_lyrics: SongLyrics,
+    song_style: SongStyle,
+    chord_book: ChordBook,
+    ds_monitor: DsMonitor,
     manage_dynamic_values: ManageDynamicValues,
     template_style_overrides: TemplateStyleOverrides,
     regex_manager: RegexManager,
@@ -141,6 +153,7 @@ export const popups: { [key in Popups]: ComponentType } = {
     max_lines: MaxLines,
     transition: Transition,
     media_fit: MediaFit,
+    media_preview: MediaPreview,
     metadata_display: MetadataDisplay,
     import_scripture: ImportScripture,
     import_calendar: ImportCalendar,
@@ -162,6 +175,7 @@ export const popups: { [key in Popups]: ComponentType } = {
     display_duration: DisplayDuration,
     manage_tags: ManageTags,
     about: About,
+    licenses: Licenses,
     update_manager: UpdateManager,
     performance: PerformanceMonitor,
     shortcuts: Shortcuts,

@@ -1,8 +1,9 @@
 // Voice control brain: pure code, no stores, no DOM, no network. Fed with the words the speech engine commits.
 // Rule: unsure means `suggest`, never a wrong verse on the screen.
 import type { DetectFn } from "./autopilotCore"
-import { BOOKS, formatReference } from "./listenDetector"
+import { applyNumbered, BOOKS, formatReference } from "./listenDetector"
 import type { SemanticIndex } from "./semanticMatch"
+import { BATCH, runNow } from "./slices"
 
 export interface QuoteVerse {
     book: number // 1-66
@@ -40,17 +41,22 @@ export const words = (text: string) =>
         .match(/[\p{L}\p{N}]+/gu) || []
 
 // longest run of consecutive words shared with a verse; verses of all installed translations are merged by reference
-export function createQuoteIndex(verses: QuoteVerse[]) {
-    const tokens = verses.map((v) => words(v.text))
+export const createQuoteIndex = (verses: QuoteVerse[]) => runNow(buildQuoteIndex(verses))
+
+export function* buildQuoteIndex(verses: QuoteVerse[]) {
+    const tokens: ReturnType<typeof words>[] = []
     const grams = new Map<string, number[]>() // gram -> flat [verse, position, verse, position, ...]
-    tokens.forEach((t, v) => {
+    for (let v = 0; v < verses.length; v++) {
+        if (v % BATCH === 0) yield
+        const t = words(verses[v].text)
+        tokens.push(t)
         for (let i = 0; i + GRAM <= t.length; i++) {
             const g = t.slice(i, i + GRAM).join(" ")
             const list = grams.get(g)
             if (list) list.push(v, i)
             else grams.set(g, [v, i])
         }
-    })
+    }
 
     // early words can point at one passage while the speaker is reading its twin, so judge the whole verse
     const hasParallel = (v: number) => {
@@ -94,8 +100,6 @@ const OPEN_END = /^(20|30|40|50|60|70|80|90|100|twenty|thirty|forty|fifty|sixty|
 // "ver": the engine commits the first half of "verse" about 0.3 s before the rest
 // "seven" arrives a moment before "teen"
 const CAN_GROW = /^(four|six|seven|eight|nine)$/
-// the engine writes "one Corinthians" for "first Corinthians". These books only exist numbered; John does not.
-const NUMBERED = /\b(one|two|three) (?=(corinthians|peter|timothy|thessalonians|samuel|kings|chronicles|pedro|corinto|timoteo)\b)/g
 const NUMBERED_JOHN = /\b(one|two|three) (?=(john|juan)\b)/g
 // "thirteen one thirteen" is how "thirteen verse thirteen" can come out
 const VERSE_WORD = /\b(verses?|ver|talata|bersikulo|vers[ií]culos?|cap[ií]tulo)(?![\p{L}])/u
@@ -110,10 +114,8 @@ const TWO_NUMBERS = new RegExp(`\\b(?:verse|ver se|ver|talata)\\s+(?:(?:${TENS})
 const TWO_VERSES = /\b(verse|ver se)\b.*\b(verse|ver se)\b/
 // books whose name is also an everyday word: without "chapter" or "verse" they must be said on their own
 const EVERYDAY = /^(Job|Mark|Acts|Numbers|Judges|Song of Solomon|John) /
-const REF_WORD = /\b(chapter|kabanata|verses?|ver|talata|bersikulo)\b/
+const REF_WORD = /\b(chapter|kabanata|kabanatang|kapitulo|kapitulong|tsapter|verses?|ver|talata|talatang|bersikulo|bersikulong|berso|bersong)\b/
 const LEAD_IN = /^((ok|okay|and|so|now|amen|please|po|next|lets|let|us|turn|go|open|read|with|me|your|bibles?|to|in|sa|ang|basahin|natin|buksan|vamos a|abran sus biblias en|leamos en|leamos) ?)*$/
-const DIGIT: Record<string, string> = { one: "1 ", two: "2 ", three: "3 " }
-const numbered = (text: string, pattern: RegExp) => text.replace(pattern, (_, n: string) => DIGIT[n])
 
 const STEP = /(next|susunod|sunod|previous|naunang|nakaraang|nakaraan)( na)? (ver|verse|talata|bersikulo)$/
 const SLIDE_STEP = /(next|susunod|sunod|previous|naunang|nakaraang|nakaraan)( na)? slides?$/
@@ -215,9 +217,9 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
     }
 
     function reference(settled: boolean, at: number): VoiceHit | null {
-        const plain = numbered(line.join(" ").toLowerCase(), NUMBERED)
+        const plain = applyNumbered(line.join(" ").toLowerCase())
         // "one John" may be First John or "that one, John ...": offer it, never show it by itself
-        const text = numbered(plain, NUMBERED_JOHN)
+        const text = applyNumbered(plain, NUMBERED_JOHN)
         const hit = options.detect(text)
         if (!hit || hit.endVerse === null) return null
         const last = line[line.length - 1]
@@ -229,7 +231,7 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
         // the engine can drop the "one" of "one John"
         if (/^[123] John /.test(hit.reference)) heardNumberedJohn = true
         const maybeNumbered = heardNumberedJohn && /^John [1-5]:/.test(hit.reference)
-        const suggest = maybeNumbered || inSentence(text, hit.reference, hit.key, !!closed) || TWO_VERSES.test(text) || TWO_NUMBERS.test(text) || text !== plain || (/:1$/.test(hit.reference) && /\bone\b/.test(text) && !VERSE_WORD.test(text))
+        const suggest = Boolean((hit as { bareTagalogLoan?: boolean }).bareTagalogLoan) || maybeNumbered || inSentence(text, hit.reference, hit.key, !!closed) || TWO_VERSES.test(text) || TWO_NUMBERS.test(text) || text !== plain || (/:1$/.test(hit.reference) && /\bone\b/.test(text) && !VERSE_WORD.test(text))
         if (!hold) {
             line = closed ? [last] : [] // the word that closed it may be the next book
             spokenRefAt = at

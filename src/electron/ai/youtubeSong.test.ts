@@ -28,8 +28,8 @@ describe("youtubeSong (search parser, captions-first, Gemini YouTube URL fallbac
                     {
                         videoRenderer: {
                             videoId: "abc12345678",
-                            title: { runs: [{ text: "Way Maker - Sinach (Official)" }] },
-                            ownerText: { runs: [{ text: "Sinach" }] },
+                            title: { runs: [{ text: "Rock of Ages - Toplady (Official)" }] },
+                            ownerText: { runs: [{ text: "Toplady" }] },
                             lengthText: { simpleText: "5:34" },
                             thumbnail: { thumbnails: [{ url: "https://i.ytimg.com/vi/abc12345678/hqdefault.jpg" }] }
                         }
@@ -42,8 +42,8 @@ describe("youtubeSong (search parser, captions-first, Gemini YouTube URL fallbac
         expect(results).toEqual([
             {
                 videoId: "abc12345678",
-                title: "Way Maker - Sinach (Official)",
-                channel: "Sinach",
+                title: "Rock of Ages - Toplady (Official)",
+                channel: "Toplady",
                 duration: "5:34",
                 thumbnail: "https://i.ytimg.com/vi/abc12345678/hqdefault.jpg",
                 url: "https://www.youtube.com/watch?v=abc12345678"
@@ -51,9 +51,12 @@ describe("youtubeSong (search parser, captions-first, Gemini YouTube URL fallbac
         ])
     })
 
-    it("parses caption XML and strips [Music] tags and decodes HTML entities", () => {
-        const xml = `<transcript><text start="0">[Music]</text><text start="2">All my life You&#39;ve been faithful</text><text start="5">All my life You&#39;ve been so &amp; so good</text></transcript>`
-        expect(parseCaptionXml(xml)).toBe("All my life You've been faithful\nAll my life You've been so & so good")
+    it("parses caption XML (<text> and srv3 <p>), strips [Music]/timestamps, and deduplicates consecutive lines", () => {
+        const xml = `<transcript><text start="0">[Music]</text><text start="2">&#39;Twas grace that taught my heart to fear</text><text start="3">&#39;Twas grace that taught my heart to fear</text><text start="5">&#39;Twas grace &amp; grace my fears relieved</text></transcript>`
+        expect(parseCaptionXml(xml)).toBe("'Twas grace that taught my heart to fear\n'Twas grace & grace my fears relieved")
+
+        const srv3 = `<timedtext format="3"><body><p t="0">[Instrumental]</p><p t="1000"><s>Amazing</s><s> grace</s></p><p t="2000">0:02 That saved a wretch</p></body></timedtext>`
+        expect(parseCaptionXml(srv3)).toBe("Amazing grace\nThat saved a wretch")
     })
 
     it("builds official Gemini generateContent payload with file_data.file_uri", () => {
@@ -93,5 +96,33 @@ describe("youtubeSong (search parser, captions-first, Gemini YouTube URL fallbac
             )
         const gemRes = await extractYouTubeLyrics("https://youtu.be/abc12345678")
         expect(gemRes).toMatchObject({ ok: true, source: "gemini", title: "Song A", channel: "Artist A", lyrics: "[Chorus]\nYou are good" })
+
+        // YouTube anti-bot challenge -> clear message without key, falls through to Gemini when key is present
+        mockGetAiKey.mockReturnValue("")
+        const botPr = { playabilityStatus: { status: "LOGIN_REQUIRED", reason: "Sign in to confirm you're not a bot" } }
+        vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(`<script>var ytInitialPlayerResponse = ${JSON.stringify(botPr)};</script>`, { status: 200, headers: { "content-type": "text/html" } }))
+        const botNoKey = await extractYouTubeLyrics("https://youtu.be/abc12345678")
+        expect(botNoKey.ok).toBe(false)
+        expect(botNoKey.error).toMatch(/Google AI Studio key|paste/i)
+
+        // QA minor: Gemini API errors show plain messages, never raw API internals
+        mockGetAiKey.mockReturnValue("bad-key")
+        vi.spyOn(globalThis, "fetch")
+            .mockResolvedValueOnce(new Response(`<script>var ytInitialPlayerResponse = ${JSON.stringify(noCapPr)};</script>`, { status: 200, headers: { "content-type": "text/html" } }))
+            .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: "API_KEY_INVALID: internal gRPC stack detail" } }), { status: 403, headers: { "content-type": "application/json" } }))
+        const gemErr = await extractYouTubeLyrics("https://youtu.be/abc12345678")
+        expect(gemErr.ok).toBe(false)
+        expect(gemErr.error).not.toContain("API_KEY_INVALID")
+        expect(gemErr.error).not.toContain("gRPC")
+        expect(gemErr.error).toMatch(/API key|Connect AI/i)
+
+        // QA2-C: "generateContent" error must NOT be misclassified as quota/rate limit
+        vi.spyOn(globalThis, "fetch")
+            .mockResolvedValueOnce(new Response(`<script>var ytInitialPlayerResponse = ${JSON.stringify(noCapPr)};</script>`, { status: 200, headers: { "content-type": "text/html" } }))
+            .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: "Model is not supported for generateContent" } }), { status: 400, headers: { "content-type": "application/json" } }))
+        const genErr = await extractYouTubeLyrics("https://youtu.be/abc12345678")
+        expect(genErr.ok).toBe(false)
+        expect(genErr.error).not.toMatch(/quota/i)
+        expect(genErr.error).not.toContain("generateContent")
     })
 })

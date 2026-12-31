@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { hotkeyLabel } from "../../../utils/hotkey"
     import { actions, actionTags, activeActionTagFilter, activePopup, labelsDisabled, popupData, runningActions, special, timelineRecordingAction } from "../../../stores"
     import { translateText } from "../../../utils/language"
     import { getAccess } from "../../../utils/profile"
@@ -121,7 +122,7 @@
                                             {action.name || "—"}
                                         {/if}
                                         {#if action.keypressActivate}
-                                            <span class="key">{action.keypressActivate}</span>
+                                            <span class="key">{hotkeyLabel(action.keypressActivate)}</span>
                                         {/if}
                                     </span>
                                 </span>

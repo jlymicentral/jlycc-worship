@@ -25,6 +25,7 @@ import {
     mediaFolders,
     openScripture,
     openToolsTab,
+    outLocked,
     outputs,
     overlays,
     ports,
@@ -45,6 +46,7 @@ import {
     styles
 } from "../../stores"
 import { triggerFunction } from "../../utils/common"
+import { startShow } from "../helpers/showActions"
 import { translateText } from "../../utils/language"
 import { getAccess } from "../../utils/profile"
 import { formatSearch, showSearch } from "../../utils/search"
@@ -247,6 +249,7 @@ export async function quicksearch(searchValue: string, categoryFilter: null | Se
         const verses = reference.verses.length ? reference.verses : [1]
         const range = verses.length > 1 ? `${verses[0]}-${verses[verses.length - 1]}` : `${verses[0]}`
         addValues([{ id: "bible_" + rawSearchValue, name: `${defaultBibleBookNames[reference.book]} ${reference.chapter}:${range}`, data: { reference: { book: reference.book, chapter: reference.chapter, verses: [verses] } } }], "bible", "bible")
+        values.unshift(values.pop()!)
     }
 
     return values
@@ -506,6 +509,14 @@ const triggerActions = {
         activePage.set("show")
         if (get(focusMode)) focusMode.set(false)
     }
+}
+
+/** Show a song or verse in the preview, or send it to the screen. The search box stays open in between. */
+export function runSongOrVerse(value: QuickSearchValue, live: boolean) {
+    if (get(focusMode)) focusMode.set(false)
+    if (value.type === "bible") return triggerActions.bible(value.id, { ...value.data, play: live })
+    if (!live) return triggerActions.show(value.id, value.data, false)
+    if (!get(outLocked)) startShow(value.id)
 }
 
 export function selectQuicksearchValue(value: QuickSearchValue, control: boolean) {

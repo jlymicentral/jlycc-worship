@@ -1,4 +1,7 @@
 import { get, writable } from "svelte/store"
+import { Main } from "../../types/IPC/Main"
+import { SAVED_LIVE_KEY } from "../../types/SavedKeys"
+import { requestMain } from "../IPC/main"
 import { getFirstActiveOutput } from "../components/helpers/output"
 import { _show } from "../components/helpers/shows"
 import { blackoutActive, failSafeActive, logoActive } from "../components/output/failSafe"
@@ -6,6 +9,7 @@ import { activeProject, activeShow, outputs, projects, showsCache, special } fro
 import { DEFAULT_LIVE_SHARE_BASE_URL, createLiveShareClient, type LiveSlideInput } from "./liveShare"
 import { activeProgramme, getSavedTeamApiKey, readActiveLiveProgramme } from "./programmeStore"
 import { getShowTransposedForProject } from "./singerKeyStore"
+import { teamApiFetch } from "./teamApi"
 
 export interface LiveShareStatus {
     active: boolean
@@ -27,7 +31,7 @@ const initialStatus: LiveShareStatus = {
 
 export const liveShareStatus = writable<LiveShareStatus>(initialStatus)
 
-let client = createLiveShareClient({ baseUrl: DEFAULT_LIVE_SHARE_BASE_URL })
+let client = createLiveShareClient({ baseUrl: DEFAULT_LIVE_SHARE_BASE_URL, fetchFn: teamApiFetch })
 let currentBaseUrl = DEFAULT_LIVE_SHARE_BASE_URL
 let lastSnapshotKey = ""
 let initialized = false
@@ -36,7 +40,7 @@ function getClient() {
     const configured = String(get(special)?.liveShareBaseUrl || get(special)?.teamProgrammeBaseUrl || DEFAULT_LIVE_SHARE_BASE_URL).trim() || DEFAULT_LIVE_SHARE_BASE_URL
     if (configured !== currentBaseUrl && !client.isActive()) {
         currentBaseUrl = configured
-        client = createLiveShareClient({ baseUrl: configured })
+        client = createLiveShareClient({ baseUrl: configured, fetchFn: teamApiFetch })
     }
     return client
 }
@@ -90,12 +94,19 @@ export function pushCurrentLiveState(force = false): void {
     })
 }
 
+/** Older versions kept the device key in the settings file, readable by the UI. */
+export async function moveLiveKeyToMain() {
+    const old = String(get(special)?.liveShareDeviceKey || "").trim()
+    if (!old) return
+    const res = await requestMain(Main.LIVE_SHARE_SET_KEY, { key: old }).catch(() => null)
+    if (res?.ok) special.update((a) => ({ ...a, liveShareDeviceKey: undefined }))
+}
+
 export async function startLiveShare(): Promise<boolean> {
     const c = getClient()
-    let deviceKey = String(get(special)?.liveShareDeviceKey || "").trim()
-    if (!deviceKey) {
-        deviceKey = await getSavedTeamApiKey()
-    }
+    await moveLiveKeyToMain()
+    const own = await requestMain(Main.LIVE_SHARE_KEY_STATUS).catch(() => null)
+    const deviceKey = own?.hasKey ? SAVED_LIVE_KEY : await getSavedTeamApiKey()
     liveShareStatus.update((s) => ({ ...s, busy: true, error: "" }))
     const session = await c.start(deviceKey)
     if (!session) {

@@ -4,6 +4,8 @@ import { parseBibleQuery, stepVerse, type BibleQuery } from "../../../converters
 import { activeDrawerTab, activeScripture, drawerTabsData, openScripture, scriptures, scripturesCache, special } from "../../../stores"
 import { setDrawerTabData } from "../../helpers/historyHelpers"
 import { ensureBundledBibles, loadJsonBible, playScripture } from "./scripture"
+import { isOnlineApiBible } from "./apiBibleAdapter"
+import { noteManualVerseSearch } from "./listenStore"
 import type { QuoteVerse } from "./voice"
 
 // Ctrl+B: type a reference, Enter, and it is on the output. Arrow keys step verses, Tab cycles the translation.
@@ -22,9 +24,10 @@ function setStatus(text: string, ms: number | null = null, error = false) {
 }
 
 const localIds = () => Object.keys(get(scriptures)).filter((id) => !get(scriptures)[id].api)
+const usableIds = () => Object.keys(get(scriptures)).filter((id) => !get(scriptures)[id].api || isOnlineApiBible(id))
 
 function activeTranslation() {
-    const ids = localIds()
+    const ids = usableIds()
     const tab = get(drawerTabsData).scripture?.activeSubTab || ""
     return ids.includes(tab) ? tab : ids[0] || ""
 }
@@ -71,8 +74,12 @@ export async function bibleFastEnter(text: string, live = bibleFastGoesLive(), i
 // Enter in the box: a good reference goes out and the box STAYS open with the text selected, so the arrow keys and Tab
 // keep stepping and typing replaces it. The query is never touched here, so a quick reopen cannot mix old and new text.
 export async function bibleFastSubmit(): Promise<boolean> {
+    const query = parseBibleQuery(get(bibleFastQuery))
     const ok = await bibleFastEnter(get(bibleFastQuery))
-    if (ok) bibleFastSelectTick.update((a) => a + 1)
+    if (ok) {
+        bibleFastSelectTick.update((a) => a + 1)
+        if (query) noteManualVerseSearch(query.book - 1, query.chapter, query.verses.length ? query.verses : [1])
+    }
     return ok
 }
 
@@ -130,12 +137,15 @@ export function bibleFastSync(active: { id?: string; reference?: { book: number 
     if (!r || !verses.length) return false
     current = { book: Number(r.book), chapter: Number(r.chapters[0]), verses }
     // keep the translation that is on the screen, not the one being browsed
-    if (active?.id && localIds().includes(active.id)) setDrawerTabData("scripture", active.id)
+    if (active?.id && usableIds().includes(active.id)) setDrawerTabData("scripture", active.id)
     return true
 }
 
 const VERSION_NAMES: Record<string, RegExp> = {
     kjv: /king james|\bkjv\b/i,
+    nkjv: /new king james|\bnkjv\b/i,
+    niv: /new international|\bniv\b/i,
+    csb: /christian standard|\bcsb\b/i,
     tagalog: /dating biblia|tagalog|\badb/i,
     english: /king james|english|\bkjv\b/i,
     bsb: /berean|\bbsb\b/i,
@@ -144,10 +154,10 @@ const VERSION_NAMES: Record<string, RegExp> = {
     mbbtag: /magandang balita|\bmbb/i
 }
 
-// same verse in another INSTALLED Bible; returns why not, or "" when done
+// same verse in another INSTALLED (or accessible online) Bible; returns why not, or "" when done
 export async function bibleFastVersion(want: string): Promise<string> {
     const pattern = VERSION_NAMES[want] || new RegExp(`\\b${want}\\b`, "i")
-    const id = localIds().find((a) => pattern.test(`${get(scriptures)[a].customName || ""} ${get(scriptures)[a].name}`))
+    const id = usableIds().find((a) => pattern.test(`${get(scriptures)[a].customName || ""} ${get(scriptures)[a].name}`))
     if (!id) return `${want.toUpperCase()} is not installed`
     setDrawerTabData("scripture", id)
     if (current) await show(current, bibleFastGoesLive(), true)

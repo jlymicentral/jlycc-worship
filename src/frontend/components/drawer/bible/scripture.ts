@@ -6,12 +6,15 @@ import { Main } from "../../../../types/IPC/Main"
 import type { CatalogBible } from "../../../../types/BibleCatalog"
 import type { BibleContent } from "../../../../types/Scripture"
 import type { Item, Show } from "../../../../types/Show"
+import { fitVerseText } from "./verseFit"
+import { createApiBibleInstance, isOnlineApiBible, onlineBibleSaveBlockedMessage, syncOnlineBibles } from "./apiBibleAdapter"
+import { newToast } from "../../../utils/common"
 import type { BibleCategories } from "../../../../types/Tabs"
 import { ShowObj } from "../../../classes/Show"
 import { createCategory } from "../../../converters/importHelpers"
 import { requestMain, sendMain } from "../../../IPC/main"
 import { findBestBreak, splitTextContentInHalf } from "../../../show/slides"
-import { activePopup, activeProject, activeScripture, activeShow, drawerTabsData, media, notFound, outLocked, overlays, popupData, scriptureHistory, scriptures, scripturesCache, scriptureSettings, styles, templates } from "../../../stores"
+import { activePopup, activeProject, activeScripture, activeShow, deletedDefaults, drawerTabsData, media, notFound, outLocked, overlays, popupData, scriptureHistory, scriptures, scripturesCache, scriptureSettings, styles, templates } from "../../../stores"
 import { trackScriptureUsage } from "../../../utils/analytics"
 import { TemplateHelper } from "../../../utils/templates"
 import { customActionActivation } from "../../actions/actions"
@@ -31,6 +34,11 @@ export async function loadJsonBible(id: string): Promise<BibleInstance | null> {
     if (jsonBibleCache[id]) return jsonBibleCache[id]
 
     const scriptureData = get(scriptures)[id]
+    if (isOnlineApiBible(id)) {
+        const instance = createApiBibleInstance(id)
+        jsonBibleCache[id] = instance
+        return instance
+    }
     // saved by older versions: these had no local file, they can be downloaded from the catalog
     if (scriptureData?.api) return null
 
@@ -63,14 +71,25 @@ export function openBibleCatalog() {
     activePopup.set("import_scripture")
 }
 
+export function openApiBibleSetup() {
+    popupData.set({ importType: "api_bible" })
+    activePopup.set("import_scripture")
+}
+
 /** Adds a Bible that was just downloaded to the Bibles folder. */
-export function addDownloadedBible(bible: CatalogBible, name: string) {
+export function addDownloadedBible(bible: CatalogBible, name: string, fromBundled = false) {
     delete jsonBibleCache[bible.id]
     scripturesCache.update((a) => {
         delete a[bible.id]
         return a
     })
     notFound.update((a) => ({ ...a, bible: a.bible.filter((id) => id !== bible.id) }))
+    if (!fromBundled) {
+        deletedDefaults.update((a) => {
+            if (!a.scriptures?.includes(bible.id)) return a
+            return { ...a, scriptures: a.scriptures.filter((id) => id !== bible.id) }
+        })
+    }
     scriptures.update((a) => {
         const { customName, favorite } = a[bible.id] || {}
         a[bible.id] = { name, id: bible.id, copyright: bible.copyright, ...(customName && { customName }), ...(favorite && { favorite }) } as BibleCategories
@@ -85,12 +104,15 @@ export async function ensureBundledBibles() {
     bundledEnsured = true
     const { bibles = [] } = (await requestMain(Main.BIBLE_BUNDLED)) || {}
     const current = get(scriptures)
+    const deletedIds = new Set(get(deletedDefaults).scriptures || [])
     const existingNames = new Set(Object.values(current).filter((a) => !a.api).map((a) => (a.name || "").toLowerCase().trim()))
     for (const a of bibles) {
+        if (deletedIds.has(a.id)) continue
         if (current[a.id] && !current[a.id].api) continue
         if (existingNames.has((a.name || "").toLowerCase().trim())) continue
-        addDownloadedBible(a as any, a.name)
+        addDownloadedBible(a as any, a.name, true)
     }
+    await syncOnlineBibles()
 }
 
 async function getLocalBible(id: string) {
@@ -258,6 +280,12 @@ export async function getActiveScripturesContent(selectedVerses: (number | strin
 
                     allVersesText.push(versesText)
                 })
+
+                // Never emit a blank slide for an online Bible when requested verses have no text
+                if (isOnlineApiBible(id) && expandedSelectedVerses[0]?.length) {
+                    const hasAnyText = expandedSelectedVerses[0].some((v) => String(allVersesText[0]?.[v] || "").trim().length > 0)
+                    if (!hasAnyText) return null
+                }
 
                 // const reference = Chapter.getVerse(selectedVerses[0]).getReference()
 
@@ -883,6 +911,9 @@ export async function getScriptureSlidesNew(data: any, onlyOne = false, disableR
         })
     })
 
+    // before the slides are copied from these strings
+    slides.forEach(fitVerseText)
+
     const slideStrings = slides.map((slide) => JSON.stringify(slide))
 
     const splittedSlidesContent = onlyOne ? [biblesContent] : splitContent(biblesContent, perSlide)
@@ -920,7 +951,7 @@ export async function getScriptureSlidesNew(data: any, onlyOne = false, disableR
                     if (textObj.value?.includes("{scripture_undertitle}")) undertitleStyle = textObj.style || ""
                     if (textObj.value?.includes("{scripture_text}")) {
                         const textStyle = textObj.style || ""
-                        if (textStyle && (item.textFit || "none") === "none") baseStyle = textStyle
+                        if (textStyle && item.textFit !== "growToFit") baseStyle = textStyle
                     }
                 })
             })
@@ -1409,10 +1440,10 @@ export function getScriptureSlides({ biblesContent, selectedChapters, selectedVe
                 if (templateTextItems[j]?.bindings) slides[i][j].bindings = templateTextItems[j].bindings
 
                 // auto size
-                if ((templateTextItems[j]?.textFit || "none") === "none" || !slides[i][j].lines?.[0]?.text) return
+                const textFit = templateTextItems[j]?.textFit || "shrinkToFit"
+                if (textFit === "none" || !slides[i][j].lines?.[0]?.text) return
 
-                slides[i][j].textFit = templateTextItems[j]?.textFit
-                if (templateTextItems[j]?.textFit) slides[i][j].textFit = templateTextItems[j]?.textFit
+                slides[i][j].textFit = textFit
                 // slides[i][j].lines![0].text.forEach((_, k) => {
                 //     if (slides[i][j].lines![0].text[k].customType === "disableTemplate") return
                 //     // slides[i][j].lines![0].text[k].style += "font-size: " + autoSize + "px;"
@@ -1845,6 +1876,12 @@ export async function createScriptureShow() {
     const biblesContent = await getActiveScripturesContent()
     if (!biblesContent?.length) return
 
+    const online = biblesContent.find((b) => isOnlineApiBible(b?.id))
+    if (online) {
+        newToast(onlineBibleSaveBlockedMessage(online.id))
+        return
+    }
+
     const selectedVerses = biblesContent?.[0]?.activeVerses || []
     // const verseRange = joinRange(selectedVerses)
     // if (!verseRange) return
@@ -1860,6 +1897,7 @@ export async function createScriptureShow() {
 
 export async function getScriptureShow(biblesContent: BibleContent[] | null) {
     if (!biblesContent?.length || !biblesContent[0]) return null
+    if (biblesContent.some((b) => isOnlineApiBible(b?.id))) return null
 
     const templateId = getScriptureTemplateId()
     const useOldSystem = useOldScriptureSystem(templateId)

@@ -339,6 +339,7 @@ const clickActions = {
     // help
     shortcuts: () => activePopup.set("shortcuts"),
     about: () => activePopup.set("about"),
+    licenses: () => activePopup.set("licenses"),
     quick_search: () => quickSearchActive.set(true),
     how_to: () => helpGuideOpen.set(true),
     quick_start_guide: () => guideActive.set(true),

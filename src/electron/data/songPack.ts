@@ -2,7 +2,7 @@
 import fs from "fs"
 import path from "path"
 import yauzl from "yauzl"
-import type { SongPackResult } from "../../types/OnlineSong"
+import type { OnlineSongEntry, OnlineSongPreview } from "../../types/OnlineSong"
 import { MAX_SHOW_BYTES, sanitizeSongFileName, validateAndSanitizeShow } from "./onlineSongs"
 
 export const MAX_PACK_BYTES = 50 * 1024 * 1024
@@ -20,58 +20,110 @@ export function queueSongPacks(args: string[], cwd = process.cwd()): number {
 }
 export const nextSongPack = () => pending.shift()
 
-export async function readSongPack(file: string): Promise<SongPackResult> {
+// Opened packs are copied into one folder, so their titles are still listed after a restart
+// and after the original file is moved. Songs are read one at a time, when the user adds one.
+// shortcut: a pack with the same file name replaces the older copy, keep a list of copies if churches use one name for different packs
+export async function keepSongPack(file: string, folder: string): Promise<{ error?: string }> {
     try {
         const stat = await fs.promises.stat(file)
         if (stat.size > MAX_PACK_BYTES) return { error: "Song pack is too large." }
-        return await readEntries(file)
+        const { error } = await openPack(file)
+        if (error) return { error }
+        await fs.promises.mkdir(folder, { recursive: true })
+        await fs.promises.copyFile(file, path.join(folder, path.basename(file)))
+        return {}
     } catch (err) {
         console.error("Could not read song pack:", err)
         return { error: "Could not open this song pack." }
     }
 }
 
-function readEntries(file: string): Promise<SongPackResult> {
+/** Titles of all kept packs, from the file names inside them. No song is opened. */
+export async function listSongPacks(folder: string): Promise<OnlineSongEntry[]> {
+    const packs = (await fs.promises.readdir(folder).catch(() => [] as string[])).filter(isSongPack)
+    const songs: OnlineSongEntry[] = []
+    for (const pack of packs) {
+        try {
+            for (const { entry, name } of (await openPack(path.join(folder, pack))).songs || []) {
+                songs.push({ id: `pack:${pack}/${entry}`, name, fileName: `${name}.show`, pack, entry })
+            }
+        } catch (err) {
+            console.error("Could not read song pack:", pack, err)
+        }
+    }
+    return songs.sort((a, b) => a.name.localeCompare(b.name))
+}
+
+type PackSong = { id?: string; show?: Record<string, any>; preview?: OnlineSongPreview; error?: string }
+
+/** Reads only the wanted songs, in one pass over the pack. */
+export async function readPackSongs(folder: string, pack: string, entries: string[]): Promise<Record<string, PackSong>> {
+    const songs: Record<string, PackSong> = {}
+    try {
+        // basename: only the kept packs can be read
+        const { read = [] } = await openPack(path.join(folder, path.basename(pack)), new Set(entries))
+        for (const { entry, name, raw } of read) {
+            // named after the file, the same as songs from the online folder
+            const song = validateAndSanitizeShow(raw, name)
+            songs[entry] = song.ok ? { id: song.id, show: { ...song.show, name }, preview: song.preview } : { error: song.error }
+        }
+    } catch (err) {
+        console.error("Could not read song pack:", err)
+    }
+    return songs
+}
+
+export async function readPackSong(folder: string, pack: string, entry: string): Promise<PackSong> {
+    return (await readPackSongs(folder, pack, [entry]))[entry] || { error: "Could not read this song from the song pack." }
+}
+
+type PackContent = { songs?: { entry: string; name: string }[]; read?: { entry: string; name: string; raw: string }[]; error?: string }
+
+// lists the song entries, or reads the wanted ones
+function openPack(file: string, wanted?: Set<string>): Promise<PackContent> {
     return new Promise((resolve, reject) => {
         // decoded names: yauzl rejects the whole archive on "../" and absolute paths
         yauzl.open(file, { lazyEntries: true }, (err, zip) => {
             if (err || !zip) return reject(err || new Error("Not a zip file"))
 
-            const songs: NonNullable<SongPackResult["songs"]> = []
-            let invalid = 0
+            const songs: NonNullable<PackContent["songs"]> = []
+            const read: NonNullable<PackContent["read"]> = []
             let unpacked = 0
-            const stop = (error: string) => {
+            // yauzl closes by itself only after the last entry
+            const fail = (error: unknown) => {
                 zip.close()
-                resolve({ error })
+                reject(error)
+            }
+            const stop = (result: PackContent) => {
+                zip.close()
+                resolve(result)
             }
 
-            if (zip.entryCount > MAX_PACK_ENTRIES) return stop("Song pack has too many files.")
+            if (zip.entryCount > MAX_PACK_ENTRIES) return stop({ error: "Song pack has too many files." })
 
-            zip.on("error", reject)
-            zip.on("end", () => resolve({ songs, invalid }))
+            zip.on("error", fail)
+            zip.on("end", () => resolve({ songs, read }))
             zip.on("entry", (entry: yauzl.Entry) => {
                 const fileName = entry.fileName
                 // folders and macOS metadata are not songs
                 if (fileName.endsWith("/") || fileName.startsWith("__MACOSX/") || path.posix.basename(fileName).startsWith(".")) return zip.readEntry()
 
                 const name = sanitizeSongFileName(path.posix.basename(fileName))
-                if (!/\.show$/i.test(fileName) || !name || entry.uncompressedSize > MAX_SHOW_BYTES) {
-                    invalid++
-                    return zip.readEntry()
-                }
+                if (!/\.show$/i.test(fileName) || !name || entry.uncompressedSize > MAX_SHOW_BYTES) return zip.readEntry()
                 unpacked += entry.uncompressedSize
-                if (unpacked > MAX_UNPACKED_BYTES) return stop("Song pack is too large.")
+                if (unpacked > MAX_UNPACKED_BYTES) return stop({ error: "Song pack is too large." })
+
+                if (!wanted) songs.push({ entry: fileName, name })
+                if (!wanted?.has(fileName)) return zip.readEntry()
 
                 zip.openReadStream(entry, (streamError, stream) => {
-                    if (streamError || !stream) return reject(streamError)
+                    if (streamError || !stream) return fail(streamError)
                     const chunks: Buffer[] = []
-                    stream.on("error", reject)
+                    stream.on("error", fail)
                     stream.on("data", (chunk: Buffer) => chunks.push(chunk))
                     stream.on("end", () => {
-                        const song = validateAndSanitizeShow(Buffer.concat(chunks).toString("utf8"), name)
-                        // named after the file, the same as songs from the online folder
-                        if (song.ok) songs.push({ id: song.id, name, show: { ...song.show, name } })
-                        else invalid++
+                        read.push({ entry: fileName, name, raw: Buffer.concat(chunks).toString("utf8") })
+                        if (read.length === wanted.size) return stop({ read })
                         zip.readEntry()
                     })
                 })

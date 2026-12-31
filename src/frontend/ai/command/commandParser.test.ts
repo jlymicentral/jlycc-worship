@@ -82,4 +82,14 @@ describe("validateAiCommand allow-list", () => {
         expect(validateAiCommand({ action: "start_countdown", args: { seconds: 999999 }, reply: "ok" }).ok).toBe(false)
         expect(validateAiCommand({ action: "preview_verse", args: { reference: "not a verse" }, reply: "ok" }).ok).toBe(false)
     })
+
+    it("parses plain Taglish & English local navigation/undo/save/logo commands with zero AI tokens (0.9.30)", () => {
+        expect(parseLocalCommand("chord book")).toEqual({ type: "open_popup", popup: "chord_book" })
+        expect(parseLocalCommand("buksan ang chord book")).toEqual({ type: "open_popup", popup: "chord_book" })
+        expect(parseLocalCommand("open settings")).toEqual({ type: "open_page", page: "settings" })
+        expect(parseLocalCommand("ibalik")).toEqual({ type: "undo" })
+        expect(parseLocalCommand("redo")).toEqual({ type: "redo" })
+        expect(parseLocalCommand("i-save")).toEqual({ type: "save" })
+        expect(parseLocalCommand("logo")).toEqual({ type: "logo" })
+    })
 })

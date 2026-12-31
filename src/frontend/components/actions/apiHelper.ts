@@ -1,5 +1,6 @@
 import { getDocument, GlobalWorkerOptions } from "pdfjs-dist"
 import { get } from "svelte/store"
+import { uid } from "uid"
 import { STAGE } from "../../../types/Channels"
 import type { History } from "../../../types/History"
 import type { DropData, Selected, Variable } from "../../../types/Main"
@@ -1291,8 +1292,7 @@ export function addToProject(data: API_add_to_project) {
 // CREATE
 
 export function createShow(data: API_create_show) {
-    const overwrite = data.overwrite || false
-    delete data.overwrite
+    const overwrite = data.overwrite === true
 
     // get id of show with the exact same name, if it exists
     let id = ""
@@ -1300,12 +1300,24 @@ export function createShow(data: API_create_show) {
         id = Object.entries(get(shows)).find(([, show]) => show.name === data.name)?.[0] || ""
     }
 
-    convertText({ noFormatting: true, open: false, id, ...data })
+    // Whitelist fields so an unexpected id/extra prop can never overwrite an existing show
+    const safe: Record<string, any> = {
+        noFormatting: true,
+        open: false,
+        id,
+        name: data.name,
+        text: data.text
+    }
+    if (data.category !== undefined) safe.category = data.category
+    if (data.addToProject !== undefined) safe.addToProject = data.addToProject
+    convertText(safe)
 }
 
 export function createProject(data: API_create_project) {
     const parentFolder = get(folders)[get(projects)[get(activeProject) || ""]?.parent] ? get(projects)[get(activeProject) || ""]?.parent || "/" : "/"
-    history({ id: "UPDATE", save: false, newData: { replace: { parent: parentFolder, name: data.name } }, oldData: { id: data.id }, location: { page: "show", id: "project" } })
+    // Never silently replace an existing project if data.id collides
+    const id = data.id && !get(projects)[data.id] ? data.id : uid()
+    history({ id: "UPDATE", save: false, newData: { replace: { parent: parentFolder, name: data.name } }, oldData: { id }, location: { page: "show", id: "project" } })
 }
 
 // DELETE

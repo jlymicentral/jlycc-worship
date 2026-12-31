@@ -13,6 +13,7 @@ describe("Use AI", () => {
         m.answer = { title: "T", artist: "A", lyrics: "[Verse]\n1\n2", source: "https://example.org/t" }
         const draft = await findOnWeb("t")
         expect(draft.error).toBeUndefined()
+        expect(draft.draft).toMatchObject({ name: "T", artist: "A", lyrics: "[Verse]\n1\n2", source: "https://example.org/t" })
         expect(m.converted).toHaveLength(1)
         expect(saves()).toHaveLength(0)
 

@@ -1,27 +1,5 @@
 export type AIProviderId = "google" | "openrouter" | "anthropic" | "openai"
-export type CliAccountId = "chatgpt" | "gemini" | "claude"
 export type AiFeatureState = "starting" | "listening" | "stopped" | "error" | "llm_paused"
-
-export interface CliAccountStatus {
-    id: CliAccountId
-    label: string
-    subtitle: string
-    installed: boolean
-    loggedIn: boolean
-    connected: boolean
-    binaryName: string
-    installCmd: string
-    installUrl: string
-    loginCmd?: string
-}
-
-export interface CliAccountConnectResult {
-    ok: boolean
-    state: "connected" | "missing" | "needs_login" | "error"
-    message: string
-    installCmd?: string
-    installUrl?: string
-}
 
 export interface AiKeyStatus {
     google: boolean
@@ -96,4 +74,6 @@ export interface LLMCompletionOptions {
     temperature?: number
     maxTokens?: number
     signal?: AbortSignal
+    // ms; unset = the provider's short default
+    timeout?: number
 }

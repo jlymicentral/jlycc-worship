@@ -34,6 +34,7 @@ export interface DetectedReference {
     key: string
     confidence: number
     sourceText: string
+    bareTagalogLoan?: boolean
     alternatives?: DetectedReference[]
 }
 
@@ -93,14 +94,14 @@ export const BOOKS: BibleBookEntry[] = [
     { name: "John", tl: "Juan", aliases: ["john", "jhn", "joh", "jn", "juan"], es: ["juan"] },
     { name: "Acts", tl: "Mga Gawa", aliases: ["acts", "act", "ac", "mga gawa", "gawa"], es: ["hechos", "hechos de los apóstoles"] },
     { name: "Romans", tl: "Mga Taga-Roma", aliases: ["rom", "ro", "rm", "mga taga-roma", "taga-roma", "roma"], es: ["romanos"] },
-    { name: "1 Corinthians", tl: "1 Mga Taga-Corinto", aliases: ["1 cor", "1cor", "1co", "1 co", "1 corinto", "1corinto", "1 mga taga-corinto", "1 taga-corinto"], es: ["1 corintios"] },
-    { name: "2 Corinthians", tl: "2 Mga Taga-Corinto", aliases: ["2 cor", "2cor", "2co", "2 co", "2 corinto", "2corinto", "2 mga taga-corinto", "2 taga-corinto"], es: ["2 corintios"] },
-    { name: "Galatians", tl: "Mga Taga-Galacia", aliases: ["gal", "ga", "mga taga-galacia", "taga-galacia", "galacia"], es: ["gálatas"] },
-    { name: "Ephesians", tl: "Mga Taga-Efeso", aliases: ["eph", "ephes", "ep", "mga taga-efeso", "taga-efeso", "efeso"], es: ["efesios"] },
-    { name: "Philippians", tl: "Mga Taga-Filipos", aliases: ["phil", "php", "pp", "mga taga-filipos", "taga-filipos", "filipos"], es: ["filipenses"] },
-    { name: "Colossians", tl: "Mga Taga-Colosas", aliases: ["col", "co", "mga taga-colosas", "taga-colosas", "colosas"], es: ["colosenses"] },
-    { name: "1 Thessalonians", tl: "1 Mga Taga-Tesalonica", aliases: ["1 thess", "1thess", "1 thes", "1thes", "1th", "1 th", "1 tesalonica", "1 mga taga-tesalonica", "1 taga-tesalonica"], es: ["1 tesalonicenses"] },
-    { name: "2 Thessalonians", tl: "2 Mga Taga-Tesalonica", aliases: ["2 thess", "2thess", "2 thes", "2thes", "2th", "2 th", "2 tesalonica", "2 mga taga-tesalonica", "2 taga-tesalonica"], es: ["2 tesalonicenses"] },
+    { name: "1 Corinthians", tl: "1 Mga Taga-Corinto", aliases: ["1 cor", "1cor", "1co", "1 co", "1 corinto", "1corinto", "1 mga taga-corinto", "1 taga-corinto", "1 corinthian"], es: ["1 corintios"] },
+    { name: "2 Corinthians", tl: "2 Mga Taga-Corinto", aliases: ["2 cor", "2cor", "2co", "2 co", "2 corinto", "2corinto", "2 mga taga-corinto", "2 taga-corinto", "2 corinthian"], es: ["2 corintios"] },
+    { name: "Galatians", tl: "Mga Taga-Galacia", aliases: ["gal", "ga", "mga taga-galacia", "taga-galacia", "galacia", "galatian"], es: ["gálatas"] },
+    { name: "Ephesians", tl: "Mga Taga-Efeso", aliases: ["eph", "ephes", "ep", "mga taga-efeso", "taga-efeso", "efeso", "ephesian", "efficients", "efficiens", "efficians"], es: ["efesios"] },
+    { name: "Philippians", tl: "Mga Taga-Filipos", aliases: ["phil", "php", "pp", "mga taga-filipos", "taga-filipos", "filipos", "philippian", "filipians"], es: ["filipenses"] },
+    { name: "Colossians", tl: "Mga Taga-Colosas", aliases: ["col", "co", "mga taga-colosas", "taga-colosas", "colosas", "colossian"], es: ["colosenses", "colocenses"] },
+    { name: "1 Thessalonians", tl: "1 Mga Taga-Tesalonica", aliases: ["1 thess", "1thess", "1 thes", "1thes", "1th", "1 th", "1 tesalonica", "1 mga taga-tesalonica", "1 taga-tesalonica", "1 thessalonian"], es: ["1 tesalonicenses", "1 thesalonicenses"] },
+    { name: "2 Thessalonians", tl: "2 Mga Taga-Tesalonica", aliases: ["2 thess", "2thess", "2 thes", "2thes", "2th", "2 th", "2 tesalonica", "2 mga taga-tesalonica", "2 taga-tesalonica", "2 thessalonian"], es: ["2 tesalonicenses", "2 thesalonicenses"] },
     { name: "1 Timothy", tl: "1 Timoteo", aliases: ["1 tim", "1tim", "1ti", "1 ti", "1 timoteo", "1timoteo"], es: ["1 timoteo"] },
     { name: "2 Timothy", tl: "2 Timoteo", aliases: ["2 tim", "2tim", "2ti", "2 ti", "2 timoteo", "2timoteo"], es: ["2 timoteo"] },
     { name: "Titus", tl: "Tito", aliases: ["tit", "ti", "tito"], es: ["tito"] },
@@ -132,6 +133,47 @@ BOOKS.forEach((book, index) => {
     }
 })
 
+const stripAccents = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "")
+
+const ALL_KNOWN_BOOK_KEYS = new Set<string>(BOOK_INDEX.keys())
+BOOKS.forEach((book) => {
+    for (const name of book.es) {
+        ALL_KNOWN_BOOK_KEYS.add(normalizeBookKey(stripAccents(name)))
+    }
+})
+
+export function isKnownBookAlias(rawName: unknown): boolean {
+    const key = normalizeBookKey(rawName)
+    if (!key) return false
+    return ALL_KNOWN_BOOK_KEYS.has(key) || ALL_KNOWN_BOOK_KEYS.has(key.replace(/\s+/g, ""))
+}
+
+let learnedAliases: Array<{ phrase: string; bookIndex: number }> = []
+let learnedAliasesMap: Record<string, number> = {}
+
+export function setLearnedBookAliases(map: Record<string, number>): void {
+    const nextMap: Record<string, number> = {}
+    for (const [raw, idx] of Object.entries(map || {})) {
+        const key = normalizeBookKey(raw)
+        if (!key || !Number.isInteger(idx) || idx < 0 || idx >= BOOKS.length) continue
+        nextMap[key] = idx
+    }
+    learnedAliasesMap = nextMap
+    learnedAliases = Object.entries(nextMap)
+        .sort((a, b) => b[0].length - a[0].length)
+        .map(([phrase, bookIndex]) => ({ phrase, bookIndex }))
+}
+
+export function getLearnedBookAliases(): Record<string, number> {
+    return { ...learnedAliasesMap }
+}
+
+function getActivePhrases(spanish: boolean): Array<{ phrase: string; bookIndex: number }> {
+    const base = spanish ? SPANISH_PHRASES : BOOK_PHRASES
+    if (learnedAliases.length === 0) return base
+    return [...learnedAliases, ...base].sort((a, b) => b.phrase.length - a.phrase.length)
+}
+
 export function findBookIndex(rawName: unknown): number {
     const key = normalizeBookKey(rawName)
     if (!key) return -1
@@ -159,6 +201,11 @@ const CUE_PATTERNS: RegExp[] = [
     /\bbasahin\s+(?:po\s+)?natin(?:\s+(?:ang|sa))?\b/i,
     /\bt(?:i|in)gnan\s+(?:po\s+)?natin(?:\s+(?:ang|sa))?\b/i
 ]
+
+// the engine writes "one Corinthians" for "first Corinthians". These books only exist numbered; John does not.
+const NUMBERED = /\b(one|two|three) (?=(corinthians?|peter|timothy|thessalonians?|samuel|kings|chronicles|pedro|corinto|timoteo)\b)/g
+const DIGIT: Record<string, string> = { one: "1 ", two: "2 ", three: "3 " }
+export const applyNumbered = (text: string, pattern: RegExp = NUMBERED) => text.replace(pattern, (_, n: string) => DIGIT[n])
 
 const ORDINAL_MAP = new Map<string, string>([
     ["first", "1"], ["1st", "1"], ["una", "1"], ["unang", "1"],
@@ -212,8 +259,6 @@ const BOOK_PHRASES = (() => {
         .map(([phrase, bookIndex]) => ({ phrase, bookIndex }))
 })()
 
-const stripAccents = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "")
-
 const SPANISH_PHRASES = (() => {
     const map = new Map(BOOK_PHRASES.map((b) => [b.phrase, b.bookIndex]))
     BOOKS.forEach((book, index) => book.es.forEach((name) => map.set(stripAccents(name), index)))
@@ -265,16 +310,72 @@ const TL_UNITS: Record<string, number> = {
     walo: 8, walong: 8,
     siyam: 9, siyamnapu: 90,
     sampu: 10, sampung: 10,
-    labingisa: 11, labingdalawa: 12, labintatlo: 13, labingapat: 14,
-    labinlima: 15, labinganim: 16, labinpito: 17, labingwalo: 18, labinsiyam: 19,
+    labingisa: 11, labingdalawa: 12, labindalawa: 12, labintatlo: 13, labingtatlo: 13, labingapat: 14,
+    labinlima: 15, labinglima: 15, labinganim: 16, labinpito: 17, labingpito: 17, labingwalo: 18, labinsiyam: 19, labingsiyam: 19,
     dalawampu: 20, tatlumpu: 30, apatnapu: 40, limampu: 50,
     animnapu: 60, pitumpu: 70, walumpu: 80
 }
 
-const CHAPTER_WORDS = new Set(["chapter", "chap", "ch", "kabanata", "kapitulo", "tsapter"])
-const VERSE_WORDS = new Set(["verse", "verses", "v", "vv", "vs", "talata", "bersikulo", "berso"])
+// Filipino spellings of Spanish-loan numbers (used only when Tagalog is enabled)
+const TL_LOAN_UNITS: Record<string, number> = {
+    uno: 1,
+    dos: 2,
+    tres: 3,
+    kwatro: 4, kuwatro: 4,
+    singko: 5, sinko: 5,
+    sais: 6, says: 6,
+    syete: 7, siyete: 7,
+    otso: 8,
+    nwebe: 9, nuwebe: 9,
+    diyes: 10, dyes: 10, dies: 10,
+    onse: 11,
+    dose: 12,
+    trese: 13,
+    katorse: 14,
+    kinse: 15,
+    disisais: 16, disisays: 16, disiseis: 16, desisais: 16,
+    disisyete: 17, disisiyete: 17, desisyete: 17,
+    disiotso: 18, disyotso: 18, disiotsyo: 18, desiotso: 18,
+    disinwebe: 19, disinuwebe: 19, desinwebe: 19,
+    bente: 20, beinte: 20, beynte: 20,
+    trenta: 30, treinta: 30,
+    kwarenta: 40, kuwarenta: 40,
+    singkwenta: 50, sinkwenta: 50,
+    sisenta: 60, sesenta: 60,
+    sitenta: 70, setenta: 70,
+    otsenta: 80, otsyenta: 80,
+    nobenta: 90, nuwenta: 90
+}
+
+const TL_ORDINAL_STEMS: Record<string, number> = {
+    una: 1, unang: 1,
+    lawa: 2, ikalawa: 2, ikalawang: 2, pangalawa: 2, pangalawang: 2,
+    tlo: 3, ikatlo: 3, ikatlong: 3, pangatlo: 3, pangatlong: 3,
+    apat: 4, lima: 5, anim: 6, pito: 7, walo: 8, siyam: 9, sampu: 10
+}
+
+const CHAPTER_WORDS = new Set(["chapter", "chap", "ch", "kabanata", "kabanatang", "kapitulo", "kapitulong", "tsapter"])
+const VERSE_WORDS = new Set(["verse", "verses", "v", "vv", "vs", "talata", "talatang", "bersikulo", "bersikulong", "berso", "bersong"])
 const RANGE_WORDS = new Set(["to", "through", "thru", "hanggang", "until"])
 const FILLER_WORDS = new Set(["uh", "um", "er", "ah", "eh", "hmm", "mm", "na", "po"])
+const TL_LINKERS = new Set(["ang", "ay", "sa", "ng", "na"])
+const NON_REF_AFTER_NUMBER = new Set(["am", "pm", "oclock", "pesos", "peso", "piso", "php", "dollars", "dollar", "cents"])
+const NON_REF_BARE_AFTER = new Set(["taon", "taong", "year", "years", "buwan", "araw", "anak", "bata", "tao"])
+const TL_TIME_OF_DAY = new Set(["umaga", "hapon", "gabi", "tanghali", "madaling"])
+
+function isNonRefTrailing(tokens: string[], pos: number, allowBareUnits: boolean): boolean {
+    if (pos >= tokens.length) return false
+    const tok = tokens[pos]
+    if (NON_REF_AFTER_NUMBER.has(tok)) return true
+    if (allowBareUnits && NON_REF_BARE_AFTER.has(tok)) return true
+    if (tok === "ng" && pos + 1 < tokens.length && TL_TIME_OF_DAY.has(tokens[pos + 1])) return true
+    return false
+}
+
+function skipFillers(tokens: string[], pos: number, includeTlLinkers: boolean): number {
+    while (pos < tokens.length && (FILLER_WORDS.has(tokens[pos]) || (includeTlLinkers && TL_LINKERS.has(tokens[pos])))) pos += 1
+    return pos
+}
 
 export function hasCuePhrase(text: string, language: ListenLanguage = "both"): boolean {
     if (isSpanish(language) && ES_CUE_PATTERNS.some((re) => re.test(text.toLowerCase()))) return true
@@ -289,24 +390,49 @@ export function normalizeTranscript(raw: unknown): string {
         .replace(/\b(\d+)\s*:\s*(\d+)(?!\s*[-–—\d])\b/g, " $1:$2 ")
         .replace(/(?<!:\s*\d*)\b(\d+)\s*[-–—]\s*(\d+)\b/g, " $1-$2 ")
         .replace(/(?<!\d)[-–—]|[-–—](?!\d)/g, " ")
-        .replace(/\b(labing|labin)\s+(isa|dalawa|tatlo|apat|lima|anim|pito|walo|siyam)\b/g, "$1$2")
+        .replace(/\b(ikalabing|ikalabin|labing|labin)\s+(isa|dalawa|tatlo|apat|lima|anim|pito|walo|siyam)\b/g, "$1$2")
+        .replace(/\b(ika)\s+(isang?|dalawang?|tatlong?|apat|limang?|anim|pitong?|walong?|siyam|sampung?|labing\w+|labin\w+|dalawampu|tatlumpu|apatnapu|limampu|\d{1,3})\b/g, "$1$2")
+        .replace(/\b(pang|pan|pam)\s+(apat|lima|anim|pito|walo|siyam|sampu)\b/g, "$1$2")
+        .replace(/\b(bente|beinte|beynte|trenta|treinta|kwarenta|kuwarenta|singkwenta|sinkwenta)(uno|dos|tres|kwatro|kuwatro|singko|sinko|sais|says|syete|siyete|otso|nwebe|nuwebe)\b/g, "$1 $2")
         .replace(/\b(dalawampu|tatlumpu|apatnapu|limampu|animnapu|pitumpu|walumpu|siyamnapu)\s*(?:at|t)\s+/g, "$1 ")
         .replace(/\b(apat|anim|siyam)\s+na\b/g, "$1")
         .replace(/\s+/g, " ")
         .trim()
 }
 
-function normalizeOrdinals(tokens: string[]): string[] {
+function parseTagalogOrdinal(tok: string): number | null {
+    if (tok in TL_ORDINAL_STEMS) return TL_ORDINAL_STEMS[tok]
+    const stripped = tok.endsWith("ng") && tok.length > 3 ? tok.slice(0, -2) : tok.endsWith("g") && tok.length > 3 ? tok.slice(0, -1) : tok
+    if (tok.startsWith("ika")) {
+        const rest = stripped.slice(3)
+        if (/^\d{1,3}$/.test(rest)) return Number.parseInt(rest, 10)
+        if (rest in TL_UNITS) return TL_UNITS[rest]
+        if (rest in TL_ORDINAL_STEMS) return TL_ORDINAL_STEMS[rest]
+        const rawRest = tok.slice(3)
+        if (rawRest in TL_UNITS) return TL_UNITS[rawRest]
+    }
+    const pangMatch = stripped.match(/^(?:pang|pan|pam)(.+)$/)
+    if (pangMatch) {
+        const rest = pangMatch[1]
+        if (rest in TL_UNITS) return TL_UNITS[rest]
+    }
+    return null
+}
+
+function normalizeOrdinals(tokens: string[], allowTl = false): string[] {
     const out: string[] = []
     for (let i = 0; i < tokens.length; i += 1) {
         const tok = tokens[i]
         if (ORDINAL_MAP.has(tok) && i + 1 < tokens.length) out.push(ORDINAL_MAP.get(tok)!)
-        else out.push(tok)
+        else if (allowTl) {
+            const ord = parseTagalogOrdinal(tok)
+            out.push(ord !== null ? String(ord) : tok)
+        } else out.push(tok)
     }
     return out
 }
 
-function parseNumberAt(tokens: string[], idx: number, lang: ListenLanguage = "both"): { value: number; length: number } | null {
+export function parseNumberAt(tokens: string[], idx: number, lang: ListenLanguage = "both"): { value: number; length: number } | null {
     if (idx >= tokens.length) return null
     const tok = tokens[idx]
 
@@ -354,10 +480,10 @@ function parseNumberAt(tokens: string[], idx: number, lang: ListenLanguage = "bo
             }
             return { value: total, length: len }
         }
-        if (tok in TL_UNITS) {
-            const val = TL_UNITS[tok]
-            if (val >= 1 && val <= 9 && (tokens[idx + 1] === "daan" || tokens[idx + 1] === "daang")) {
-                let total = val * 100
+        const tlVal = TL_UNITS[tok] ?? TL_LOAN_UNITS[tok]
+        if (tlVal !== undefined) {
+            if (tlVal >= 1 && tlVal <= 9 && (tokens[idx + 1] === "daan" || tokens[idx + 1] === "daang")) {
+                let total = tlVal * 100
                 let len = 2
                 if (tokens[idx + len] === "at") len += 1
                 const tail = parseNumberAt(tokens, idx + len, "tl")
@@ -367,13 +493,21 @@ function parseNumberAt(tokens: string[], idx: number, lang: ListenLanguage = "bo
                 }
                 return { value: total, length: len }
             }
-            if (val >= 20 && val <= 90 && val % 10 === 0) {
+            if (tlVal >= 20 && tlVal <= 90 && tlVal % 10 === 0) {
                 const next = tokens[idx + 1]
-                if (next && next in TL_UNITS && TL_UNITS[next] >= 1 && TL_UNITS[next] <= 9) {
-                    return { value: val + TL_UNITS[next], length: 2 }
+                const nextVal = next ? (TL_UNITS[next] ?? TL_LOAN_UNITS[next]) : undefined
+                if (nextVal !== undefined && nextVal >= 1 && nextVal <= 9) {
+                    return { value: tlVal + nextVal, length: 2 }
+                }
+                if (next === "y") {
+                    const yTok = tokens[idx + 2]
+                    const yVal = yTok ? (TL_UNITS[yTok] ?? TL_LOAN_UNITS[yTok]) : undefined
+                    if (yVal !== undefined && yVal >= 1 && yVal <= 9) {
+                        return { value: tlVal + yVal, length: 3 }
+                    }
                 }
             }
-            return { value: val, length: 1 }
+            return { value: tlVal, length: 1 }
         }
     }
 
@@ -450,12 +584,13 @@ export function detectReferences(
     const spanish = isSpanish(language)
     const text = spanish ? stripAccents(raw) : raw
     const cue = hasCuePhrase(text, language)
-    const norm = spanish ? normalizeSpanish(normalizeTranscript(text)) : normalizeTranscript(text)
-    const phrases = spanish ? SPANISH_PHRASES : BOOK_PHRASES
+    const norm = applyNumbered(spanish ? normalizeSpanish(normalizeTranscript(text)) : normalizeTranscript(text))
+    const phrases = getActivePhrases(spanish)
     const isRange = (token: string) => RANGE_WORDS.has(token) || (spanish && ES_RANGE_WORDS.has(token))
     if (!norm) return { detected: false, transcript: raw, candidates: [], top: null }
 
-    const tokens = normalizeOrdinals(norm.split(" ").filter(Boolean))
+    const allowTl = language === "tl" || language === "both" || language === "en-es"
+    const tokens = normalizeOrdinals(norm.split(" ").filter(Boolean), allowTl)
     const candidates: DetectedReference[] = []
     const seenKeys = new Set<string>()
 
@@ -481,8 +616,23 @@ export function detectReferences(
         let pos = i + matchedBook.length
         if (pos >= tokens.length) continue
 
+        // Case 0 (Tagalog pre-book chapter): "sa ikatlong kabanata ng Juan, talata 16" / "kabanata 3 ng Juan talata 16"
+        let preChapter: number | null = null
+        if (allowTl && i >= 2 && tokens[i - 1] === "ng") {
+            let back = i - 2
+            if (CHAPTER_WORDS.has(tokens[back]) && back >= 1) {
+                const chTok = parseNumberAt(tokens, back - 1, language)
+                if (chTok && chTok.length === 1 && chTok.value >= 1) preChapter = chTok.value
+            } else {
+                const chTok = parseNumberAt(tokens, back, language)
+                if (chTok && chTok.length === 1 && chTok.value >= 1 && back >= 1 && CHAPTER_WORDS.has(tokens[back - 1])) {
+                    preChapter = chTok.value
+                }
+            }
+        }
+
         // Case 1: compact "3:16" or "3:16-18"
-        const colonMatch = tokens[pos].match(/^(\d{1,3}):(\d{1,3})(?:-(\d{1,3}))?$/)
+        const colonMatch = preChapter === null ? tokens[pos].match(/^(\d{1,3}):(\d{1,3})(?:-(\d{1,3}))?$/) : null
         if (colonMatch) {
             const chapter = Number.parseInt(colonMatch[1], 10)
             const startVerse = Number.parseInt(colonMatch[2], 10)
@@ -496,7 +646,7 @@ export function detectReferences(
                 }
             }
             const ref = { bookIndex: matchedBook.bookIndex, chapter, startVerse, endVerse }
-            if (isValidRef(ref, options.validator) && !seenKeys.has(buildRefKey(ref))) {
+            if ((!allowTl || !isNonRefTrailing(tokens, pos + 1, false)) && isValidRef(ref, options.validator) && !seenKeys.has(buildRefKey(ref))) {
                 seenKeys.add(buildRefKey(ref))
                 candidates.push(buildCandidate(ref, confidence, raw))
             }
@@ -505,27 +655,49 @@ export function detectReferences(
         }
 
         // Case 2: optional chapter word (skip 1 speech filler like "uh"/"um")
-        if (pos < tokens.length && FILLER_WORDS.has(tokens[pos])) pos += 1
-        let hadChapterWord = false
-        if (pos < tokens.length && (CHAPTER_WORDS.has(tokens[pos]) || (spanish && tokens[pos] === "capitulo"))) {
-            hadChapterWord = true
-            pos += 1
+        const refStartIdx = pos
+        let hadChapterWord = preChapter !== null
+        let chapter: number
+        if (preChapter !== null) {
+            chapter = preChapter
+        } else {
             if (pos < tokens.length && FILLER_WORDS.has(tokens[pos])) pos += 1
+            if (pos < tokens.length && (CHAPTER_WORDS.has(tokens[pos]) || (spanish && tokens[pos] === "capitulo"))) {
+                hadChapterWord = true
+                pos += 1
+                if (pos < tokens.length && FILLER_WORDS.has(tokens[pos])) pos += 1
+            }
+
+            const chParsed = parseNumberAt(tokens, pos, language)
+            if (!chParsed || chParsed.value < 1) continue
+            chapter = chParsed.value
+            pos += chParsed.length
+
+            // Tagalog post-position chapter marker: "Juan ikatlong kabanata ..." / "Juan ikaapat na kabanata ..."
+            if (allowTl) {
+                const afterCh = skipFillers(tokens, pos, true)
+                if (afterCh < tokens.length && CHAPTER_WORDS.has(tokens[afterCh])) {
+                    hadChapterWord = true
+                    pos = afterCh + 1
+                }
+            }
         }
 
-        const chParsed = parseNumberAt(tokens, pos, language)
-        if (!chParsed || chParsed.value < 1) continue
-        const chapter = chParsed.value
-        pos += chParsed.length
-
-        // Skip 1 speech filler between chapter and verse (e.g. "Mark 11 uh 23", "Luke 6 um 38")
-        if (pos < tokens.length && FILLER_WORDS.has(tokens[pos])) pos += 1
+        // Skip speech fillers between chapter and verse; only skip Tagalog linkers when a verse word follows
+        // e.g. "Mark 11 uh 23", "sa Juan 3 ang talata ay 16", "Juan 3 sa talatang 16"
+        pos = skipFillers(tokens, pos, false)
+        if (allowTl) {
+            const afterLinkers = skipFillers(tokens, pos, true)
+            if (afterLinkers < tokens.length && (VERSE_WORDS.has(tokens[afterLinkers]) || (spanish && /^(versiculos?|verso)$/.test(tokens[afterLinkers])))) {
+                pos = afterLinkers
+            }
+        }
 
         let hadVerseWord = false
         if (pos < tokens.length && (VERSE_WORDS.has(tokens[pos]) || (spanish && /^(versiculos?|verso)$/.test(tokens[pos])))) {
             hadVerseWord = true
             pos += 1
-            if (pos < tokens.length && FILLER_WORDS.has(tokens[pos])) pos += 1
+            pos = skipFillers(tokens, pos, allowTl)
         }
 
         let startVerse = 1
@@ -542,6 +714,14 @@ export function detectReferences(
                     startVerse = vParsed.value
                     endVerse = startVerse
                     pos += vParsed.length
+                    // Tagalog post-position verse marker: "... ikalabing anim na talata"
+                    if (allowTl) {
+                        const afterVerse = skipFillers(tokens, pos, true)
+                        if (afterVerse < tokens.length && VERSE_WORDS.has(tokens[afterVerse])) {
+                            hadVerseWord = true
+                            pos = afterVerse + 1
+                        }
+                    }
                     if (pos < tokens.length && isRange(tokens[pos])) {
                         const vEnd = parseNumberAt(tokens, pos + 1, language)
                         if (vEnd && vEnd.value >= startVerse) {
@@ -552,6 +732,8 @@ export function detectReferences(
                 }
             }
         }
+
+        if (allowTl && isNonRefTrailing(tokens, pos, !hadChapterWord && !hadVerseWord)) continue
 
         let confidence = 0.45
         if (hadChapterWord && hadVerseWord) confidence = 0.92
@@ -565,6 +747,12 @@ export function detectReferences(
         if (matchedBook.phrase === "awit" || matchedBook.phrase === "roma" || matchedBook.phrase === "juan") {
             confidence = Math.min(1, confidence + 0.02)
         }
+        // Bare-number Tagalog-mode references without any chapter/verse word must stay uncertain (< 0.8) even with a cue phrase.
+        const isBare = !hadChapterWord && !hadVerseWord && endVerse !== null
+        if (allowTl && isBare) {
+            confidence = Math.min(confidence, 0.74)
+        }
+        const bareTagalogLoan = isBare && language !== "es" && tokens.slice(refStartIdx, pos).some((tok) => tok in TL_LOAN_UNITS)
 
         const ref = { bookIndex: matchedBook.bookIndex, chapter, startVerse, endVerse }
         if (!isValidRef(ref, options.validator)) continue
@@ -573,7 +761,9 @@ export function detectReferences(
         if (seenKeys.has(key)) continue
         seenKeys.add(key)
 
-        candidates.push(buildCandidate(ref, confidence, raw))
+        const cand = buildCandidate(ref, confidence, raw)
+        if (bareTagalogLoan) cand.bareTagalogLoan = true
+        candidates.push(cand)
         i = pos - 1
     }
 
@@ -601,10 +791,11 @@ export function detectProgressiveHint(transcript: string, language: ListenLangua
     if (!raw) return null
     const spanish = isSpanish(language)
     const text = spanish ? stripAccents(raw) : raw
-    const norm = spanish ? normalizeSpanish(normalizeTranscript(text)) : normalizeTranscript(text)
+    const norm = applyNumbered(spanish ? normalizeSpanish(normalizeTranscript(text)) : normalizeTranscript(text))
     if (!norm) return null
-    const phrases = spanish ? SPANISH_PHRASES : BOOK_PHRASES
-    const tokens = normalizeOrdinals(norm.split(" ").filter(Boolean))
+    const phrases = getActivePhrases(spanish)
+    const allowTl = language === "tl" || language === "both" || language === "en-es"
+    const tokens = normalizeOrdinals(norm.split(" ").filter(Boolean), allowTl)
 
     // Scan from the end so the most recently spoken book wins
     let last: ProgressiveBibleHint | null = null

@@ -1,9 +1,12 @@
 import type { Overlay } from "../../types/Show"
+import { buildScrollingTickerOverlay } from "./worshipPresets"
 
 export const NURSERY_ALERT_OVERLAY_ID = "nursery_alert"
 
 export function formatNurseryAlertText(rawCode: string, customPrefix = ""): string {
-    const code = String(rawCode || "").trim().slice(0, 40)
+    const code = String(rawCode || "")
+        .trim()
+        .slice(0, 40)
     if (!code) return ""
     const prefix = String(customPrefix || "").trim()
     if (prefix) return `${prefix}: ${code}`
@@ -35,7 +38,21 @@ export function buildNurseryAlertOverlay(rawCode: string, customPrefix = ""): Ov
 }
 
 export function pushNurseryQueue(queue: string[], rawCode: string, max = 8): string[] {
-    const code = String(rawCode || "").trim().slice(0, 40)
+    const code = String(rawCode || "")
+        .trim()
+        .slice(0, 40)
     if (!code) return queue
     return [code, ...queue.filter((c) => c !== code)].slice(0, max)
+}
+
+export const TYPED_ALERT_OVERLAY_ID = "typed_alert"
+
+/** A message of the operator's own, scrolling along the bottom until it is cleared. */
+export function buildTypedAlertOverlay(rawText: string): Overlay | null {
+    const text = String(rawText || "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 200)
+    if (!text) return null
+    return { ...buildScrollingTickerOverlay(text), name: "Alert Message" }
 }

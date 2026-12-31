@@ -10,12 +10,13 @@ import { isSongShow } from "../../../show/twoLines"
 import { createAutopilot, toDetectFn, type AutopilotEvent, type SongInput } from "./autopilotCore"
 import { bibleFastAllVerses, bibleFastEnter, bibleFastStep, bibleFastSync, bibleFastVersion } from "./bibleFast"
 import { detectionLanguage, detectProgressiveHint, detectReferences, type ProgressiveBibleHint } from "./listenDetector"
-import { listenStore } from "./listenStore"
+import { listenStore, noteUnrecognisedTranscript } from "./listenStore"
 import { createVerseReturn } from "./verseReturn"
 import { createVerseAutoClear, matchesNextVerseReading } from "./readingFollow"
 import { selectLineupEntries } from "./deckFollow"
-import { createSemanticIndex } from "./semanticMatch"
-import { createQuoteIndex, createVoice, type QuoteVerse, type VoiceHit } from "./voice"
+import { buildSemanticIndex } from "./semanticMatch"
+import { runInSlices } from "./slices"
+import { buildQuoteIndex, createVoice, type QuoteVerse, type VoiceHit } from "./voice"
 
 // Autopilot runtime: listens to transcript lines, decides with the pure brain, and either suggests or acts.
 // Human override always wins: any real click or key pauses it, F9 turns it off, fail-safe blocks it.
@@ -106,13 +107,20 @@ export function restoreAutopilotMode() {
 }
 
 // offline index of the installed Bibles, so quoted text finds its verse
-async function refreshQuotes() {
+// one build at a time: startup and the Listen button can both ask for it
+let quotesBuild: Promise<void> | null = null
+function refreshQuotes() {
+    quotesBuild ||= buildQuotes().finally(() => (quotesBuild = null))
+    return quotesBuild
+}
+
+async function buildQuotes() {
     const verses = await bibleFastAllVerses(quotesFor)
     if (!verses) return
-    quotesFor = verses.ids
     allVerses = verses.list
-    voice.setQuotes(createQuoteIndex(verses.list))
-    voice.setSemantic(createSemanticIndex(verses.list))
+    voice.setQuotes(await runInSlices(buildQuoteIndex(verses.list)))
+    voice.setSemantic(await runInSlices(buildSemanticIndex(verses.list)))
+    quotesFor = verses.ids
 }
 
 export function killAutopilot() {
@@ -145,7 +153,8 @@ export function songSlides(id: string): string[] {
     })
 }
 
-// song follow stays inside the set list: the songs of the open project, or the whole library when it has none
+// song follow stays inside the set list: the songs of the open project, or the whole library when it has none and is small
+export const MAX_FOLLOWED_LIBRARY = 200
 export async function refreshAutopilotSongs() {
     let entries = Object.entries(get(shows)).filter(([, s]: [string, any]) => !s.reference?.type && !s.private)
     const inProject = new Set((get(projects)[get(activeProject) || ""]?.shows || []).map((s) => s.id))
@@ -155,6 +164,7 @@ export async function refreshAutopilotSongs() {
     const followDecks = Boolean(get(ai)?.stt?.followDecks)
     const lineup = selectLineupEntries(planned, isSong, followDecks)
     if (lineup.length) entries = lineup
+    else if (entries.length > MAX_FOLLOWED_LIBRARY) entries = [] // following loads every song into memory
     const key = `${followDecks ? "decks:" : ""}${entries.map(([id]) => id).join()}`
     if (run !== songsRun || key === songsLoadedFor) return
     await loadShows(entries.map(([id]) => id))
@@ -368,6 +378,7 @@ export function autopilotIngest(text: string, tSec = Date.now() / 1000, meta: { 
     for (const e of brain.ingest(text, tSec)) void enqueue(() => handle(e))
     const voiceHits = voice.hear(text, { at: Date.now(), ...meta })
     dispatch(voiceHits, tSec)
+    if (!voiceHits.some((h) => h.kind === "verse")) noteUnrecognisedTranscript(text, Date.now())
 
     // P1 #4: Follow the reading — when opt-in enabled and a Bible verse is live, advance to verse+1 if preacher reads into it
     if (!voiceHits.length && get(ai)?.stt?.followReading) {

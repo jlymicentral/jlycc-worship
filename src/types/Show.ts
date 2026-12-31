@@ -33,6 +33,8 @@ export interface Show {
         template: null | ID
         customAction?: string // special custom trigger
         customFonts?: CustomFont[]
+        linesPerSlide?: number // lyric lines on each slide, 2 when unset
+        songFont?: import("../frontend/show/songFont").SongFont // chosen for the whole song
     }
     timestamps: {
         created: number
@@ -45,6 +47,8 @@ export interface Show {
         // template: string
         tags?: string[]
     }
+    sheetMusic?: { path: string; name: string; transpose?: number } | null // ABC, MusicXML, PDF or picture for the band
+    referenceAudio?: { path: string; name: string } | null // local file, played only in the app window
     youtubeRef?: {
         url: string
         title?: string
@@ -99,6 +103,8 @@ export interface Slide {
     globalGroup?: string
     locked?: boolean // lock slide group to prevent changes
     settings: {
+        ownFont?: boolean // styled on its own: song-wide changes leave it
+        ownAnimation?: boolean
         template?: string
         background?: boolean
         color?: string
@@ -118,8 +124,10 @@ export interface Item {
     linkId?: string // used to link items that were created with "Copy to all slides"
     lines?: Line[]
     list?: List
+    scriptureText?: boolean // holds the words of a Bible verse
     textFit?: AutosizeTypes // auto size text fix option (default: shrinkToFit)
     autoFontSize?: number // only used to store the calculated auto size text size
+    beforeSongLook?: { [slot: string]: { [key: string]: string | null } } // values the song look replaced
     style: string
     align?: string
     specialStyle?: any // line gap && line background
@@ -642,6 +650,8 @@ export interface OutSlide {
     layout?: ID
     index?: number
     projectIndex?: number // only used to reference back to the project item index
+    plainItems?: Item[] // verse slide before word highlighting
+    highlight?: number[] // positions of highlighted verse words
     tempItems?: Item[]
     previousSlides?: Item[][]
     settings?: any // settings for temp (e.g. scripture background color)

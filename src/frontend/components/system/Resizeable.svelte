@@ -3,6 +3,7 @@
     import { drawer, editColumns, localeDirection, os, resized } from "../../stores"
     import { DEFAULT_WIDTH } from "../../utils/common"
     import { startResizing, stopResizing } from "../../utils/cursor"
+    import { stepResizeKey } from "../../utils/resize"
     import Icon from "../helpers/Icon.svelte"
 
     export let id: string
@@ -25,6 +26,7 @@
 
     let loaded = false
     onMount(() => {
+        if ($resized[id] !== undefined) width = $resized[id]
         setTimeout(() => {
             width = $resized[id] ?? defaultWidth
             // reset to default if closed on startup
@@ -33,17 +35,57 @@
         }, 2000)
     })
 
+    $: horizontal = side === "left" || side === "right"
+    $: effectiveMax = horizontal && typeof window !== "undefined" ? Math.min(maxWidth, Math.max(minWidth, window.innerWidth - 360)) : maxWidth
+
+    function resetWidth() {
+        width = defaultWidth
+        loaded = true
+        storeValue()
+    }
+
+    function handleKeydown(e: KeyboardEvent) {
+        const next = stepResizeKey(e.key, width, {
+            orientation: horizontal ? "vertical" : "horizontal",
+            invert: side === "right" || side === "bottom",
+            bounds: { min: minWidth, max: effectiveMax, defaultValue: defaultWidth },
+            step: 16,
+            shiftKey: e.shiftKey
+        })
+        if (next === null) return
+        e.preventDefault()
+        e.stopPropagation()
+        width = next
+        loaded = true
+        storeValue()
+    }
+
     let move = false
     let mouse: null | { x: number; y: number; offset: number; target: any } = null
 
     $: handleWidth = width <= 8 ? 6 : 4
 
+    function panelOf(e: any): HTMLElement | null {
+        return e.currentTarget instanceof HTMLElement ? e.currentTarget : e.target?.closest?.(".panel") || null
+    }
+
     const conditions = {
-        left: (e: any) => e.target.closest(".panel")?.offsetWidth - e.offsetX <= handleWidth,
-        right: (e: any) => e.clientX < e.target.closest(".panel")?.offsetLeft + handleWidth && e.offsetX <= handleWidth && e.offsetX >= 0,
-        // top: (e: any) => e.target.closest(".panel")?.offsetHeight - e.offsetY <= handleWidth,
-        top: (e: any) => e.clientY < e.target.closest(".panel")?.offsetTop + handleWidth && e.offsetY <= handleWidth && e.offsetY >= 0,
-        bottom: (e: any) => e.clientY < e.target.closest(".panel")?.offsetTop + e.target.closest(".panel")?.offsetParent.offsetTop + handleWidth && e.offsetY <= handleWidth && e.offsetY >= 0
+        left: (e: any) => {
+            const r = panelOf(e)?.getBoundingClientRect()
+            return !!r && r.right - e.clientX <= handleWidth + 1 && r.right - e.clientX >= -1
+        },
+        right: (e: any) => {
+            const r = panelOf(e)?.getBoundingClientRect()
+            return !!r && e.clientX - r.left <= handleWidth + 1 && e.clientX - r.left >= -1
+        },
+        top: (e: any) => {
+            const r = panelOf(e)?.getBoundingClientRect()
+            return !!r && r.bottom - e.clientY <= handleWidth + 1 && r.bottom - e.clientY >= -1
+        },
+        bottom: (e: any) => {
+            const r = panelOf(e)?.getBoundingClientRect()
+            return !!r && e.clientY - r.top <= handleWidth + 1 && e.clientY - r.top >= -1
+        }
     }
 
     function mousedown(e: any) {
@@ -71,7 +113,7 @@
         if (width < (defaultWidth * MIN_WIDTH) / 2) return minWidth
         if (width < defaultWidth * MIN_WIDTH) return defaultWidth * MIN_WIDTH
         if (width > defaultWidth - 20 && width < defaultWidth + 20) return defaultWidth
-        if (width > maxWidth) return maxWidth
+        if (width > effectiveMax) return effectiveMax
         if (side === "bottom") {
             const availableHeight = window.innerHeight - ($os.platform === "win32" ? 25 : 0) - $drawer.height - 40
             if (width > availableHeight) return availableHeight
@@ -153,7 +195,21 @@ role="button"
 tabindex="0"
 aria-label="Resize panel {id}"
 aria-expanded={width > minWidth} -->
-<div {id} style="{side === 'left' || side === 'right' ? 'width' : 'height'}: {width}px;{side === 'left' || side === 'right' ? '' : `min-height: ${width}px;`} --handle-width: {handleWidth}px" class="panel bar_{side}" class:zero={width <= handleWidth} on:mousedown={mousedown} on:click={click}>
+<div {id} style="{side === 'left' || side === 'right' ? 'width' : 'height'}: {width}px;{side === 'left' || side === 'right' ? '' : `min-height: ${width}px;`} --handle-width: {handleWidth}px" class="panel bar_{side}" class:zero={width <= handleWidth} on:mousedown={mousedown} on:click={click} on:dblclick={(e) => { if (conditions[side](e)) resetWidth() }}>
+    <!-- svelte-ignore a11y-no-noninteractive-tabindex a11y-no-noninteractive-element-interactions -->
+    <div
+        class="resize-a11y {side}"
+        role="separator"
+        tabindex="0"
+        aria-orientation={horizontal ? "vertical" : "horizontal"}
+        aria-label="Resize {id}"
+        aria-valuenow={Math.round(width)}
+        aria-valuemin={Math.round(minWidth)}
+        aria-valuemax={Math.round(effectiveMax)}
+        title="Drag to resize · Double-click or press Home to reset"
+        on:dblclick|stopPropagation={resetWidth}
+        on:keydown={handleKeydown}
+    />
     {#if width <= handleWidth}
         <Icon id="arrow_right" size={1.3} white />
     {/if}
@@ -250,5 +306,47 @@ aria-expanded={width > minWidth} -->
         top: 0;
         height: var(--handle-width);
         cursor: ns-resize;
+    }
+    .resize-a11y {
+        position: absolute;
+        z-index: 3;
+        background: transparent;
+        outline: none;
+        pointer-events: none;
+    }
+    .resize-a11y::after {
+        display: none;
+        pointer-events: none;
+    }
+    .resize-a11y.left {
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: var(--handle-width);
+        cursor: ew-resize;
+    }
+    .resize-a11y.right {
+        top: 0;
+        left: 0;
+        bottom: 0;
+        width: var(--handle-width);
+        cursor: ew-resize;
+    }
+    .resize-a11y.top {
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: var(--handle-width);
+        cursor: ns-resize;
+    }
+    .resize-a11y.bottom {
+        left: 0;
+        right: 0;
+        top: 0;
+        height: var(--handle-width);
+        cursor: ns-resize;
+    }
+    .resize-a11y:focus-visible {
+        background: var(--secondary);
     }
 </style>

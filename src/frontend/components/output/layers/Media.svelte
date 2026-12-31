@@ -5,6 +5,9 @@
     import Image from "../../media/Image.svelte"
     import Video from "../../media/Video.svelte"
     import MediaLayerSlot from "./MediaLayerSlot.svelte"
+    import TimedLyrics from "../../media/video/TimedLyrics.svelte"
+    import { isLine } from "../../media/video/timedLyrics"
+    import { videoMarkers } from "../../../stores"
 
     export let outputId: string = ""
     export let path: string
@@ -28,7 +31,7 @@
     $: type = data.type || getMediaType(extension)
 
     let layered: boolean | null = null
-    $: if (layered === null && type) layered = layerable && type === "video" && typeof path === "string" && !!path && !path.startsWith("http")
+    $: if (layered === null && type) layered = layerable && type === "video" && typeof path === "string" && !!path && !path.startsWith("http") && !$videoMarkers[path]?.some(isLine) // lyrics need the video's clock here
 
     let currentSyncPath = ""
     $: if (typeof path === "string") {
@@ -70,6 +73,7 @@
     {:else if type === "video"}
         <div class="video">
             <Video {outputId} {path} syncPath={currentSyncPath || path} bind:video bind:videoData bind:videoTime startAt={data.startAt} {mediaStyle} {animationStyle} {mirror} {fadingOut} {pauseCenter} on:loaded on:ended on:error={reload} />
+            {#if $videoMarkers[data.path || data.id || path]?.some(isLine)}<TimedLyrics path={data.path || data.id || path} {video} {videoTime} />{/if}
         </div>
     {:else if type === "image"}
         <div class="image" style="height: 100%;{animationStyle}">

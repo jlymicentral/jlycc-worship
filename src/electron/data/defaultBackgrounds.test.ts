@@ -4,7 +4,7 @@ import os from "os"
 import path from "path"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import manifest from "../../../public/backgrounds/manifest.json"
-import { downloadBackground, listBackgrounds, type DefaultBackground } from "./defaultBackgrounds"
+import { downloadBackground, listBackgrounds, removeBackground, type DefaultBackground } from "./defaultBackgrounds"
 
 const data = Buffer.from("not really a video")
 const item: DefaultBackground = { id: "bg-001", name: "Clouds", drive: "abc_123", size: data.length, md5: createHash("md5").update(data).digest("hex"), author: "Someone", source: "https://youtu.be/x", license: "CC BY" }
@@ -80,9 +80,24 @@ describe("default backgrounds", () => {
         expect(fetcher).not.toHaveBeenCalled()
     })
 
+    it("removes only the downloaded file of that background", async () => {
+        const target = path.join(folder, "bg-001.mp4")
+        fs.writeFileSync(path.join(folder, "mine.mp4"), data)
+        fs.writeFileSync(target, "a file of another size")
+        expect((await removeBackground(item, folder)).error).toBeDefined()
+        expect(fs.existsSync(target)).toBe(true)
+
+        fs.writeFileSync(target, data)
+        expect(await removeBackground(item, folder)).toEqual({})
+        expect(fs.readdirSync(folder)).toEqual(["mine.mp4"])
+    })
+
     it("follows redirects only to Google over https", async () => {
         const to = (location: string) => new Response(null, { status: 302, headers: { location } })
-        const good = vi.fn().mockResolvedValueOnce(to("https://doc-0.googleusercontent.com/x")).mockResolvedValueOnce(new Response(data as any))
+        const good = vi
+            .fn()
+            .mockResolvedValueOnce(to("https://doc-0.googleusercontent.com/x"))
+            .mockResolvedValueOnce(new Response(data as any))
         vi.stubGlobal("fetch", good)
         expect((await downloadBackground(item, folder)).path).toBeDefined()
         expect(good.mock.calls[0][1].redirect).toBe("manual")

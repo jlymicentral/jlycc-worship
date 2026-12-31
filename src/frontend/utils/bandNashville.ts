@@ -1,20 +1,15 @@
 // Pure chord transposition, capo offset, lyrics stripping, and Nashville Number System conversion.
 // Reuses chordTranspose.ts primitives so Band Mode and Musician Phone view stay consistent.
 
-import { keyToSemitone, prefersFlatsForKey, transposeFullChord } from "./chordTranspose"
+import { CHORD_BRACKET_RE, isTransposableChord, keyToSemitone, prefersFlatsForKey, transposeFullChord } from "./chordTranspose"
 
 export type MusicianViewMode = "chords" | "lyrics" | "nashville"
 
-const CHORD_BRACKET_RE = /\[([A-G][b#♭♯]?(?:maj|min|m|aug|dim|sus|add|\d|\(|\)|\/[A-G][b#♭♯]?)*)\]/g
 const NASHVILLE_DEGREES = ["1", "b2", "2", "b3", "3", "4", "#4", "5", "b6", "6", "b7", "7"]
 const SHARP_NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 const FLAT_NOTES = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"]
 
-function looksLikeChord(token: string): boolean {
-    if (!token || token.length > 10) return false
-    const stripped = token.replace(/^[A-G][b#♭♯]?(?:maj|min|aug|dim|sus|add)/i, "")
-    return !/[a-z]{4,}/i.test(stripped)
-}
+const looksLikeChord = isTransposableChord
 
 export function transposeKeyName(songKey: string, step: number): string {
     const semi = keyToSemitone(songKey)
@@ -79,9 +74,7 @@ export function formatSlideWithChords(slide: any): string {
                 if (rawText.trim()) outLines.push(rawText)
                 continue
             }
-            const sorted = [...chords]
-                .filter((c) => c?.key)
-                .sort((a, b) => (Number(b.pos) || 0) - (Number(a.pos) || 0))
+            const sorted = [...chords].filter((c) => c?.key).sort((a, b) => (Number(b.pos) || 0) - (Number(a.pos) || 0))
             let merged = rawText
             for (const c of sorted) {
                 const pos = Math.max(0, Math.min(merged.length, Number(c.pos) || 0))

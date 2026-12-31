@@ -10,6 +10,7 @@ import { invalidateSearchIndex } from "../../utils/searchFast"
 import { Main } from "./../../../types/IPC/Main"
 import { getFileName } from "./media"
 import { getShowCacheId, updateCachedShow } from "./show"
+import { inBatches } from "../../utils/inBatches"
 
 export async function setShow(id: string, value: "delete" | Show): Promise<Show> {
     let previousValue: Show
@@ -196,12 +197,8 @@ async function loadSingleShow(id: string) {
 
             if (get(showsCache)[data.id]) return
 
-            let content = data.content[1]
-            if (typeof content === "string") {
-                content = JSON.parse(content)
-                if (!content?.[1]?.name) return
-                content = content[1]
-            }
+            const content = showContent(data.content[1])
+            if (!content) return
 
             notFound.update((a) => {
                 const index = a.show.indexOf(data.id)
@@ -228,9 +225,9 @@ async function loadSingleShow(id: string) {
 
 export async function loadShows(s: string[], deleting = false) {
     const savedBeforeLoading = !deleting && get(saved)
+    let loaded = false
 
-    const promises: Promise<void>[] = []
-    s.forEach((id) => {
+    await inBatches(s, (id) => {
         if (!get(shows)[id]) {
             notFound.update((a) => {
                 if (!a.show.includes(id)) a.show.push(id)
@@ -238,14 +235,27 @@ export async function loadShows(s: string[], deleting = false) {
             })
         } else if (!get(showsCache)[id]) {
             const promise = loadSingleShow(id)
-            if (promise) promises.push(promise)
+            if (promise) loaded = true
+            return promise
         }
     })
 
-    if (promises.length) {
-        await Promise.all(promises)
-        if (savedBeforeLoading) setTimeout(() => saved.set(true), 200)
-    }
+    if (loaded && savedBeforeLoading) setTimeout(() => saved.set(true), 200)
+}
+
+/** A song's content without adding it to the loaded songs, for checks over a whole library. */
+export async function readShow(id: string): Promise<Show | null> {
+    const data = await requestMain(Main.SHOW, { name: get(shows)[id]?.name, id })
+    if (!data || data.error || !data.content) return null
+    const content = showContent(data.content[1])
+    return content ? fixShowIssues(content) || null : null
+}
+
+// a show file holds [id, show], which may arrive as text
+function showContent(content: any) {
+    if (typeof content !== "string") return content
+    content = JSON.parse(content)
+    return content?.[1]?.name ? content[1] : null
 }
 
 let updateTimeout: NodeJS.Timeout | null = null

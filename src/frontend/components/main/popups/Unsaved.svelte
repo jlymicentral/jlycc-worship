@@ -2,6 +2,7 @@
     import { onDestroy } from "svelte"
     import { Main } from "../../../../types/IPC/Main"
     import { sendMain } from "../../../IPC/main"
+    import { hotkeyOf } from "../../../utils/hotkey"
     import { activePopup, saved } from "../../../stores"
     import { closeApp, save, saveComplete } from "../../../utils/save"
     import T from "../../helpers/T.svelte"
@@ -25,9 +26,10 @@
     }
 
     function keydown(e: KeyboardEvent) {
-        if (actions[e.key]) {
+        const key = hotkeyOf(e)
+        if (actions[key]) {
             e.preventDefault()
-            actions[e.key]()
+            actions[key]()
         }
     }
 

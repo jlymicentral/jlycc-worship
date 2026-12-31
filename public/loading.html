@@ -34,7 +34,7 @@
                 width: auto;
                 height: auto;
                 max-width: 60%;
-                max-height: 55%;
+                max-height: 35%;
                 object-fit: contain;
             }
 
@@ -46,6 +46,31 @@
                 color: #b0b3b8;
                 font-size: 0.9em;
                 margin-top: 4px;
+            }
+
+            .checks {
+                list-style: none;
+                margin: 0;
+                padding: 0;
+                min-height: 88px;
+                font-size: 0.85em;
+                line-height: 22px;
+                color: #b0b3b8;
+            }
+
+            .checks b {
+                display: inline-block;
+                width: 18px;
+                color: #69db7c;
+            }
+
+            .checks .warn b {
+                color: #ffd43b;
+            }
+
+            progress {
+                width: 60%;
+                height: 4px;
             }
 
             h1 {
@@ -120,10 +145,22 @@
                 <h1>My Worship</h1>
                 <p class="v">v<span class="version">0.0.0</span></p>
             </div>
+            <ul class="checks" aria-live="polite"></ul>
+            <progress value="0" max="1"></progress>
         </main>
 
         <script>
             const { ipcRenderer } = require("electron")
+
+            window.addCheck = ({ label, ok }, done, total) => {
+                const item = document.createElement("li")
+                if (!ok) item.className = "warn"
+                const mark = document.createElement("b")
+                mark.textContent = ok ? "\u2713" : "!"
+                item.append(mark, label)
+                document.querySelector(".checks").append(item)
+                Object.assign(document.querySelector("progress"), { value: done, max: total })
+            }
 
             ipcRenderer.send("MAIN", { channel: "VERSION" })
             ipcRenderer.once("MAIN", (e, msg) => {

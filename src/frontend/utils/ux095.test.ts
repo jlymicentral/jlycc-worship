@@ -39,7 +39,7 @@ describe("help guide", () => {
       "Songs",
       "Scripture",
       "Media",
-      "Share to musicians",
+      "Share to Band",
       "Open programme",
       "Programme window",
       "Auto Fire",
@@ -110,5 +110,22 @@ describe("English only", () => {
       expect(read(`src/frontend/components/songs/${name}.svelte`)).not.toMatch(
         TAGALOG,
       );
+  });
+
+  it("has no Tagalog or Taglish in API key guides, first-run guide, live transcript, or assistant hints", () => {
+    for (const path of [
+      "src/frontend/ai/components/popups/AiKeyCard.svelte",
+      "src/frontend/ai/components/popups/keyGuides.ts",
+      "src/frontend/utils/firstRunGuide.ts",
+      "src/frontend/components/drawer/bible/LiveSermonView.svelte",
+      "src/frontend/ai/components/CommandChatbox.svelte",
+      "src/frontend/ai/components/settings/STTOptions.svelte",
+      "src/frontend/utils/helpContent.ts",
+      "src/frontend/components/drawer/bible/languagePacks.ts",
+    ]) {
+      const content = read(path);
+      expect(content, path).not.toMatch(TAGALOG);
+      expect(content, path).not.toMatch(/Taglish/i);
+    }
   });
 });

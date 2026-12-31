@@ -10,7 +10,7 @@ export interface SermonLanguagePack {
 }
 
 export const SERMON_LANGUAGE_PACKS: SermonLanguagePack[] = [
-    { id: "both", label: "English + Tagalog (Taglish)", offlineReady: true, onlineReady: true, note: "Recommended for Philippine bilingual services (offline + Gemini Live)." },
+    { id: "both", label: "English + Filipino", offlineReady: true, onlineReady: true, note: "Recommended for Philippine bilingual services (offline + Gemini Live)." },
     { id: "en", label: "English", offlineReady: true, onlineReady: true, note: "English book names, numbers, and voice commands." },
     { id: "tl", label: "Tagalog / Filipino", offlineReady: true, onlineReady: true, note: "Tagalog book names, numbers, and voice commands." },
     { id: "en-es", label: "English + Spanish", offlineReady: true, onlineReady: true, note: "Bilingual English and Spanish detection." },

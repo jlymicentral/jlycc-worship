@@ -10,10 +10,15 @@ import { AudioPlaylist } from "../../audio/audioPlaylist"
 import { markItemsAsPlayed } from "../../converters/project"
 import { sendMain } from "../../IPC/main"
 import { get } from "svelte/store"
-import { activeProject, outLocked, outputs, shows, slideTimelineSpeedMultiplier } from "../../stores"
+import { actions, activeProject, outLocked, outputs, overlays, projects, shows, slideTimelineSpeedMultiplier, templates, timers } from "../../stores"
 import { failSafeActive } from "../output/failSafe"
 import { aiGuard } from "./aiGuard"
-import { getChatMessages, receiveChatMessage } from "../chat/chat"
+import { uid } from "uid"
+import { applyStep, assistantContext } from "../../ai/command/assistantApply"
+import { planFromReply } from "../../ai/command/assistantPlan"
+import { pendingMcpSteps } from "../../ai/command/commandHistory"
+import { chatOpen, getChatMessages, receiveChatMessage } from "../chat/chat"
+import { liveDockTab } from "../chat/teamChatStore"
 import { transposeText } from "../../utils/chordTranspose"
 import { triggerFunction } from "../../utils/common"
 import { obsSetScene, obsStartLivestream, obsStartRecording, obsStopLivestream, obsStopRecording } from "../../utils/obsTalk"
@@ -501,10 +506,132 @@ export const API_ACTIONS = {
 
     // CHAT (R2: API messages reach both stage screen and operator/team chat)
     send_chat_message: (data: ChatPayload) => receiveChatMessage(data, true),
-    get_chat_messages: () => getChatMessages()
+    get_chat_messages: () => getChatMessages(),
+
+    // AI ASSISTANT REGISTRY (shared by in-app chat and MCP; high-risk tools & raw MCP actions require in-app confirmation)
+    get_assistant_tool: async (data: any) => {
+        try {
+            const MCP_CONFIRM_TTL_MS = 120_000
+            const queueMcp = (step: any) => {
+                const id = uid(8)
+                const now = Date.now()
+                pendingMcpSteps.update((list) => [...list.filter((x) => now - x.createdAt < MCP_CONFIRM_TTL_MS).slice(-19), { id, step, source: "MCP", createdAt: now }])
+                // Open AI drawer (without stealing focus) so operator sees incoming MCP confirm cards immediately
+                liveDockTab.set("ai")
+                chatOpen.set(true)
+                return { ok: true, status: "pending_confirmation", requiresInAppConfirm: true, id, target: step.target || step.label, label: step.label }
+            }
+
+            // High-risk raw MCP actions routed here for in-app operator confirmation
+            if (typeof data?.rawAction === "string" && data.rawAction) {
+                const rawAction = data.rawAction.trim()
+                if (!/^[a-z][a-z0-9_]*$/.test(rawAction) || rawAction === "get_assistant_tool" || rawAction === "close" || rawAction === "send_rest_command" || rawAction === "emit_action") {
+                    return { ok: false, error: `Action "${rawAction}" is not allowed.` }
+                }
+                const args = data.args && typeof data.args === "object" ? data.args : {}
+                const badIdKey = findInvalidAiId(args)
+                if (badIdKey) return { ok: false, error: `${badIdKey} must be a non-empty string.` }
+                const rawId = typeof args.id === "string" ? args.id.trim() : ""
+                const resolvedById = rawId
+                    ? get(shows)[rawId]?.name || get(projects)[rawId]?.name || get(overlays)[rawId]?.name || get(templates)[rawId]?.name || get(timers)[rawId]?.name || get(actions)[rawId]?.name || ""
+                    : ""
+                const songTitles = Array.isArray(args.songs)
+                    ? args.songs
+                          .map((s: any) => String(s?.title || "").trim())
+                          .filter(Boolean)
+                          .slice(0, 5)
+                          .join(", ")
+                    : ""
+                const mediaName = typeof args.path === "string" ? args.path.split(/[\\/]/).pop() : ""
+                // When an id is provided, resolve the target strictly from app data (or raw id), never from client args.name
+                let target = String(
+                    rawId ? resolvedById || rawId : songTitles || args.name || mediaName || args.reference || args.text || rawAction
+                ).slice(0, 120)
+                let label = `MCP action: ${rawAction} (${target})`
+                if (rawAction === "create_show" && (args.overwrite || rawId)) {
+                    const overwriteTarget = rawId ? resolvedById || rawId : String(args.name || target)
+                    target = `${overwriteTarget} (OVERWRITE)`
+                    label = `MCP overwrite song: ${overwriteTarget}`
+                } else if (rawAction === "lock_output") {
+                    const verb = args.value === false ? "Unlock" : "Lock"
+                    target = `${verb} audience output`
+                    label = `MCP ${verb.toLowerCase()} audience output`
+                }
+                return queueMcp({ op: "raw_api", action: rawAction, args, aiRole: data.aiRole, risk: "high", target, label })
+            }
+
+            const ctx = await assistantContext()
+            const plan = planFromReply({ reply: "", actions: [data] }, ctx, String(data?.text || ""))
+            if (plan.skipped.length || !plan.steps.length) {
+                return { ok: false, error: plan.skipped[0] || "Action not allowed." }
+            }
+            const step = plan.steps[0]
+            // Deny-by-default for AI/MCP: only explicit read-only navigation ops run directly; every other tool queues for in-app confirm
+            if (!AI_READ_ONLY_ASSISTANT_OPS.has(step.op)) {
+                return queueMcp(step)
+            }
+            await applyStep(step)
+            return { ok: true, status: "executed", label: step.label }
+        } catch (err: any) {
+            return { ok: false, error: err?.message || String(err) }
+        }
+    }
 }
 
 /// RECEIVER / SENDER ///
+
+const DANGEROUS_KEYS = new Set(["__proto__", "constructor", "prototype"])
+const RESERVED_CLIENT_KEYS = new Set(["__proto__", "constructor", "prototype", "action", "aiRole", "aiClient", "returnId", "confirmedByOperator"])
+
+export function sanitizeActionPayload(val: any, stripReserved = false): any {
+    if (!val || typeof val !== "object") return val
+    if (Array.isArray(val)) return val.map((v) => sanitizeActionPayload(v, false))
+    const out: Record<string, any> = {}
+    for (const [k, v] of Object.entries(val)) {
+        if (stripReserved ? RESERVED_CLIENT_KEYS.has(k) : DANGEROUS_KEYS.has(k)) continue
+        out[k] = sanitizeActionPayload(v, false)
+    }
+    return out
+}
+
+// Deny-by-default server-side allow-list for AI apps: read-only (get_*) plus next/previous/clear only.
+// Every action that creates, changes, imports, deletes, goes live, or touches settings requires in-app confirm.
+export const AI_DIRECT_ACTIONS = new Set([
+    "get_assistant_tool",
+    "next_slide",
+    "previous_slide",
+    "clear_all",
+    "clear_slide",
+    "clear_background",
+    "clear_overlays",
+    "clear_audio",
+    "clear_timers"
+])
+
+// Explicit read-only UI navigation ops allowed to run directly via get_assistant_tool without confirm
+export const AI_READ_ONLY_ASSISTANT_OPS = new Set([
+    "open_page",
+    "open_tab",
+    "open_popup",
+    "open_settings",
+    "open_song_style",
+    "open_service"
+])
+
+const AI_ID_KEYS = ["id", "projectId", "outputId", "showId", "songId"] as const
+
+export function findInvalidAiId(obj: any): string | null {
+    if (!obj || typeof obj !== "object") return null
+    for (const key of AI_ID_KEYS) {
+        if (obj[key] !== undefined && (typeof obj[key] !== "string" || !obj[key].trim())) return key
+    }
+    return null
+}
+
+export function isAiDirectAction(action: string): boolean {
+    if (!action || typeof action !== "string") return false
+    return action.startsWith("get_") || AI_DIRECT_ACTIONS.has(action)
+}
 
 export function guardAI(data: any, role: "holder" | "setup") {
     const list = Object.entries(get(outputs))
@@ -517,23 +644,45 @@ export function guardAI(data: any, role: "holder" | "setup") {
     })
 }
 
-export async function triggerAction(data: API) {
+export async function triggerAction(data: API, options?: { confirmedByOperator?: boolean }) {
+    // Strip prototype-pollution keys and never trust a client-supplied confirmedByOperator flag
+    const rawData = sanitizeActionPayload(data, false)
+    delete rawData.confirmedByOperator
+    data = rawData as API
+
     // Open Sound Control format
-    if (data.action.startsWith("/")) data = oscToAPI(data)
+    if (typeof data.action === "string" && data.action.startsWith("/")) data = oscToAPI(data)
 
     // set by the main process on commands from an AI app
     const { aiRole, ...command } = data as API & { aiRole?: AiRole }
     data = command
     if (aiRole) {
+        const badIdKey = findInvalidAiId(data) || findInvalidAiId((data as any).args)
+        if (badIdKey) {
+            const err = { ok: false, error: `${badIdKey} must be a non-empty string.` }
+            const returnId = data.returnId
+            if (returnId) sendMain(Main.API_TRIGGER, { ...data, returnId, data: err })
+            return err
+        }
         data = guardAI(data, aiRole)
         if (!data) return console.warn("AI app: not allowed while this is on screen:", command.action)
-        // saved actions are checked again step by step
-        if (data.action === "run_action" || data.action === "name_run_action") data = { ...data, aiRole } as API
+        // saved actions and queued MCP actions are checked again step by step
+        if (data.action === "run_action" || data.action === "name_run_action" || data.action === "get_assistant_tool") data = { ...data, aiRole } as API
     }
     // setting up must not switch what the operator is looking at
     const operatorProject = aiRole === "setup" ? get(activeProject) : undefined
 
     const id = data.action
+
+    // Server-side deny-by-default confirm gate for AI apps
+    if (aiRole && options?.confirmedByOperator !== true && !isAiDirectAction(id)) {
+        const returnId = data.returnId
+        const cleanArgs = sanitizeActionPayload(data, true)
+        const queued = await API_ACTIONS.get_assistant_tool({ rawAction: id, args: cleanArgs, aiRole })
+        if (operatorProject !== undefined) activeProject.set(operatorProject)
+        if (returnId && queued !== undefined) sendMain(Main.API_TRIGGER, { ...data, returnId, data: queued })
+        return queued
+    }
 
     // API start at 1, code start at 0
     if (data.index !== undefined) data.index--
@@ -547,4 +696,9 @@ export async function triggerAction(data: API) {
     if (!returnId || returnData === undefined) return
 
     sendMain(Main.API_TRIGGER, { ...data, returnId, data: returnData })
+}
+
+export async function runConfirmedRawApi(step: { action: string; args?: Record<string, any>; aiRole?: AiRole }) {
+    const cleanArgs = sanitizeActionPayload(step.args || {}, true)
+    return triggerAction({ ...cleanArgs, action: step.action, ...(step.aiRole ? { aiRole: step.aiRole } : {}) } as any, { confirmedByOperator: true })
 }

@@ -9,6 +9,7 @@ export enum ToMain {
     SONG_PACK_OPEN = "SONG_PACK_OPEN",
     TOAST = "TOAST",
     MENU = "MENU",
+    SONG_SELECTION = "SONG_SELECTION",
     API = "API",
     SPELL_CHECK = "SPELL_CHECK",
     BACKUP = "BACKUP",
@@ -55,6 +56,7 @@ export interface ToMainSendPayloads {
     [ToMain.SONG_PACK_OPEN]: boolean
     [ToMain.TOAST]: string
     [ToMain.MENU]: string
+    [ToMain.SONG_SELECTION]: { text: string; title: string; artist: string }
     [ToMain.API]: { action: string; data?: any }
     [ToMain.SPELL_CHECK]: { misspelled: string; suggestions: string[] }
     [ToMain.BACKUP]: { finished: boolean; path: string }

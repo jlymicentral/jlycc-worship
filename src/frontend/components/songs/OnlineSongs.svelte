@@ -64,6 +64,7 @@
     function startChangeLink() {
         folderInput = savedUrl
         editingLink = true
+        onlineFolder.update((f) => ({ ...f, error: "" }))
     }
 
     function removeLink() {

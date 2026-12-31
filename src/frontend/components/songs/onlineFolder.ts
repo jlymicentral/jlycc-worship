@@ -1,13 +1,15 @@
-// Songs of the saved public Drive folder, shared by the "All" list and the "Online" view.
+// Songs of the saved public Drive folder (and of song packs, for download), shared by the "All" list and the "Online" view.
 import { get, writable } from "svelte/store"
 import { uid } from "uid"
 import { Main } from "../../../types/IPC/Main"
 import type { OnlineSongEntry, OnlineSongPreview } from "../../../types/OnlineSong"
-import { importShow } from "../../converters/importHelpers"
+import { fixShowIssues, importShow } from "../../converters/importHelpers"
 import { requestMain } from "../../IPC/main"
 import { categories, shows, special } from "../../stores"
 import { newToast } from "../../utils/common"
+import { checkName } from "../helpers/show"
 import { localSongTitleKeys, notInLibrary } from "../../utils/songs"
+import { fingerprint } from "./songDownloads"
 
 type Preview = { id: string; show: Record<string, any>; preview: OnlineSongPreview }
 
@@ -67,9 +69,9 @@ export function removeFolder() {
 export async function fetchEntry(entry: OnlineSongEntry) {
     const known = get(onlinePreviews)[entry.id]
     if (known) return { ok: true as const, data: known }
-    const res = await requestMain(Main.ONLINE_SONG_FETCH, { fileId: entry.id, name: entry.name }, undefined, 30000)
+    const res = entry.pack ? await requestMain(Main.SONG_PACK_SONG, { pack: entry.pack, entry: entry.entry || "" }, undefined, 30000) : await requestMain(Main.ONLINE_SONG_FETCH, { fileId: entry.id, name: entry.name }, undefined, 30000)
     if (!res || res.error || !res.show || !res.preview) {
-        return { ok: false as const, error: res?.error || "Could not load song from Google Drive." }
+        return { ok: false as const, error: res?.error || (entry.pack ? "Could not load the song from the pack." : "Could not load song from Google Drive.") }
     }
     const data: Preview = { id: res.id || uid(), show: res.show, preview: res.preview }
     onlinePreviews.update((a) => ({ ...a, [entry.id]: data }))
@@ -84,14 +86,21 @@ export async function downloadSong(entry: OnlineSongEntry, suppressToast = false
     downloadingId.set(entry.id)
     try {
         const fetched = await fetchEntry(entry)
-        if (!fetched.ok) return { outcome: "failed", message: `${entry.name}: ${fetched.error}` }
+        if (!fetched.ok) {
+            // pack songs are on this computer, only Drive songs need internet
+            const error = !entry.pack && !navigator.onLine ? "No internet. Connect to download this song. Downloaded songs still work." : fetched.error
+            return { outcome: "failed", message: `${entry.name}: ${error}` }
+        }
         // Re-check right before import to never overwrite an existing song of the same name
         const inner = String(fetched.data.show.name || "")
         if (inSongs(entry.name)) return skipped(entry.name)
         if (inSongs(inner)) return skipped(inner)
         const safeId = get(shows)[fetched.data.id] ? uid() : fetched.data.id
         // named after the file, so the song is matched to its folder entry and listed only once
-        const show = { ...fetched.data.show, name: entry.name }
+        // the same clean-up as the import, so the mark matches the saved song
+        const show = fixShowIssues(JSON.parse(JSON.stringify({ ...fetched.data.show, name: checkName(entry.name, safeId) })))!
+        // marks a download that "Remove downloaded songs" may take away while it is unchanged
+        show.quickAccess = { ...show.quickAccess, downloaded: fingerprint(show) }
         await importShow([{ content: JSON.stringify([safeId, show]), name: entry.fileName }], { suppressFinishedToast: suppressToast })
         if (!suppressToast) newToast(`Added "${entry.name}" to Songs`)
         return { outcome: "imported", message: `Added "${entry.name}" to Songs.` }

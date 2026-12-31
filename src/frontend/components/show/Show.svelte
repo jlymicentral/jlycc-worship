@@ -1,6 +1,9 @@
 <script lang="ts">
+    import { isSongShow } from "../../show/twoLines"
+    import { editSongData } from "../songs/songsView"
+    import { getPlainEditorText } from "./getTextEditor"
     import { setOutput } from "../helpers/output"
-    import { activeEdit, activePage, activeProject, activeShow, autoOpenedTimeline, outLocked, projects, resized, showsCache, special, templateApplied } from "../../stores"
+    import { categories, activeEdit, activePage, activeProject, activeShow, autoOpenedTimeline, outLocked, projects, resized, showsCache, special, templateApplied } from "../../stores"
     import { DEFAULT_WIDTH } from "../../utils/common"
     import Capture from "../drawer/live/Capture.svelte"
     import NdiStream from "../drawer/live/NDIStream.svelte"
@@ -64,6 +67,9 @@
 
     function openEditor() {
         if (!isShowItem || !show?.id) return
+        // songs open in the song dialog, which has the slide editor behind one button
+        const full = $showsCache[show.id]
+        if (full && !full.locked && isSongShow(full, $categories)) return editSongData(show.id, full, getPlainEditorText(show.id))
         activeEdit.set({ type: "show", slide: $previewSlide ?? 0, items: [], showId: show.id })
         activePage.set("edit")
     }
@@ -143,7 +149,7 @@
         {:else}
             <div class="empty-preview-hint">
                 <p>Select a song, verse, or slide below to preview.</p>
-                <span>Press Go Live (L) anytime to send it to the screen.</span>
+                <span>Press Go Live (Alt+L) anytime to send it to the screen.</span>
             </div>
         {/if}
     </div>

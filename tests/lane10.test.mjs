@@ -41,12 +41,12 @@ test("buildSongActivityReport aggregates songs shown per date", () => {
     const report = buildSongActivityReport([
         { name: "Amazing Grace", time: "2026-12-20T09:00:00Z" },
         { name: "Amazing Grace", time: "2026-12-20T10:30:00Z" },
-        { name: "Way Maker", time: "2026-12-20T09:15:00Z" },
+        { name: "Rock of Ages", time: "2026-12-20T09:15:00Z" },
         { name: "Amazing Grace", time: "2026-12-13T09:00:00Z" }
     ])
     assert.deepEqual(report.rows, [
         ["2026-12-20", "Amazing Grace", "2"],
-        ["2026-12-20", "Way Maker", "1"],
+        ["2026-12-20", "Rock of Ages", "1"],
         ["2026-12-13", "Amazing Grace", "1"]
     ])
     assert.ok(report.csv.includes("Date,Song Title,Times Shown"))

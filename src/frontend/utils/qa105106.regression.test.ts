@@ -105,10 +105,4 @@ describe("QA 105/106 regressions", () => {
         const outputTs = fs.readFileSync("src/frontend/components/helpers/output.ts", "utf8")
         expect(outputTs).toContain('!k.startsWith("youtubeRef")')
     })
-
-    it("M3: MakeSong updates title and artist when picking a second video", () => {
-        const src = fs.readFileSync("src/frontend/components/songs/MakeSong.svelte", "utf8")
-        expect(src).toContain("title: res.title || item?.title || $makeSong.title.trim()")
-        expect(src).toContain("artist: res.channel || item?.channel || \"\"")
-    })
 })

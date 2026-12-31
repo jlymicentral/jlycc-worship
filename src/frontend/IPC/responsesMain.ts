@@ -1,3 +1,4 @@
+import { useSelection } from "../components/songs/songsView"
 import { get } from "svelte/store"
 import { openPendingPacks } from "../components/songs/songPack"
 import { uid } from "uid"
@@ -37,7 +38,8 @@ import { convertCSV } from "../converters/csv"
 import { convertEasyslides } from "../converters/easyslides"
 import { convertEasyWorship } from "../converters/easyworship"
 import { createImageShow } from "../converters/imageShow"
-import { createCategory, importAction, importOverlay, importShow, importSpecific, importStage, importTemplate, setTempShows } from "../converters/importHelpers"
+import { createCategory, importAction, collectShows, importOverlay, importShow, importSpecific, importStage, importTemplate, setTempShows } from "../converters/importHelpers"
+import { reviewSongs } from "../converters/importReview"
 import { convertMediaShout } from "../converters/mediashout"
 import { convertOpenLP } from "../converters/openlp"
 import { convertOpenSong } from "../converters/opensong"
@@ -177,6 +179,7 @@ export const mainResponses: MainResponses = {
 
     // MAIN
     [ToMain.MENU]: (a) => menuClick(a),
+    [ToMain.SONG_SELECTION]: (a) => useSelection(a),
     [ToMain.API]: async (a) => await API_ACTIONS[a.action]?.(a.data),
     [Main.DATA_PATH]: (a) => dataPath.set(a),
     [ToMain.SONG_PACK_OPEN]: () => openPendingPacks(),
@@ -644,6 +647,10 @@ export const mainResponses: MainResponses = {
             },
             powerkey: () => addToProject("ppt", mainData as string[])
         }
+        if (a.channel === "song_folder") {
+            void reviewSongFolder(mainData as { kind: string; files: any[] }[])
+            return
+        }
         if (mainData.find((dataValue) => typeof dataValue === "string")) {
             if (!receiveFilePathIMPORT[a.channel]) return
             receiveFilePathIMPORT[a.channel]()
@@ -715,4 +722,20 @@ export const mainResponses: MainResponses = {
             if (match) startShow(match[0])
         }
     }
+}
+
+async function reviewSongFolder(groups: { kind: string; files: any[] }[]) {
+    const converters: { [kind: string]: (files: any[]) => void } = { txt: convertTexts, word: convertTexts, chordpro: convertChordPro, propresenter: convertProPresenter }
+    const found: { id: string; show: Show }[] = []
+    for (const { kind, files } of groups) {
+        if (converters[kind]) found.push(...(await collectShows(() => converters[kind](files))))
+    }
+
+    if (!found.length) {
+        alertMessage.set("No songs could be read from those files.")
+        activePopup.set("alert")
+        return
+    }
+    popupData.set({ popupTitle: "Review songs before importing", songs: reviewSongs(found, get(shows)) })
+    activePopup.set("import_review")
 }

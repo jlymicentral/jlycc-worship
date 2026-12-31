@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { get, writable } from "svelte/store"
 import { Main } from "../../types/IPC/Main"
+import { SAVED_TEAM_KEY, type TeamApiRequest } from "../../types/SavedKeys"
 
 const mockRequestMain = vi.fn()
 const mockSendMain = vi.fn()
@@ -45,7 +46,7 @@ import { special } from "../stores"
 import { liveShareStatus, startLiveShare, stopLiveShare } from "./liveShareStore"
 import { getSavedTeamApiKey, sharePortalLinkToTeamChat } from "./programmeStore"
 
-describe("Main.TEAM_PROGRAMME_GET_KEY string IPC contract (regression test for J-mw-167)", () => {
+describe("team key stays in main", () => {
     const origFetch = globalThis.fetch
 
     beforeEach(() => {
@@ -62,11 +63,15 @@ describe("Main.TEAM_PROGRAMME_GET_KEY string IPC contract (regression test for J
         globalThis.fetch = origFetch
     })
 
-    it("reads plain string returned by Main.TEAM_PROGRAMME_GET_KEY in both Share to Musicians and Share Portal Link", async () => {
-        const savedKey = "mwt_real_string_key_9876543210"
-        // responsesMain.ts returns getTeamProgrammeKey() directly as a plain string
-        mockRequestMain.mockImplementation(async (channel: string) => {
-            if (channel === Main.TEAM_PROGRAMME_GET_KEY) return savedKey
+    it("sends only the placeholder from the UI for Share to Musicians and Share Portal Link", async () => {
+        const savedKey = SAVED_TEAM_KEY
+        // main answers with a yes/no for the key, and sends the requests itself
+        mockRequestMain.mockImplementation(async (channel: string, data: TeamApiRequest) => {
+            if (channel === Main.TEAM_PROGRAMME_KEY_STATUS) return { hasKey: true, encryptionAvailable: true }
+            if (channel === Main.TEAM_API_FETCH) {
+                const res = await globalThis.fetch(data.url, { method: data.method, headers: data.headers, body: data.body })
+                return { status: res.status, body: await res.text() }
+            }
             return undefined
         })
 

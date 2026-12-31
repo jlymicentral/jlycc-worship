@@ -293,6 +293,12 @@
         filterFiles(preserveUi)
     }
 
+    // a removed default background must leave the list right away
+    function fileRemoved(removed: string) {
+        allRelevantFiles = allRelevantFiles.filter((a) => a.path !== removed)
+        openFolder("all", true)
+    }
+
     let scrollElem: HTMLElement | undefined
 
     // arrow selector
@@ -640,10 +646,10 @@
                 {/key}
             </div>
             {#if !active || active === "all"}
-                <DefaultBackgrounds inline {searchValue} />
+                <DefaultBackgrounds inline {searchValue} on:removed={(e) => fileRemoved(e.detail)} />
             {/if}
         {:else if !active || active === "all"}
-            <DefaultBackgrounds inline {searchValue} />
+            <DefaultBackgrounds inline {searchValue} on:removed={(e) => fileRemoved(e.detail)} />
         {:else}
             <div class={specialTabs.includes(active || "") ? "" : "context #media"} style="display: contents;">
                 <Center style="opacity: 0.2;">

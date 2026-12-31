@@ -24,7 +24,10 @@ class GoogleProvider extends APIModel {
     async fetchModels(apiKey: string): Promise<ModelOption[]> {
         if (!apiKey) return []
         try {
-            const { data } = await fetchRequest(API_BASE, { headers: this.getHeaders(apiKey), timeout: this.REQUEST_TIMEOUT })
+            const { data } = await fetchRequest(API_BASE, {
+                headers: this.getHeaders(apiKey),
+                timeout: this.REQUEST_TIMEOUT
+            })
             return (Array.isArray(data?.models) ? data.models : [])
                 .filter((m: any) => m.supportedGenerationMethods?.includes("generateContent"))
                 .map((m: any) => ({
@@ -65,7 +68,10 @@ class GoogleProvider extends APIModel {
             temperature: options.temperature ?? 0,
             maxOutputTokens: options.maxTokens ?? (isModern ? 4096 : 1024)
         }
-        if (/^gemini-2\.5/.test(targetModel)) generationConfig.thinkingConfig = { thinkingBudget: /pro/.test(targetModel) ? 128 : 0 }
+        if (/^gemini-2\.5/.test(targetModel))
+            generationConfig.thinkingConfig = {
+                thinkingBudget: /pro/.test(targetModel) ? 128 : 0
+            }
         if (options.jsonSchema) {
             generationConfig.responseMimeType = "application/json"
             generationConfig.responseSchema = this.cleanSchema(options.jsonSchema)
@@ -84,7 +90,7 @@ class GoogleProvider extends APIModel {
                 method: "POST",
                 body,
                 headers: this.getHeaders(apiKey),
-                timeout: this.REQUEST_TIMEOUT,
+                timeout: options.timeout ?? this.REQUEST_TIMEOUT,
                 signal: options.signal
             })
 

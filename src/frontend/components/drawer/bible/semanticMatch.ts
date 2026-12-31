@@ -1,6 +1,7 @@
 // P2 #8 & #9: Offline semantic / paraphrase Bible matcher (pure TF-IDF + light stemming + biblical synonyms).
 // Safety rule: live paraphrase hits are ALWAYS suggest-only (confidence < 0.8), never auto-shown on screen.
 import { BOOKS, formatReference } from "./listenDetector"
+import { BATCH, runNow } from "./slices"
 import type { QuoteVerse } from "./voice"
 
 const STOP_WORDS = new Set([
@@ -77,13 +78,16 @@ export interface SemanticIndex {
     searchMeaning(query: string, limit?: number): SemanticHit[]
 }
 
-export function createSemanticIndex(verses: QuoteVerse[]): SemanticIndex {
+export const createSemanticIndex = (verses: QuoteVerse[]): SemanticIndex => runNow(buildSemanticIndex(verses))
+
+export function* buildSemanticIndex(verses: QuoteVerse[]): Generator<void, SemanticIndex> {
     const n = verses.length
     const docFreq = new Map<string, number>()
     const postings = new Map<string, number[]>()
     const verseTerms: Set<string>[] = new Array(n)
 
     for (let i = 0; i < n; i++) {
+        if (i % BATCH === 0) yield
         const set = new Set(semanticTokens(verses[i].text))
         verseTerms[i] = set
         for (const t of set) {
@@ -102,6 +106,7 @@ export function createSemanticIndex(verses: QuoteVerse[]): SemanticIndex {
 
     const docNorm = new Float64Array(n)
     for (let i = 0; i < n; i++) {
+        if (i % BATCH === 0) yield
         let sum = 0
         for (const t of verseTerms[i]) {
             const w = idf(t)

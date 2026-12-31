@@ -25,6 +25,8 @@
     import MediaControls from "../output/tools/MediaControls.svelte"
     import Player from "../system/Player.svelte"
     import { formatVTT, SRTtoVTT } from "./media/subtitles"
+    import TimedLyricsPanel from "../media/video/TimedLyricsPanel.svelte"
+    import { formatTime } from "../media/video/timedLyrics"
 
     export let mediaPath: string
     export let show
@@ -301,6 +303,22 @@
 
     $: if (subtitle !== undefined && video) enableSubtitle(video, subtitle)
 
+    // TIMED LYRICS
+    let lyricsPanel = false
+    $: if (mediaPath) lyricsPanel = false
+    function playFromStartOrHere() {
+        if (playingInOutput) return
+        autoPause = false
+        videoData.paused = false
+    }
+
+    // timing a line must not put the video on screen
+    function seekLyrics(time: number) {
+        if (playingInOutput) return playVideo(time)
+        videoTime = time
+        if (video) video.currentTime = time
+    }
+
     // MARKER
 
     // TODO: history
@@ -370,6 +388,10 @@
     let softLoopAudioTime: number | undefined
     $: effectiveSoftLoopOpacity = softLoopSync.update(softLoopOpacity, videoTime, fromTime, softLoopValue, video || null, softLoopVideo, videoData.paused, toTime, softLoopAudioTime)
 </script>
+
+{#if lyricsPanel && type === "video" && !$focusMode}
+    <TimedLyricsPanel path={showId || mediaPath} getTime={() => video?.currentTime ?? videoTime} seek={seekLyrics} play={playFromStartOrHere} />
+{/if}
 
 {#key mediaPath || showId}
     <div id={mediaPath || showId} class="media context #media{type === 'player' ? '_player' : ''}_preview" style="flex: 1;overflow: hidden;position: relative;">
@@ -465,7 +487,7 @@
                         >
                             <p style="display: flex;align-items: center;">
                                 <HiddenInput value={marker.name} id={"marker_" + i} on:edit={changeName} bind:edit />
-                                <span style="opacity: 0.7;">{joinTime(secondsToTime(marker.time))}</span>
+                                <span style="opacity: 0.7;">{marker.text === undefined ? joinTime(secondsToTime(marker.time)) : formatTime(marker.time)}</span>
                             </p>
                         </MaterialButton>
                     {/each}
@@ -479,6 +501,15 @@
                     {#if !$videoMarkers[showId]?.length}<T id="actions.add_time_marker" />{/if}
                 </MaterialButton>
             {/if}
+        </FloatingInputs>
+    {/if}
+
+    {#if type === "video"}
+        <FloatingInputs side="left" style="margin-bottom: {playingInOutput ? 150 : 100}px;">
+            <MaterialButton isActive={lyricsPanel} title="Timed lyrics" on:click={() => (lyricsPanel = !lyricsPanel)}>
+                <Icon id="text" size={1.2} white={!lyricsPanel} />
+                Lyrics
+            </MaterialButton>
         </FloatingInputs>
     {/if}
 

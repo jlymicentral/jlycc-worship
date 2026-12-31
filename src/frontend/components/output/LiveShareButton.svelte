@@ -1,23 +1,26 @@
 <script lang="ts">
-    import { liveShareStatus, startLiveShare, stopLiveShare } from "../../utils/liveShareStore"
+    import { liveShareStatus, startLiveShare, stopLiveShare, moveLiveKeyToMain } from "../../utils/liveShareStore"
     import { onMount } from "svelte"
     import { Main } from "../../../types/IPC/Main"
     import { requestMain } from "../../IPC/main"
     import { makeQrDataUrl } from "../../utils/qr"
-    import { disabledServers, ports, special } from "../../stores"
+    import { disabledServers, ports } from "../../stores"
 
     let open = false
     let copied = false
     let hasTeamKey = false
 
     $: status = $liveShareStatus
-    $: hasDeviceKey = hasTeamKey || Boolean(String($special?.liveShareDeviceKey || "").trim())
+    let hasLiveKey = false
+    $: hasDeviceKey = hasTeamKey || hasLiveKey
     $: qrUrl = status.url ? makeQrDataUrl(status.url) : ""
 
     async function refreshTeamKey() {
         try {
             const res = (await requestMain(Main.TEAM_PROGRAMME_KEY_STATUS)) as { hasKey?: boolean } | undefined
             hasTeamKey = Boolean(res?.hasKey)
+            await moveLiveKeyToMain()
+            hasLiveKey = Boolean((await requestMain(Main.LIVE_SHARE_KEY_STATUS))?.hasKey)
         } catch {
             hasTeamKey = false
         }
@@ -81,7 +84,7 @@
 
 <div class="live-share">
     <button bind:this={toggle} type="button" class="toggle" class:active={status.active} aria-expanded={open} on:click={handleToggleOpen}>
-        {status.active ? "Sharing to musicians" : "Share to musicians"}
+        {status.active ? "Sharing to Band" : "Share to Band"}
     </button>
 
     {#if open}

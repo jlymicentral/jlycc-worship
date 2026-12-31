@@ -4,15 +4,7 @@ import path from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
 import type { Show, TrimmedShows } from "../../types/Show"
 import { createLiveShareClient, type LiveState } from "./liveShare"
-import {
-    DEFAULT_TEAM_PROGRAMME_BASE_URL,
-    fetchTeamInviteUrl,
-    fetchUpcomingProgrammes,
-    matchProgrammeToLibrary,
-    resolveProgrammeCurrentIndex,
-    type LoadedProgramme,
-    type RemoteProgramme
-} from "./programme"
+import { DEFAULT_TEAM_PROGRAMME_BASE_URL, fetchTeamInviteUrl, fetchUpcomingProgrammes, matchProgrammeToLibrary, resolveProgrammeCurrentIndex, type LoadedProgramme, type RemoteProgramme } from "./programme"
 import { getTransposedShowPayload } from "./singerKey"
 
 const TEAM_PROGRAMME_SUMMARY = {
@@ -386,7 +378,7 @@ describe("Team Dashboard programme & singer-key live integration", () => {
         expect(aiKeys).toContain("teamProgrammeKey")
         expect(aiKeys).toMatch(/setTeamProgrammeKey[\s\S]*encryptSecret/)
         expect(preload).toMatch(/filteredChannelsData[\s\S]*"TEAM_PROGRAMME_SET_KEY"/)
-        expect(preload).toMatch(/filteredChannelsData[\s\S]*"TEAM_PROGRAMME_GET_KEY"/)
+        expect(preload).toMatch(/filteredChannelsData[\s\S]*"LIVE_SHARE_SET_KEY"/)
     })
 
     it("fetches revocable Team Portal invite link and posts it via existing Team Chat send path", async () => {

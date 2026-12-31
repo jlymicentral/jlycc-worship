@@ -1,11 +1,12 @@
 <script lang="ts">
-    import AiFloating from "./ai/components/floating/AiFloating.svelte"
+    import AiSession from "./ai/components/floating/AiSession.svelte"
     import LiveChatDock from "./components/chat/LiveChatDock.svelte"
     import { chatOpen } from "./components/chat/chat"
     import { activeFailure } from "./ai/failureStore"
     import { openAiConnectSafely, refreshAiKeyStatus } from "./ai/llm/llmManager"
     import { outputLive } from "./utils/updateStatus"
     import { customActionActivation } from "./components/actions/actions"
+    import VerseHighlight from "./components/drawer/bible/VerseHighlight.svelte"
     import DrawTabs from "./components/draw/DrawTabs.svelte"
     import Navigation from "./components/edit/Navigation.svelte"
     import LazyLoad from "./components/helpers/LazyLoad.svelte"
@@ -26,34 +27,16 @@
     import Projects from "./components/show/Projects.svelte"
     import Show from "./components/show/Show.svelte"
     import MakeSong from "./components/songs/MakeSong.svelte"
+    import { isUntouched } from "./components/songs/songDownloads"
+    import { addToLineUp, openSongStyle } from "./components/songs/lineUp"
     import SongYtRef from "./components/songs/SongYtRef.svelte"
     import { makingSong } from "./components/songs/songsView"
     import StageLayouts from "./components/stage/StageLayouts.svelte"
     import Resizeable from "./components/system/Resizeable.svelte"
+    import SplitHandle from "./components/system/SplitHandle.svelte"
+    import { clampResize, safeBoundsFor } from "./utils/resize"
     import Timeline from "./components/timeline/Timeline.svelte"
-    import {
-        activeEdit,
-        activePage,
-        activePopup,
-        activeProfile,
-        activeProject,
-        activeShow,
-        activeStage,
-        ai,
-        currentWindow,
-        editMode,
-        focusMode,
-        loaded,
-        os,
-        mainView,
-        openScripture,
-        outputs,
-        projectView,
-        resized,
-        showChangeProfileMenu,
-        showsCache,
-        special
-    } from "./stores"
+    import { activeEdit, activePage, activePopup, selected, activeProfile, activeProject, activeShow, activeStage, ai, currentWindow, editMode, focusMode, loaded, os, mainView, openScripture, outputs, projectView, resized, showChangeProfileMenu, showsCache, special, projects } from "./stores"
     import { consumeOpenScripture } from "./components/drawer/bible/scripture"
     import { getFirstActiveOutput } from "./components/helpers/output"
     import { onMount } from "svelte"
@@ -68,6 +51,23 @@
     $: isWindows = !$currentWindow && $os.platform === "win32"
 
     $: currentShowName = $activeShow ? $showsCache[$activeShow.id]?.name || $activeShow.name || "Preview" : "No item selected"
+    // a song from a pack or the online folder can be taken off this computer while it is unchanged
+    $: openSong = $activeShow?.id && (!$activeShow.type || $activeShow.type === "show") ? $showsCache[$activeShow.id] : null
+    $: removable = !!openSong?.quickAccess?.downloaded && !openSong.locked && isUntouched(openSong)
+
+    $: lineUp = $projects[$activeProject || ""]
+    $: inLineUp = !!lineUp?.shows?.some((a) => a.id === $activeShow?.id)
+
+    function addOpenSong() {
+        addToLineUp($activeShow!.id)
+        newToast(`Added to the line-up: ${currentShowName}`)
+    }
+
+    function removeFromComputer() {
+        selected.set({ id: "show_drawer", data: [{ id: $activeShow!.id }] })
+        activePopup.set("delete_show")
+    }
+
     $: liveSlideObj = getFirstActiveOutput($outputs)?.out?.slide
     $: liveTitle = liveSlideObj?.id === "temp" ? "Scripture" : liveSlideObj?.id ? $showsCache[liveSlideObj.id]?.name || "Live" : "Standby"
 
@@ -108,7 +108,27 @@
         setTimeout(() => customActionActivation("show_opened"), 50)
         previousId = $activeShow?.id
     }
+
+    let viewportW = typeof window !== "undefined" ? window.innerWidth : 1366
+    let viewportH = typeof window !== "undefined" ? window.innerHeight : 728
+    let monitorsRowWidth = 900
+    $: vp = { width: viewportW, height: viewportH }
+    $: scheduleBounds = safeBoundsFor("scheduleRail", vp)
+    $: previewBounds = safeBoundsFor("previewSplit", vp)
+    $: libraryBounds = safeBoundsFor("libraryRow", vp)
+    $: teamDrawerBounds = safeBoundsFor("teamDrawer", vp)
+    $: sermonRightBounds = safeBoundsFor("sermonRight", vp)
+    $: sermonTeamBounds = safeBoundsFor("sermonTeam", vp)
+
+    $: scheduleWidth = clampResize($resized.scheduleRail ?? scheduleBounds.defaultValue, scheduleBounds)
+    $: previewSplit = clampResize($resized.previewSplit ?? previewBounds.defaultValue, previewBounds)
+    $: libraryHeight = clampResize($resized.libraryRow ?? libraryBounds.defaultValue, libraryBounds)
+    $: teamDrawerWidth = clampResize($resized.teamDrawer ?? teamDrawerBounds.defaultValue, teamDrawerBounds)
+    $: sermonRightWidth = clampResize($resized.sermonRight ?? sermonRightBounds.defaultValue, sermonRightBounds)
+    $: sermonTeamHeight = clampResize($resized.sermonTeam ?? sermonTeamBounds.defaultValue, sermonTeamBounds)
 </script>
+
+<svelte:window bind:innerWidth={viewportW} bind:innerHeight={viewportH} />
 
 <div class="column">
     {#if !$focusMode}
@@ -118,22 +138,18 @@
 
     {#if serviceWorkspace}
         <!-- APPROVED J-mw-138 SERVICE LAYOUT: Schedule left | Preview + Live side-by-side top | Library Dock bottom -->
+        {#if $makingSong}
+            <MakeSong />
+        {/if}
         <div class="service-grid" data-testid="service-workspace">
-            <aside class="schedule-rail">
+            <aside class="schedule-rail" style="width: {scheduleWidth}px">
                 <div class="schedule-body">
                     {#key $activeProfile}
                         <Projects />
                     {/key}
                 </div>
                 <footer class="schedule-footer">
-                    <button
-                        type="button"
-                        class="rail-btn"
-                        data-testid="inherit-bg-toggle"
-                        aria-pressed={Boolean($special?.inheritBackground)}
-                        title="Keep previous service item's background on items without their own background"
-                        on:click={() => special.update((s) => ({ ...s, inheritBackground: !s?.inheritBackground }))}
-                    >
+                    <button type="button" class="rail-btn" data-testid="inherit-bg-toggle" aria-pressed={Boolean($special?.inheritBackground)} title="Keep previous service item's background on items without their own background" on:click={() => special.update((s) => ({ ...s, inheritBackground: !s?.inheritBackground }))}>
                         <span>Inherit BG</span>
                         <span class="rail-pill" class:on={Boolean($special?.inheritBackground)}>{$special?.inheritBackground ? "ON" : "OFF"}</span>
                     </button>
@@ -145,25 +161,35 @@
                 </footer>
             </aside>
 
+            <SplitHandle id="scheduleRail" orientation="vertical" bind:value={scheduleWidth} defaultValue={scheduleBounds.defaultValue} min={scheduleBounds.min} max={scheduleBounds.max} label="Resize schedule sidebar" />
+
             <section class="service-main">
                 <!-- TOP HALF: Preview (left) & Live (right) SIDE BY SIDE -->
-                <div class="monitors-row">
+                <div class="monitors-row" bind:clientWidth={monitorsRowWidth} style="grid-template-columns: {previewSplit}fr 6px {100 - previewSplit}fr">
                     <div class="monitor-card preview-card" data-testid="preview-monitor-card">
                         <header class="card-head">
-                            <span class="badge preview">{$makingSong ? "NEW SONG" : "PREVIEW"}</span>
-                            <span class="card-title">{$makingSong ? "Create a new song" : currentShowName}</span>
-                        </header>
-                        <div class="card-body" class:making-song={$makingSong}>
-                            {#if $makingSong}
-                                <MakeSong />
-                            {:else}
-                                {#if $activeShow?.id && (!$activeShow.type || $activeShow.type === "show")}
-                                    <SongYtRef showId={$activeShow.id} songTitle={currentShowName} />
-                                {/if}
-                                <Show />
+                            <span class="badge preview">PREVIEW</span>
+                            <span class="card-title">{currentShowName}</span>
+                            {#if openSong}
+                                <button type="button" class="line-up" data-testid="add-to-line-up" disabled={inLineUp} on:click={addOpenSong}>{inLineUp ? "✓ In line-up" : lineUp ? "+ Add to line-up" : "Create line-up and add"}</button>
                             {/if}
+                            {#if removable}
+                                <button type="button" class="remove-download" data-testid="remove-from-computer" on:click={removeFromComputer}>Remove from this computer</button>
+                            {/if}
+                        </header>
+                        <div class="card-body">
+                            {#if $activeShow?.id && (!$activeShow.type || $activeShow.type === "show")}
+                                <SongYtRef showId={$activeShow.id}>
+                                    {#if openSong && !openSong.locked && !openSong.reference}
+                                        <button type="button" class="line-up style-open" data-testid="open-song-style" on:click={() => openSongStyle($activeShow?.id || "")}>Style and animation</button>
+                                    {/if}
+                                </SongYtRef>
+                            {/if}
+                            <Show />
                         </div>
                     </div>
+
+                    <SplitHandle id="previewSplit" orientation="vertical" bind:value={previewSplit} defaultValue={previewBounds.defaultValue} min={previewBounds.min} max={previewBounds.max} scale={Math.max(1, monitorsRowWidth / 100)} step={5} label="Resize Preview and Live monitors" />
 
                     <div class="monitor-card live-card" data-testid="live-monitor-card">
                         <header class="card-head">
@@ -171,25 +197,31 @@
                             <span class="card-title">{liveTitle}</span>
                         </header>
                         <div class="card-body live-body">
+                            <VerseHighlight />
                             <Preview />
                         </div>
                     </div>
                 </div>
 
+                <SplitHandle id="libraryRow" orientation="horizontal" invert={true} bind:value={libraryHeight} defaultValue={libraryBounds.defaultValue} min={libraryBounds.min} max={libraryBounds.max} label="Resize bottom library dock" />
+
                 <!-- BOTTOM HALF: Full-width Library Dock (Songs, Scriptures, Media, Presentations, Themes, Overlays) -->
-                <div class="library-row">
+                <div class="library-row" style="height: {libraryHeight}px; flex: 0 0 auto">
                     <ServiceLibraryDock />
                 </div>
             </section>
 
             {#if $chatOpen}
-                <aside class="team-drawer" data-testid="team-chat-drawer" aria-label="Team and AI chat">
-                    <header class="team-head">
-                        <span>Team &amp; AI Chat</span>
-                        <button type="button" class="team-close" aria-label="Close Team chat" on:click={() => chatOpen.set(false)}>×</button>
-                    </header>
-                    <div class="team-body">
-                        <LiveChatDock />
+                <SplitHandle id="teamDrawer" orientation="vertical" invert={true} bind:value={teamDrawerWidth} defaultValue={teamDrawerBounds.defaultValue} min={teamDrawerBounds.min} max={teamDrawerBounds.max} label="Resize Team and AI chat panel" />
+                <aside class="team-drawer" style="width: {teamDrawerWidth}px" data-testid="team-chat-drawer" aria-label="Team and AI chat">
+                    <div class="team-drawer-inner">
+                        <header class="team-head">
+                            <span>Team &amp; AI Chat</span>
+                            <button type="button" class="team-close" aria-label="Close Team chat" on:click={() => chatOpen.set(false)}>×</button>
+                        </header>
+                        <div class="team-body">
+                            <LiveChatDock />
+                        </div>
                     </div>
                 </aside>
             {/if}
@@ -200,17 +232,20 @@
             <div class="sermon-center">
                 <LiveSermonView />
             </div>
-            <aside class="sermon-right">
-                <div class="sermon-live-card">
+            <SplitHandle id="sermonRight" orientation="vertical" invert={true} bind:value={sermonRightWidth} defaultValue={sermonRightBounds.defaultValue} min={sermonRightBounds.min} max={sermonRightBounds.max} label="Resize Live Sermon monitor panel" />
+            <aside class="sermon-right" style="width: {sermonRightWidth}px">
+                <div class="sermon-live-card" style="flex: 1">
                     <header class="card-head">
                         <span class="badge onair">ON AIR</span>
                         <span class="card-title">{liveTitle}</span>
                     </header>
                     <div class="card-body live-body">
+                        <VerseHighlight />
                         <Preview />
                     </div>
                 </div>
-                <div class="sermon-team-card">
+                <SplitHandle id="sermonTeam" orientation="horizontal" invert={true} bind:value={sermonTeamHeight} defaultValue={sermonTeamBounds.defaultValue} min={sermonTeamBounds.min} max={sermonTeamBounds.max} label="Resize Live Sermon chat dock" />
+                <div class="sermon-team-card" style="height: {sermonTeamHeight}px; flex: 0 0 auto">
                     <LiveChatDock />
                 </div>
             </aside>
@@ -302,12 +337,48 @@
     <ProgrammeWindow />
     <ChatWidget />
     {#if $ai.enabled}
-        <AiFloating />
+        <AiSession />
     {/if}
     <Tipbar />
 </div>
 
 <style>
+    .line-up {
+        margin-left: auto;
+        font: inherit;
+        font-size: 12px;
+        font-weight: bold;
+        white-space: nowrap;
+        color: var(--textInvert);
+        background: var(--secondary);
+        border: 1px solid var(--secondary);
+        border-radius: 6px;
+        padding: 2px 10px;
+        cursor: pointer;
+    }
+    .line-up:disabled {
+        color: var(--text-muted);
+        background: none;
+        border-color: var(--primary-lighter);
+        cursor: default;
+    }
+    .style-open {
+        flex-shrink: 0;
+    }
+    .line-up + .remove-download {
+        margin-left: 6px;
+    }
+    .remove-download {
+        margin-left: auto;
+        font: inherit;
+        font-size: 12px;
+        color: var(--text);
+        background: none;
+        border: 1px solid var(--primary-lighter);
+        border-radius: 6px;
+        padding: 2px 8px;
+        cursor: pointer;
+    }
     .column {
         display: flex;
         flex-direction: column;
@@ -327,7 +398,7 @@
 
     .schedule-rail {
         width: 248px;
-        min-width: 220px;
+        min-width: 180px;
         flex-shrink: 0;
         display: flex;
         flex-direction: column;
@@ -387,23 +458,22 @@
         min-height: 0;
         display: flex;
         flex-direction: column;
-        gap: 10px;
+        gap: 4px;
         padding: 10px;
         overflow: hidden;
     }
 
     .monitors-row {
-        flex: 1.08;
-        min-height: 220px;
+        flex: 1;
+        min-height: 180px;
         display: grid;
         grid-template-columns: 1fr 1fr;
-        gap: 10px;
+        gap: 4px;
         overflow: hidden;
     }
 
     .library-row {
-        flex: 0.92;
-        min-height: 230px;
+        min-height: 160px;
         display: flex;
         flex-direction: column;
         overflow: hidden;
@@ -460,26 +530,29 @@
         flex-direction: column;
         overflow: hidden;
     }
-    .card-body.making-song,
     .live-body {
         overflow-y: auto;
     }
 
-    /* Slide-over Team & AI Chat drawer */
+    /* Docked Team & AI Chat drawer (flex sibling so it never covers monitors or Chord Book tab) */
     .team-drawer {
-        position: absolute;
-        top: 10px;
-        right: 10px;
-        bottom: 10px;
+        flex-shrink: 0;
+        margin: 10px 10px 10px 0;
         width: 340px;
-        z-index: 45;
         display: flex;
         flex-direction: column;
         background: var(--bg-panel, #121620);
         border: 1px solid var(--line-strong, rgba(255, 255, 255, 0.14));
         border-radius: 12px;
-        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
         overflow: hidden;
+    }
+    .team-drawer-inner {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-width: 0;
+        min-height: 0;
     }
     .team-head {
         display: flex;

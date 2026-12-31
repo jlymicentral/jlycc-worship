@@ -40,7 +40,8 @@ class OpenAIProvider extends APIModel {
         if (options.jsonSchema) {
             body.response_format = {
                 type: "json_schema",
-                json_schema: { name: "response_schema", strict: true, schema: options.jsonSchema }
+                // not strict: strict mode refuses a schema with optional fields, like the assistant's
+                json_schema: { name: "response_schema", strict: false, schema: options.jsonSchema }
             }
         }
 

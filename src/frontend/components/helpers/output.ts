@@ -1939,6 +1939,9 @@ export function setTemplateStyle(outSlide: OutSlide | null, currentStyle: Styles
 
     const customDynamicValues = isDrawerScripture ? outSlide.customDynamicValues : slideDynamicValues
 
+    // a song with its own font and size keeps them over the screen style's template
+    if (!isDrawerScripture && get(showsCache)[outSlide?.id || ""]?.settings?.songFont) return (slideItems || []).filter(checkSpecificOutput)
+
     const template = getStyleTemplate(outSlide, currentStyle, customDynamicValues)
     const templateItems = template.items || []
     const mode = template?.settings?.mode

@@ -15,6 +15,7 @@ import { audioExtensions, imageExtensions, mediaExtensions, presentationExtensio
 import { actionData } from "../actions/actionData"
 import { addSlideAction, getActionTriggerId, isMatchingSlideAction } from "../actions/actions"
 import { getActiveScripturesContent, getReferenceText, getScriptureShow, getScriptureSlidesNew } from "../drawer/bible/scripture"
+import { isOnlineApiBible, onlineBibleSaveBlockedMessage } from "../drawer/bible/apiBibleAdapter"
 import { getVimeoData, getYouTubeData, trimPlayerId } from "../drawer/player/playerHelper"
 import { addItem, DEFAULT_ITEM_STYLE } from "../edit/scripts/itemHelpers"
 import { addStageItem } from "../stage/stage"
@@ -229,6 +230,11 @@ export const dropActions = {
             data = data.map((a) => ({ id: a.id, name: a.name, type: a.type || drag.id, data: { groupId: a.cameraGroup } }))
         } else if (drag.id === "scripture") {
             const biblesContent = await getActiveScripturesContent()
+            const online = biblesContent?.find((b) => isOnlineApiBible(b?.id))
+            if (online) {
+                newToast(onlineBibleSaveBlockedMessage(online.id))
+                return
+            }
             const show = await getScriptureShow(biblesContent)
             if (!show) return
 
@@ -1061,6 +1067,11 @@ const slideDrop = {
     scripture: async ({ drop }: Data, history: History) => {
         const biblesContent = await getActiveScripturesContent()
         if (!biblesContent?.length) return
+        const online = biblesContent.find((b) => isOnlineApiBible(b?.id))
+        if (online) {
+            newToast(onlineBibleSaveBlockedMessage(online.id))
+            return
+        }
 
         const selectedChapters = biblesContent[0].chapters
         const selectedVerses = biblesContent[0].activeVerses

@@ -2,6 +2,8 @@
 
 export function copyFromTextField(elem: Element | null): boolean {
     if (!isTextField(elem)) return false
+    // keys and passwords never reach the clipboard (this also stops cut)
+    if ((elem as HTMLInputElement).type === "password") return false
 
     const selection = getTextFieldSelection(elem)
     if (!selection) return false

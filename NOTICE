@@ -16,3 +16,23 @@ comments refer to the original project's repository.
 
 public/assets/soundtouch-processor.js is a modified copy of
 @soundtouchjs/audio-worklet, first modified by the FreeShow project.
+
+Third-party credits:
+- CMG Sans (font): https://www.churchmotiongraphics.com/cmg-sans/
+- Google Fonts (icons and fonts): https://fonts.google.com/icons/
+- abcjs (staff notation, MIT): https://www.abcjs.net/
+- OpenSheetMusicDisplay (MusicXML, BSD-3-Clause): https://opensheetmusicdisplay.org/
+- Icons8 (icons): https://icons8.com/
+- Calligraphy fonts: Dancing Script, Great Vibes, Pacifico, Allura, Parisienne, Sacramento, Lobster, Caveat, Kaushan Script (OFL), Satisfy (Apache-2.0): https://fontsource.org/
+- Electron (desktop apps): https://www.electronjs.org/
+- Svelte (DOM framework): https://svelte.dev/
+- Rollup (module bundler): https://rollupjs.org/
+- Socket.io (LAN connections): https://socket.io/
+- Express (web framework): https://expressjs.com/
+- NDI SDK (IP streaming), ndi.video: https://ndi.video/
+- Blackmagic Design (local output): https://www.blackmagicdesign.com/
+- CAPTION.Ninja (live captions): https://caption.ninja/
+- Google Translate (localization): https://translate.google.com/
+
+NDI® is a registered trademark of Vizrt NDI AB.
+Blackmagic Design is a registered trademark of Blackmagic Design Pty. Ltd.

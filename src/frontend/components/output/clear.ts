@@ -1,4 +1,4 @@
-import { get } from "svelte/store"
+import { get, writable } from "svelte/store"
 import type { OutSlide } from "../../../types/Show"
 import { clearAudio } from "../../audio/audioFading"
 import { AudioPlayer } from "../../audio/audioPlayer"
@@ -98,8 +98,32 @@ export function clearBackground(specificOutputId = "") {
     customActionActivation("background_cleared")
 }
 
+// the last slide (verse or lyrics) taken off each screen, for "Show again"
+export const clearedSlides = writable<{ [outputId: string]: OutSlide } | null>(null)
+
+function rememberSlides() {
+    const slides: { [outputId: string]: OutSlide } = {}
+    getAllActiveOutputs().forEach(({ id }) => {
+        const slide = get(outputs)[id]?.out?.slide
+        if (slide) slides[id] = clone(slide)
+    })
+    if (Object.keys(slides).length) clearedSlides.set(slides)
+}
+
+// C and the CLEAR button: take only the verse or lyrics off (background and overlays stay), then put it back
+export function toggleClearSlide() {
+    if (get(outLocked)) return
+    if (!isOutCleared("slide")) return clearSlide()
+
+    const activeIds = getAllActiveOutputIds()
+    Object.entries(get(clearedSlides) || {}).forEach(([id, slide]) => {
+        if (activeIds.includes(id)) setOutput("slide", slide, false, id)
+    })
+}
+
 // shouldClearAll = don't keep cached previous slide
 export function clearSlide(shouldClearAll = false) {
+    rememberSlides()
     if (shouldClearAll) {
         outputSlideCache.set({})
     } else {

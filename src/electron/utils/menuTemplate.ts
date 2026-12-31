@@ -151,7 +151,7 @@ export function template(_strings: Dictionary = {}): any[] {
             { label: "Check for Updates...", click: () => mc("check_updates") },
             { type: "separator" },
             { label: "Source code", click: () => shell.openExternal("https://github.com/jlymicentral/jlycc-worship") },
-            { label: "License: GPL-3.0", click: () => shell.openExternal("https://github.com/jlymicentral/jlycc-worship/blob/main/LICENSE") },
+            { label: "Licenses", click: () => mc("licenses") },
             { type: "separator" },
             { label: "About My Worship...", click: () => mc("about") }
         ]

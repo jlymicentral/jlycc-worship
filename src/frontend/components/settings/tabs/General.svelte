@@ -1,6 +1,6 @@
 <script lang="ts">
     import { autoFireEnabled } from "../../../utils/autoFire"
-    import { dictionary, fullColors, groups, labelsDisabled, language, special, timeFormat } from "../../../stores"
+    import { activePopup, dictionary, fullColors, groups, labelsDisabled, language, popupData, special, timeFormat } from "../../../stores"
     import { getLanguageList, setLanguage, translateText } from "../../../utils/language"
     import { isGroupHidden } from "../../../utils/profile"
     import { sortByName } from "../../helpers/array"
@@ -8,6 +8,7 @@
     import { DEFAULT_QUICK_MESSAGES, AUTO_CLEAR_OPTIONS } from "../../chat/quickMessageTimer"
     import { clampFadeMs, FAIL_SAFE_FADE_DEFAULT, FAIL_SAFE_FADE_MAX } from "../../output/failSafe"
     import { imageExtensions } from "../../../values/extensions"
+    import MaterialButton from "../../inputs/MaterialButton.svelte"
     import MaterialDropdown from "../../inputs/MaterialDropdown.svelte"
     import MaterialFilePicker from "../../inputs/MaterialFilePicker.svelte"
     import MaterialNumberInput from "../../inputs/MaterialNumberInput.svelte"
@@ -57,6 +58,16 @@
 <MaterialToggleSwitch label="settings.use24hClock" checked={$timeFormat === "24"} on:change={(e) => timeFormat.set(e.detail ? "24" : "12")} />
 <MaterialToggleSwitch label="settings.disable_labels" checked={$labelsDisabled} defaultValue={false} on:change={(e) => labelsDisabled.set(e.detail)} />
 <MaterialToggleSwitch label="settings.full_colors" checked={$fullColors} defaultValue={false} on:change={(e) => fullColors.set(e.detail)} />
+<MaterialButton
+    variant="outlined"
+    icon="settings"
+    on:click={() => {
+        popupData.set({ reopen: true })
+        activePopup.set("initialize")
+    }}
+>
+    Run setup wizard
+</MaterialButton>
 
 <MaterialToggleSwitch label="Auto Fire: a clicked song or Bible verse goes live at once" checked={autoFireEnabled($special)} defaultValue={true} on:change={(e) => updateSpecial(e.detail, "autoFire", true)} />
 <MaterialToggleSwitch label="Verse of the day" checked={$special.votd !== false} defaultValue={true} on:change={(e) => updateSpecial(e.detail, "votd", true)} />

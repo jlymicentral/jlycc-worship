@@ -1,6 +1,7 @@
 <script lang="ts">
     // Settings of the selected song. Only what the app already stores; title is renamed from the list's menu.
-    import { activePopup, activeShow, categories, showsCache, templates } from "../../stores"
+    import { openSongStyle } from "./lineUp"
+    import { activeShow, categories, showsCache, templates } from "../../stores"
     import { translateText } from "../../utils/language"
     import { setSongDetail } from "../../utils/songDetails"
     import { history } from "../helpers/history"
@@ -43,7 +44,7 @@
                 {/each}
             </select>
         </label>
-        <button type="button" on:click={() => activePopup.set("transition")}>Transition...</button>
+        <button type="button" on:click={() => openSongStyle(id)}>Style and animation...</button>
         <label class="row">Lock against edits<input type="checkbox" checked={!!show.locked} on:change={(e) => setSongDetail(id, "locked", e.currentTarget.checked)} /></label>
         </div>
     </details>

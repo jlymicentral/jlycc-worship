@@ -1,6 +1,5 @@
 import type { AIProviderId, LLMCompleteResponse, LLMCompletionOptions } from "../../../types/ai/Ai"
 import { getAiKey } from "../setup/aiKeys"
-import { getCliAccountsManager } from "./cliAccounts"
 import { createProviderRouter, normalizeProviderId } from "./providerRouter"
 import { anthropicProvider } from "./providers/anthropic"
 import { googleProvider } from "./providers/google"
@@ -27,18 +26,28 @@ export function clearProviderCooldown(id: AIProviderId) {
     router.clearCooldown(id)
 }
 
-export async function completeLLM(data: { providerId?: AIProviderId | "auto" | string; model?: string; paid?: boolean; options: LLMCompletionOptions }): Promise<LLMCompleteResponse> {
+// requests the operator can cancel, by id
+const running = new Map<string, AbortController>()
+const CANCELLABLE_DEADLINE_MS = 30_000
+
+export function cancelLLM(cancelId: string) {
+    running.get(cancelId)?.abort()
+}
+
+export async function completeLLM(data: { providerId?: AIProviderId | "auto" | string; model?: string; paid?: boolean; noFallback?: boolean; cancelId?: string; options: LLMCompletionOptions }): Promise<LLMCompleteResponse> {
     const normalized = normalizeProviderId(data.providerId)
-    if (normalized === "auto") {
-        const cliRes = await getCliAccountsManager().completeAuto(data.options)
-        if (cliRes) return cliRes
+    let options = data.options
+    if (data.cancelId) {
+        const controller = new AbortController()
+        running.set(data.cancelId, controller)
+        // one deadline for the whole request, provider fallbacks included
+        options = { ...options, timeout: CANCELLABLE_DEADLINE_MS, signal: (AbortSignal as any).any([controller.signal, AbortSignal.timeout(CANCELLABLE_DEADLINE_MS)]) }
     }
-    return router.complete({
-        providerId: normalized,
-        model: data.model,
-        paid: data.paid,
-        options: data.options
-    })
+    try {
+        return await router.complete({ providerId: normalized, model: data.model, paid: data.paid, noFallback: data.noFallback, options })
+    } finally {
+        if (data.cancelId) running.delete(data.cancelId)
+    }
 }
 
 export function fetchProviderModels(providerId: string) {

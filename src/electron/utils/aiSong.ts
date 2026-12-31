@@ -1,14 +1,11 @@
-// Asks the connected Claude Code for a song's lyrics. It gets web search and nothing else,
+// Asks Claude (the user's Anthropic API key) for a song's lyrics. It gets web search and nothing else,
 // so it cannot write to the library; the app saves only what the operator approves.
-import { execFile } from "child_process"
-import os from "os"
 import type { AiSongResult } from "../../types/AiApp"
-import { cliCommand } from "./aiCli"
+import { fetchRequest } from "./requests"
 
-const TOOLS = "WebSearch,WebFetch"
+const API_URL = "https://api.anthropic.com/v1/messages"
+const TOOLS = [{ type: "web_search_20250305", name: "web_search", max_uses: 5 }]
 const TIMEOUT = 180000
-
-export const songArgs = () => ["-p", "--safe-mode", "--strict-mcp-config", "--tools", TOOLS, "--allowedTools", TOOLS, "--output-format", "json", "--no-session-persistence", "--max-turns", "6"]
 
 const prompt = (query: string) =>
     `Find the lyrics of this worship song on the web: ${JSON.stringify(query)}.
@@ -18,12 +15,26 @@ Answer with one JSON object and nothing else:
 {"title":"","artist":"","lyrics":"sections headed [Verse], [Chorus], [Bridge], lines separated by newlines, a blank line between sections","source":"URL of the page you read"}
 If you cannot find it, answer {"error":"why"}.`
 
-export function parseSong(stdout: string): AiSongResult {
-    const failed = { error: "Claude did not return a song. Try another title, or add the singer." }
+const NO_SONG = "Claude did not return a song. Try another title, or add the singer."
+const DECLINED = "Claude declined to return these lyrics. Try searching a song site or pasting the lyrics instead."
+const activeSearches = new Map<string, AbortController>()
+
+export function cancelFindSong(cancelId: string) {
+    const controller = activeSearches.get(cancelId)
+    if (controller) {
+        controller.abort()
+        activeSearches.delete(cancelId)
+    }
+}
+
+export function parseSong(answer: string): AiSongResult {
+    const failed = { error: NO_SONG }
     try {
-        const result = String(JSON.parse(stdout).result || "")
-        const song = JSON.parse(result.slice(result.indexOf("{"), result.lastIndexOf("}") + 1))
-        if (song.error) return { error: String(song.error).slice(0, 300) }
+        const song = JSON.parse(answer.slice(answer.indexOf("{"), answer.lastIndexOf("}") + 1))
+        if (song.error) {
+            const raw = String(song.error)
+            return { error: /copyright|cannot reproduce|can't reproduce|declin|refus/i.test(raw) ? DECLINED : NO_SONG }
+        }
         const text = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "")
         const title = text(song.title, 200)
         const lyrics = text(song.lyrics, 20000)
@@ -35,27 +46,44 @@ export function parseSong(stdout: string): AiSongResult {
     }
 }
 
-export function findSong(cli: string, query: string): Promise<AiSongResult> {
-    if (!cli) return Promise.resolve({ error: "Claude Code is not installed on this computer." })
-    // the arguments are fixed and the query goes through stdin
-    const command = cliCommand(cli, songArgs())
-    if (!command) return Promise.resolve({ error: "Claude Code is installed in a folder with % or quotes in its name, which cannot be started safely." })
-    const failed = { error: "Claude Code could not run the search. Check that it is signed in and up to date." }
+export async function findSong(apiKey: string, query: string, cancelId?: string): Promise<AiSongResult> {
+    if (!apiKey) return { error: "Paste an Anthropic API key in Connect AI first." }
 
-    return new Promise((resolve) => {
-        let timer: NodeJS.Timeout | undefined
-        const child = execFile(command.file, command.args, { shell: command.shell, cwd: os.tmpdir(), maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (err, stdout) => {
-            clearTimeout(timer)
-            const song = parseSong(stdout)
-            resolve(err && "error" in song ? failed : song)
-        })
-        // Windows: killing the shell would leave claude running, so end the whole tree
-        timer = setTimeout(() => {
-            if (process.platform === "win32" && child.pid) execFile("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true }, () => {})
-            else child.kill()
-        }, TIMEOUT)
-        // claude may exit before reading the question
-        child.stdin?.on("error", () => {})
-        child.stdin?.end(prompt(query.slice(0, 200)))
-    })
+    const messages: any[] = [{ role: "user", content: prompt(query.slice(0, 200)) }]
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), TIMEOUT)
+    if (cancelId) activeSearches.set(cancelId, controller)
+    const signal = controller.signal
+    try {
+        // a long search stops with "pause_turn": send it back to continue
+        for (let turn = 0; turn < 4; turn++) {
+            const { data } = await fetchRequest<any>(API_URL, {
+                method: "POST",
+                headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+                body: { model: "claude-haiku-4-5", max_tokens: 8192, tools: TOOLS, messages },
+                signal
+            })
+            const content: any[] = Array.isArray(data?.content) ? data.content : []
+            if (data?.stop_reason === "pause_turn") {
+                messages.push({ role: "assistant", content })
+                continue
+            }
+            if (data?.stop_reason !== "end_turn") return { error: NO_SONG }
+            return parseSong(
+                content
+                    .filter((block) => block?.type === "text")
+                    .map((block) => block.text)
+                    .join("")
+            )
+        }
+        return { error: NO_SONG }
+    } catch (err: any) {
+        if (controller.signal.aborted) return { error: "Cancelled." }
+        const status = err?.response?.status
+        if (status === 401 || status === 403) return { error: "Anthropic did not accept the API key. Paste a new one in Connect AI." }
+        return { error: "Claude could not run the search. Check your internet connection and Anthropic account, then try again." }
+    } finally {
+        clearTimeout(timeout)
+        if (cancelId) activeSearches.delete(cancelId)
+    }
 }

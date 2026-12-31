@@ -120,6 +120,17 @@
     })
     onDestroy(() => destroyMain(ewFolderListener))
 
+    const SONG_FOLDER_CHANNEL = "SONG_FOLDER"
+    const songFolderListener = receiveToMain(ToMain.OPEN_FOLDER2, (data) => {
+        if (data.channel !== SONG_FOLDER_CHANNEL || !data.path) return
+        sendMain(Main.IMPORT_FILES, { id: "song_folder", paths: [data.path] })
+    })
+    onDestroy(() => destroyMain(songFolderListener))
+
+    function importSongFolder() {
+        sendMain(Main.OPEN_FOLDER, { channel: SONG_FOLDER_CHANNEL, title: "Select a folder of songs" })
+    }
+
     function browseEasyWorship() {
         sendMain(Main.OPEN_FOLDER, { channel: EW_BROWSE_CHANNEL, title: "Select EasyWorship folder" })
     }
@@ -137,6 +148,13 @@
             <p>Browse...</p>
         </MaterialButton>
     </div>
+{/if}
+
+{#if !openedPage && mode !== "project"}
+    <MaterialButton variant="outlined" data-testid="import-song-folder" style="justify-content: start;width: 100%;min-height: 50px;margin-bottom: 8px;" on:click={importSongFolder}>
+        <Icon id="folder" size={1.6} white />
+        <p>Import a folder of songs (TXT, Word, ChordPro, ProPresenter)</p>
+    </MaterialButton>
 {/if}
 
 {#if openedPage === "powerpoint"}

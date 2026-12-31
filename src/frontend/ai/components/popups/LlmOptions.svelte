@@ -116,7 +116,7 @@
 {:else}
     <Tip type="warning" value="ai.privacy_cloud" top={10} bottom={10} />
 
-    <MaterialTextInput label="ai.api_key" value={keyInput} type="password" pasteBtn on:change={updateKey} />
+    <MaterialTextInput label="ai.api_key" value={keyInput} type="password" pasteBtn noReveal on:change={updateKey} />
 {/if}
 
 {#if provider !== "none"}

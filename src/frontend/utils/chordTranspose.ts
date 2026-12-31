@@ -78,33 +78,46 @@ export function prefersFlatsForKey(key: string): boolean {
     return FLAT_KEYS.has(normalized)
 }
 
-export function transposeFullChord(chord: string, step: number, preferSharps = true): string {
-    // Handles slash chords and chords with bass notes
-    // e.g., Bm7/E, C#/G#, etc.
-    if (chord.includes("/")) {
-        const [main, bass] = chord.split("/")
-        return transposeChord(main, step, preferSharps) + "/" + transposeChord(bass, step, preferSharps)
+function transposeSingleChord(chord: string, step: number, preferSharps = true): string {
+    const wrapped = /^([|(]*)(.*?)([|)*.,;:]*)$/.exec(chord)
+    if (!wrapped) return chord
+    const [, lead, core, trail] = wrapped
+    if (!core) return chord
+    if (core.includes("/")) {
+        const [main, bass] = core.split("/")
+        return lead + transposeChord(main, step, preferSharps) + "/" + transposeChord(bass, step, preferSharps) + trail
     }
-    return transposeChord(chord, step, preferSharps)
+    return lead + transposeChord(core, step, preferSharps) + trail
+}
+
+export function transposeFullChord(chord: string, step: number, preferSharps = true): string {
+    // Handles passing chords (G/B-C), barlines (|G), slash chords (Bm7/E), and trailing punctuation/symbols
+    if (chord.includes("-")) {
+        const parts = chord.split("-")
+        if (parts.length === 2 && /^[|(]*[A-G]/.test(parts[1])) {
+            return `${transposeSingleChord(parts[0], step, preferSharps)}-${transposeSingleChord(parts[1], step, preferSharps)}`
+        }
+    }
+    return transposeSingleChord(chord, step, preferSharps)
+}
+
+export const CHORD_BRACKET_RE = /\[(\|?\(?[A-G][b#♭♯]?(?:maj|min|m|M|aug|dim|sus|add|no|△|Δ|ø|°|[b#♭♯]\d{1,2}|\d|\+|-|\(|\)|\/[A-G][b#♭♯]?|[A-G][b#♭♯]?)*[)*.,;:|]*)\]/g
+
+export function isTransposableChord(token: string): boolean {
+    if (!token || token.length > 20) return false
+    const parts = token.replace(/^[|(]+|[|)*.,;:]+$/g, "").split(/-(?=[A-G])/)
+    return parts.every((part) => {
+        if (!/^[A-G]/.test(part)) return false
+        const stripped = part.replace(/^[A-G][b#♭♯]?/, "").replace(/maj|min|aug|dim|sus|add|no/gi, "")
+        return !/[a-z]{3,}/i.test(stripped)
+    })
 }
 
 export function transposeText(text: string, step: number): string {
     // Prefer sharps when transposing up, flats when down
     const preferSharps = step >= 0
-    // Regex matches chords in brackets. It should capture a root note with optional
-    // accidental, then any common chord descriptors (maj, min, m, aug, dim, sus,
-    // add, numbers, parenthesis, extensions) and optional slash bass notes.
-    // Examples matched: C, D7, Bm7, Gmaj7, Asus4, F#(add9), Bbmaj7/G
-    // Allow ASCII and Unicode flats/sharps in the root and in slash bass notes
-    // This regex is more specific to avoid matching section labels like [Chorus], [Verse], etc.
-    const chordInBrackets = /\[([A-G][b#♭♯]?(?:maj|min|m|aug|dim|sus|add|\d|\(|\)|\/[A-G][b#♭♯]?)*)\]/g
-    return text.replace(chordInBrackets, (match, p1) => {
-        // Chord notation uses: note names (A-G), accidentals (b#♭♯), numbers, and specific extensions
-        // If it's longer than 8 chars or contains letters other than standard chord notation, likely not a chord
-        if (p1.length > 8 || /[a-z]{4,}/i.test(p1.replace(/^[A-G][b#♭♯]?(maj|min|aug|dim|sus|add)/i, ""))) {
-            return match // Return unchanged if it looks like a section label
-        }
-
+    return text.replace(CHORD_BRACKET_RE, (match, p1) => {
+        if (!isTransposableChord(p1)) return match
         return "[" + transposeFullChord(p1, step, preferSharps) + "]"
     })
 }

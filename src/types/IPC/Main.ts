@@ -1,5 +1,7 @@
+import type { ApiBibleAvailableVersion } from "../ApiBible"
 import type { TeamChatRequest, TeamChatStatus, WebPage, WebRemoteStatus } from "../WebRemote"
 import type { AiApp, AiSongResult } from "../AiApp"
+import type { TeamApiRequest } from "../SavedKeys"
 import type { DefaultBackground } from "../DefaultBackground"
 import type { OnlineSongEntry, OnlineSongPreview, SongPackResult } from "../OnlineSong"
 import type { AiCliStatus } from "../../electron/aiCliLogic"
@@ -18,7 +20,7 @@ import type { _store } from "../../electron/data/store"
 import type { EncoderDetection } from "../../electron/streaming/encoderDetection"
 import type { TimecodeMode } from "../../electron/timecode/timecode"
 import type { PerformanceMetrics } from "../../electron/utils/performance"
-import type { AIProviderId, AiKeyStatus, AiSetupOptions, CliAccountConnectResult, CliAccountId, CliAccountStatus, EngineStatus, LLMCompleteResponse } from "../ai/Ai"
+import type { AIProviderId, AiKeyStatus, AiSetupOptions, EngineStatus, LLMCompleteResponse } from "../ai/Ai"
 import type { SttEngineOptions } from "../ai/AiSettings"
 import type { ErrorLog, FileFolder, LessonsData, LyricSearchResult, MainFilePaths, Media, MediaCodecInfo, OS, SpotifyState, Subtitle } from "../Main"
 import type { Output } from "../Output"
@@ -142,15 +144,11 @@ export enum Main {
     MCP_PATH = "MCP_PATH",
     EASYWORSHIP_CHECK = "EASYWORSHIP_CHECK",
     EASYWORSHIP_ASKED = "EASYWORSHIP_ASKED",
+    LEAD_SHEET_PDF = "LEAD_SHEET_PDF",
     AI_APPS = "AI_APPS",
     AI_CLI_STATUS = "AI_CLI_STATUS",
     AI_CLI_CONNECT = "AI_CLI_CONNECT",
     AI_CLI_DISCONNECT = "AI_CLI_DISCONNECT",
-    AI_CLI_DECLINE = "AI_CLI_DECLINE",
-    AI_ACCOUNTS_STATUS = "AI_ACCOUNTS_STATUS",
-    AI_ACCOUNT_CONNECT = "AI_ACCOUNT_CONNECT",
-    AI_ACCOUNT_LOGIN = "AI_ACCOUNT_LOGIN",
-    AI_ACCOUNT_DISCONNECT = "AI_ACCOUNT_DISCONNECT",
     LAN_CONTROL_STATUS = "LAN_CONTROL_STATUS",
     LAN_CONTROL_TOGGLE = "LAN_CONTROL_TOGGLE",
     LAN_CONTROL_PAIR = "LAN_CONTROL_PAIR",
@@ -165,6 +163,8 @@ export enum Main {
     AI_FIND_SONG = "AI_FIND_SONG",
     YT_SEARCH_SONGS = "YT_SEARCH_SONGS",
     YT_EXTRACT_LYRICS = "YT_EXTRACT_LYRICS",
+    SONG_SEARCH = "SONG_SEARCH",
+    IS_LIVE = "IS_LIVE",
     API_TRIGGER = "API_TRIGGER",
     EMIT_OSC = "EMIT_OSC",
     CHAT_RESPONSE = "CHAT_RESPONSE",
@@ -193,9 +193,12 @@ export enum Main {
     BIBLE_DOWNLOAD = "BIBLE_DOWNLOAD",
     BACKGROUNDS = "BACKGROUNDS",
     BACKGROUND_DOWNLOAD = "BACKGROUND_DOWNLOAD",
+    BACKGROUND_REMOVE = "BACKGROUND_REMOVE",
     ONLINE_SONGS_LIST = "ONLINE_SONGS_LIST",
     ONLINE_SONG_FETCH = "ONLINE_SONG_FETCH",
     SONG_PACK = "SONG_PACK",
+    SONG_PACK_SONG = "SONG_PACK_SONG",
+    SONG_PACK_SHOWS = "SONG_PACK_SHOWS",
     BIBLE_BUNDLED = "BIBLE_BUNDLED",
     FILE_INFO = "FILE_INFO",
     READ_FOLDER = "READ_FOLDER",
@@ -248,10 +251,17 @@ export enum Main {
     AI_STT_KEY_STATUS = "AI_STT_KEY_STATUS",
     TEAM_PROGRAMME_SET_KEY = "TEAM_PROGRAMME_SET_KEY",
     TEAM_PROGRAMME_KEY_STATUS = "TEAM_PROGRAMME_KEY_STATUS",
-    TEAM_PROGRAMME_GET_KEY = "TEAM_PROGRAMME_GET_KEY",
+    TEAM_API_FETCH = "TEAM_API_FETCH",
+    LIVE_SHARE_SET_KEY = "LIVE_SHARE_SET_KEY",
+    LIVE_SHARE_KEY_STATUS = "LIVE_SHARE_KEY_STATUS",
+    API_BIBLE_SET_KEY = "API_BIBLE_SET_KEY",
+    API_BIBLE_KEY_STATUS = "API_BIBLE_KEY_STATUS",
+    API_BIBLE_TEST_KEY = "API_BIBLE_TEST_KEY",
+    API_BIBLE_CHAPTER = "API_BIBLE_CHAPTER",
     AI_KEY_STATUS = "AI_KEY_STATUS",
     AI_OPENROUTER_OAUTH = "AI_OPENROUTER_OAUTH",
     AI_LLM_COMPLETE = "AI_LLM_COMPLETE",
+    AI_LLM_CANCEL = "AI_LLM_CANCEL",
     // Presenter Share
     PRESENTER_STATUS = "PRESENTER_STATUS",
     PRESENTER_START = "PRESENTER_START",
@@ -272,9 +282,12 @@ export interface MainSendPayloads {
     [Main.BIBLE_DOWNLOAD]: { bible: CatalogBible; url?: string }
     [Main.BACKGROUNDS]: undefined
     [Main.BACKGROUND_DOWNLOAD]: { id: string }
+    [Main.BACKGROUND_REMOVE]: { id: string }
     [Main.ONLINE_SONGS_LIST]: { url: string }
     [Main.ONLINE_SONG_FETCH]: { fileId: string; name?: string }
     [Main.SONG_PACK]: { choose: boolean }
+    [Main.SONG_PACK_SONG]: { pack: string; entry: string }
+    [Main.SONG_PACK_SHOWS]: { pack: string; entries: string[] }
     [Main.BIBLE_BUNDLED]: undefined
     [Main.SHOW]: { id: string; name: string }
     [Main.SAVE]: SaveData
@@ -324,15 +337,11 @@ export interface MainSendPayloads {
     [Main.MCP_PATH]: undefined
     [Main.EASYWORSHIP_CHECK]: undefined
     [Main.EASYWORSHIP_ASKED]: undefined
+    [Main.LEAD_SHEET_PDF]: { name: string; html: string; pageSize: "A4" | "Letter" }
     [Main.AI_APPS]: { name: string; enabled?: boolean; control?: boolean } | undefined
     [Main.AI_CLI_STATUS]: undefined
     [Main.AI_CLI_CONNECT]: { url: string; key: string; apiWasOff: boolean }
     [Main.AI_CLI_DISCONNECT]: undefined
-    [Main.AI_CLI_DECLINE]: undefined
-    [Main.AI_ACCOUNTS_STATUS]: undefined
-    [Main.AI_ACCOUNT_CONNECT]: { id: CliAccountId }
-    [Main.AI_ACCOUNT_LOGIN]: { id: CliAccountId }
-    [Main.AI_ACCOUNT_DISCONNECT]: { id: CliAccountId }
     [Main.LAN_CONTROL_STATUS]: undefined
     [Main.LAN_CONTROL_TOGGLE]: { enabled: boolean }
     [Main.LAN_CONTROL_PAIR]: { peerId: string; pin?: string }
@@ -344,9 +353,10 @@ export interface MainSendPayloads {
     [Main.LAN_CONTROL_DENY]: { peerId: string }
     [Main.LAN_CONTROL_REVOKE_TRUSTED]: { peerId: string }
     [Main.LAN_CONTROL_REVOKE_ALL]: undefined
-    [Main.AI_FIND_SONG]: { query: string }
+    [Main.AI_FIND_SONG]: { query: string; cancelId?: string }
     [Main.YT_SEARCH_SONGS]: { query: string }
     [Main.YT_EXTRACT_LYRICS]: { url: string }
+    [Main.SONG_SEARCH]: { site: string; query: string }
     [Main.API_TRIGGER]: { action: string; returnId: string; data: any }
     [Main.EMIT_OSC]: { signal: any; data: any }
     [Main.CHAT_RESPONSE]: ChatResponse
@@ -416,10 +426,17 @@ export interface MainSendPayloads {
     [Main.AI_STT_KEY_STATUS]: undefined
     [Main.TEAM_PROGRAMME_SET_KEY]: { key: string }
     [Main.TEAM_PROGRAMME_KEY_STATUS]: undefined
-    [Main.TEAM_PROGRAMME_GET_KEY]: undefined
+    [Main.TEAM_API_FETCH]: TeamApiRequest
+    [Main.LIVE_SHARE_SET_KEY]: { key: string }
+    [Main.LIVE_SHARE_KEY_STATUS]: undefined
+    [Main.API_BIBLE_SET_KEY]: { key: string }
+    [Main.API_BIBLE_KEY_STATUS]: undefined
+    [Main.API_BIBLE_TEST_KEY]: { key?: string } | undefined
+    [Main.API_BIBLE_CHAPTER]: { bibleId?: string; bookNumber: number; chapterNumber: number }
     [Main.AI_KEY_STATUS]: undefined
     [Main.AI_OPENROUTER_OAUTH]: undefined
-    [Main.AI_LLM_COMPLETE]: { providerId?: AIProviderId | "auto"; model?: string; paid?: boolean; options: { systemPrompt?: string; prompt: string; jsonSchema?: any; temperature?: number; maxTokens?: number } }
+    [Main.AI_LLM_COMPLETE]: { providerId?: AIProviderId | "auto"; model?: string; paid?: boolean; noFallback?: boolean; cancelId?: string; options: { systemPrompt?: string; prompt: string; jsonSchema?: any; temperature?: number; maxTokens?: number; timeout?: number } }
+    [Main.AI_LLM_CANCEL]: { cancelId: string }
     // Presenter Share
     [Main.PRESENTER_STATUS]: undefined
     [Main.PRESENTER_START]: { port?: number } | undefined
@@ -430,6 +447,7 @@ export interface MainSendPayloads {
 }
 
 export interface MainReturnPayloads {
+    [Main.IS_LIVE]: boolean
     // DEV
     [Main.IS_DEV]: boolean
     [Main.GET_CACHE_PATH]: string
@@ -444,15 +462,11 @@ export interface MainReturnPayloads {
     [Main.MCP_PATH]: string
     [Main.EASYWORSHIP_CHECK]: { content: { [table: string]: any[] } }[] | null
     [Main.EASYWORSHIP_ASKED]: void
+    [Main.LEAD_SHEET_PDF]: Promise<{ path?: string; error?: string }>
     [Main.AI_APPS]: AiApp[]
     [Main.AI_CLI_STATUS]: AiCliStatus
     [Main.AI_CLI_CONNECT]: Promise<boolean>
     [Main.AI_CLI_DISCONNECT]: Promise<{ ok: boolean; apiWasOff: boolean }>
-    [Main.AI_CLI_DECLINE]: void
-    [Main.AI_ACCOUNTS_STATUS]: Promise<CliAccountStatus[]>
-    [Main.AI_ACCOUNT_CONNECT]: Promise<CliAccountConnectResult>
-    [Main.AI_ACCOUNT_LOGIN]: { ok: boolean; message: string }
-    [Main.AI_ACCOUNT_DISCONNECT]: boolean
     [Main.LAN_CONTROL_STATUS]: LanControlStatus
     [Main.LAN_CONTROL_TOGGLE]: Promise<LanControlStatus>
     [Main.LAN_CONTROL_PAIR]: Promise<{ ok: boolean; error?: string }>
@@ -531,9 +545,12 @@ export interface MainReturnPayloads {
     [Main.BIBLE_DOWNLOAD]: Promise<{ name?: string; error?: string }>
     [Main.BACKGROUNDS]: { folder: string; items: DefaultBackground[] }
     [Main.BACKGROUND_DOWNLOAD]: Promise<{ path?: string; error?: string }>
+    [Main.BACKGROUND_REMOVE]: Promise<{ error?: string }>
     [Main.ONLINE_SONGS_LIST]: Promise<{ folderId?: string; songs?: OnlineSongEntry[]; error?: string }>
     [Main.ONLINE_SONG_FETCH]: Promise<{ id?: string; show?: Record<string, any>; preview?: OnlineSongPreview; error?: string }>
     [Main.SONG_PACK]: Promise<SongPackResult>
+    [Main.SONG_PACK_SONG]: Promise<{ id?: string; show?: Record<string, any>; preview?: OnlineSongPreview; error?: string }>
+    [Main.SONG_PACK_SHOWS]: Promise<Record<string, { show?: Record<string, any> }>>
     [Main.BIBLE_BUNDLED]: Promise<{ bibles: { id: string; name: string; copyright: string }[]; error?: string }>
     [Main.FILE_INFO]: { path: string; stat: Stats; extension: string; folder: boolean } | null
     [Main.READ_FOLDER]: Promise<{ [key: string]: FileFolder }>
@@ -575,10 +592,17 @@ export interface MainReturnPayloads {
     [Main.AI_STT_KEY_STATUS]: { hasKey: boolean; encryptionAvailable: boolean }
     [Main.TEAM_PROGRAMME_SET_KEY]: { ok: boolean; error?: string }
     [Main.TEAM_PROGRAMME_KEY_STATUS]: { hasKey: boolean; encryptionAvailable: boolean }
-    [Main.TEAM_PROGRAMME_GET_KEY]: string
+    [Main.TEAM_API_FETCH]: Promise<{ status: number; body: string }>
+    [Main.LIVE_SHARE_SET_KEY]: { ok: boolean; error?: string }
+    [Main.LIVE_SHARE_KEY_STATUS]: { hasKey: boolean; encryptionAvailable: boolean }
+    [Main.API_BIBLE_SET_KEY]: { ok: boolean; error?: string }
+    [Main.API_BIBLE_KEY_STATUS]: { hasKey: boolean; encryptionAvailable: boolean }
+    [Main.API_BIBLE_TEST_KEY]: Promise<{ ok: boolean; bibleName?: string; abbreviation?: string; copyright?: string; available?: ApiBibleAvailableVersion[]; code?: string; error?: string }>
+    [Main.API_BIBLE_CHAPTER]: Promise<{ ok: boolean; bibleId?: string; bookNumber?: number; chapterNumber?: number; reference?: string; abbreviation?: string; copyright?: string; verses?: { number: number; text: string }[]; cached?: boolean; code?: string; error?: string }>
     [Main.AI_KEY_STATUS]: Promise<AiKeyStatus>
     [Main.AI_OPENROUTER_OAUTH]: Promise<{ ok: boolean; error?: string }>
     [Main.AI_LLM_COMPLETE]: Promise<LLMCompleteResponse>
+    [Main.AI_LLM_CANCEL]: void
     // Presenter Share
     [Main.PRESENTER_STATUS]: { running: boolean; host: string; port: number; shares: Array<{ id: string; label: string; createdAt: number; expiresAt: number; revokedAt: number | null; remainingText: string }>; funnel: { port: number; active: boolean; publicUrl: string; enableCmd: string; disableCmd: string; statusCmd: string; warning: string } }
     [Main.PRESENTER_START]: Promise<{ ok: boolean; host?: string; port?: number; error?: string }>

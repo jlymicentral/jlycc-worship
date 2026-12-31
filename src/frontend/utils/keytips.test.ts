@@ -42,11 +42,11 @@ describe("keys shown in tooltips", () => {
         expect(drawerTabKey("songs")).toBeUndefined()
         expect(keyTip("Media", drawerTabKey("media"))).toBe("Media [Ctrl+2]")
         expect(keyTip("Songs")).toBe("Songs")
-        expect(pageTabKey("show", false)).toBe("1")
-        expect(pageTabKey("edit", false)).toBe("2")
-        expect(pageTabKey("stage", false)).toBe("3")
-        expect(pageTabKey("draw", false)).toBe("4")
-        expect(pageTabKey("settings", false)).toBe("5")
+        expect(pageTabKey("show", false)).toBe("Alt+1")
+        expect(pageTabKey("edit", false)).toBe("Alt+2")
+        expect(pageTabKey("stage", false)).toBe("Alt+3")
+        expect(pageTabKey("draw", false)).toBe("Alt+4")
+        expect(pageTabKey("settings", false)).toBe("Alt+5")
         expect(pageTabKey("show", true)).toBeUndefined()
     })
 
@@ -60,7 +60,7 @@ describe("keys shown in tooltips", () => {
     it("no component or menu names a key the app does not handle", () => {
         const files = fs.readdirSync("src/frontend", { recursive: true }).map(String).filter((f) => f.endsWith(".svelte") || f.endsWith("contextMenus.ts"))
         const shown = files.flatMap((f) => [...read(f).matchAll(/\[((?:Ctrl\+(?:Arrow Left|Arrow Right|Enter|\\\\|.)|F\d|Esc|esc|Enter|Space|Arrow Left|Arrow Right|Alt|Shift)[^\]"{}$]*)\]/g)].map((m) => `${m[1].replace("\\\\", "\\").split(" = ")[0]} (${f})`))
-        const fixed = ["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "Space", "Arrow Left", "Arrow Right", "esc", "Esc", "Enter", "Ctrl+Enter", "Ctrl+Arrow Left", "Ctrl+Arrow Right", "Ctrl+B", "Ctrl+F", "Ctrl+I", "Ctrl+U", "Ctrl+R", "Ctrl+Y", "Ctrl+Z"]
+        const fixed = ["Alt+L", "Alt+B / F6", "Alt+C", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "Space", "Arrow Left", "Arrow Right", "esc", "Esc", "Enter", "Ctrl+Enter", "Ctrl+Arrow Left", "Ctrl+Arrow Right", "Ctrl+B", "Ctrl+F", "Ctrl+I", "Ctrl+U", "Ctrl+R", "Ctrl+Y", "Ctrl+Z"]
         const known = new RegExp(`^(${[...fixed, ...Object.values(ACTIONS).map((a) => a.def)].filter(Boolean).map(escape).join("|")}) \\(`)
         expect(shown.length).toBeGreaterThan(20)
         expect(shown.filter((s) => !known.test(s))).toEqual([])

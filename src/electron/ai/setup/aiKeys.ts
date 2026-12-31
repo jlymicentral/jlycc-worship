@@ -164,3 +164,63 @@ export function setTeamProgrammeKey(key: string): { ok: boolean; error?: string 
     setStoreValue({ file: "ACCESS", key: "secrets", value: { ...secrets, teamProgrammeKey: encrypted } })
     return { ok: true }
 }
+
+// Musician Live device key override (x-device-key)
+export function getLiveShareKey(): string {
+    const secrets = getStoreValue({ file: "ACCESS", key: "secrets" }) || {}
+    const { value, wasPlaintext } = decryptSecret(secrets.liveShareKey)
+    if (wasPlaintext && value) {
+        const encrypted = encryptSecret(value)
+        if (encrypted) setStoreValue({ file: "ACCESS", key: "secrets", value: { ...secrets, liveShareKey: encrypted } })
+    }
+    return value
+}
+
+export function getLiveShareKeyStatus(): { hasKey: boolean; encryptionAvailable: boolean } {
+    return { hasKey: Boolean(getLiveShareKey()), encryptionAvailable: isEncryptionAvailable() }
+}
+
+export function setLiveShareKey(key: string): { ok: boolean; error?: string } {
+    const trimmed = String(key || "").trim()
+    const secrets = getStoreValue({ file: "ACCESS", key: "secrets" }) || {}
+    if (!trimmed) {
+        const next = { ...secrets }
+        delete next.liveShareKey
+        setStoreValue({ file: "ACCESS", key: "secrets", value: next })
+        return { ok: true }
+    }
+    const encrypted = encryptSecret(trimmed)
+    if (!encrypted) return { ok: false, error: "Secure OS keychain encryption is unavailable; key was not saved in plaintext." }
+    setStoreValue({ file: "ACCESS", key: "secrets", value: { ...secrets, liveShareKey: encrypted } })
+    return { ok: true }
+}
+
+// Dedicated safeStorage key for user-supplied API.Bible Starter key (NKJV online)
+export function getApiBibleKey(): string {
+    const secrets = getStoreValue({ file: "ACCESS", key: "secrets" }) || {}
+    const { value, wasPlaintext } = decryptSecret(secrets.apiBibleKey)
+    if (wasPlaintext && value) {
+        const encrypted = encryptSecret(value)
+        if (encrypted) setStoreValue({ file: "ACCESS", key: "secrets", value: { ...secrets, apiBibleKey: encrypted } })
+    }
+    return value
+}
+
+export function getApiBibleKeyStatus(): { hasKey: boolean; encryptionAvailable: boolean } {
+    return { hasKey: Boolean(getApiBibleKey()), encryptionAvailable: isEncryptionAvailable() }
+}
+
+export function setApiBibleKey(key: string): { ok: boolean; error?: string } {
+    const trimmed = String(key || "").trim()
+    const secrets = getStoreValue({ file: "ACCESS", key: "secrets" }) || {}
+    if (!trimmed) {
+        const next = { ...secrets }
+        delete next.apiBibleKey
+        setStoreValue({ file: "ACCESS", key: "secrets", value: next })
+        return { ok: true }
+    }
+    const encrypted = encryptSecret(trimmed)
+    if (!encrypted) return { ok: false, error: "Secure OS keychain encryption is unavailable; key was not saved in plaintext." }
+    setStoreValue({ file: "ACCESS", key: "secrets", value: { ...secrets, apiBibleKey: encrypted } })
+    return { ok: true }
+}

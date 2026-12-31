@@ -4,7 +4,7 @@ import { LocalModelManager } from "../../setup/LocalModelManager"
 import { NemotronSetupManager } from "../../setup/models/nemotron"
 import { ensureSherpaRuntime, getSherpaWorkerEnv, isSherpaRuntimeReady } from "../../setup/sherpa-onnx"
 import type { TranscriberSegment } from "../sttHelper"
-import { NemotronDriver, type NemotronWorkerRequest, type NemotronWorkerResponse } from "./nemotronWorker"
+import type { NemotronWorkerRequest, NemotronWorkerResponse } from "./nemotronWorker"
 
 const WORKER_START_TIMEOUT = 30000
 const WORKER_FLUSH_TIMEOUT = 3000
@@ -18,7 +18,6 @@ export class NemotronTranscriber {
     private onInterim?: (text: string) => void
 
     private child: Electron.UtilityProcess | null = null
-    private fallback: NemotronDriver | null = null
     private stopped = false
 
     private readyResolve: ((ok: boolean) => void) | null = null
@@ -42,19 +41,8 @@ export class NemotronTranscriber {
         this.modelDir = LocalModelManager.getModelDir("nemotron")
         this.runtimeDir = LocalModelManager.getEngineDir("sherpa-onnx")
         if (!isSherpaRuntimeReady(this.runtimeDir)) await ensureSherpaRuntime(this.runtimeDir, NemotronSetupManager.getDownloadManager())
-        if (await this.startWorker()) return true
-        if (this.startErrorMessage) throw new Error(this.startErrorMessage)
-
-        this.fallback = new NemotronDriver({
-            language: this.options.language || "en",
-            decodeLanguage: this.options.language,
-            modelDir: this.modelDir,
-            runtimeDir: this.runtimeDir,
-            onSegment: this.onSegment,
-            onInterim: this.onInterim,
-            onError: this.onError
-        })
-        await this.fallback.start()
+        // never decode in the main process instead: it freezes the whole app
+        if (!(await this.startWorker())) throw new Error(this.startErrorMessage || "The speech engine did not load in time. Try Listen again.")
         return true
     }
 
@@ -80,21 +68,12 @@ export class NemotronTranscriber {
                 child.kill()
             } catch {}
         }
-
-        if (this.fallback) {
-            await this.fallback.stop()
-            this.fallback = null
-        }
         return true
     }
 
     pushAudio(buffer: Uint8Array) {
-        if (this.child) {
-            this.post(this.child, { type: "audio", data: buffer })
-            return true
-        }
-        if (!this.fallback) return false
-        this.fallback.pushAudio(buffer)
+        if (!this.child) return false
+        this.post(this.child, { type: "audio", data: buffer })
         return true
     }
 

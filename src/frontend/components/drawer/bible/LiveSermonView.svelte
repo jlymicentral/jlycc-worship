@@ -1,16 +1,22 @@
 <script lang="ts">
     import { onDestroy, onMount } from "svelte"
     import { audioClippedAt, audioLevelStore, inputMissing, SpeechToText } from "../../../ai/stt/stt"
-    import { activePopup, ai, aiSttStatus, quickSearchActive } from "../../../stores"
+    import { hotkeyOf } from "../../../utils/hotkey"
+    import { activePopup, ai, aiSttStatus, outLocked, outputs, quickSearchActive } from "../../../stores"
     import { newToast } from "../../../utils/common"
+    import { isOutCleared } from "../../helpers/output"
+    import { clearedSlides, toggleClearSlide } from "../../output/clear"
     import { autopilotMode, autopilotPausedUntil, heldVerseReturn, progressiveBibleHint, returnToPreacherSlide, setAutopilotMode } from "./autopilot"
+    import { pendingLearnOffer } from "./listenStore"
+    import LearnMishearingChip from "./LearnMishearingChip.svelte"
+    import { parseBibleQuery } from "../../../converters/bibleQuery"
     import { bibleFastEnter, bibleFastStep } from "./bibleFast"
     import {
         clearDetectionHistory,
-        clearOutputKeepHistory,
         clearQueue,
         detectionIndexForKey,
         filterQueueItems,
+        findVerse,
         highlightTranscript,
         liveDetections,
         liveInterimText,
@@ -19,13 +25,16 @@
         presentDetection,
         queueDetection,
         removeQueued,
+        searchVerses,
         selectedDetectionId,
         type LiveDetection,
         type QueueFilter
     } from "./liveSermon"
     import { Main } from "../../../../types/IPC/Main"
     import { requestMain } from "../../../IPC/main"
+    import { isNearBottom, scrollToEnd } from "./scrollToEnd"
     import { checkSpeechModel, speechModel } from "./speechModel"
+    import { makeSermonSlide } from "./sermonSlide"
     import { deleteSermonSession, endCurrentSermonSession, exportSessionFile, generateSermonNotes, sermonSessions } from "./sermonSession"
 
     let generatingNotesId = ""
@@ -52,15 +61,24 @@
     let statusMsg = ""
     let now = Date.now()
     let heardAt = Date.now()
-    let rightTab: "preview" | "queue" | "history" = "preview"
+    let rightTab: "preview" | "queue" | "history" | "search" = "preview"
+    let results: LiveDetection[] = []
+    let searching = false
+    $: slideCleared = isOutCleared("slide", $outputs)
+    $: canShowAgain = slideCleared && !!$clearedSlides
     let queueFilter: QueueFilter = "all"
     let quickRef = ""
     let transcriptBox: HTMLDivElement | null = null
+    let stickToBottom = true
+    function onTranscriptScroll() {
+        if (transcriptBox) stickToBottom = isNearBottom(transcriptBox)
+    }
     $: visibleQueue = filterQueueItems($liveSermonQueue, queueFilter)
 
     async function submitQuickRef() {
         const ref = quickRef.trim()
         if (!ref) return
+        if (!parseBibleQuery(ref)) return runSearch(ref)
         const ok = await bibleFastEnter(ref, true, true)
         if (ok) {
             quickRef = ""
@@ -68,6 +86,30 @@
         } else {
             newToast(`Could not find "${ref}". Try e.g. John 3:16`)
         }
+    }
+
+    async function runSearch(query: string) {
+        rightTab = "search"
+        results = []
+        searching = true
+        try {
+            const found = await searchVerses(query)
+            if (query === quickRef.trim()) results = found
+        } finally {
+            searching = false
+        }
+    }
+
+    // a reference goes straight to the queue; words are searched first so the operator picks one
+    async function addToQueue() {
+        const ref = quickRef.trim()
+        if (!ref) return
+        if (!parseBibleQuery(ref)) return runSearch(ref)
+        const verse = await findVerse(ref)
+        if (!verse) return newToast(`Could not find "${ref}". Try e.g. John 3:16`)
+        queueDetection(verse)
+        quickRef = ""
+        rightTab = "queue"
     }
 
     $: listening = $aiSttStatus.state === "listening"
@@ -81,10 +123,8 @@
     $: pausedLeft = Math.max(0, Math.ceil(($autopilotPausedUntil - now) / 1000))
     $: selected = $liveDetections.find((d) => d.id === $selectedDetectionId) || $liveDetections[0] || null
 
-    $: if (transcriptBox && ($liveTranscriptLines.length || $liveInterimText)) {
-        queueMicrotask(() => {
-            if (transcriptBox) transcriptBox.scrollTop = transcriptBox.scrollHeight
-        })
+    $: if (transcriptBox && stickToBottom && ($liveTranscriptLines || $liveInterimText)) {
+        scrollToEnd(transcriptBox)
     }
 
     let tick: ReturnType<typeof setInterval>
@@ -129,11 +169,12 @@
     }
 
     function onKeydown(e: KeyboardEvent) {
-        if (e.ctrlKey || e.metaKey || e.altKey) return
+        const hot = hotkeyOf(e)
+        if (!hot) return
         const el = e.target as HTMLElement | null
         const typing = !!el?.closest?.("input, textarea, select, [contenteditable]")
         const modalOpen = Boolean($activePopup || $quickSearchActive)
-        const idx = detectionIndexForKey(e.key, $liveDetections.length, typing, modalOpen)
+        const idx = detectionIndexForKey(hot, $liveDetections.length, typing, modalOpen)
         if (idx >= 0) {
             e.preventDefault()
             void handlePresent($liveDetections[idx])
@@ -186,8 +227,8 @@
                 </button>
             {/if}
 
-            <button type="button" class="btn-clear" data-testid="sermon-clear-output" on:click={clearOutputKeepHistory} title="Clear live screen (keeps detection history)">
-                Clear Output
+            <button type="button" class="btn-clear" data-testid="sermon-clear-output" disabled={$outLocked || (slideCleared && !$clearedSlides)} on:click={toggleClearSlide} title={canShowAgain ? "Show the last verse or slide again [C]" : "Clear the verse or slide, keep the background [C]"}>
+                {canShowAgain ? "Show again" : "Clear Output"}
             </button>
 
             <button type="button" class="btn-toggle" data-testid="sermon-end-session" on:click={handleEndSession} title="Stop listening and archive this sermon to History">
@@ -197,8 +238,9 @@
     </header>
 
     <!-- Status / Progressive Book Hint Strip -->
-    {#if $progressiveBibleHint || statusMsg || clipping || silent || (listening && $inputMissing) || pausedLeft > 0}
+    {#if $pendingLearnOffer || $progressiveBibleHint || statusMsg || clipping || silent || (listening && $inputMissing) || pausedLeft > 0}
         <div class="status-strip">
+            <LearnMishearingChip inline />
             {#if $progressiveBibleHint}
                 <span class="hint-pill" data-testid="sermon-book-hint">
                     Looking up: <strong>{$progressiveBibleHint.label}</strong>…
@@ -220,9 +262,9 @@
         <div class="pane transcript-pane">
             <div class="pane-head">
                 <h2>Live Transcript</h2>
-                <span class="sub">Taglish &amp; English · refs highlighted</span>
+                <span class="sub">English &amp; Filipino · refs highlighted</span>
             </div>
-            <div class="transcript-body" bind:this={transcriptBox} data-testid="sermon-transcript">
+            <div class="transcript-body" bind:this={transcriptBox} on:scroll={onTranscriptScroll} data-testid="sermon-transcript">
                 {#if !$liveTranscriptLines.length && !$liveInterimText}
                     <p class="empty">Press <strong>Start Listening</strong> to follow the sermon word by word. Works 100% offline with no time limit.</p>
                 {:else}
@@ -234,6 +276,7 @@
                                     {#if seg.isRef}<mark class="ref-hl">{seg.text}</mark>{:else}{seg.text}{/if}
                                 {/each}
                             </span>
+                            <button type="button" class="btn-ghost make-slide" title="Add this line to the service as a slide" on:click={() => makeSermonSlide(line.text)}>Make slide</button>
                         </p>
                     {/each}
                     {#if $liveInterimText}
@@ -256,7 +299,7 @@
                 <div class="pane-head">
                     <h2>Detected Verses <span class="count">({$liveDetections.length})</span></h2>
                     <div class="head-actions">
-                        <span class="sub">Keys <kbd>1</kbd>–<kbd>9</kbd> present</span>
+                        <span class="sub">Keys <kbd>Alt+1</kbd>–<kbd>Alt+9</kbd> present</span>
                         {#if $liveDetections.length}
                             <button type="button" class="btn-ghost" on:click={clearDetectionHistory}>Clear list</button>
                         {/if}
@@ -314,9 +357,10 @@
                     <input
                         type="text"
                         bind:value={quickRef}
-                        placeholder="Quick scripture lookup (e.g. Romans 8:28) — Enter to go live"
-                        aria-label="Quick scripture lookup"
+                        placeholder="Search verse: Romans 8:28 (Enter = live) or words"
+                        aria-label="Verse search"
                     />
+                    <button type="button" class="btn-act queue" data-testid="sermon-search-queue" on:click={addToQueue}>+ Queue</button>
                     <button type="submit" class="btn-act present">Go Live</button>
                 </form>
                 <div class="pane-head tabs-head">
@@ -328,6 +372,9 @@
                         <button type="button" class="tab-btn" class:active={rightTab === "history"} on:click={() => (rightTab = "history")}>
                             History ({$sermonSessions.length})
                         </button>
+                        {#if rightTab === "search"}
+                            <button type="button" class="tab-btn active">Search</button>
+                        {/if}
                     </div>
                     {#if rightTab === "queue" && $liveSermonQueue.length}
                         <button type="button" class="btn-ghost" on:click={clearQueue}>Clear queue</button>
@@ -352,6 +399,23 @@
                         {:else}
                             <p class="empty">Click any detected verse to preview it here before presenting.</p>
                         {/if}
+                    </div>
+                {:else if rightTab === "search"}
+                    <div class="queue-body" data-testid="sermon-search-results">
+                        {#each results as verse (verse.id)}
+                            <div class="queue-row">
+                                <div class="queue-info">
+                                    <strong>{verse.reference}</strong>
+                                    <span class="queue-snippet" title={verse.verseText}>{verse.verseText}</span>
+                                </div>
+                                <div class="queue-btns">
+                                    <button type="button" class="btn-act present" on:click={() => handlePresent(verse)}>Present</button>
+                                    <button type="button" class="btn-act queue" on:click={() => queueDetection(verse)}>{$liveSermonQueue.some((q) => q.key === verse.key) ? "Queued" : "+ Queue"}</button>
+                                </div>
+                            </div>
+                        {:else}
+                            <p class="empty">{searching ? "Searching…" : "No verse found. Try other words, or a reference like John 3:16."}</p>
+                        {/each}
                     </div>
                 {:else if rightTab === "queue"}
                     <div class="queue-body" data-testid="sermon-queue">
@@ -498,6 +562,7 @@
         height: 8px;
         border-radius: 99px;
         background: rgba(255, 255, 255, 0.08);
+        border: 1px solid var(--primary-lighter);
         overflow: hidden;
     }
     .meter-fill {
@@ -582,6 +647,7 @@
         min-height: 0;
         display: grid;
         grid-template-columns: minmax(260px, 0.92fr) minmax(360px, 1.28fr);
+        grid-template-rows: minmax(0, 1fr);
         gap: 10px;
     }
 
@@ -686,11 +752,19 @@
 
     .t-line {
         margin: 0;
+        flex-shrink: 0;
         display: grid;
-        grid-template-columns: 58px 1fr;
+        grid-template-columns: 58px 1fr auto;
         gap: 8px;
+        padding: 8px 10px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.06);
         font-size: 14px;
         line-height: 1.5;
+    }
+    .transcript-body > .t-line:first-child {
+        margin-top: auto;
     }
     .t-text {
         white-space: normal;
@@ -804,6 +878,14 @@
 
     .det-actions,
     .preview-actions,
+    .queue-btns button,
+    .quick-lookup button {
+        white-space: nowrap;
+    }
+    .btn-clear:disabled {
+        opacity: 0.45;
+        cursor: default;
+    }
     .queue-btns {
         display: flex;
         align-items: center;
@@ -938,5 +1020,15 @@
         min-width: 20px;
         text-align: center;
         color: var(--text-muted, #94a3b8);
+    }
+    .make-slide {
+        flex-shrink: 0;
+        align-self: flex-start;
+        margin-left: auto;
+        opacity: 0.5;
+    }
+    .t-line:hover .make-slide,
+    .make-slide:focus-visible {
+        opacity: 1;
     }
 </style>

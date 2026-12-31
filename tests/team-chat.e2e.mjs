@@ -185,7 +185,7 @@ test("0.9.9 built-app e2e: C1 verse on Songs, M3 countdown, M5 Show drawer, C3 o
     // C3 check: AI tab has NO duplicate "Share to team" button
     assert.equal(await cmdBox.getByRole("button", { name: /Share to team/i }).count(), 0, "AI tab must not have a second Share button")
 
-    const cmdInput = cmdBox.locator("input[aria-label='AI Command input']")
+    const cmdInput = cmdBox.locator("textarea[aria-label='AI Assistant input']")
     await cmdInput.fill("John 3:16")
     await cmdInput.press("Enter")
     await cmdBox.locator("[data-testid='command-preview-card']").waitFor()

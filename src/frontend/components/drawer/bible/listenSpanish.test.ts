@@ -82,11 +82,12 @@ describe("saved Listen language", () => {
     }
 
     // 0.9.6 saved nothing, so an upgraded profile starts like a fresh one
-    it("starts on English + Spanish and keeps the user's choice", async () => {
+    it("starts on English + Tagalog and keeps the user's choice", async () => {
         const saved: Record<string, string> = {}
         const first = await load(saved)
-        expect(get(first.listenStore).config.language).toBe("en-es")
+        expect(get(first.listenStore).config.language).toBe("both")
         first.updateListenConfig({ language: "tl" })
         expect(get((await load(saved)).listenStore).config.language).toBe("tl")
+        expect(get((await load({ listenLanguage: "en-es" })).listenStore).config.language).toBe("en-es")
     })
 })

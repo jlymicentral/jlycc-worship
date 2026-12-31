@@ -1,8 +1,11 @@
 <script lang="ts">
-    import { actions, activePage, activePopup, activeShow, activeTimers, contextActive, groups, guideActive, isOptimizedMode, outLocked, outputs, overlayTimers, playingAudio, playingMetronome, resized, showsCache, slideTimers, special } from "../../../stores"
+    import { actions, activePage, activePopup, activeShow, activeTimers, contextActive, groups, guideActive, isOptimizedMode, mainView, outLocked, outputs, overlayTimers, playingAudio, playingMetronome, quickSearchActive, resized, showsCache, slideTimers, special } from "../../../stores"
     import { DEFAULT_WIDTH, isDarkTheme } from "../../../utils/common"
     import { formatSearch } from "../../../utils/search"
+    import { hotkeyOf } from "../../../utils/hotkey"
+    import { isTypingTarget } from "../../../utils/shortcutsHelper"
     import { getNormalizedKey, previewCtrlShortcuts, previewShortcuts } from "../../../utils/shortcuts"
+    import { isReservedControlShortcut, resolveSundayShortcut } from "../../../utils/sundayKeys"
     import { runAction } from "../../actions/actions"
     import AudioMeter from "../../drawer/audio/AudioMeter.svelte"
     import { getSlideText } from "../../edit/scripts/textStyle"
@@ -39,46 +42,70 @@
     let numberKeyTimeout: NodeJS.Timeout | null = null
     let previousNumberKey = ""
     function keydown(e: KeyboardEvent) {
+        if (e.defaultPrevented) return
         if ($contextActive) return
         if ($guideActive || $activePopup === "assign_shortcut") return
 
-        const ctrlShortcut = e.ctrlKey || e.metaKey ? previewCtrlShortcuts[getNormalizedKey(e)] : null
+        const ctrlShortcut = (e.ctrlKey || e.metaKey) && !e.altKey ? previewCtrlShortcuts[getNormalizedKey(e)] : null
         if (ctrlShortcut) {
             e.preventDefault()
             ctrlShortcut()
         }
 
         const functionKey = /^F(?:[1-9]|1[0-9]|2[0-4])$/
-        if ((e.target?.closest?.("input") || e.target?.closest?.(".edit")) && !functionKey.test(e.key)) return
+        const typing = e.target?.closest?.("input") || e.target?.closest?.(".edit") || isTypingTarget(e.target as Element) || $quickSearchActive
+        if (typing && !functionKey.test(e.key)) return
+
+        // letter and digit shortcuts all need Alt
+        const hot = hotkeyOf(e)
+
+        // Clear / Live / Blackout (even with a popup open) and Scripture verse-jump control keys always win over slide/group/action shortcuts
+        if (
+            hot &&
+            (isReservedControlShortcut({ key: hot, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, shiftKey: e.shiftKey }) ||
+                resolveSundayShortcut({
+                    key: hot,
+                    ctrlKey: e.ctrlKey,
+                    metaKey: e.metaKey,
+                    altKey: e.altKey,
+                    shiftKey: e.shiftKey,
+                    isTyping: Boolean(typing),
+                    hasPopup: Boolean($activePopup),
+                    mainView: $mainView,
+                    activePage: $activePage
+                }))
+        )
+            return
 
         // start action with custom shortcut key
-        // /^[A-Z]{1}$/i.test(e.key) &&
-        if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && actionKeyActivate(e.key.toUpperCase())) {
+        if (hot && !e.shiftKey && actionKeyActivate(hot.toUpperCase())) {
             e.preventDefault()
             return
         }
 
         // group shortcuts
-        if ((outSlide?.id || $activeShow) && !e.ctrlKey && !e.metaKey && !$outLocked) {
+        if (hot && (outSlide?.id || $activeShow) && !$outLocked) {
             // play slide with custom shortcut key
             let layoutRef = getLayoutRef(outSlide?.id || "active")
-            let slideShortcutMatch = layoutRef.findIndex((ref) => ref.data?.actions?.slide_shortcut?.key === e.key)
-            if (slideShortcutMatch > -1 && !e.altKey && !e.shiftKey) {
+            let slideShortcutMatch = layoutRef.findIndex((ref) => ref.data?.actions?.slide_shortcut?.key?.toLowerCase() === hot)
+            if (slideShortcutMatch > -1 && !e.shiftKey) {
                 playSlideAtIndex(slideShortcutMatch)
                 e.preventDefault()
                 return
             }
 
-            // play group with custom shortcut keys
-            // /^[A-Z]{1}$/i.test(e.key) &&
-            if (checkGroupShortcuts(e)) {
+            // play group with custom shortcut keys (with Shift: the previous one)
+            if (checkGroupShortcuts(e, hot)) {
                 e.preventDefault()
                 return
             }
 
+            const digit = /^[0-9]$/.test(hot)
+
             // play slide with number keys
-            if ($special.numberKeys && e.key !== " " && !isNaN(e.key as any)) {
-                previousNumberKey += e.key
+            if ($special.numberKeys && digit) {
+                e.preventDefault()
+                previousNumberKey += hot
 
                 if (numberKeyTimeout) clearTimeout(numberKeyTimeout)
                 numberKeyTimeout = setTimeout(() => {
@@ -93,20 +120,17 @@
             }
 
             // play slide based on first text letter
-            if ($special.autoLetterShortcut) {
-                const isSpecial = [".", ",", "-", "+", "/", "*", "<", ">", "|", "\\", "¨", "'"].includes(e.key)
-                if (e.key.trim().length === 1 && isNaN(e.key as any) && !isSpecial) {
-                    const firstLetterMatch = layoutRef.findIndex((ref) => {
-                        const slide = _show().get("slides")?.[ref.id]
-                        const slideText = formatSearch(getSlideText(slide)).replace(/\d+/g, "").trim()
-                        return slideText[0]?.toLowerCase() === e.key.toLowerCase()
-                    })
+            if ($special.autoLetterShortcut && !digit && !e.shiftKey) {
+                const firstLetterMatch = layoutRef.findIndex((ref) => {
+                    const slide = _show().get("slides")?.[ref.id]
+                    const slideText = formatSearch(getSlideText(slide)).replace(/\d+/g, "").trim()
+                    return slideText[0]?.toLowerCase() === hot
+                })
 
-                    if (firstLetterMatch > -1 && !e.altKey && !e.shiftKey) {
-                        playSlideAtIndex(firstLetterMatch)
-                        e.preventDefault()
-                        return
-                    }
+                if (firstLetterMatch > -1) {
+                    playSlideAtIndex(firstLetterMatch)
+                    e.preventDefault()
+                    return
                 }
             }
         }
@@ -132,7 +156,7 @@
         return actionTriggered
     }
 
-    function checkGroupShortcuts(e: any) {
+    function checkGroupShortcuts(e: any, hot: string) {
         let currentShowId = outSlide?.id || ($activeShow !== null ? ($activeShow.type === undefined || $activeShow.type === "show" ? $activeShow.id : null) : null)
         if (!currentShowId) return
 
@@ -141,25 +165,19 @@
         let showGroups = groupIds.length ? _show(currentShowId).slides(groupIds).get() : []
         if (!showGroups.length) return
 
-        // Get both the actual key and normalized key to support all keyboard layouts
-        const actualKey = e.key
-        const normalizedKey = getNormalizedKey(e)
-
         let globalGroupIds: string[] = []
         Object.entries($groups).forEach(([groupId, group]) => {
             if (typeof group.shortcut !== "string") return
 
-            // Check both actual key (for native shortcuts) and normalized key (for Latin shortcuts on non-Latin keyboards)
-            const shortcutLower = group.shortcut.toLowerCase()
-            if (shortcutLower !== actualKey.toLowerCase() && shortcutLower !== normalizedKey.toLowerCase()) return
+            if (group.shortcut.toLowerCase() !== hot) return
 
             showGroups.forEach((slide) => {
                 if (slide.globalGroup === groupId) globalGroupIds.push(slide.id)
             })
         })
 
-        if (e.shiftKey) return playPreviousGroup(globalGroupIds, { showRef, outSlide, currentShowId }, !e.altKey)
-        return playNextGroup(globalGroupIds, { showRef, outSlide, currentShowId }, !e.altKey)
+        if (e.shiftKey) return playPreviousGroup(globalGroupIds, { showRef, outSlide, currentShowId })
+        return playNextGroup(globalGroupIds, { showRef, outSlide, currentShowId })
     }
 
     function playSlideAtIndex(index: number) {
@@ -286,14 +304,7 @@
                 {#if liveSlides.length > 0}
                     <div class="ew-live-grid">
                         {#each liveSlides as s (s.index)}
-                            <button
-                                type="button"
-                                class="ew-live-tile"
-                                class:active={outSlide?.index === s.index}
-                                disabled={$outLocked}
-                                title={`${s.index + 1}. ${s.label}`}
-                                on:click={() => jumpLiveSlide(s.index)}
-                            >
+                            <button type="button" class="ew-live-tile" class:active={outSlide?.index === s.index} disabled={$outLocked} title={`${s.index + 1}. ${s.label}`} on:click={() => jumpLiveSlide(s.index)}>
                                 <span class="ew-tile-num">{s.index + 1}</span>
                                 <span class="ew-tile-text">{s.text || "(Empty)"}</span>
                                 <span class="ew-tile-lbl">{s.label}</span>

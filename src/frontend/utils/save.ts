@@ -120,7 +120,9 @@ import {
 import type { SaveActions, SaveData, SaveList, SaveListSettings, SaveListSyncedSettings } from "./../../types/Save"
 import { isSyncing, socketDisconnect, syncWithCloud } from "./cloudSync"
 import { newToast, setStatus, startAutosave } from "./common"
+import { withTimeout } from "./withTimeout"
 import { syncDrive } from "./drive"
+import { watchChanges } from "./watchChanges"
 
 let savePromise: Promise<void> | null = null
 let resolveSave: (() => void) | null = null
@@ -162,6 +164,7 @@ export function save(closeWhenFinished = false, customTriggers: SaveActions = {}
     // strip runtime state that should not save
     const sanitizedOutputs = clone(get(outputs))
     Object.values(sanitizedOutputs).forEach((out: any) => {
+        delete out.out
         if (out.webrtcData) out.webrtcData.streaming = false
         if (out.rtmpData) out.rtmpData.streaming = false
     })
@@ -344,10 +347,11 @@ export async function saveComplete({ closeWhenFinished, customTriggers }: { clos
             if (alreadySaved || !isOutCleared("slide") || isSyncing) shouldSync = false
         }
 
-        if (shouldSync) await syncWithCloud(false, closeWhenFinished)
+        // a sync or socket that never answers must not keep the app from closing
+        if (shouldSync) await (closeWhenFinished ? withTimeout(syncWithCloud(false, true), 60_000) : syncWithCloud(false, false))
 
         if (closeWhenFinished) {
-            await socketDisconnect()
+            await withTimeout(socketDisconnect(), 5000)
             closeApp()
         }
         return
@@ -376,14 +380,10 @@ export function initializeClosing(skipPopup = false) {
 
 export async function closeApp() {
     try {
-        const timeout = <T>(promise: Promise<T>, ms: number): Promise<T | void> => {
-            return Promise.race([promise, new Promise<void>((resolve) => setTimeout(resolve, ms))])
-        }
+        await withTimeout(stopAllInteractions(), 500)
 
-        await timeout(stopAllInteractions(), 500)
-
-        await timeout(stopMediaRecorder(), 3000)
-        await timeout(stopAllChannelRecordings(), 3000)
+        await withTimeout(stopMediaRecorder(), 3000)
+        await withTimeout(stopAllChannelRecordings(), 3000)
     } catch (e) {
         console.error("Could not stop interactions before closing!", e)
     }
@@ -394,45 +394,22 @@ export async function closeApp() {
 // GET SAVED STATE
 
 export function unsavedUpdater() {
-    const cachedValues: { [key: string]: string } = {}
     const s = { ...saveList, folders, projects, showsCache, stageShows, deletedShows, renamedShows }
 
     let initialized = false
+    const onChange = (id: string) => {
+        if (!initialized) return
+
+        saved.set(false)
+        if (id === "deletedShows" || id === "renamedShows") {
+            setTimeout(() => saved.set(false))
+        }
+    }
     Object.keys(s).forEach((id) => {
         if (!s[id]) return
 
-        s[id].subscribe((a: any) => {
-            if (customSavedListener[id] && a) {
-                a = customSavedListener[id](clone(a))
-                let stringObj
-                try {
-                    stringObj = JSON.stringify(a)
-                } catch {
-                    return
-                }
-                if (cachedValues[id] === stringObj) return
-
-                cachedValues[id] = stringObj
-            }
-
-            if (!initialized) return
-
-            saved.set(false)
-            if (id === "deletedShows" || id === "renamedShows") {
-                setTimeout(() => saved.set(false))
-            }
-        })
-
-        // set cached custom listener on load
-        let store = get(s[id])
-        if (customSavedListener[id] && store) {
-            store = customSavedListener[id](clone(store))
-            try {
-                cachedValues[id] = JSON.stringify(store)
-            } catch (e) {
-                console.debug("Could not cache custom listener value for:", id, e)
-            }
-        }
+        if (customSavedListener[id]) watchChanges(s[id], saved, customSavedListener[id], () => onChange(id))
+        else s[id].subscribe(() => onChange(id))
     })
 
     initialized = true

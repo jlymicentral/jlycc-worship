@@ -27,7 +27,6 @@ interface PushedWord {
 
 export class Transcript {
     private static readonly MAX_TRANSCRIPT_CHARS = 10000
-    private static readonly INTERIM_DEBOUNCE_MS = 350
 
     static push(part: TranscriptPart) {
         // autopilot reads finished lines even when the AI assistant itself is off
@@ -37,7 +36,7 @@ export class Transcript {
             recordLiveTranscript(part.text, true)
         } else if (part.text?.trim()) {
             autopilotIngest(part.text, undefined, { settled: !!(part.settled || part.utteranceEnd) || part.startMs === undefined, glue: part.glue })
-            recordLiveTranscript(part.text, false)
+            recordLiveTranscript(part.text, false, Date.now(), part.glue)
         }
 
         if (!get(ai).enabled) return
@@ -56,17 +55,10 @@ export class Transcript {
             return { finalized, unprocessed: "" }
         })
 
-        if (this.interimTimeout) clearTimeout(this.interimTimeout)
-
-        if (part.interim) {
-            this.interimTimeout = setTimeout(() => {
-                this.interimTimeout = null
-                this.processPendingChunk()
-            }, this.INTERIM_DEBOUNCE_MS)
-        } else {
-            this.interimTimeout = null
-            this.processPendingChunk()
-        }
+        // search only once a sentence is finished or the speaker pauses, never per fragment
+        // the engine marks words it committed after a silence; an injected line has no timing and is complete
+        const complete = part.settled || part.utteranceEnd || part.startMs === undefined || /[.!?]["')\]]?$/.test(textPart)
+        if (!part.interim && complete) void this.processPendingChunk()
     }
 
     static copy() {
@@ -77,17 +69,33 @@ export class Transcript {
         newToast("actions.copied")
     }
 
-    private static processPendingChunk() {
-        const chunk = this.getTranscriptChunk()
-        if (chunk.newWordsCount === 0) return
+    private static searching = false
+    private static searchAgain = false
 
-        AiManager.processSTTChunk(chunk)
+    // one search at a time: what arrives meanwhile is searched once, as the newest chunk
+    private static async processPendingChunk() {
+        if (this.searching) {
+            this.searchAgain = true
+            return
+        }
+
+        this.searching = true
+        try {
+            do {
+                this.searchAgain = false
+                const chunk = this.getTranscriptChunk()
+                if (chunk.newWordsCount) await AiManager.processSTTChunk(chunk)
+            } while (this.searchAgain)
+        } catch (err) {
+            console.error("Scripture search failed:", err)
+        } finally {
+            this.searching = false
+        }
     }
 
     private static readonly OVERLAP_WORDS = 8
     private static readonly MAX_CHUNK_WORDS = 120
 
-    private static interimTimeout: ReturnType<typeof setTimeout> | null = null
     private static lastSentWords: string[] = []
     private static pushed: PushedWord[] = []
 

@@ -1,3 +1,4 @@
+import { CALLIGRAPHY } from "../../show/fontGroups"
 import { get } from "svelte/store"
 import type { DropdownOptions } from "../../../types/Input"
 import type { CustomFont } from "../../../types/Show"
@@ -119,7 +120,7 @@ function getWeightFromStyle(style: string | undefined) {
 
 // web fonts
 const webFonts = ["Arial", "Verdana", "Tahoma", "Trebuchet MS", "Times New Roman", "Georgia", "Garamond", "Courier New", "Brush Script MT", "Helvetica", "Fantasy", "monospace"]
-export const defaultFonts = ["CMGSans", "Montserrat", "Atkinson Hyperlegible", ...webFonts]
+export const defaultFonts = ["CMGSans", "Montserrat", "Atkinson Hyperlegible", ...CALLIGRAPHY, ...webFonts]
 // does not work with ''
 const noQuotes = ["Fantasy", "monospace"]
 export function getFontName(value: string) {

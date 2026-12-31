@@ -3,14 +3,16 @@
     import type { Styles } from "../../../types/Settings"
     import type { Item, TemplateStyleOverride } from "../../../types/Show"
     import { formatTextLines } from "../../show/slides"
-    import { outputs, slidesOptions, styles, variables } from "../../stores"
+    import { categories, outputs, shows, showsCache, slidesOptions, styles, variables } from "../../stores"
     import { getItemText } from "../edit/scripts/textStyle"
     import { clone } from "../helpers/array"
     import { getFirstActiveOutput } from "../helpers/output"
     import { sanitizeHtml } from "../../utils/sanitize"
+    import { isSongEntry } from "../../utils/songs"
     import { replaceDynamicValues } from "../helpers/showActions"
     import { getStyles } from "../helpers/style"
     import { calculateShapeVerticalOffset, getShapeFloatSide } from "../edit/scripts/shapeOutside"
+    import { isChordLine, stripChordBrackets } from "../../show/chordSheet"
     import { applyStyleOverrides } from "./wordOverride"
 
     export let item: Item
@@ -65,6 +67,22 @@
 
     let renderedLines: any[] = []
     $: renderedLines = styleOverrides?.length ? applyStyleOverrides(lines, styleOverrides) : lines
+    $: showMeta = ref?.type === "show" && ref?.showId && ref.showId !== "temp" ? $showsCache[ref.showId] || $shows[ref.showId] : null
+    $: isSongShow = !!showMeta && !(showMeta as any).reference?.type && isSongEntry(showMeta, $categories)
+    // Structural output guard: chord-line filtering applies only to song shows (never hides announcement/sermon/scripture text like "G12", "A - B", single letters); [chord] stripping stays active when chords are off
+    $: outputLines = chords
+        ? renderedLines
+        : (isSongShow
+              ? renderedLines.filter((line) => {
+                    const full = (line?.text || []).map((t: any) => t?.value || "").join("")
+                    return !full.trim() || !isChordLine(full)
+                })
+              : renderedLines
+          ).map((line) =>
+              line?.text?.some((t: any) => t?.value?.includes("["))
+                  ? { ...line, text: line.text.map((t: any) => (t?.value?.includes("[") ? { ...t, value: stripChordBrackets(t.value) } : t)) }
+                  : line
+          )
 
     function isLineCapitalize(line: any) {
         return !!line?.text?.some((t: any) => t?.style?.includes("text-transform: capitalize-line") || t?.style?.includes("text-transform:capitalize-line"))
@@ -388,10 +406,10 @@
                             <div class="shape-outside-float" style="shape-outside: {shapeOutside}; float: {shapeFloatSide};"></div>
                         {/if}
 
-                        {#each renderedLines as line, i}
+                        {#each outputLines as line, i}
                             <!-- set div height if chords, not last line, and no text content -->
                             {@const chordOnly = chords && chordOnlyLines[i]}
-                            {@const height = chords && chordLines[i] && !chordOnly && i < renderedLines.length - 1 && !line.text?.reduce((value, t) => (value += t.value || ""), "")?.trim()?.length ? 80 : 0}
+                            {@const height = chords && chordLines[i] && !chordOnly && i < outputLines.length - 1 && !line.text?.reduce((value, t) => (value += t.value || ""), "")?.trim()?.length ? 80 : 0}
                             {@const lineHidden = (linesStart !== null && linesEnd !== null && (i < linesStart || i >= linesEnd)) || (maxLines && (maxLinesInvert ? i <= lines.length - maxLines - 1 : i >= maxLines))}
 
                             {#if !lineHidden || outputStyle?.showAsFaded}
@@ -445,10 +463,10 @@
                 <div class="shape-outside-float" style="shape-outside: {shapeOutside}; float: {shapeFloatSide};"></div>
             {/if}
 
-            {#each renderedLines as line, i}
+            {#each outputLines as line, i}
                 <!-- set div height if chords, not last line, and no text content -->
                 {@const chordOnly = chords && chordOnlyLines[i]}
-                {@const height = chords && chordLines[i] && !chordOnly && i < renderedLines.length - 1 && !line.text?.reduce((value, t) => (value += t.value || ""), "")?.trim()?.length ? 80 : 0}
+                {@const height = chords && chordLines[i] && !chordOnly && i < outputLines.length - 1 && !line.text?.reduce((value, t) => (value += t.value || ""), "")?.trim()?.length ? 80 : 0}
                 {@const lineHidden = (linesStart !== null && linesEnd !== null && (i < linesStart || i >= linesEnd)) || (maxLines && (maxLinesInvert ? i <= lines.length - maxLines - 1 : i >= maxLines))}
 
                 {#if !lineHidden || outputStyle?.showAsFaded}
@@ -538,7 +556,7 @@
         font-size: 0;
         /* height: 100%; */
 
-        overflow-wrap: break-word;
+        overflow-wrap: normal; /* a word is never split: it wraps whole, or is shrunk */
         /* line-break: after-white-space;
         -webkit-line-break: after-white-space; */
 

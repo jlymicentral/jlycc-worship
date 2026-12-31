@@ -81,13 +81,13 @@ export function drawerTabKey(id: string) {
     return index < 0 ? undefined : `Ctrl+${index + 1}`
 }
 
-// 1..5 switch top pages in shortcuts.ts (when special.numberKeys is off)
+// Alt+1..5 switch top pages in shortcuts.ts (when special.numberKeys is off)
 const PAGE_KEYS: { [page: string]: string } = {
-    show: "1",
-    edit: "2",
-    stage: "3",
-    draw: "4",
-    settings: "5"
+    show: "Alt+1",
+    edit: "Alt+2",
+    stage: "Alt+3",
+    draw: "Alt+4",
+    settings: "Alt+5"
 }
 
 export function pageTabKey(page: string, numberKeysForSlides = false) {

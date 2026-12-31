@@ -1,5 +1,15 @@
 import { get, writable } from "svelte/store"
-import { DEFAULT_DEDUPE_WINDOW_MS, detectReferences, type DetectedReference, type ListenLanguage } from "./listenDetector"
+import {
+    addLearnedMishearing,
+    canLearnWord,
+    extractUnrecognisedBookRef,
+    LEARN_OFFER_WINDOW_MS,
+    listLearnedMishearings,
+    removeLearnedMishearing,
+    type LearnedMishearingEntry,
+    type UnrecognisedBookRef
+} from "./learnedMishearings"
+import { BOOKS, DEFAULT_DEDUPE_WINDOW_MS, detectReferences, findBookIndex, type DetectedReference, type ListenLanguage } from "./listenDetector"
 
 export interface ListenConfig {
     enabled: boolean
@@ -7,8 +17,6 @@ export interface ListenConfig {
     autoPreview: boolean // optional auto-send to Preview (default OFF)
     language: ListenLanguage
     threshold: number
-    modelId: "tiny" | "base" | "small"
-    micDeviceId: string
 }
 
 export interface ListenState {
@@ -30,10 +38,8 @@ const DEFAULT_STATE: ListenState = {
         enabled: false,
         alwaysAsk: true,
         autoPreview: false,
-        language: LANGUAGES.includes(savedLanguage) ? savedLanguage : "en-es",
-        threshold: 0.65,
-        modelId: "base",
-        micDeviceId: ""
+        language: LANGUAGES.includes(savedLanguage) ? savedLanguage : "both",
+        threshold: 0.65
     },
     transcripts: [],
     candidates: [],
@@ -42,8 +48,65 @@ const DEFAULT_STATE: ListenState = {
 }
 
 export const listenStore = writable<ListenState>(DEFAULT_STATE)
+export const learnedMishearings = writable<LearnedMishearingEntry[]>(listLearnedMishearings())
+export const pendingLearnOffer = writable<{ word: string; bookIndex: number; bookName: string } | null>(null)
 
 const lastSeenByKey = new Map<string, number>()
+let lastUnrecognised: (UnrecognisedBookRef & { ts: number }) | null = null
+
+export function noteUnrecognisedTranscript(text: string, nowMs = Date.now()): void {
+    const lang = get(listenStore).config.language
+    const ref = extractUnrecognisedBookRef(text, lang)
+    if (ref) lastUnrecognised = { ...ref, ts: nowMs }
+}
+
+export function offerLearnMishearing(word: string, bookIndex: number): boolean {
+    const check = canLearnWord(word, bookIndex)
+    if (!check.ok) return false
+    pendingLearnOffer.set({ word: check.normalized, bookIndex, bookName: BOOKS[bookIndex].name })
+    return true
+}
+
+export function noteManualVerseSearch(bookIndex: number, chapter: number, verses: number[], nowMs = Date.now()): void {
+    if (!lastUnrecognised) return
+    if (nowMs - lastUnrecognised.ts > LEARN_OFFER_WINDOW_MS) {
+        lastUnrecognised = null
+        return
+    }
+    if (!Number.isInteger(bookIndex) || bookIndex < 0 || bookIndex >= BOOKS.length) return
+    if (findBookIndex(lastUnrecognised.word) !== -1) {
+        lastUnrecognised = null
+        return
+    }
+    if (chapter === lastUnrecognised.chapter && verses.includes(lastUnrecognised.verse)) {
+        offerLearnMishearing(lastUnrecognised.word, bookIndex)
+    }
+}
+
+export function acceptLearnOffer(): boolean {
+    const offer = get(pendingLearnOffer)
+    if (!offer) return false
+    const res = addLearnedMishearing(offer.word, offer.bookIndex)
+    learnedMishearings.set(listLearnedMishearings())
+    pendingLearnOffer.set(null)
+    lastUnrecognised = null
+    return res.ok
+}
+
+export function dismissLearnOffer(): void {
+    pendingLearnOffer.set(null)
+}
+
+export function removeLearnedWord(word: string): void {
+    removeLearnedMishearing(word)
+    learnedMishearings.set(listLearnedMishearings())
+}
+
+export function resetLearnOfferState(): void {
+    lastUnrecognised = null
+    pendingLearnOffer.set(null)
+    learnedMishearings.set(listLearnedMishearings())
+}
 
 export function updateListenConfig(patch: Partial<ListenConfig>) {
     if (patch.language) globalThis.localStorage?.setItem?.(LANGUAGE_KEY, patch.language)
@@ -86,7 +149,10 @@ export function ingestTranscript(
         transcripts: [...s.transcripts.slice(-19), { text: cleaned, ts: nowMs }]
     }))
 
-    if (!result.detected || !result.top) return null
+    if (!result.detected || !result.top) {
+        noteUnrecognisedTranscript(cleaned, nowMs)
+        return null
+    }
 
     const top = result.top
     const prev = lastSeenByKey.get(top.key) || 0

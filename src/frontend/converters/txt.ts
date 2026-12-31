@@ -9,6 +9,7 @@ import { setQuickAccessMetadata } from "../components/helpers/setShow"
 import { checkName, getCustomMetadata, getLabelId } from "../components/helpers/show"
 import { _show } from "../components/helpers/shows"
 import { linesToTextboxes } from "../components/show/formatTextEditor"
+import { isChordBracket, isChordLine as isChordSheetLine, parseChordLine as parseChordSheetLine } from "../show/chordSheet"
 import { VIRTUAL_BREAK_CHAR } from "../show/slides"
 import { prepareSongShow, takesSongLook } from "../show/twoLines"
 import { activePopup, activeProject, activeShow, alertMessage, categories, dictionary, drawerTabsData, formatNewShow, groups, special, splitLines } from "../stores"
@@ -309,19 +310,7 @@ export function isHeaderLine(line: string, isFirstLineOfGroup: boolean = true): 
 
 function isChordLine(line: string): boolean {
     if (!line || line.trim() === "" || isHeaderLine(line)) return false
-
-    // Allow measure bars, slashes, and brackets
-    const nonWhitespace = line.replace(/[\s|/\[\]]/g, "")
-    if (!nonWhitespace) return false
-
-    const chords = line.match(CHORD_WORD_REGEX) || []
-    if (chords.length === 0) return false
-
-    const chordChars = chords.join("").length
-    const nonChordChars = nonWhitespace.length - chordChars
-
-    // If more than 20% of non-whitespace characters are not chords, it's probably not a chord line
-    return nonChordChars / nonWhitespace.length <= 0.2
+    return isChordSheetLine(line)
 }
 
 function preprocessLines(lines: string[]): string[] {
@@ -346,22 +335,12 @@ function preprocessLines(lines: string[]): string[] {
             let j = i + 1
             while (j < lines.length && lines[j].trim() === "") j++
 
-            if (!currentLine.includes("|") && j < lines.length && lines[j].trim() !== "" && !isChordLine(lines[j]) && !isHeaderLine(lines[j], j > i + 1)) {
+            if (j < lines.length && lines[j].trim() !== "" && !isChordLine(lines[j]) && !isHeaderLine(lines[j], j > i + 1)) {
                 output.push(insertChordsIntoLyrics(currentLine, lines[j]))
                 i = j + 1
             } else {
-                const trimmed = currentLine.trim()
-                if (trimmed.includes("|")) {
-                    output.push(
-                        `[${trimmed
-                            .replace(/\[([|/])\]/g, "$1")
-                            .replace(/\[([^\]]+)\]/g, "$1")
-                            .trim()}]`
-                    )
-                } else {
-                    const normalizedLine = currentLine.replace(/\[([|/])\]/g, "$1")
-                    output.push(normalizedLine.replace(CHORD_WORD_REGEX, (chord) => `[${chord}]`))
-                }
+                const parsed = parseChordSheetLine(currentLine)
+                if (parsed.length) output.push(parsed.map((c) => `[${c.key}]`).join(" "))
                 output.push("")
                 i++
             }
@@ -375,16 +354,10 @@ function preprocessLines(lines: string[]): string[] {
 }
 
 function insertChordsIntoLyrics(chordLine: string, lyricLine: string): string {
-    const chordRegex = new RegExp(CHORD_WORD_REGEX.source, "g")
     const chords: { chord: string; position: number }[] = []
-    let match: RegExpExecArray | null
 
-    // Only allow chord positions within the lyric line length
-    while ((match = chordRegex.exec(chordLine)) !== null) {
-        // Ignore if the chord name is longer than 12 characters or contains spaces
-        if (match[0].length > 12 || /\s/.test(match[0])) continue
-
-        let position = match.index
+    for (const found of parseChordSheetLine(chordLine)) {
+        let position = found.pos
         // If chord position is at a space, move it to the next word
         if (position < lyricLine.length && lyricLine[position] === " ") {
             while (position < lyricLine.length && lyricLine[position] === " ") {
@@ -392,7 +365,7 @@ function insertChordsIntoLyrics(chordLine: string, lyricLine: string): string {
             }
         }
 
-        chords.push({ chord: match[0], position })
+        chords.push({ chord: found.key, position })
     }
 
     if (chords.length === 0) return lyricLine
@@ -577,9 +550,8 @@ function createSlides(labeled: { type: string; text: string }[], noFormatting: b
                                         return
                                     }
 
-                                    // Validate that the extracted key is a valid musical chord or measure progression
-                                    const isMeasureProgression = currentKey.includes("|") && isChordLine(currentKey)
-                                    if (!CHORD_EXACT_REGEX.test(currentKey) && !isMeasureProgression) {
+                                    // Validate that the extracted key is a valid musical chord using the shared parser
+                                    if (!isChordBracket(currentKey)) {
                                         chords.pop()
                                         newValue += `[${currentKey}]`
                                         letterIndex += currentKey.length + 2

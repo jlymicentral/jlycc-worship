@@ -3,6 +3,7 @@
     import Button from "../common/components/Button.svelte"
     import Icon from "../common/components/Icon.svelte"
     import { requestWakeLock } from "../common/util/wakeLock"
+    import Musician from "./components/Musician.svelte"
     import Slide from "./components/Slide.svelte"
     import TtsSettings from "./components/TtsSettings.svelte"
     import { getLayoutRef } from "./helpers/show"
@@ -17,6 +18,7 @@
 
     const appLogo = new URL("../../../public/import-logos/myworship.webp", import.meta.url).href
 
+    let musician = false
     let inputPassword: string = ""
 
     function submitPassword() {
@@ -249,6 +251,13 @@
     {/if}
 {:else if $stageLayout}
     <Slide />
+
+    <!-- its own corner button: the tap menu gives way to the chord tools when chords show -->
+    {#if musician}
+        <Musician onClose={() => (musician = false)} />
+    {:else}
+        <button type="button" class="musician-open" on:click|stopPropagation={() => (musician = true)}>Musician</button>
+    {/if}
 
     {#if showTtsSettings}
         <TtsSettings on:close={() => (showTtsSettings = false)} />
@@ -572,5 +581,19 @@
         opacity: 0.85;
         margin-left: 10px;
         flex-shrink: 0;
+    }
+
+    .musician-open {
+        position: fixed;
+        left: 8px;
+        bottom: 8px;
+        z-index: 900;
+        padding: 6px 12px;
+        font-size: 14px;
+        border: 1px solid #555;
+        border-radius: 6px;
+        background: rgb(0 0 0 / 0.6);
+        color: #eef0f4;
+        cursor: pointer;
     }
 </style>

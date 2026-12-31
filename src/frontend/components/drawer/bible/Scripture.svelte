@@ -8,7 +8,7 @@
     import { parseBibleQuery } from "../../../converters/bibleQuery"
 import { bibleFastAllVerses } from "./bibleFast"
 import { highlightMatchedWords, meaningSearchVerses } from "./meaningSearch"
-    import { activeEdit, activeScripture, activeTriggerFunction, customScriptureBooks, notFound, openScripture, outLocked, outputs, resized, scriptureHistory, scriptureMode, scriptureSettings, scriptures, selected, special } from "../../../stores"
+    import { activeEdit, activeScripture, activeTriggerFunction, customScriptureBooks, notFound, openScripture, outLocked, outputs, quickSearchActive, resized, scriptureHistory, scriptureMode, scriptureSettings, scriptures, selected, special } from "../../../stores"
     import { escapeRegExp, wait } from "../../../utils/common"
     import { translateText } from "../../../utils/language"
     import { getNormalizedKey } from "../../../utils/shortcuts"
@@ -25,7 +25,9 @@ import { highlightMatchedWords, meaningSearchVerses } from "./meaningSearch"
     import TextInput from "../../inputs/TextInput.svelte"
     import Loader from "../../main/Loader.svelte"
     import Center from "../../system/Center.svelte"
-    import { createScriptureShow, formatBibleText, getShortBibleName, getVerseIdParts, getVersePartLetter, joinRange, loadJsonBible, moveSelection, openBibleCatalog, outputIsScripture, playScripture, sanitizeVerseText, scriptureRangeSelect, sortScriptureSelection, splitText, swapPreviewBible } from "./scripture"
+    import { createScriptureShow, formatBibleText, getShortBibleName, getVerseIdParts, getVersePartLetter, joinRange, loadJsonBible, moveSelection, openApiBibleSetup, openBibleCatalog, outputIsScripture, playScripture, sanitizeVerseText, scriptureRangeSelect, sortScriptureSelection, splitText, swapPreviewBible } from "./scripture"
+    import { isOnlineApiBible } from "./apiBibleAdapter"
+    import { noteManualVerseSearch } from "./listenStore"
 
     export let active: string | null
     export let searchValue: string
@@ -38,7 +40,8 @@ import { highlightMatchedWords, meaningSearchVerses } from "./meaningSearch"
     $: previewBibleId = activeScriptures[previewBibleIndex] || activeScriptures[0]
     $: previewBibleData = clone($scriptures[previewBibleId] || null)
 
-    $: isApi = !!previewBibleData?.api
+    $: isOnlineApi = isOnlineApiBible(previewBibleId)
+    $: isApi = !!previewBibleData?.api && !isOnlineApi
     $: isCollection = activeScriptures.length > 1
 
     // custom data
@@ -249,9 +252,11 @@ import { highlightMatchedWords, meaningSearchVerses } from "./meaningSearch"
     $: if (splitEnabled) focusFirstSplitPart(splittedVerses, activeReference.verses)
 
     let apiError = false
+    let apiErrorMessage = ""
 
     async function loadScripture(id: string) {
         apiError = false
+        apiErrorMessage = ""
 
         if (!id) return
         if (data[id]) {
@@ -391,8 +396,16 @@ import { highlightMatchedWords, meaningSearchVerses } from "./meaningSearch"
                 pendingChapterPromise = currentData.getChapter(chapterNumber)
             }
             data[previewBibleId].chapterData = await pendingChapterPromise
-        } catch (err) {
+            if (isOnlineApi) {
+                apiError = false
+                apiErrorMessage = ""
+            }
+        } catch (err: any) {
             console.error(err)
+            if (isOnlineApi) {
+                apiError = true
+                apiErrorMessage = err?.message || "Could not load chapter from API.Bible."
+            }
             return false
         }
 
@@ -896,6 +909,8 @@ import { highlightMatchedWords, meaningSearchVerses } from "./meaningSearch"
     }
 
     function keydown(e: KeyboardEvent) {
+        if (e.defaultPrevented || $quickSearchActive || (e.target as HTMLElement)?.closest?.(".quicksearch")) return
+
         if (e.key === "Escape") {
             resetContentSearch()
             return
@@ -1121,7 +1136,9 @@ import { highlightMatchedWords, meaningSearchVerses } from "./meaningSearch"
         const q = parseBibleQuery(ewRefQuery)
         if (q) {
             contentSearchResults = null
-            await openBook(q.book, [q.chapter], [q.verses.length ? q.verses : [1]])
+            const verses = q.verses.length ? q.verses : [1]
+            await openBook(q.book, [q.chapter], [verses])
+            noteManualVerseSearch(q.book - 1, q.chapter, verses)
             if (!$outLocked) setTimeout(() => playScripture(), 20)
             return
         }
@@ -1190,6 +1207,11 @@ import { highlightMatchedWords, meaningSearchVerses } from "./meaningSearch"
                     <T id="error.bible" />
                 {/if}
                 <MaterialButton variant="outlined" icon="download" style="margin-top: 10px;" on:click={openBibleCatalog}>Download a Bible</MaterialButton>
+            </Center>
+        {:else if isOnlineApi && apiError}
+            <Center faded>
+                <span class="api-error">{apiErrorMessage}</span>
+                <MaterialButton variant="outlined" icon="cloud" style="margin-top: 10px;" on:click={openApiBibleSetup}>Online Bibles Key</MaterialButton>
             </Center>
         {:else if contentSearchResults !== null}
             {#if contentSearchResults.length}

@@ -1,11 +1,8 @@
 import { get } from "svelte/store"
-import { shouldAskAiCli } from "../../electron/aiCliLogic"
 import { Main } from "../../types/IPC/Main"
 import { requestMain, sendMain } from "../IPC/main"
-import { activePopup, ports, serverData } from "../stores"
-import { askWhileIdle } from "./askIdle"
+import { ports, serverData } from "../stores"
 import { newToast } from "./common"
-import { outputLive } from "./updateStatus"
 
 export function generateApiPassword(): string {
     const bytes = new Uint8Array(18)
@@ -40,13 +37,4 @@ export async function disconnectAiCli() {
     if (!result?.ok) return newToast("Could not disconnect Claude Code.")
     if (result.apiWasOff) setApi(false)
     newToast("Claude Code disconnected.")
-}
-
-export async function askAiCli() {
-    const status = await requestMain(Main.AI_CLI_STATUS)
-    if (!status || !shouldAskAiCli({ ...status, outputLive: get(outputLive), popupOpen: !!get(activePopup) })) return
-
-    const yes = await askWhileIdle("Claude Code found. Connect?<br><br><small>Turns on the My Worship API on this computer only, with a key. You can disconnect in Settings > Connection.</small>")
-    if (yes) await connectAiCli()
-    else if (yes === false) sendMain(Main.AI_CLI_DECLINE)
 }

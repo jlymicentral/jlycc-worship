@@ -187,6 +187,7 @@ export interface Media {
     [key: string]: MediaStyle
 }
 export interface MediaStyle {
+    lyricsOff?: boolean // timed lyrics hidden on screen
     creationTime?: number // used for checking valid media thumbnail cache
     filter?: string
     flipped?: boolean
@@ -407,6 +408,7 @@ export type Popups =
     | "show"
     | "delete_show"
     | "select_show"
+    | "import_review"
     | "select_template"
     | "select_style"
     | "select_overlay"
@@ -418,6 +420,8 @@ export type Popups =
     | "manage_icons"
     | "manage_colors"
     | "manage_metadata"
+    | "licenses"
+    | "song_lyrics" | "song_style" | "ds_monitor" | "chord_book"
     | "manage_dynamic_values"
     | "create_online"
     | "template_style_overrides"
@@ -438,6 +442,7 @@ export type Popups =
     | "max_lines"
     | "transition"
     | "media_fit"
+    | "media_preview"
     | "metadata_display"
     | "import_scripture"
     | "import_calendar"

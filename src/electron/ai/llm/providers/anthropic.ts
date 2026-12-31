@@ -10,7 +10,11 @@ class AnthropicProvider extends APIModel {
     readonly fallbackModel = "claude-haiku-4-5"
 
     private getHeaders(apiKey: string) {
-        return { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" }
+        return {
+            "x-api-key": apiKey,
+            "anthropic-version": "2023-06-01",
+            "content-type": "application/json"
+        }
     }
 
     async fetchModels(apiKey: string): Promise<ModelOption[]> {
@@ -45,19 +49,22 @@ class AnthropicProvider extends APIModel {
             messages: [{ role: "user", content: options.prompt }]
         }
         if (options.systemPrompt) body.system = options.systemPrompt
-        if (options.jsonSchema) body.output_config = { format: { type: "json_schema", schema: options.jsonSchema } }
+        if (options.jsonSchema)
+            body.output_config = {
+                format: { type: "json_schema", schema: options.jsonSchema }
+            }
 
         try {
             const { data } = await fetchRequest(API_URL, {
                 method: "POST",
                 body,
                 headers: this.getHeaders(apiKey),
-                timeout: this.REQUEST_TIMEOUT,
+                timeout: options.timeout ?? this.REQUEST_TIMEOUT,
                 signal: options.signal
             })
 
             if (data?.stop_reason === "refusal") throw new Error("Request was refused by the model")
-            if (data?.stop_reason === "length") throw new Error("Response was cut off at the token limit")
+            if (data?.stop_reason === "max_tokens") throw new Error("Response was cut off at the token limit")
 
             const textBlock = Array.isArray(data?.content) ? data.content.find((block: any) => block?.type === "text") : undefined
             return textBlock?.text || ""

@@ -5,6 +5,7 @@
     import { translateText } from "../../../utils/language"
     import T from "../../helpers/T.svelte"
     import BibleCatalog from "./BibleCatalog.svelte"
+    import ApiBibleKeyCard from "./ApiBibleKeyCard.svelte"
     import HRule from "../../input/HRule.svelte"
     import MaterialButton from "../../inputs/MaterialButton.svelte"
     import MaterialMultiChoice from "../../inputs/MaterialMultiChoice.svelte"
@@ -13,6 +14,7 @@
     popupData.set({})
     const importTypes = [
         { id: "online", name: "Download", icon: "download" },
+        { id: "api_bible", name: "Online Bibles", icon: "cloud" },
         { id: "local", name: translateText("cloud.local"), icon: "folder" } // scripture
     ]
 
@@ -35,6 +37,8 @@
 
 {#if importType === "online"}
     <BibleCatalog />
+{:else if importType === "api_bible"}
+    <ApiBibleKeyCard />
 {:else if importType === "local"}
     {#if localBibles.length}
         <div class="existingBiblesList">

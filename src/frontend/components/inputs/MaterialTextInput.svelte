@@ -74,6 +74,7 @@
         resetFromValue = null
     }
 
+    export let noReveal = false // API keys: never shown in readable form
     let showText = false
 </script>
 
@@ -81,7 +82,7 @@
     <div class="background" />
 
     {#if type === "password" && !showText}
-        <input bind:value type="password" {id} {placeholder} {disabled} {autofocus} use:select use:blurOnEnter class="input edit" on:input={input} on:change={change} on:keydown />
+        <input bind:value type="password" on:copy|preventDefault on:cut|preventDefault on:dragstart|preventDefault {id} {placeholder} {disabled} {autofocus} use:select use:blurOnEnter class="input edit" on:input={input} on:change={change} on:keydown />
     {:else}
         <input bind:value type="text" {id} {placeholder} {disabled} {autofocus} use:select use:blurOnEnter class="input edit" on:input={input} on:change={change} on:keydown />
     {/if}
@@ -109,7 +110,7 @@
             {/if}
         {/if}
 
-        {#if type === "password" && !disabled && (!pasteBtn || value)}
+        {#if type === "password" && !disabled && !noReveal && (!pasteBtn || value)}
             <MaterialButton
                 on:click={(e) => {
                     showText = !showText

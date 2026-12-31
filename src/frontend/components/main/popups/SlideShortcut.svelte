@@ -1,5 +1,6 @@
 <script lang="ts">
     import { onMount } from "svelte"
+    import { hotkeyLabel, hotkeyOf } from "../../../utils/hotkey"
     import { activePopup, popupData } from "../../../stores"
     import { history } from "../../helpers/history"
     import { getLayoutRef } from "../../helpers/show"
@@ -24,16 +25,21 @@
     })
 
     function keydown(e: KeyboardEvent) {
-        if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
-        if (!e.key || e.key.trim().length !== 1 || !isNaN(e.key as any)) return
+        const letter = hotkeyOf(e)
+        // a bare letter is refused: say so
+        if (!letter) {
+            bare = !e.ctrlKey && !e.metaKey && /^\p{L}$/u.test(e.key)
+            return
+        }
+        if (/^[0-9]$/.test(letter)) return
 
-        const isSpecial = [".", ",", "-", "+", "/", "*", "<", ">", "|", "\\", "¨", "'"].includes(e.key)
-        if (isSpecial) return
-
-        updateValue(e.key.toLowerCase())
+        e.preventDefault()
+        bare = false
+        updateValue(letter)
     }
 
     let existing = false
+    let bare = false
     function updateValue(key: string) {
         if (existingShortcuts.find((a) => a?.toString().toLowerCase() === key)) {
             existing = true
@@ -60,7 +66,9 @@
     <MaterialButton class="popup-back" icon="back" iconSize={1.3} title="actions.back" on:click={() => activePopup.set(revert)} />
 {/if}
 
-{#if existing}
+{#if bare}
+    <Tip type="warning" value="Hold Alt (Option on Mac) and press the letter" />
+{:else if existing}
     <Tip type="warning" value="actions.shortcut_existing" />
 {:else}
     <Tip value="actions.press_to_assign" />
@@ -68,7 +76,7 @@
 
 {#if currentShortcut}
     <div class="shortcut">
-        {currentShortcut}
+        {hotkeyLabel(currentShortcut)}
     </div>
 {/if}
 

@@ -2,7 +2,6 @@ import fs from "fs"
 import os from "os"
 import path from "path"
 import { afterAll, describe, expect, it } from "vitest"
-import { shouldAskAiCli } from "../aiCliLogic"
 import { AiCli, addArgs, findClaude } from "./aiCli"
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aicli-"))
@@ -21,18 +20,6 @@ describe("findClaude", () => {
         fs.writeFileSync(path.join(bin, "claude.cmd"), "")
         fs.writeFileSync(path.join(bin, "claude.exe"), "")
         expect(findClaude({ env: { PATH: "" }, home, platform: "win32" })).toBe(path.join(bin, "claude.exe"))
-    })
-})
-
-describe("shouldAskAiCli", () => {
-    const base = { found: true, outputLive: false, popupOpen: false }
-
-    it("asks once, only when idle and Claude Code is there", () => {
-        expect(shouldAskAiCli(base)).toBe(true)
-        expect(shouldAskAiCli({ ...base, found: false })).toBe(false)
-        expect(shouldAskAiCli({ ...base, outputLive: true })).toBe(false)
-        expect(shouldAskAiCli({ ...base, popupOpen: true })).toBe(false)
-        for (const answer of ["connected", "declined", "disconnected"] as const) expect(shouldAskAiCli({ ...base, answer })).toBe(false)
     })
 })
 

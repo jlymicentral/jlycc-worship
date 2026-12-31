@@ -1,4 +1,5 @@
 import { get } from "svelte/store"
+import { withSongFont } from "../../show/songFont"
 import { uid } from "uid"
 import type { Item, Slide, SlideData, Template } from "../../../types/Show"
 import { breakLongLines, removeItemValues } from "../../show/slides"
@@ -622,7 +623,10 @@ function handleTemplate(obj, data, initializing) {
     data = (deleting ? obj.oldData : obj.newData) || {}
 
     if (initializing) {
-        data.remember = { showId: get(activeShow)?.id, layout: _show().get("settings.activeLayout") }
+        const override = typeof obj.location?.override === "string" && obj.location.override.startsWith("show#") ? obj.location.override.slice(5) : ""
+        const showId = override && get(showsCache)[override] ? override : get(activeShow)?.id
+        const layout = showId ? get(showsCache)[showId]?.settings?.activeLayout : _show().get("settings.activeLayout")
+        data.remember = { showId, layout }
     }
 
     let show = get(showsCache)[data.remember.showId]
@@ -644,6 +648,9 @@ function handleTemplate(obj, data, initializing) {
         _show(data.remember.showId).set({ key: "settings.template", value: previousData.template })
     } else {
         data.previousData = clone({ template: previousTemplateId, slides })
+
+        // take the song's own look off first, so the theme lands on clean text and "screen look" returns to the theme's values
+        if (show.settings?.songFont) show.slides = slides = withSongFont(show, null).slides
         const templateId: string = data.id
         if (templateId && !slideId && previousTemplateId !== templateId) _show(data.remember.showId).set({ key: "settings.template", value: slideId ? null : templateId })
 
@@ -818,6 +825,9 @@ function handleTemplate(obj, data, initializing) {
                 show.media = newLayoutData.media
             })
         })
+
+        // the theme is applied again each time a song is opened: the song's own font, size and color stay on top
+        if (show.settings?.songFont) show.slides = withSongFont(show, show.settings.songFont).slides
 
         if (obj.save === false && JSON.stringify(show) === previousShow) return
         showsCache.update((a) => {

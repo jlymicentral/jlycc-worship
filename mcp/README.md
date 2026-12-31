@@ -68,7 +68,7 @@ The server also exposes every other My Worship API action (next slide, start sho
 
 ## Try it
 
-Ask the assistant: "Import our songs from EasyWorship, then make a service called Sunday with Amazing Grace and How Great Is Our God."
+Ask the assistant: "Import our songs from EasyWorship, then make a service called Sunday with Amazing Grace and How Firm a Foundation."
 
 ## Two or more AI apps
 

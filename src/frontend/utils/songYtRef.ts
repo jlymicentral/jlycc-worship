@@ -1,5 +1,5 @@
 // Per-song YouTube reference link helpers (stored on show.youtubeRef, NEVER in show.meta so it never prints on program output).
-// Opens in system browser only (no embedded player that could be unmuted onto program/PA output).
+// Plays in its own small window (electron/utils/ytPopup) or the system browser, never inside an output.
 
 export interface SongYtRef {
     url: string
@@ -16,7 +16,8 @@ export interface StoredSongYtRef {
     confirmed: boolean
 }
 
-const YT_ID_RE = /(?:youtube\.com\/(?:watch\?.*?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i
+// anchored on the host: a youtube.com inside another site's address does not count
+const YT_ID_RE = /^(?:https?:\/\/)?(?:(?:www|m|music)\.)?(?:youtube\.com\/(?:watch\?(?:[^#\s]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/i
 const RAW_ID_RE = /^[A-Za-z0-9_-]{11}$/
 
 export function parseYoutubeVideoId(input: string): string {
@@ -47,16 +48,18 @@ export function readSongYtRef(show: { youtubeRef?: StoredSongYtRef | null } | nu
     }
 }
 
-export function buildStoredSongYtRef(
-    ref: { url: string; title?: string; channel?: string; confirmed: boolean } | null
-): StoredSongYtRef | undefined {
+export function buildStoredSongYtRef(ref: { url: string; title?: string; channel?: string; confirmed: boolean } | null): StoredSongYtRef | undefined {
     if (!ref) return undefined
     const videoId = parseYoutubeVideoId(ref.url)
     if (!videoId) return undefined
     return {
         url: buildCanonicalYtUrl(videoId),
-        title: String(ref.title || "").trim().slice(0, 160),
-        channel: String(ref.channel || "").trim().slice(0, 100),
+        title: String(ref.title || "")
+            .trim()
+            .slice(0, 160),
+        channel: String(ref.channel || "")
+            .trim()
+            .slice(0, 100),
         confirmed: Boolean(ref.confirmed)
     }
 }
@@ -88,7 +91,10 @@ export function readRehearsalLinks(show: { rehearsalLinks?: RehearsalLink[] | nu
         const url = normalizeRehearsalUrl(item?.url || "")
         if (!url || seen.has(url)) continue
         seen.add(url)
-        const label = String(item?.label || "").trim().slice(0, 120) || defaultRehearsalLabel(url)
+        const label =
+            String(item?.label || "")
+                .trim()
+                .slice(0, 120) || defaultRehearsalLabel(url)
         out.push({ url, label })
     }
     return out
@@ -109,7 +115,10 @@ export function addRehearsalLink(existing: RehearsalLink[], rawUrl: string, rawL
     const url = normalizeRehearsalUrl(rawUrl)
     if (!url) return null
     if (existing.some((l) => l.url === url)) return existing
-    const label = String(rawLabel || "").trim().slice(0, 120) || defaultRehearsalLabel(url)
+    const label =
+        String(rawLabel || "")
+            .trim()
+            .slice(0, 120) || defaultRehearsalLabel(url)
     return [...existing, { url, label }]
 }
 

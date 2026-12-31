@@ -1,23 +1,26 @@
 import type { BrowserWindow, DesktopCapturerSource } from "electron"
-import { downloadBackground, listBackgrounds, type DefaultBackground } from "../data/defaultBackgrounds"
+import { downloadBackground, listBackgrounds, removeBackground, type DefaultBackground } from "../data/defaultBackgrounds"
 import { fetchOnlineSong, listOnlineSongs } from "../data/onlineSongs"
-import { nextSongPack, readSongPack } from "../data/songPack"
+import { keepSongPack, listSongPacks, nextSongPack, readPackSong, readPackSongs } from "../data/songPack"
 import { app, desktopCapturer, dialog, screen, shell, systemPreferences } from "electron"
 import os from "os"
 import fs from "fs"
 import path from "path"
 import { getMainWindow, isProd, mainWindow, maximizeMain, setGlobalMenu } from ".."
+import { openSongSearch } from "../utils/songSearch"
 import type { MainResponses } from "../../types/IPC/Main"
 import { Main } from "../../types/IPC/Main"
 import { ToMain } from "../../types/IPC/ToMain"
 import type { ErrorLog, LyricSearchResult, OS } from "../../types/Main"
 import { aiApps } from "../utils/aiApps"
-import { AiCli, stableMcp, findClaude } from "../utils/aiCli"
-import { findSong } from "../utils/aiSong"
+import { AiCli, stableMcp } from "../utils/aiCli"
+import { cancelFindSong, findSong } from "../utils/aiSong"
+import { teamApiFetch } from "../utils/teamApi"
+import { saveLeadSheetPdf } from "../data/leadSheetPdf"
 import { extractYouTubeLyrics, searchYouTubeSongs } from "../ai/youtubeSong"
-import { completeLLM, fetchProviderModels } from "../ai/llm/llmProviders"
-import { getCliAccountsManager } from "../ai/llm/cliAccounts"
-import { getAiKeyStatus, getGeminiSttKeyStatus, getTeamProgrammeKey, getTeamProgrammeKeyStatus, setAiKey, setGeminiSttKey, setTeamProgrammeKey } from "../ai/setup/aiKeys"
+import { cancelLLM, completeLLM, fetchProviderModels } from "../ai/llm/llmProviders"
+import { getApiBibleKey, getApiBibleKeyStatus, setApiBibleKey, getLiveShareKey, getLiveShareKeyStatus, setLiveShareKey, getAiKey, getAiKeyStatus, getGeminiSttKeyStatus, getTeamProgrammeKey, getTeamProgrammeKeyStatus, setAiKey, setGeminiSttKey, setTeamProgrammeKey } from "../ai/setup/aiKeys"
+import { clearApiBibleCache, fetchApiBibleChapter, testApiBibleKey } from "../data/apiBible"
 import { connectOpenRouterOAuth } from "../ai/setup/openrouterOAuth"
 import { aiHandleLocalSetup, LocalModelManager } from "../ai/setup/LocalModelManager"
 import { isNativeWayland } from "../utils/gpu"
@@ -86,6 +89,11 @@ function startApi(data: Parameters<typeof startWebSocketAndRest>[0]) {
 const backgroundsFolder = () => path.join(getMediaSyncFolderPath(), "Default backgrounds")
 const backgroundManifest = (): DefaultBackground[] => JSON.parse(fs.readFileSync(path.join(app.getAppPath(), "public", "backgrounds", "manifest.json"), "utf8"))
 
+const songPacksFolder = () => path.join(app.getPath("userData"), "song-packs")
+
+// live: an output window is on screen
+const isLive = () => OutputHelper.getAllOutputs().some((o) => !!o.window && !o.window.isDestroyed() && o.window.isVisible())
+
 export const mainResponses: MainResponses = {
     // DEV
     [Main.LOG]: (data) => console.info(data),
@@ -138,6 +146,8 @@ export const mainResponses: MainResponses = {
     [Main.AUTO_UPDATE_CANCEL_INSTALL]: () => cancelInstallOnExit(),
     [Main.AUTO_UPDATE_INSTALL_NOW]: () => installUpdateNow(() => mainWindow?.close()),
     [Main.URL]: (data) => openURL(data),
+    [Main.SONG_SEARCH]: (data) => openSongSearch(data?.site, String(data?.query || ""), mainWindow, isLive, (selection) => (sendToMain(ToMain.SONG_SELECTION, selection), mainWindow?.focus())),
+    [Main.IS_LIVE]: () => isLive(),
     [Main.LANGUAGE]: (data) => setGlobalMenu(data.strings),
     [Main.GET_PATHS]: () => getPaths(),
     [Main.DATA_PATH]: () => getDataFolderRoot(),
@@ -216,12 +226,6 @@ export const mainResponses: MainResponses = {
     [Main.AI_CLI_STATUS]: () => aiCli().status(),
     [Main.AI_CLI_CONNECT]: ({ url, key, apiWasOff }) => aiCli().connect({ ...stableMcp(mcpScriptPath(), app.getPath("userData")), url, key }, apiWasOff),
     [Main.AI_CLI_DISCONNECT]: () => aiCli().disconnect(),
-    [Main.AI_CLI_DECLINE]: () => aiCli().decline(),
-    // AI Own-Account CLIs (ChatGPT codex, Gemini/agy, Claude) — read-only/no-tools, never reads tokens
-    [Main.AI_ACCOUNTS_STATUS]: () => getCliAccountsManager(app.getPath("userData")).detectAll(),
-    [Main.AI_ACCOUNT_CONNECT]: ({ id }) => getCliAccountsManager(app.getPath("userData")).connect(id),
-    [Main.AI_ACCOUNT_LOGIN]: ({ id }) => getCliAccountsManager(app.getPath("userData")).launchLogin(id),
-    [Main.AI_ACCOUNT_DISCONNECT]: ({ id }) => getCliAccountsManager(app.getPath("userData")).disconnect(id),
     // LAN PC-to-PC control (auto-discovered via Bonjour, PIN-paired once)
     [Main.LAN_CONTROL_STATUS]: () => getLanControlManager(app.getPath("userData"), (cmd) => sendToMain(ToMain.LAN_COMMAND, cmd)).getStatus(),
     [Main.LAN_CONTROL_TOGGLE]: ({ enabled }) => getLanControlManager(app.getPath("userData"), (cmd) => sendToMain(ToMain.LAN_COMMAND, cmd)).setEnabled(enabled),
@@ -234,7 +238,7 @@ export const mainResponses: MainResponses = {
     [Main.LAN_CONTROL_DENY]: ({ peerId }) => getLanControlManager(app.getPath("userData"), (cmd) => sendToMain(ToMain.LAN_COMMAND, cmd)).denyPeer(peerId),
     [Main.LAN_CONTROL_REVOKE_TRUSTED]: ({ peerId }) => getLanControlManager(app.getPath("userData"), (cmd) => sendToMain(ToMain.LAN_COMMAND, cmd)).revokeTrustedPeer(peerId),
     [Main.LAN_CONTROL_REVOKE_ALL]: () => getLanControlManager(app.getPath("userData"), (cmd) => sendToMain(ToMain.LAN_COMMAND, cmd)).revokeAllTrustedPeers(),
-    [Main.AI_FIND_SONG]: ({ query }) => findSong(findClaude(), String(query || "")),
+    [Main.AI_FIND_SONG]: ({ query, cancelId }) => findSong(getAiKey("anthropic"), String(query || ""), cancelId),
     [Main.API_TRIGGER]: (data) => apiReturnData(data),
     [Main.EMIT_OSC]: (data) => emitOSC(data),
     // CHAT
@@ -292,17 +296,37 @@ export const mainResponses: MainResponses = {
         sendToMain(ToMain.MEDIA_DOWNLOAD_PROGRESS, { ...progress, progress: 0, status: result.error ? "error" : "complete" })
         return result
     },
+    [Main.BACKGROUND_REMOVE]: async ({ id }) => {
+        // the path is built here from the bundled list, never taken from the window
+        const item = backgroundManifest().find((a) => a.id === id)
+        if (!item) return { error: "Unknown background." }
+        return removeBackground(item, backgroundsFolder())
+    },
     [Main.ONLINE_SONGS_LIST]: (data) => listOnlineSongs(data.url),
     [Main.ONLINE_SONG_FETCH]: (data) => fetchOnlineSong(data.fileId, data.name),
     [Main.SONG_PACK]: async (data) => {
-        const file = data.choose ? (await dialog.showOpenDialog({ properties: ["openFile"], filters: [{ name: "Song pack", extensions: ["mwpack"] }] })).filePaths[0] : nextSongPack()
-        return file ? readSongPack(file) : {}
+        const files: string[] = []
+        if (data.choose) files.push(...(await dialog.showOpenDialog({ properties: ["openFile"], filters: [{ name: "Song pack", extensions: ["mwpack"] }] })).filePaths)
+        else for (let file = nextSongPack(); file; file = nextSongPack()) files.push(file)
+
+        const folder = songPacksFolder()
+        let opened = 0
+        let error: string | undefined
+        for (const file of files) {
+            const result = await keepSongPack(file, folder)
+            if (result.error) error = result.error
+            else opened++
+        }
+        return { songs: await listSongPacks(folder), opened, error }
     },
+    [Main.SONG_PACK_SONG]: (data) => readPackSong(songPacksFolder(), data.pack, data.entry),
+    [Main.SONG_PACK_SHOWS]: (data) => readPackSongs(songPacksFolder(), data.pack, data.entries),
     [Main.BIBLE_BUNDLED]: () => installBundledBibles(path.join(app.getAppPath(), "public", "bibles")),
     [Main.FILE_INFO]: (data) => getFileInfo(data),
     [Main.READ_FOLDER]: (data) => readFolderContent(data),
     [Main.READ_FILE]: (data) => ({ content: readFile(data.path) }),
     [Main.OPEN_FOLDER]: (data) => selectFolder(data),
+    [Main.LEAD_SHEET_PDF]: (data) => saveLeadSheetPdf(data),
     [Main.OPEN_FILE]: (data) => selectFiles(data),
     // SYNC
     [Main.CAN_SYNC]: (data) => canSync(data),
@@ -408,12 +432,23 @@ export const mainResponses: MainResponses = {
     [Main.AI_STT_KEY_STATUS]: () => getGeminiSttKeyStatus(),
     [Main.TEAM_PROGRAMME_SET_KEY]: (data) => setTeamProgrammeKey(data.key),
     [Main.TEAM_PROGRAMME_KEY_STATUS]: () => getTeamProgrammeKeyStatus(),
-    [Main.TEAM_PROGRAMME_GET_KEY]: () => getTeamProgrammeKey(),
+    [Main.TEAM_API_FETCH]: (data) => teamApiFetch(data, { team: getTeamProgrammeKey, live: getLiveShareKey }),
+    [Main.LIVE_SHARE_SET_KEY]: (data) => setLiveShareKey(data.key),
+    [Main.LIVE_SHARE_KEY_STATUS]: () => getLiveShareKeyStatus(),
+    [Main.API_BIBLE_SET_KEY]: (data) => {
+        const res = setApiBibleKey(data.key)
+        if (res.ok) clearApiBibleCache()
+        return res
+    },
+    [Main.API_BIBLE_KEY_STATUS]: () => getApiBibleKeyStatus(),
+    [Main.API_BIBLE_TEST_KEY]: (data) => testApiBibleKey(data?.key, { getKey: getApiBibleKey }),
+    [Main.API_BIBLE_CHAPTER]: (data) => fetchApiBibleChapter(data, { getKey: getApiBibleKey }),
     [Main.AI_KEY_STATUS]: () => Promise.resolve(getAiKeyStatus()),
     [Main.AI_OPENROUTER_OAUTH]: () => connectOpenRouterOAuth(),
-    [Main.AI_LLM_COMPLETE]: (data) => {
-        getCliAccountsManager(app.getPath("userData"))
-        return completeLLM(data)
+    [Main.AI_LLM_COMPLETE]: (data) => completeLLM(data),
+    [Main.AI_LLM_CANCEL]: ({ cancelId }) => {
+        cancelLLM(cancelId)
+        cancelFindSong(cancelId)
     },
     [Main.YT_SEARCH_SONGS]: (data) => searchYouTubeSongs(data?.query || ""),
     [Main.YT_EXTRACT_LYRICS]: (data) => extractYouTubeLyrics(data?.url || ""),

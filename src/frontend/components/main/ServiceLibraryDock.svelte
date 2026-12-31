@@ -2,7 +2,7 @@
     // Approved J-mw-138 Bottom Library Dock: Songs | Scriptures | Media | Presentations | Themes | Overlays + Search.
     // Reuses existing SongList and drawer/Content components (zero duplicated library logic).
     import { onMount } from "svelte"
-    import { activeDrawerTab, drawerTabsData, scriptures } from "../../stores"
+    import { activeDrawerTab, activePopup, drawerTabsData, popupData, scriptures } from "../../stores"
     import { ensureBundledBibles } from "../drawer/bible/scripture"
     import Content from "../drawer/Content.svelte"
     import SongList from "../songs/SongList.svelte"
@@ -101,6 +101,7 @@
                     {tab.label}
                 </button>
             {/each}
+            <button type="button" class="lib-tab" data-lib-tab="chord_book" on:click={() => (popupData.set({}), activePopup.set("chord_book"))}>Chord Book</button>
             {#if isExtraDrawerTab}
                 <button type="button" role="tab" class="lib-tab active" aria-selected="true">
                     {$activeDrawerTab === "functions" ? "Timers & Actions" : $activeDrawerTab === "calendar" ? "Calendar" : "Audio"}
@@ -146,12 +147,12 @@
 
     .lib-head {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 10px;
-        height: 42px;
+        gap: 6px 10px;
         min-height: 42px;
-        padding: 0 12px;
+        padding: 6px 12px;
         border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.075));
         background: rgba(255, 255, 255, 0.015);
     }
@@ -160,18 +161,20 @@
         display: flex;
         align-items: center;
         gap: 4px;
+        min-width: 0;
         overflow-x: auto;
     }
 
     .lib-tab {
         height: 30px;
-        padding: 0 12px;
+        padding: 0 9px;
+        flex-shrink: 0;
         border-radius: 7px;
         border: 1px solid transparent;
         background: transparent;
         color: var(--text-muted, #94a3b8);
         font: inherit;
-        font-size: 12.5px;
+        font-size: 12px;
         font-weight: 500;
         cursor: pointer;
         white-space: nowrap;
@@ -192,10 +195,12 @@
         display: flex;
         align-items: center;
         gap: 8px;
-        flex-shrink: 0;
+        flex: 0 1 auto;
+        min-width: 0;
     }
     .lib-search {
-        width: 260px;
+        width: clamp(100px, 14vw, 220px);
+        max-width: 100%;
         height: 30px;
         padding: 0 10px;
         border-radius: 7px;
@@ -227,7 +232,7 @@
 
     @media (max-width: 1420px) {
         .lib-search {
-            width: 210px;
+            width: clamp(90px, 12vw, 150px);
         }
     }
 </style>

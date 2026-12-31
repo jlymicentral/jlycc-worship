@@ -19,6 +19,8 @@ import { renameShows } from "../utils/shows"
 const TRACK_FILE_MODIFIED = ["EVENTS", "THEMES", "MEDIA"]
 
 let isSaving = false
+export const isSaveRunning = () => isSaving
+
 export async function save(data: SaveData) {
     if (isSaving) return
     isSaving = true

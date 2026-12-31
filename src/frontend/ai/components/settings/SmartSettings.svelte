@@ -1,6 +1,4 @@
 <script lang="ts">
-    import { Main } from "../../../../types/IPC/Main"
-    import { sendMain } from "../../../IPC/main"
     import MaterialButton from "../../../components/inputs/MaterialButton.svelte"
     import MaterialToggleSwitch from "../../../components/inputs/MaterialToggleSwitch.svelte"
     import Tip from "../../../components/main/Tip.svelte"
@@ -9,7 +7,8 @@
     import { formatImportedSongText, parseAiSongImportJson, type ImportedSong } from "../../../utils/aiJsonImport"
     import { newToast } from "../../../utils/common"
     import { translateText } from "../../../utils/language"
-    import { openAiConnectSafely } from "../../llm/llmManager"
+    import { aiKeyStatus, openAiConnectSafely, refreshAiKeyStatus } from "../../llm/llmManager"
+    import AiKeyCards from "../popups/AiKeyCards.svelte"
     import AutoScriptureOptions from "./AutoScriptureOptions.svelte"
     import STTOptions from "./STTOptions.svelte"
 
@@ -71,30 +70,19 @@
 <MaterialToggleSwitch label={translateText("actions.enable_specific", null, ["settings.ai"])} checked={isEnabled} on:change={(e) => updateValue("enabled", e.detail)} />
 
 <div style="margin: 10px 0;">
-    <MaterialButton variant="outlined" icon="ai" on:click={() => openAiConnectSafely()}>Connect AI (Google / OpenRouter / Claude / OpenAI)</MaterialButton>
+    <MaterialButton variant="outlined" icon="ai" on:click={() => openAiConnectSafely()}>Connect AI (Free OpenRouter / Gemini / Claude / OpenAI)</MaterialButton>
 </div>
 
 <details class="key-help" bind:open={keyHelpOpen}>
-    <summary>How to get your free key (Google AI Studio &amp; OpenRouter)</summary>
+    <summary>How to get an API key (Free OpenRouter, Gemini, Anthropic, OpenAI)</summary>
     {#if keyHelpOpen}
-        <p><strong>Google AI Studio (Main):</strong> <button type="button" class="link-btn" aria-label="Open Google AI Studio" on:click={() => sendMain(Main.URL, "https://aistudio.google.com/api-keys")}>Open Google AI Studio</button></p>
-        <ol>
-            <li>Open the link in your browser and sign in with Google.</li>
-            <li>Click Create API key (choose or create a project if asked).</li>
-            <li>Copy the key, open Connect AI above, paste it, and click Test.</li>
-        </ol>
-        <p><strong>OpenRouter (Free Fallback):</strong> <button type="button" class="link-btn" aria-label="Open OpenRouter keys" on:click={() => sendMain(Main.URL, "https://openrouter.ai/workspaces/default/keys")}>Open OpenRouter keys</button></p>
-        <ol>
-            <li>Click Connect OpenRouter (or open the keys link) and sign in or create an account.</li>
-            <li>Click Create Key, copy it, paste it in Connect AI, and click Test.</li>
-        </ol>
+        <AiKeyCards status={$aiKeyStatus} on:connected={refreshAiKeyStatus} />
     {/if}
 </details>
 
 <MaterialToggleSwitch label="Paid API key (enable Premium AI help)" checked={!!$ai.paidKeyEnabled} on:change={(e) => updateValue("paidKeyEnabled", e.detail)} />
 
 {#if isEnabled}
-    <MaterialToggleSwitch label="Show floating AI button" checked={!!$ai.showOrb} on:change={(e) => updateValue("showOrb", e.detail)} />
 
     <STTOptions />
 
@@ -176,17 +164,8 @@
         background: var(--primary-darker);
         font-size: 12px;
     }
-    .key-help summary { cursor: pointer; font-weight: 600; }
-    .key-help p { margin: 8px 0 4px; white-space: normal; }
-    .key-help ol { margin: 0 0 6px 18px; padding: 0; line-height: 1.45; }
-    .key-help li { white-space: normal; }
-    .link-btn {
-        background: transparent;
-        border: none;
-        color: var(--secondary);
-        text-decoration: underline;
-        font: inherit;
+    .key-help summary {
         cursor: pointer;
-        padding: 0 4px;
+        font-weight: 600;
     }
 </style>

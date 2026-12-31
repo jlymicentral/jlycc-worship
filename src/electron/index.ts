@@ -2,6 +2,7 @@
 // This is the electron entry point
 
 import type { Rectangle } from "electron"
+import { join } from "path"
 import { BrowserWindow, Menu, app, ipcMain, powerSaveBlocker, protocol, screen } from "electron"
 import { AUDIO, BLACKMAGIC, CLOUD, EXPORT, MAIN, NDI, OMT, OUTPUT, STARTUP } from "../types/Channels"
 import { Main } from "../types/IPC/Main"
@@ -25,6 +26,8 @@ import { template } from "./utils/menuTemplate"
 import { spellcheck } from "./utils/spellcheck"
 import { loadingOptions, mainOptions } from "./utils/windowOptions"
 import { isInstallPending } from "./updater"
+import { getDataFolderPath } from "./utils/files"
+import { runSplashChecks } from "./utils/splashChecks"
 
 // ----- STARTUP -----
 
@@ -143,7 +146,9 @@ app.on("ready", async () => {
     requestHeaders()
     // Auto-discover & advertise LAN My Worship PCs on app open (gated behind build-time flag)
     if (LAN_CONTROL_FEATURE_ENABLED) {
-        void getLanControlManager(app.getPath("userData"), (cmd) => sendToMain(ToMain.LAN_COMMAND, cmd)).start().catch(() => {})
+        void getLanControlManager(app.getPath("userData"), (cmd) => sendToMain(ToMain.LAN_COMMAND, cmd))
+            .start()
+            .catch(() => {})
     }
 })
 
@@ -183,6 +188,7 @@ async function startApp() {
     if (RECORD_STARTUP_TIME) console.timeEnd("Initial")
 
     createMain()
+    void showStartupChecks() // not awaited: the app never waits for the list
 
     // prevent display sleeping
     powerSaveBlockerId = powerSaveBlocker.start("prevent-display-sleep")
@@ -206,17 +212,14 @@ function requestHeaders() {
         }
         callback({ requestHeaders: details.requestHeaders })
     })
-    session.webRequest.onHeadersReceived(
-        { urls: ["https://drive.usercontent.google.com/*", "https://*.googleusercontent.com/*"] },
-        (details: any, callback: any) => {
-            const headers = { ...details.responseHeaders }
-            for (const k of Object.keys(headers)) {
-                const lk = k.toLowerCase()
-                if (lk === "cross-origin-resource-policy" || lk === "content-disposition") delete headers[k]
-            }
-            callback({ responseHeaders: headers })
+    session.webRequest.onHeadersReceived({ urls: ["https://drive.usercontent.google.com/*", "https://*.googleusercontent.com/*"] }, (details: any, callback: any) => {
+        const headers = { ...details.responseHeaders }
+        for (const k of Object.keys(headers)) {
+            const lk = k.toLowerCase()
+            if (lk === "cross-origin-resource-policy" || lk === "content-disposition") delete headers[k]
         }
-    )
+        callback({ responseHeaders: headers })
+    })
 }
 
 // ----- LOADING WINDOW -----
@@ -226,6 +229,20 @@ function createLoading() {
     loadingWindow = new BrowserWindow(loadingOptions)
     loadingWindow.loadFile("public/loading.html")
     loadingWindow.once("closed", () => (loadingWindow = null))
+}
+
+function showStartupChecks() {
+    const sources = {
+        showsFolder: () => getDataFolderPath("shows"),
+        bibleIndex: join(app.getAppPath(), "public", "bibles", "index.json"),
+        screens: () => screen.getAllDisplays().length,
+        // only looks for the module: loading the native addon here would slow the start
+        ndi: () => !!require.resolve("grandiose")
+    }
+    return runSplashChecks(sources, (check, done, total) => {
+        const contents = loadingWindow?.webContents
+        contents?.executeJavaScript(`window.addCheck?.(${JSON.stringify(check)}, ${done}, ${total})`).catch(() => {})
+    })
 }
 
 // ----- MAIN WINDOW -----

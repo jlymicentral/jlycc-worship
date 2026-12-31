@@ -297,11 +297,11 @@ describe("lyric typo / missing-word tolerance & 1500-song speed", () => {
 
     it("tolerates a single typo or missing word on longer lyric queries while ranking exact/title first", () => {
         h.textCache._set({
-            t1: "all my life you have been faithful all my life you have been so good",
+            t1: "in this life we have been faithful and in this life we have been kept",
             t2: "something else entirely"
         })
         const list = [
-            { id: "t1", name: "Goodness of God" },
+            { id: "t1", name: "Morning Report" },
             { id: "t2", name: "Been Faithful" }
         ] as any
 
@@ -313,8 +313,8 @@ describe("lyric typo / missing-word tolerance & 1500-song speed", () => {
         expect(titleVsLyric[0].id).toBe("t2")
         expect(titleVsLyric[0].match).toBeGreaterThan(titleVsLyric[1].match || 0)
 
-        // Missing-word tolerance on >= 3 word lyric query ("life you been faithful" + extra missed word)
-        const missingRes = showSearch("life have faithfl forever", [{ id: "t1", name: "Goodness of God" }] as any)
+        // Missing-word tolerance on >= 3 word lyric query ("life we been faithful" + extra missed word)
+        const missingRes = showSearch("life have faithfl forever", [{ id: "t1", name: "Morning Report" }] as any)
         expect(missingRes.map((s) => s.id)).toEqual(["t1"])
         expect(missingRes[0].match).toBeLessThan(35)
     })
@@ -326,7 +326,7 @@ describe("lyric typo / missing-word tolerance & 1500-song speed", () => {
             const id = `s${i}`
             bigShows.push({ id, name: `Worship Song ${i}` })
             bigCache[id] = i === 1234
-                ? "all my life you have been faithful every breath that i am able"
+                ? "in this life we have been faithful through each season of the year"
                 : `praise the lord song number ${i} glory honor majesty forever amen`
         }
         h.textCache._set(bigCache)

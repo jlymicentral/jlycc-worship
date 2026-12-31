@@ -89,10 +89,6 @@ export class AiCli {
         return { found: !!this.find(), answer: this.read().answer }
     }
 
-    decline() {
-        this.write({ answer: "declined" })
-    }
-
     async connect(server: McpServer, apiWasOff: boolean) {
         const cli = this.find()
         if (!cli) return false

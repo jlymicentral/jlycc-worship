@@ -1,6 +1,7 @@
 import { get } from "svelte/store"
 import { uid } from "uid"
 import type { Chords, Item, Line, Show, Slide, SlideData } from "../../../types/Show"
+import { isChordBracket } from "../../show/chordSheet"
 import { VIRTUAL_BREAK_CHAR } from "../../show/slides"
 import { activeShow } from "../../stores"
 import { createChord } from "../edit/scripts/chords"
@@ -402,9 +403,9 @@ function getChords(line: string) {
 
         if (char === "]") {
             currentlyInChord = false
-            if (currentChord.length > 12 || `[${currentChord}]` === VIRTUAL_BREAK_CHAR)
-                text += `[${currentChord}]` // probably not a chord
-            else chords.push(createChord(text.length, currentChord))
+            if (`[${currentChord}]` === VIRTUAL_BREAK_CHAR) text += `[${currentChord}]`
+            else if (isChordBracket(currentChord) || (currentChord.length <= 12 && !/\s/.test(currentChord))) chords.push(createChord(text.length, currentChord.trim()))
+            else text += `[${currentChord}]` // probably not a chord
             return
         }
 

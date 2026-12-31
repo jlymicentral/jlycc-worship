@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { hotkeyLabel } from "../../../utils/hotkey"
     import { uid } from "uid"
     import { activePopup, activeShow, alertMessage, cachedShowsData, fullColors, globalGroupViewEnabled, groups, selected, showsCache, templates } from "../../../stores"
     import { createKeydownHandler } from "../../../utils/clickable"
@@ -172,7 +173,7 @@
 
                                     {slide.group === "." ? "" : slide.group || "—"}
 
-                                    {#if $groups[slide.id]?.shortcut}<span class="info shortcut">{$groups[slide.id].shortcut}</span>{/if}
+                                    {#if $groups[slide.id]?.shortcut}<span class="info shortcut">{hotkeyLabel($groups[slide.id]?.shortcut || "")}</span>{/if}
                                 </p>
                             </div>
                         </SelectElem>

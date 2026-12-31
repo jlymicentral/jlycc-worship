@@ -122,7 +122,7 @@
 {:else}
     <p {id} {style} bind:this={nameElem} class="_rename">
         {#if value.length}
-            {value}
+            <span class="name-text">{value}</span>
         {:else}
             <span style="opacity: 0.5;font-style: italic;pointer-events: none;">{translateText("main.unnamed", $dictionary)}</span>
         {/if}

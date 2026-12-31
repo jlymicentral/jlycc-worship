@@ -1,3 +1,4 @@
+import { sheetImages } from "../components/songs/sheetPages"
 import { get } from "svelte/store"
 import { STAGE } from "../../types/Channels"
 import type { OutSlide } from "../../types/Show"
@@ -174,15 +175,15 @@ export const receiveSTAGE = {
     },
 
     SHOW_DATA: (data: any, connectionId: string = "") => {
+        const stageShowsMap = get(stageShows) || {}
+        const hasPassword = Object.values(stageShowsMap).some((s: any) => s && !s.disabled && s.password)
+        const activeStageId = connectionId ? get(connections).STAGE?.[connectionId]?.active : ""
+        if (connectionId && hasPassword && (!activeStageId || !stageShowsMap[activeStageId] || stageShowsMap[activeStageId].disabled)) return
+
         let outSlideId = data?.id
         if (!outSlideId) {
-            const stageId = (connectionId ? get(connections).STAGE?.[connectionId]?.active : "") || (connectionId ? "" : Object.values(get(connections).STAGE || {}).find((c: any) => c?.active)?.active)
-            if (connectionId && stageId) {
-                const stageLayout = get(stageShows)[stageId]
-                if (stageLayout?.password && get(connections).STAGE?.[connectionId]?.active !== stageId) return
-            }
-
-            const sourceOutputId = stageId ? get(stageShows)[stageId]?.settings?.output : ""
+            const stageId = activeStageId || (connectionId ? "" : Object.values(get(connections).STAGE || {}).find((c: any) => c?.active)?.active)
+            const sourceOutputId = stageId ? stageShowsMap[stageId]?.settings?.output : ""
             const outputId = sourceOutputId && get(outputs)[sourceOutputId] ? sourceOutputId : getFirstOutput()?.id
             outSlideId = get(outputs)[outputId || ""]?.out?.slide?.id || ""
         }
@@ -190,6 +191,8 @@ export const receiveSTAGE = {
 
         const show = get(showsCache)[outSlideId] || _show(outSlideId).get()
         if (!show) return
+
+        if (show.sheetMusic?.path) void sendSheet(show.sheetMusic.path, connectionId)
 
         // send media items
         Object.values(show.media || {}).forEach(async (media) => {
@@ -281,6 +284,23 @@ export const receiveSTAGE = {
     // case "OVERLAYS":
     //   data = getOutOverlays()
     //   break
+}
+
+// a PDF or picture goes to the requesting musician's phone as page pictures
+async function sendSheet(path: string, connectionId = "") {
+    const value = await sheetImages(path).catch(() => [])
+    if (!value.length) return
+    if (connectionId) {
+        window.api.send(STAGE, { id: connectionId, channel: "MEDIA", data: { path, value } })
+        return
+    }
+    const stageShowsMap = get(stageShows) || {}
+    const hasPassword = Object.values(stageShowsMap).some((s: any) => s && !s.disabled && s.password)
+    for (const [id, conn] of Object.entries(get(connections).STAGE || {})) {
+        if (!hasPassword || (conn as any)?.active) {
+            window.api.send(STAGE, { id, channel: "MEDIA", data: { path, value } })
+        }
+    }
 }
 
 async function sendMediaData(path: string | undefined) {

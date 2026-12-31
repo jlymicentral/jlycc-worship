@@ -46,6 +46,7 @@ export const contextMenuItems: { [key: string]: ContextMenuItem } = {
     quit: { label: "main.quit", icon: "close", iconColor: "#ff5454" },
     settings: { label: "menu.settings", icon: "settings", iconColor: "var(--secondary)" },
     about: { label: "main.about", icon: "info" },
+    licenses: { label: "Licenses", icon: "info" },
     shortcuts: { label: "popup.shortcuts", icon: "shortcut", shortcuts: ["Ctrl+/"] },
     rename: { label: "actions.rename", icon: "rename", iconColor: "#6effbe", shortcuts: ["F2"] },
     delete: { label: "actions.delete", icon: "delete", iconColor: "#ff5454", shortcuts: ["Del"] },
@@ -254,8 +255,8 @@ export const contextMenuLayouts: { [key: string]: string[] } = {
     edit: ["history", "SEPARATOR", "cut", "copy", "paste", "delete", "SEPARATOR", "selectAll", "find_replace", "SEPARATOR", "util_reset_songs_theme"], // , "cut"
     view: ["focus_mode", "toggle_panels", "fullscreen"], // , "resetZoom", "zoomIn", "zoomOut"
     // toolbar "More" button
-    more_app: ["export_more", "import_clipboard", "history", "SEPARATOR", "cut", "copy", "paste", "delete", "selectAll", "find_replace", "SEPARATOR", "focus_mode", "toggle_panels", "fullscreen", "SEPARATOR", "shortcuts", "quick_start_guide", "about", "quit"],
-    help: ["how_to", "shortcuts", "quick_start_guide", "about"],
+    more_app: ["export_more", "import_clipboard", "history", "SEPARATOR", "cut", "copy", "paste", "delete", "selectAll", "find_replace", "SEPARATOR", "focus_mode", "toggle_panels", "fullscreen", "SEPARATOR", "shortcuts", "quick_start_guide", "about", "licenses", "quit"],
+    help: ["how_to", "shortcuts", "quick_start_guide", "about", "licenses"],
     // MAIN
     // default: ["save", "settings", "history", "SEPARATOR", "about", "quit"],
     default: ["quick_search"],

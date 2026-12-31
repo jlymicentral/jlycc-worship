@@ -1,5 +1,5 @@
 import { get, writable, type Writable } from "svelte/store"
-import type { AIProviderId, AiKeyStatus, CliAccountStatus, MatchResult } from "../../../types/ai/Ai"
+import type { AIProviderId, AiKeyStatus, MatchResult } from "../../../types/ai/Ai"
 import { Main } from "../../../types/IPC/Main"
 import { requestMain } from "../../IPC/main"
 import { activePopup, ai } from "../../stores"
@@ -24,7 +24,6 @@ export interface ChatSendOptions {
 
 export const chatSessions: Writable<Record<string, ChatMessage[]>> = writable({})
 export const lastProviderUsed: Writable<{ provider?: AIProviderId; model?: string; switchedFrom?: AIProviderId }> = writable({})
-export const aiAccountStatus: Writable<CliAccountStatus[]> = writable([])
 export const aiKeyStatus: Writable<AiKeyStatus> = writable({
     google: false,
     openrouter: false,
@@ -35,14 +34,8 @@ export const aiKeyStatus: Writable<AiKeyStatus> = writable({
     encryptionAvailable: true
 })
 
-export async function refreshAiAccounts(): Promise<CliAccountStatus[]> {
-    const res = await requestMain(Main.AI_ACCOUNTS_STATUS)
-    if (Array.isArray(res)) aiAccountStatus.set(res)
-    return get(aiAccountStatus)
-}
-
 export async function refreshAiKeyStatus(): Promise<AiKeyStatus> {
-    const [res] = await Promise.all([requestMain(Main.AI_KEY_STATUS), refreshAiAccounts().catch(() => [])])
+    const res = await requestMain(Main.AI_KEY_STATUS)
     if (res) aiKeyStatus.set(res)
     return get(aiKeyStatus)
 }
@@ -207,15 +200,7 @@ export class LLMManager {
             }
             return { role, content }
         })
-        const systemPrompt =
-            options.systemPrompt ||
-            (sessionKey.startsWith("overlay")
-                ? getSlideChatSystemPrompt("overlay", getEditItems())
-                : sessionKey.startsWith("template")
-                  ? getSlideChatSystemPrompt("template", getEditItems())
-                  : sessionKey.includes("slide")
-                    ? getSlideChatSystemPrompt("slide", getEditItems())
-                    : CHAT_SYSTEM_PROMPT)
+        const systemPrompt = options.systemPrompt || (sessionKey.startsWith("overlay") ? getSlideChatSystemPrompt("overlay", getEditItems()) : sessionKey.startsWith("template") ? getSlideChatSystemPrompt("template", getEditItems()) : sessionKey.includes("slide") ? getSlideChatSystemPrompt("slide", getEditItems()) : CHAT_SYSTEM_PROMPT)
 
         const isSlideTarget = sessionKey.startsWith("overlay") || sessionKey.startsWith("template") || sessionKey.includes("slide")
         const defaultSchema = isSlideTarget ? SLIDE_CHAT_RESPONSE_SCHEMA : CHAT_RESPONSE_SCHEMA

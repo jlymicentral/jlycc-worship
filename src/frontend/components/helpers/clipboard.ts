@@ -933,6 +933,7 @@ const deleteActions = {
         historyDelete("UPDATE", data, { updater: "template" })
     },
     category_scripture: (data: any) => {
+        const removedIds: string[] = []
         scriptures.update((a) => {
             data.forEach((id: string) => {
                 let key: string | null = null
@@ -940,10 +941,25 @@ const deleteActions = {
                     if (value.id === id || sId === id) key = sId
                 })
 
-                if (key) delete a[key]
+                if (key) {
+                    const entry = a[key]
+                    if (entry && !entry.api) {
+                        removedIds.push(key)
+                        if (entry.id && entry.id !== key) removedIds.push(entry.id)
+                    }
+                    delete a[key]
+                }
             })
             return a
         })
+        if (removedIds.length) {
+            deletedDefaults.update((a) => {
+                const next = new Set(a.scriptures || [])
+                removedIds.forEach((id) => next.add(id))
+                a.scriptures = [...next]
+                return a
+            })
+        }
     },
     event: (data: any) => {
         history({ id: "UPDATE", newData: { id: data.id }, location: { page: "drawer", id: "event" } })

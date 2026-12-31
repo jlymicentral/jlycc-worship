@@ -4,7 +4,7 @@
     import { sendMain } from "../../../IPC/main"
     import { activePopup, alertMessage, autoUpdateConsent, outputs, overlays } from "../../../stores"
     import { translateText } from "../../../utils/language"
-    import { buildNurseryAlertOverlay, NURSERY_ALERT_OVERLAY_ID, pushNurseryQueue } from "../../../utils/nurseryAlert"
+    import { buildNurseryAlertOverlay, buildTypedAlertOverlay, NURSERY_ALERT_OVERLAY_ID, pushNurseryQueue, TYPED_ALERT_OVERLAY_ID } from "../../../utils/nurseryAlert"
     import { registerPopupSubmit } from "../../../utils/popup"
     import { listenUpdateStatus, outputLive, updateConfirmOpen, updateStatus } from "../../../utils/updateStatus"
     import { getFirstActiveOutput, setOutput } from "../../helpers/output"
@@ -61,6 +61,24 @@
         setOutput("overlays", next)
     }
 
+    let message = ""
+    $: messageActive = Boolean(getFirstActiveOutput($outputs)?.out?.overlays?.includes(TYPED_ALERT_OVERLAY_ID))
+
+    function sendMessage() {
+        const ov = buildTypedAlertOverlay(message)
+        if (!ov) return
+        overlays.update((a) => ({ ...a, [TYPED_ALERT_OVERLAY_ID]: ov }))
+        setOutput("overlays", [TYPED_ALERT_OVERLAY_ID], false, "", true)
+    }
+
+    function clearMessage() {
+        const cur = getFirstActiveOutput($outputs)?.out?.overlays || []
+        setOutput(
+            "overlays",
+            cur.filter((id: string) => id !== TYPED_ALERT_OVERLAY_ID)
+        )
+    }
+
     function close() {
         activePopup.set(null)
     }
@@ -114,26 +132,27 @@
         </section>
     {/if}
 
+    <section class="nursery-section" data-testid="typed-alert-panel">
+        <div class="update-header">
+            <strong>Scrolling message</strong>
+            {#if messageActive}<span class="version-pill">ON SCREEN</span>{/if}
+        </div>
+        <div class="nursery-row">
+            <input type="text" class="nursery-input" maxlength="200" placeholder="Type a message for the screen" aria-label="Scrolling message" bind:value={message} on:keydown|stopPropagation={(e) => e.key === "Enter" && sendMessage()} />
+            <MaterialButton variant="contained" data-testid="typed-alert-send" disabled={!message.trim()} on:click={sendMessage}>Send</MaterialButton>
+            <MaterialButton variant="outlined" data-testid="typed-alert-clear" disabled={!messageActive} on:click={clearMessage}>Clear</MaterialButton>
+        </div>
+    </section>
+
     <section class="nursery-section" data-testid="nursery-alert-panel">
         <div class="update-header">
             <strong>Nursery / Audience Alert</strong>
             {#if nurseryActive}<span class="version-pill">ON SCREEN</span>{/if}
         </div>
         <div class="nursery-row">
-            <input
-                type="text"
-                class="nursery-input"
-                placeholder="Parent / pager # (e.g. 104)"
-                aria-label="Nursery alert number"
-                bind:value={nurseryCode}
-                on:keydown={(e) => e.key === "Enter" && sendNurseryAlert()}
-            />
-            <MaterialButton variant="contained" data-testid="nursery-alert-send" disabled={!nurseryCode.trim()} on:click={() => sendNurseryAlert()}>
-                Send Alert
-            </MaterialButton>
-            <MaterialButton variant="outlined" data-testid="nursery-alert-clear" disabled={!nurseryActive} on:click={clearNurseryAlert}>
-                Clear
-            </MaterialButton>
+            <input type="text" class="nursery-input" placeholder="Parent / pager # (e.g. 104)" aria-label="Nursery alert number" bind:value={nurseryCode} on:keydown={(e) => e.key === "Enter" && sendNurseryAlert()} />
+            <MaterialButton variant="contained" data-testid="nursery-alert-send" disabled={!nurseryCode.trim()} on:click={() => sendNurseryAlert()}>Send Alert</MaterialButton>
+            <MaterialButton variant="outlined" data-testid="nursery-alert-clear" disabled={!nurseryActive} on:click={clearNurseryAlert}>Clear</MaterialButton>
         </div>
         {#if nurseryQueue.length}
             <div class="nursery-queue">

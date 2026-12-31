@@ -11,7 +11,8 @@
     import MaterialButton from "../inputs/MaterialButton.svelte"
     import TextInput from "../inputs/TextInput.svelte"
     import Center from "../system/Center.svelte"
-    import { quicksearch, quickSearchCategoryNames, selectQuicksearchValue, type SearchCategory } from "./quicksearch"
+    import { enterAction, resultKey } from "./enterAction"
+    import { quicksearch, quickSearchCategoryNames, runSongOrVerse, selectQuicksearchValue, type SearchCategory } from "./quicksearch"
     import { highlightText } from "./searchHighlight"
 
     let values: any[] = []
@@ -30,6 +31,7 @@
 
         values = results
         selectedIndex = 0
+        previewed = ""
     }
 
     function scheduleSearch(value: string, category: SearchCategory | null, immediate = false) {
@@ -102,11 +104,22 @@
     }
 
     let selectedIndex = 0
+    let previewed = "" // the result already in the preview
+    $: if (!$quickSearchActive) previewed = ""
+
+    function enter(value: any, control: boolean) {
+        const action = control ? "open" : enterAction(value, previewed)
+        if (action === "open") return selectQuicksearchValue(value, control)
+
+        runSongOrVerse(value, action === "live")
+        if (action === "live") quickSearchActive.set(false)
+        else previewed = resultKey(value)
+    }
 
     function keydown(e: KeyboardEvent) {
         // CTRL + G (F8 is the fail-safe logo)
         let key = getNormalizedKey(e)
-        if (((e.ctrlKey || e.metaKey) && key === "g")) {
+        if ((e.ctrlKey || e.metaKey) && key === "g") {
             // toggle quick search
             quickSearchActive.set(!$quickSearchActive)
             return
@@ -115,8 +128,9 @@
         if (!$quickSearchActive) return
 
         if (e.key === "Enter" && values.length) {
-            selectQuicksearchValue(values[selectedIndex], e.ctrlKey || e.metaKey)
-            selectedIndex = 0
+            e.preventDefault()
+            e.stopPropagation()
+            enter(values[selectedIndex], e.ctrlKey || e.metaKey)
         } else if (e.key === "ArrowDown" && values.length) {
             e.preventDefault()
             selectedIndex = Math.min(values.length - 1, selectedIndex + 1)
@@ -188,6 +202,9 @@
             </div>
 
             {#if showValues && actualSearchText.length}
+                {#if values[selectedIndex]?.type === "show" || values[selectedIndex]?.type === "bible"}
+                    <div class="enter-hint" role="status">{previewed === resultKey(values[selectedIndex]) ? "In preview. Enter again: go live." : "Enter: preview. Enter again: go live."}</div>
+                {/if}
                 {#if values.length}
                     <div class="values" in:fly={{ y: 10, duration: 150, delay: 50 }}>
                         {#each values as value, i}
@@ -232,6 +249,11 @@
 {/if}
 
 <style>
+    .enter-hint {
+        padding: 4px 16px;
+        font-size: 12px;
+        opacity: 0.75;
+    }
     .quicksearch {
         position: absolute;
         left: 50%;

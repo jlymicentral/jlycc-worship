@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { hotkeyLabel } from "../../../utils/hotkey"
     import { onDestroy, onMount } from "svelte"
     import { uid } from "uid"
     import { actionMoreOptionsUsed, actions, activePopup, activeShow, drawerTabsData, groups, overlays, popupData, showsCache, templates, timers } from "../../../stores"
@@ -512,7 +513,7 @@
                 disabled={!action.name}
                 style="margin-top: 10px;"
                 {id}
-                name={typeof action.keypressActivate === "string" ? action.keypressActivate.toUpperCase() : ""}
+                name={typeof action.keypressActivate === "string" ? hotkeyLabel(action.keypressActivate) : ""}
                 value={action.keypressActivate}
                 icon="shortcut"
                 popupId="assign_shortcut"

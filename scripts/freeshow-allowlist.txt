@@ -9,3 +9,5 @@ src/electron/utils/api.ts | msg.address.replace | legacy read: OSC address in ex
 src/electron/utils/api.ts | osc.on("/freeshow/*" | legacy read: OSC address in existing controller setups
 src/electron/utils/menuTemplate.test.ts | FreeShow or EasyWorship branding | test that checks the name is absent
 src/electron/utils/menuTemplate.test.ts | freeshow|easyworship | test that checks the name is absent
+src/frontend/components/main/popups/Licenses.svelte | Based on FreeShow | GPL legal notice shown under Licenses
+src/frontend/components/main/popups/credits.test.ts | "FreeShow" | checks About no longer carries the notice

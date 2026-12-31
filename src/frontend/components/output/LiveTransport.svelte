@@ -5,25 +5,18 @@
     import { keyTip } from "../../utils/keytips"
     import { triggerGoLive } from "../../utils/goLiveTrigger"
     import { isOutCleared } from "../helpers/output"
-    import { clearOverlays, clearSlide } from "./clear"
+    import { clearedSlides, toggleClearSlide } from "./clear"
     import { previewSlide } from "./slidePreview"
     import { blackoutActive, failSafeActive, toggleBlackout, toggleFailSafe, logoActive, toggleLogo } from "./failSafe"
     import LiveShareButton from "./LiveShareButton.svelte"
 
     export let goLive = true // the Songs tab has its own, in the song header
 
-    $: allCleared = isOutCleared(null, $outputs)
     $: slideCleared = isOutCleared("slide", $outputs)
-    $: overlaysCleared = isOutCleared("overlays", $outputs, true)
+    $: canShowAgain = slideCleared && !!$clearedSlides
 
     function handleGoLive() {
         triggerGoLive()
-    }
-
-    function handleClear() {
-        if ($outLocked) return
-        clearSlide()
-        if (!overlaysCleared) clearOverlays()
     }
 </script>
 
@@ -35,7 +28,7 @@
         <button type="button" class:active={$blackoutActive} data-title="Black screens, press again to restore [F6]" aria-pressed={$blackoutActive} on:click={toggleBlackout}>Black</button>
         <button type="button" class:active={$logoActive} data-action="logo" data-title="Logo" disabled={$outLocked} on:click={toggleLogo}>Logo</button>
         <button type="button" class:active={$failSafeActive} data-title="Fail-safe logo [F8]" on:click={toggleFailSafe}>Fail-safe</button>
-        <button type="button" class="clear" class:active={slideCleared && overlaysCleared && !allCleared} data-title="Clear slide and overlays" disabled={$outLocked || (slideCleared && overlaysCleared)} on:click={handleClear}>Clear</button>
+        <button type="button" class="clear" class:active={canShowAgain} data-title={canShowAgain ? "Show the last verse or slide again" : "Clear the verse or slide, keep the background"} disabled={$outLocked || (slideCleared && !$clearedSlides)} on:click={toggleClearSlide}>{canShowAgain ? "Show again" : "Clear"}</button>
     </div>
     <LiveShareButton />
 </div>

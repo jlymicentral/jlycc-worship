@@ -9,6 +9,8 @@
     import { requestMain } from "../../../IPC/main"
     import { activePopup, ai, loaded, mediaDownloads } from "../../../stores"
     import { acceptSuggestion, autopilotLog, autopilotMode, autopilotPanelOpen, autopilotPausedUntil, autopilotReplay, autopilotSuggestion, dismissSuggestion, heldVerseReturn, progressiveBibleHint, restoreAutopilotMode, returnToPreacherSlide, setAutopilotMode, undoLogEntry, watchManualInput } from "./autopilot"
+    import { pendingLearnOffer } from "./listenStore"
+    import LearnMishearingChip from "./LearnMishearingChip.svelte"
     import { AUTOPILOT_SAMPLE } from "./autopilotSample"
 
     let restored = false
@@ -113,6 +115,8 @@
         <button class="go" on:click={acceptSuggestion}>Show [F7]</button>
         <button on:click={dismissSuggestion}>Skip</button>
     </div>
+{:else if $pendingLearnOffer}
+    <LearnMishearingChip />
 {:else if $progressiveBibleHint}
     <div class="chip" data-autopilot data-testid="progressive-bible-hint" transition:fade={{ duration: 80 }}>
         <span><b>Bible lookup:</b> {$progressiveBibleHint.label}…</span>
@@ -266,6 +270,7 @@
     .meter {
         height: 8px;
         background: var(--primary-darker);
+        border: 1px solid var(--primary-lighter);
         border-radius: 4px;
         overflow: hidden;
     }

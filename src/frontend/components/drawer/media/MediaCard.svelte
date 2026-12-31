@@ -1,10 +1,11 @@
 <script lang="ts">
+    import { onDestroy } from "svelte"
     import { derived } from "svelte/store"
     import type { ContentFile, ContentProviderId } from "../../../../electron/contentProviders/base/types"
     import type { MediaStyle } from "../../../../types/Main"
     import type { ShowType } from "../../../../types/Show"
     import { addProjectItem } from "../../../converters/project"
-    import { activeShow, customMessageCredits, media, mediaOptions, mediaTags, outLocked, outputs, photoApiCredits, styles } from "../../../stores"
+    import { activePopup, activeShow, customMessageCredits, media, mediaOptions, mediaTags, outputs, photoApiCredits, popupData, styles } from "../../../stores"
     import { translateText } from "../../../utils/language"
     import Icon from "../../helpers/Icon.svelte"
     import { getMediaLayerType, getMediaStyle, getMediaType, loadThumbnail } from "../../helpers/media"
@@ -14,6 +15,7 @@
     import SelectElem from "../../system/SelectElem.svelte"
     import Card from "../Card.svelte"
     import MediaLoader from "./MediaLoader.svelte"
+    import { singleClick } from "./singleClick"
 
     export let name: string
     export let path: string
@@ -56,26 +58,7 @@
     }
 
     let loaded = true
-    let videoElem: HTMLVideoElement | undefined
     let hover = false
-    let duration = 0
-
-    const steps = 10
-    function move(e: any) {
-        if (!loaded || !videoElem) {
-            // if (hover) clearTimeout(enterTimeout)
-            hover = false
-            return
-        }
-
-        let percentage: number = e.offsetX / e.target.offsetWidth
-
-        let time = Math.floor(duration * ((Math.floor(percentage * steps) * steps + steps) / 100))
-        if (time && videoElem.currentTime === time) return
-        if (!isFinite(time)) return
-
-        if (Number(time) === time) videoElem.currentTime = time
-    }
 
     function mousedown(e: any) {
         if (e.ctrlKey || e.metaKey) return
@@ -106,16 +89,22 @@
         // }, 200)
     }
 
-    let wait = false
+    const preview = singleClick()
+    onDestroy(preview.cancel)
     function click(e: any) {
-        if (e.ctrlKey || e.metaKey || e.shiftKey || $outLocked || wait || iconClicked) return
+        if (e.ctrlKey || e.metaKey || e.shiftKey || iconClicked) return
+        preview.run(openPreview)
+    }
 
-        // don't hide again when double clicking
-        wait = true
-        setTimeout(() => {
-            wait = false
-        }, 800)
+    function openPreview() {
+        hover = false
+        // so the first Esc closes the popup instead of only removing focus
+        ;(document.activeElement as HTMLElement | null)?.blur()
+        popupData.set({ popupTitle: displayName, path, type, show: showOnScreen })
+        activePopup.set("media_preview")
+    }
 
+    function showOnScreen() {
         const activeOutputs = getAllActiveOutputs()
 
         const isActive = activeOutputs.some((a) => (a.out?.background?.path || a.out?.background?.id) === path)
@@ -142,6 +131,7 @@
     }
 
     function dblclick(e: any) {
+        preview.cancel()
         if (e.ctrlKey || e.metaKey || iconClicked) return
 
         // add to project
@@ -214,14 +204,13 @@
         title={contentProvider ? "" : path}
         icon={thumbnail ? icon : null}
         white={type === "image"}
-        showPlayOnHover
+        hideLabel={thumbnail && $mediaOptions.mode === "grid"}
         checkered={$mediaOptions.mode === "grid" && mediaStyle.fit !== "blur" && !failed}
         on:mousedown={mousedown}
         on:click={click}
         on:dblclick={dblclick}
         on:mouseenter={mouseenter}
         on:mouseleave={() => (hover = false)}
-        on:mousemove={move}
     >
         <!-- icons -->
         <div class="icons">
@@ -272,7 +261,7 @@
             </div>
         {:else if thumbnail}
             {#if thumbnailPath || loadFullImage}
-                <MediaLoader bind:loaded bind:hover bind:duration bind:videoElem {resolution} {type} {path} {thumbnailPath} {name} {mediaStyle} {loadFullImage} />
+                <MediaLoader bind:loaded {hover} {resolution} {type} {path} {thumbnailPath} {name} {mediaStyle} {loadFullImage} />
             {/if}
         {:else}
             <div class="icon">

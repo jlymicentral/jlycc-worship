@@ -1,20 +1,21 @@
 <script lang="ts">
     import type { OnlineSongEntry } from "../../../types/OnlineSong"
-    import { activeShow, categories, shows, special, textCache } from "../../stores"
+    import { activePopup, activeShow, categories, shows, special, textCache } from "../../stores"
     import { newToast } from "../../utils/common"
     import { translateText } from "../../utils/language"
     import { showSearch } from "../../utils/search"
-    import { localSongTitleKeys, notInLibrary, songList } from "../../utils/songs"
+    import { localSongTitleKeys, newSongs, notInLibrary, songList } from "../../utils/songs"
     import { splitLibrary, undoSplitLibrary } from "../../utils/twoLinesLibrary"
     import { normalizeTitleKey } from "../../utils/ytSongLyrics"
     import LocalSavedBadge from "../helpers/LocalSavedBadge.svelte"
     import LineIcon from "../main/LineIcon.svelte"
     import { getTextSnippet } from "../quicksearch/searchHighlight"
     import SelectElem from "../system/SelectElem.svelte"
-    import { makingSong, openYouTubeSearch, songCategory, songSearch } from "./songsView"
+    import { makingSong, newSongNamed, songCategory, songSearch } from "./songsView"
     import { downloadingId, downloadSong, loadFolder, onlineFolder } from "./onlineFolder"
     import OnlineSongs from "./OnlineSongs.svelte"
-    import { addSongPack } from "./songPack"
+    import { cancelNameClick, songNameClicked } from "./lyricsPopup"
+    import { addSongPack, packSongs, removeDownloadedSongs } from "./songPack"
 
     // only categories that hold a song
     $: all = songList($shows, $categories)
@@ -33,11 +34,30 @@
     // Re-run lyric+title search when query, category list, or textCache changes
     $: list = trimmedQuery && $textCache ? showSearch(trimmedQuery, baseList) : baseList
 
-    // the saved Drive folder's songs that are not downloaded yet, in the All list only
+    // songs of the saved Drive folder and of song packs that are not downloaded yet, in the All list only
     $: savedUrl = String($special?.onlineSongsUrl || "").trim()
     $: isAll = $songCategory === "all"
     $: if (isAll && savedUrl && savedUrl !== $onlineFolder.url) void loadFolder(savedUrl)
-    $: cloud = isAll && savedUrl ? notInLibrary($onlineFolder.songs, localSongTitleKeys($shows, $categories), trimmedQuery) : []
+    $: titles = localSongTitleKeys($shows, $categories)
+    $: cloud = isAll ? newSongs(notInLibrary([...(savedUrl ? $onlineFolder.songs : []), ...$packSongs], titles, trimmedQuery), titles) : []
+
+    // a pack can hold 2000 titles: render a slice, and more as the end comes near
+    const SLICE = 100
+    let limit = SLICE
+    $: resetSlice($songCategory, trimmedQuery)
+    function resetSlice(..._changed: string[]) {
+        limit = SLICE
+    }
+    function onListScroll(e: Event) {
+        const el = e.currentTarget as HTMLElement
+        if (el.scrollHeight - el.scrollTop - el.clientHeight < 600 && limit < list.length + cloud.length) limit += SLICE
+    }
+
+    // the name also opens the lyrics, the rest of the row only selects
+    function openSong(id: string, e: MouseEvent) {
+        activeShow.set({ id, type: "show" })
+        if (!e.ctrlKey && !e.metaKey && !e.shiftKey && (e.target as HTMLElement).closest(".name-text")) songNameClicked(id)
+    }
 
     async function download(entry: OnlineSongEntry) {
         const { outcome, message } = await downloadSong(entry)
@@ -72,15 +92,10 @@
     <div class="head">
         <span>Songs <b>{all.length}</b></span>
         <button type="button" on:click={addSongPack}>Add song pack</button>
+        <button type="button" on:click={() => activePopup.set("import")}>Import</button>
         <button type="button" class="primary" on:click={() => makingSong.set(true)}>+ New song</button>
     </div>
-    <input
-        class="edit"
-        type="search"
-        placeholder={isOnline ? "Search online songs by title" : "Search title or lyrics"}
-        aria-label={isOnline ? "Search online songs by title" : "Search songs"}
-        bind:value={$songSearch}
-    />
+    <input class="edit" type="search" placeholder={isOnline ? "Search online songs by title" : "Search title or lyrics"} aria-label={isOnline ? "Search online songs by title" : "Search songs"} bind:value={$songSearch} />
     <div class="chips" role="tablist" aria-label="Song library views">
         {#each chips as chip}
             <button type="button" role="tab" aria-selected={$songCategory === chip.id} class:active={$songCategory === chip.id} on:click={() => songCategory.set(chip.id)}>{chip.name} ({chip.count})</button>
@@ -92,7 +107,7 @@
         <OnlineSongs searchValue={$songSearch} />
     {:else}
         <!-- same ids as the library drawer, so right click gives the same menu -->
-        <div class="list context #drawer_show">
+        <div class="list context #drawer_show" on:scroll={onListScroll}>
             {#if isAll && !savedUrl}
                 <button type="button" class="row connect" data-testid="connect-song-folder" on:click={() => songCategory.set("online")}>
                     <LineIcon id="songs" />
@@ -106,13 +121,13 @@
                     <button type="button" on:click={() => loadFolder(savedUrl, true)}>Retry</button>
                 </div>
             {/if}
-            {#each list as song (song.id)}
+            {#each list.slice(0, limit) as song (song.id)}
                 {@const sub = subtitleFor(song)}
                 <SelectElem id="show_drawer" data={{ id: song.id }} shiftRange={list} draggable>
-                    <button type="button" class="row context #drawer_show_button" id={song.id} class:active={$activeShow?.id === song.id} on:click={() => activeShow.set({ id: song.id, type: "show" })}>
+                    <button type="button" class="row context #drawer_show_button" id={song.id} class:active={$activeShow?.id === song.id} on:click={(e) => openSong(song.id, e)} on:dblclick={cancelNameClick}>
                         <LineIcon id="songs" />
                         <span class="row-text">
-                            <span class="name">{song.name || "Untitled"}</span>
+                            <span class="name"><span class="name-text">{song.name || "Untitled"}</span></span>
                             {#if sub}<span class="sub">{sub}</span>{/if}
                         </span>
                         {#if song.locked}<LineIcon id="lock" />{/if}
@@ -120,17 +135,17 @@
                 </SelectElem>
             {:else}
                 {#if cloud.length}
-                    <!-- only songs still in the folder -->
+                    <!-- only songs not downloaded yet -->
                 {:else if trimmedQuery}
                     <div class="empty-search">
                         <p>No songs matched "{trimmedQuery}".</p>
-                        <button type="button" class="primary" on:click={() => openYouTubeSearch(trimmedQuery)}>Search YouTube for "{trimmedQuery}"</button>
+                        <button type="button" class="primary" on:click={() => newSongNamed(trimmedQuery)}>Add "{trimmedQuery}" as a new song</button>
                     </div>
                 {:else}
                     <p>No songs here yet.</p>
                 {/if}
             {/each}
-            {#each cloud as entry (entry.id)}
+            {#each cloud.slice(0, Math.max(0, limit - list.length)) as entry (entry.id)}
                 <div class="row" data-testid="cloud-song-row">
                     <LineIcon id="songs" />
                     <span class="row-text"><span class="name">{entry.name}</span></span>
@@ -140,6 +155,9 @@
         </div>
 
         <div class="foot">
+            {#if isAll && ($packSongs.length || $onlineFolder.songs.length)}
+                <button type="button" data-testid="remove-downloaded" data-title="Remove unchanged downloaded songs from this computer (asks first)" on:click={removeDownloadedSongs}>Remove downloaded songs</button>
+            {/if}
             <button type="button" data-title="Split every song to 2 lines per slide (backup first)" on:click={splitLibrary}>2-line split</button>
             <button type="button" data-title="Undo the last 2-line split" on:click={undoSplitLibrary}>Undo split</button>
         </div>

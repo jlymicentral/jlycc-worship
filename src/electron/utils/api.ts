@@ -294,7 +294,8 @@ function startRestListener(PORT: number, bindHost = "127.0.0.1") {
         // ?action=ACTION_ID&data={}
         if (!data.action && req.query.action) {
             try {
-                data = { action: req.query.action, ...JSON.parse((req.query.data || "{}") as string) }
+                const parsed = JSON.parse((req.query.data || "{}") as string)
+                data = { ...(parsed && typeof parsed === "object" ? parsed : {}), action: req.query.action }
             } catch (err) {
                 data = { action: req.query.action }
             }
@@ -346,7 +347,7 @@ function startOSC(PORT: number, bindHost = "127.0.0.1") {
         authLimiter.reset(clientKey)
 
         const action = msg.address.replace(/^\/(myworship|freeshow)/, "").replace(/^\//, "")
-        const payload = { action, ...(typeof args === "object" && args ? args : {}) }
+        const payload = { ...(typeof args === "object" && args ? args : {}), action }
         if (isBlockedAction(payload)) {
             osc.send(new OSC.Message(msg.address, JSON.stringify({ status: 400, error: "Invalid or disallowed action" })))
             return
@@ -431,9 +432,14 @@ async function receivedData(data: any = {}, log: (...msg: any[]) => void, ai: st
     if (!data?.action) return log("Received message from client, but missing 'action' key.", true)
     log(`Received action ${String(data.action)}`)
 
-    // only the app itself may say what an AI is allowed to do
+    // only the app itself may say what an AI is allowed to do or whether an operator confirmed it
     delete data.aiClient
     delete data.aiRole
+    delete data.confirmedByOperator
+    delete data.returnId
+    delete data.__proto__
+    delete data.constructor
+    delete data.prototype
     if (ai !== null) {
         const access = aiApps.check(ai, data.action)
         if (typeof access !== "string") return { status: 403, error: access.refused, refused: true }
