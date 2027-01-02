@@ -361,6 +361,7 @@ import { highlightMatchedWords, meaningSearchVerses } from "./meaningSearch"
             data[previewBibleId].bookData = await pendingBookPromise
         } catch (err) {
             console.error(err)
+            pendingBookId = null
             return false
         }
 
@@ -402,6 +403,7 @@ import { highlightMatchedWords, meaningSearchVerses } from "./meaningSearch"
             }
         } catch (err: any) {
             console.error(err)
+            pendingChapterId = null // the next try asks again
             if (isOnlineApi) {
                 apiError = true
                 apiErrorMessage = err?.message || "Could not load chapter from API.Bible."
@@ -1106,7 +1108,8 @@ import { highlightMatchedWords, meaningSearchVerses } from "./meaningSearch"
     // EasyWorship 7 Bible drawer bar: version tabs + instant reference search
     let ewRefQuery = ""
     $: ewVersionTabs = Object.entries($scriptures)
-        .filter(([, s]) => s && !s.api)
+        // api entries without an API.Bible version are leftovers of the old online Bibles and cannot load
+        .filter(([id, s]) => s && (!s.api || isOnlineApiBible(id)))
         .map(([id, s]) => ({
             id,
             name: s.customName || s.name || id,
@@ -1149,8 +1152,9 @@ import { highlightMatchedWords, meaningSearchVerses } from "./meaningSearch"
     }
 
     function selectVersionTab(id: string) {
-        if (!id || id === activeScriptureId) return
-        setDrawerTabData("scripture", id)
+        if (!id) return
+        if (id !== activeScriptureId) setDrawerTabData("scripture", id)
+        else if (isOnlineApi && apiError) openBook()
     }
 </script>
 
@@ -1211,6 +1215,7 @@ import { highlightMatchedWords, meaningSearchVerses } from "./meaningSearch"
         {:else if isOnlineApi && apiError}
             <Center faded>
                 <span class="api-error">{apiErrorMessage}</span>
+                <MaterialButton variant="outlined" icon="refresh" style="margin-top: 10px;" on:click={() => openBook()}>Try again</MaterialButton>
                 <MaterialButton variant="outlined" icon="cloud" style="margin-top: 10px;" on:click={openApiBibleSetup}>Online Bibles Key</MaterialButton>
             </Center>
         {:else if contentSearchResults !== null}
@@ -1645,10 +1650,10 @@ import { highlightMatchedWords, meaningSearchVerses } from "./meaningSearch"
         position: relative;
         scroll-behavior: smooth;
     }
-    .main div:not(.verses):not(.grid):not(.list):not(.list .content):not(.grid div) {
+    .main div:not(.ew-verse-header):not(.verses):not(.grid):not(.list):not(.list .content):not(.grid div) {
         border-inline-end: 2px solid var(--primary-lighter);
     }
-    .main div:not(.grid):not(.list):not(.list .content):not(.grid div) {
+    .main div:not(.ew-verse-header):not(.grid):not(.list):not(.list .content):not(.grid div) {
         padding-bottom: 60px;
     }
     .main .verses {

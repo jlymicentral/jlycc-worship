@@ -1,7 +1,9 @@
 <script lang="ts">
-    import { popupData, showsCache } from "../../stores"
+    import { activeProject, popupData, projects, showsCache, special } from "../../stores"
+    import { getShowTransposedForProject } from "../../utils/singerKeyStore"
     import { loadShows } from "../helpers/setShow"
     import { getLayoutRef } from "../helpers/show"
+    import KeyStepper from "./KeyStepper.svelte"
     import SongAudio from "./SongAudio.svelte"
     import { chordWords, songLyrics } from "./lyricsPopup"
 
@@ -10,7 +12,12 @@
 
     const loading = loadShows([id])
     $: show = $showsCache[id]
-    $: slides = show ? songLyrics(show, getLayoutRef(id)) : []
+    // display only: the chosen key never changes the saved chords
+    let slides: ReturnType<typeof songLyrics> = []
+    $: update(show, $projects, $activeProject, $special)
+    function update(current: typeof show, ..._changed: unknown[]) {
+        slides = current ? songLyrics({ ...current, slides: getShowTransposedForProject(current, id).slides }, getLayoutRef(id)) : []
+    }
     $: hasChords = slides.some((slide) => slide.lines.some((line) => line.chords.length))
 </script>
 
@@ -18,6 +25,9 @@
 
 {#if hasChords}
     <label class="toggle"><input type="checkbox" bind:checked={chords} /> Chords</label>
+    {#if chords}
+        <KeyStepper showId={id} />
+    {/if}
 {/if}
 
 {#await loading}

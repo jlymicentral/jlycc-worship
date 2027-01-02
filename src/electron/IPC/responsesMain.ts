@@ -1,6 +1,7 @@
 import type { BrowserWindow, DesktopCapturerSource } from "electron"
 import { downloadBackground, listBackgrounds, removeBackground, type DefaultBackground } from "../data/defaultBackgrounds"
 import { fetchOnlineSong, listOnlineSongs } from "../data/onlineSongs"
+import { fetchYouTubePlaylist } from "../data/youtubePlaylist"
 import { keepSongPack, listSongPacks, nextSongPack, readPackSong, readPackSongs } from "../data/songPack"
 import { app, desktopCapturer, dialog, screen, shell, systemPreferences } from "electron"
 import os from "os"
@@ -37,6 +38,7 @@ import { loadProjects } from "../data/projectRecovery"
 import { downloadBible, getBibleCatalog, installBundledBibles } from "../data/bibleCatalog"
 import { getLocalIPs } from "../data/bonjour"
 import { getLanControlManager } from "../data/lanControl"
+import { saveOnlineVideo } from "../data/saveOnlineVideo"
 import { checkIfMediaDownloaded, downloadLessonsMedia, downloadMedia } from "../data/downloadMedia"
 import { save } from "../data/save"
 import { _store, appDataPath, config, createStores, getStore, getStoreValue, setStoreValue } from "../data/store"
@@ -304,6 +306,8 @@ export const mainResponses: MainResponses = {
     },
     [Main.ONLINE_SONGS_LIST]: (data) => listOnlineSongs(data.url),
     [Main.ONLINE_SONG_FETCH]: (data) => fetchOnlineSong(data.fileId, data.name),
+    [Main.YOUTUBE_PLAYLIST_FETCH]: (data) => fetchYouTubePlaylist(data.url),
+    [Main.ONLINE_VIDEO_SAVE]: (data) => saveOnlineVideo(data),
     [Main.SONG_PACK]: async (data) => {
         const files: string[] = []
         if (data.choose) files.push(...(await dialog.showOpenDialog({ properties: ["openFile"], filters: [{ name: "Song pack", extensions: ["mwpack"] }] })).filePaths)
@@ -595,8 +599,8 @@ export const openURL = (url: string) => {
 }
 
 async function searchLyrics({ artist, title }: { artist: string; title: string }) {
-    const songs = await LyricSearch.search(artist, title)
-    return songs
+    // null = no site could be reached (an empty list = nothing found)
+    return await LyricSearch.search(artist, title).catch(() => null)
 }
 
 async function getLyrics({ song }: { song: LyricSearchResult }) {

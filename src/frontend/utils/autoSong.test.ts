@@ -61,9 +61,9 @@ describe("auto song creation (zero manual slide setup)", () => {
         expect(show.name).toBe("Amazing grace how sweet the sound")
 
         const layoutSlides = Object.values(show.layouts)[0].slides
-        // Verse 1, Chorus, Verse 2, Chorus (reused in order)
-        expect(layoutSlides).toHaveLength(4)
-        expect(layoutSlides[1].id).toBe(layoutSlides[3].id)
+        // 2-line blocks in sung order; the repeated chorus pairs are reused
+        expect(layoutSlides).toHaveLength(8)
+        expect([layoutSlides[2].id, layoutSlides[3].id]).toEqual([layoutSlides[6].id, layoutSlides[7].id])
 
         // Every slide (parent and child) has at most 2 lines and no junk
         for (const slide of Object.values(show.slides)) {
@@ -91,12 +91,10 @@ describe("auto song creation (zero manual slide setup)", () => {
         expect(show.category).toBe("song")
         expect(show.settings.template).toBe(SONG_TEMPLATE)
         const layout = Object.values(show.layouts)[0].slides
-        expect(layout).toHaveLength(4)
-        // Both repeated blocks are shared groups, each split into 2 slides (parent + 1 child of 2 lines)
-        const firstGroup = show.slides[layout[0].id]
-        expect(firstGroup.children).toHaveLength(1)
-        expect(firstGroup.items[0].lines).toHaveLength(2)
-        expect(show.slides[firstGroup.children![0]].items[0].lines).toHaveLength(2)
+        // every repeated 2-line block is one shared slide, sung twice
+        expect(layout).toHaveLength(8)
+        expect(layout.slice(4).map((a) => a.id)).toEqual(layout.slice(0, 4).map((a) => a.id))
+        for (const slide of Object.values(show.slides)) expect(slide.items[0].lines).toHaveLength(2)
     })
 
     it("QA#1 & QA#7: preserves chord alignment and never separates a chord line from its lyric line when chunking", () => {

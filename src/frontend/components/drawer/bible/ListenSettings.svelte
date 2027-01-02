@@ -11,6 +11,7 @@
     import { getSermonLanguagePack, SERMON_LANGUAGE_PACKS } from "./languagePacks"
     import { sttLanguage, type ListenLanguage } from "./listenDetector"
     import { ingestTranscript, learnedMishearings, listenStore, removeLearnedWord, toggleListenPanel, updateListenConfig } from "./listenStore"
+    import { isOnlineApiBible } from "./apiBibleAdapter"
     import { ensureBundledBibles } from "./scripture"
 
     const MODES: { id: AutopilotMode; label: string; note: string }[] = [
@@ -42,7 +43,7 @@
     $: inputGainDb = clampGainDb(Number(options.inputGainDb ?? 0))
     $: phrases = options.customVoicePhrases || {}
     // same choice the verse display uses: the Bible tab's translation, else the first installed one
-    $: bibles = Object.entries($scriptures).filter(([, b]) => !b.api)
+    $: bibles = Object.entries($scriptures).filter(([id, b]) => !b.api || isOnlineApiBible(id))
     $: activeTab = $drawerTabsData.scripture?.activeSubTab || ""
     $: translation = bibles.some(([id]) => id === activeTab) ? activeTab : bibles[0]?.[0] || ""
 

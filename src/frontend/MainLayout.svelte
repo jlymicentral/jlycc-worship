@@ -212,12 +212,12 @@
             </section>
 
             {#if $chatOpen}
-                <SplitHandle id="teamDrawer" orientation="vertical" invert={true} bind:value={teamDrawerWidth} defaultValue={teamDrawerBounds.defaultValue} min={teamDrawerBounds.min} max={teamDrawerBounds.max} label="Resize Team and AI chat panel" />
-                <aside class="team-drawer" style="width: {teamDrawerWidth}px" data-testid="team-chat-drawer" aria-label="Team and AI chat">
+                <SplitHandle id="teamDrawer" orientation="vertical" invert={true} bind:value={teamDrawerWidth} defaultValue={teamDrawerBounds.defaultValue} min={teamDrawerBounds.min} max={teamDrawerBounds.max} label="Resize chat panel" />
+                <aside class="team-drawer" style="width: {teamDrawerWidth}px" data-testid="team-chat-drawer" aria-label="Chat">
                     <div class="team-drawer-inner">
                         <header class="team-head">
-                            <span>Team &amp; AI Chat</span>
-                            <button type="button" class="team-close" aria-label="Close Team chat" on:click={() => chatOpen.set(false)}>×</button>
+                            <span>Chat</span>
+                            <button type="button" class="team-close" aria-label="Close chat" on:click={() => chatOpen.set(false)}>×</button>
                         </header>
                         <div class="team-body">
                             <LiveChatDock />
@@ -335,7 +335,7 @@
     {/if}
 
     <ProgrammeWindow />
-    <ChatWidget />
+    <ChatWidget docked={serviceWorkspace || liveSermonTab} />
     {#if $ai.enabled}
         <AiSession />
     {/if}

@@ -116,7 +116,12 @@ describe("commands", () => {
     it("switches on the fragments the engine really sent for Tagalog", () => {
         const v = make()
         say(v, "previous ver", 1000)
-        const parts: [string, boolean][] = [["Can I", false], ["get", true], ["to", true], ["Gala", true]]
+        const parts: [string, boolean][] = [
+            ["Can I", false],
+            ["get", true],
+            ["to", true],
+            ["Gala", true]
+        ]
         const hits = parts.flatMap(([text, settled], i) => v.hear(text, { at: 9000 + i * 300, settled }))
         expect(hits).toEqual([{ kind: "version", want: "tagalog", suggest: false }])
     })
@@ -157,7 +162,7 @@ describe("two numbers in ordinary talk (QA job 297)", () => {
         ["turn to John three sixteen", "John 3:16"],
         ["please open your bibles to Acts two thirty eight", "Acts 2:38"],
         ["in the book we read John chapter three verse sixteen", "John 3:16"],
-        ["Juan tatlo labing anim", "John 3:16"],
+        ["Juan tatlo labing anim", "John 3:16"]
     ])("still shows a spoken reference: %s", (line, ref) => {
         expect(refs(say(make(), line))).toEqual([ref])
     })
@@ -165,5 +170,67 @@ describe("two numbers in ordinary talk (QA job 297)", () => {
         const v = make()
         say(v, "in the first service john two three people got saved", 1000)
         expect(refs(say(v, "John chapter two verse three", 20_000))).toEqual(["John 2:3"])
+    })
+})
+
+describe("bare references in Auto mode (0.9.36)", () => {
+    const shown = (text: string) => refs(say(make(), text))
+    it.each([
+        ["john 3 16", "John 3:16"],
+        ["the bible says john 3 16", "John 3:16"],
+        ["juan tres disiseis", "John 3:16"],
+        ["sa juan tres disiseis", "John 3:16"],
+        ["juan three sixteen", "John 3:16"],
+        ["roma walo bente otso", "Romans 8:28"],
+        ["john 3 16 for god so loved the world", "John 3:16"],
+        ["john 3 16 says for god so loved", "John 3:16"],
+        ["romans 8 28 and we know that all things", "Romans 8:28"],
+        ["john 316", "John 3:16"],
+        ["romans 828", "Romans 8:28"],
+        ["juan 316", "John 3:16"],
+        ["john 316 for god so loved the world", "John 3:16"],
+        ["romans 8 28 revelation", "Romans 8:28"]
+    ])("shows: %s", (line, ref) => {
+        expect(shown(line)).toEqual([ref])
+    })
+    it.each(["mark 2 3 people came", "we saw john 3 times", "john 3 16 people came to church", "romans 3 4 people got saved", "juan tres disiseis katao ang dumating", "john 111", "john 399", "john 3 99", "john 3 16 acts of kindness", "romans 8 28 job well done"])("does not show: %s", (line) => {
+        expect(shown(line)).toEqual([])
+    })
+    // QA 0936: names, Spanish-loan numbers, split numbers, common phrases that are also in the verse
+    it.each([
+        "call john 9 11",
+        "kita tayo ni john 1 30",
+        "i will see john 1 20",
+        "text mo si john 5 30",
+        "room john 2 20",
+        "ang sabi ko kay john 2 20",
+        "pumunta si lucas dos dies",
+        "luke 120",
+        "luke 1130",
+        "john 1 10 in the world there are many",
+        "john 3 17 into the world we go",
+        "john 3 16 that he gave us a lot",
+        "call john 316",
+        "ang edad ni daniel isa dalawa",
+        "mark 2 3 isa lang ang dumating",
+        "mark 2 3 joe said hi",
+        "mark 2 3 dan came late",
+        "john 2024",
+        "we started proverbs 2024",
+        "exodus 2024"
+    ])("never shows ordinary talk, word by word or as one fragment: %s", (line) => {
+        // a held verse (verse 20, 30) still goes on screen later, so it counts
+        const live = (hits: any[]) => hits.filter((h) => h.kind === "verse" && !h.suggest).map((h) => h.reference)
+        expect(live(say(make(), line))).toEqual([])
+        expect(live(make().hear(line, { at: 1000, settled: true }))).toEqual([])
+    })
+    it("never flashes 3:1 while the number is still coming", () => {
+        const v = make()
+        expect(say(v, "john 3 1", 1000, false)).toEqual([])
+        expect(v.peek("16", 1800)).toEqual([])
+        expect(refs(v.hear("6", { at: 2000, settled: true, glue: true }))).toEqual(["John 3:16"])
+    })
+    it("holds a lone last digit, so it can still grow", () => {
+        expect(say(make(), "john 3 1")).toMatchObject([{ reference: "John 3:1", hold: 350 }])
     })
 })

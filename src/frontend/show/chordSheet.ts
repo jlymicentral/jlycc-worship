@@ -49,18 +49,29 @@ function stripChordLinePrefix(text: string): string {
     return text.replace(CHORD_LINE_PREFIX, "")
 }
 
+// "-> Koro 2" at the end of a chord line says where the song goes next
+const TRAILING_CUE = /\s*(?:->|→)\s*(?:intro|outro|verse|chorus|koro|pre[-\s]?chorus|bridge|refrain|interlude|instrumental|tag|coda|ending)(?:\s*\d+)?\s*$/i
+
 export function isChordLine(text: string): boolean {
     const trimmed = String(text || "").trim()
     if (!trimmed) return false
-    const body = stripChordLinePrefix(trimmed).trim()
+    const body = stripChordLinePrefix(trimmed).replace(TRAILING_CUE, "").trim()
     const words = body.split(/\s+/).filter(Boolean)
     if (!words.length) return false
     // A single bare "A" (including "(A)", "A.", etc.) is an English word/label, not a chord line
     if (words.length === 1 && stripTokenDecorations(words[0]) === "A") return false
-    if (words.some(isChordToken) && words.every((word) => isChordToken(word) || isContextChordToken(word) || CHORD_DECORATION.test(word))) return true
+    // a lone "?" is a chord the author was unsure of: only beside two or more real ones
+    const unsureOk = words.filter(isChordToken).length >= 2
+    if (words.some(isChordToken) && words.every((word) => isChordToken(word) || isContextChordToken(word) || CHORD_DECORATION.test(word) || (word === "?" && unsureOk) || (word === "x" && (unsureOk || body.includes("|"))))) return true
     // All-lowercase chord line (e.g. "g d em"): require at least 2 chord tokens, none a common word
     const lowerCount = words.filter(isLowercaseChordToken).length
     return lowerCount >= 2 && words.every((word) => isLowercaseChordToken(word) || CHORD_DECORATION.test(word))
+}
+
+/** isChordLine for one line of a whole text: a lone "A" is a chord only where the text already has chord lines. */
+export function chordLineTest(lines: string[]) {
+    const sheet = lines.some((line) => isChordLine(line))
+    return (line: string) => isChordLine(line) || (sheet && line.trim() === "A")
 }
 
 /** Recognizes any bracket content ([...]) that represents a chord, chord sequence, or chord marker, regardless of length. */
@@ -121,9 +132,10 @@ export function inlineChords(lyrics: string) {
         .replace(/\r\n?/g, "\n")
         .replace(/\t/g, "    ")
         .split("\n")
-    if (!lines.some((line) => line.trim() && isChordLine(line))) return lines.join("\n")
+    const isChords = chordLineTest(lines)
+    if (!lines.some((line) => isChords(line))) return lines.join("\n")
 
-    const isLyric = (line: string | undefined) => !!line?.trim() && !isHeader(line) && !isChordLine(line)
+    const isLyric = (line: string | undefined) => !!line?.trim() && !isHeader(line) && !isChords(line)
     const out: string[] = []
     // chords with no words under them, waiting for a line of their section to join
     let alone: string[] = []
@@ -142,7 +154,7 @@ export function inlineChords(lyrics: string) {
             endSection()
             out.push(line)
             sectionStart = out.length
-        } else if (!isChordLine(line)) {
+        } else if (!isChords(line)) {
             out.push(tags(alone) + line)
             alone = []
         } else if (isLyric(lines[i + 1])) {

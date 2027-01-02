@@ -43,11 +43,11 @@ export const helpSections: HelpSection[] = [
     },
     {
         title: "Local command words (0 tokens, offline)",
-        steps: ["In the AI Assistant box, type next or back to step slides, or black / clear to hide or clear the screen.", "Type a Bible reference like John 3:16 or Romans 8:35 to preview, then press Enter to Go Live.", "Type a song title to preview that song, or countdown 5 to preview a 5-minute timer.", "Type share team to open Team chat with a 6-digit code. All local commands cost 0 tokens."]
+        steps: ["On the Chat panel's AI tab, type next or back to step slides, or black / clear to hide or clear the screen.", "Type a Bible reference like John 3:16 or Romans 8:35 to preview, then press Enter to Go Live.", "Type a song title to preview that song, or countdown 5 to preview a 5-minute timer.", "Type share team to open Team chat with a 6-digit code. All local commands cost 0 tokens."]
     },
     {
         title: "Team chat",
-        steps: ["Open Team chat from the toolbar or type share team in the AI Assistant box.", "Share the 6-digit code with media volunteers on the same local network.", "Volunteers can message the booth without touching the live projector screen."]
+        steps: ["Press Chat in the toolbar and open the Team tab, or type share team on the AI tab.", "Share the 6-digit code with media volunteers on the same local network.", "Volunteers can message the booth without touching the live projector screen."]
     },
     {
         title: "Share to Band",
@@ -65,7 +65,7 @@ export const helpSections: HelpSection[] = [
     },
     {
         title: "How to connect AI (API Key)",
-        steps: ["Click Connect AI in the AI Assistant box to use natural-language commands.", "With an Anthropic or Google key, ask in English or Filipino to set the Bible, screen, mic, Listen mode or theme, make a song from lyrics you paste, or build a service. Read the planned changes, then press Apply.", "Paste an API key: Google AI Studio or OpenRouter (free), or Anthropic or OpenAI (paid).", "Without a key, My Worship runs in Manual mode (0 tokens) with local commands and this offline guide."]
+        steps: ["Click Connect AI on the Chat panel's AI tab to use natural-language commands.", "With an Anthropic or Google key, ask in English or Filipino to set the Bible, screen, mic, Listen mode or theme, make a song from lyrics you paste, or build a service. Read the planned changes, then press Apply.", "Paste an API key: Google AI Studio or OpenRouter (free), or Anthropic or OpenAI (paid).", "Without a key, My Worship runs in Manual mode (0 tokens) with local commands and this offline guide."]
     },
     {
         title: "Media: pictures and videos",

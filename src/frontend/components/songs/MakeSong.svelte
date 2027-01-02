@@ -9,7 +9,7 @@
     import { newToast } from "../../utils/common"
     import { songList } from "../../utils/songs"
     import { buildShowFromStructuredLyrics, classifyPasteInput, cleanPastedLyrics, detectRepeatedSections, findSameTitleSongs, inferSongTitle } from "../../utils/ytSongLyrics"
-    import { inlineChords } from "../../show/chordSheet"
+    import { inlineChords, isChordLine } from "../../show/chordSheet"
     import { withSongFont } from "../../show/songFont"
     import { announceSaved, applySongFont, applySongLook, saveSongEdit, setSongAudio } from "./lineUp"
     import MediaPicker from "../inputs/MediaPicker.svelte"
@@ -17,6 +17,8 @@
     import SongPreview from "./SongPreview.svelte"
     import { applySongTheme, previewSlides } from "./songTheme"
     import SongFontPicker from "./SongFontPicker.svelte"
+    import type { LyricSearchResult } from "../../../types/Main"
+    import { filterBadArtists, hasBadWords } from "../../utils/lyricFilter"
     import { SONG_SITES } from "../../../types/SongSites"
     import { makeSong, makingSong, resetMakeSong, searchWeb, songSnapshot } from "./songsView"
 
@@ -57,6 +59,9 @@
     let pasteBusy = false
     let pasteError = ""
     let pasteRunId = 0
+    let busyText = ""
+    let results: LyricSearchResult[] = []
+    let picked: { song: LyricSearchResult; lyrics: string } | null = null
 
     onDestroy(() => {
         pasteRunId++
@@ -76,6 +81,8 @@
     function handleQuickPaste(e: ClipboardEvent) {
         const pasted = e.clipboardData?.getData("text") || ""
         if (!pasted.trim()) return
+        // one plain line is a title to search: let it land in the box
+        if (classifyPasteInput(pasted).kind === "text" && !pasted.trim().includes("\n")) return
         e.preventDefault()
         pasteBox = pasted.includes("\n") ? "" : pasted.trim()
         void applyQuickInput(pasted)
@@ -95,18 +102,19 @@
     async function applyQuickInput(raw: string) {
         const kind = classifyPasteInput(raw)
         pasteError = ""
+        results = []
+        picked = null
         if (kind.kind === "empty") return
         if (kind.kind === "other-url") {
             pasteError = "Paste a YouTube link."
             return
         }
         if (kind.kind === "text") {
-            // Do not wipe a non-empty draft if the user pasted a single line into the quick box
-            if (!kind.text.includes("\n") && $makeSong.lyrics.trim()) {
-                pasteError = "Draft already has lyrics. Paste a full song or edit the lyrics box directly."
+            if (!kind.text.includes("\n")) {
+                await searchLyrics(kind.text)
                 return
             }
-            const cleaned = cleanPastedLyrics(kind.text)
+            const cleaned = cleanPastedLyrics(kind.text, { linesPerSlide: $makeSong.linesPerSlide })
             if (!cleaned) {
                 pasteError = "No lyrics found in the pasted text."
                 return
@@ -121,6 +129,7 @@
         // YouTube URL -> existing extractYouTubeLyrics IPC (do not overwrite lyrics typed while waiting)
         const runId = ++pasteRunId
         const lyricsBefore = $makeSong.lyrics
+        busyText = "Getting lyrics from YouTube..."
         pasteBusy = true
         const res = await requestMain(Main.YT_EXTRACT_LYRICS, { url: kind.url }).catch(() => null)
         if (runId !== pasteRunId) return
@@ -133,12 +142,56 @@
             pasteError = res?.error || "Could not get lyrics from that YouTube video. Paste the lyrics directly instead."
             return
         }
-        const cleaned = cleanPastedLyrics(res.lyrics, { dedupe: res.source === "captions" })
+        const cleaned = cleanPastedLyrics(res.lyrics, { dedupe: res.source === "captions", linesPerSlide: $makeSong.linesPerSlide })
         $makeSong.lyrics = cleaned
         const ytTitle = (res.title || "").replace(/\s*[\[(](?:with\s+)?lyrics[\])]\s*$/i, "").trim()
         setAutoMeta(ytTitle || inferSongTitle(cleaned), res.channel || "")
         pasteBox = ""
         newToast("Song ready — review and click Save.")
+    }
+
+    // "Title" or "Title - Artist"
+    async function searchLyrics(query: string) {
+        const [title, ...artist] = query.split(" - ")
+        const runId = ++pasteRunId
+        busyText = "Searching for lyrics..."
+        pasteBusy = true
+        const found = await requestMain(Main.SEARCH_LYRICS, { title: title.trim(), artist: artist.join(" - ").trim() }, undefined, 40000)
+        if (runId !== pasteRunId) return
+        pasteBusy = false
+        // results with chords first
+        results = filterBadArtists(found || []).sort((a, b) => Number(hasChordSheet(b)) - Number(hasChordSheet(a)))
+        if (!found) pasteError = "Lyric search failed. Check your internet connection and try again."
+        else if (!results.length) pasteError = "No songs found. Try another title, or paste the lyrics."
+    }
+
+    // only Ultimate Guitar serves chords; chords are never made up for the others
+    const hasChordSheet = (song: LyricSearchResult) => song.source === "Ultimate Guitar"
+    $: chordLines = $makeSong.lyrics.split("\n").some(isChordLine)
+
+    async function pickResult(song: LyricSearchResult) {
+        const runId = ++pasteRunId
+        pasteError = ""
+        picked = null
+        busyText = "Getting the lyrics..."
+        pasteBusy = true
+        const res = await requestMain(Main.GET_LYRICS, { song }, undefined, 40000)
+        if (runId !== pasteRunId) return
+        pasteBusy = false
+        const found = res?.lyrics && !hasBadWords(res.lyrics) ? cleanPastedLyrics(res.lyrics, { linesPerSlide: $makeSong.linesPerSlide }) : ""
+        if (!found) pasteError = `Could not get lyrics from ${song.source}. Pick another result.`
+        else if ($makeSong.lyrics.trim()) picked = { song, lyrics: found }
+        else useLyrics(song, found)
+    }
+
+    function useLyrics(song: LyricSearchResult, found: string) {
+        $makeSong.lyrics = found
+        $makeSong.title = $makeSong.autoTitle = song.title
+        $makeSong.artist = $makeSong.autoArtist = song.artist
+        results = []
+        picked = null
+        pasteBox = ""
+        newToast(found.split("\n").some(isChordLine) ? "Song ready with chords — review and click Save." : "Song ready, lyrics only: this result has no chords.")
     }
 
     function saveEdit() {
@@ -318,8 +371,8 @@
                                     <input
                                         class="edit"
                                         data-testid="quick-paste-input"
-                                        aria-label="Paste YouTube link or lyrics"
-                                        placeholder="Paste a YouTube link or song lyrics..."
+                                        aria-label="Song title, YouTube link or lyrics"
+                                        placeholder="Song title, YouTube link or lyrics..."
                                         bind:value={pasteBox}
                                         on:paste={handleQuickPaste}
                                         on:input={() => {
@@ -336,15 +389,29 @@
                                     {#if pasteBusy}
                                         <button type="button" data-testid="quick-paste-cancel" on:click={cancelQuickPaste}>Cancel</button>
                                     {:else if pasteBox.trim()}
-                                        <button type="button" class="primary" data-testid="paste-lyrics" on:click={() => applyQuickInput(pasteBox)}>Get song</button>
+                                        <button type="button" class="primary" data-testid="paste-lyrics" on:click={() => applyQuickInput(pasteBox)}>{classifyPasteInput(pasteBox).kind === "text" && !pasteBox.trim().includes("\n") ? "Search" : "Get song"}</button>
                                     {:else}
                                         <button type="button" class="primary" data-testid="paste-lyrics" on:click={pasteQuickClipboard}>Paste</button>
                                     {/if}
                                 </div>
                                 {#if pasteBusy}
-                                    <p class="dim" role="status" data-testid="quick-paste-status">Getting lyrics from YouTube...</p>
+                                    <p class="dim" role="status" data-testid="quick-paste-status">{busyText}</p>
                                 {:else if pasteError}
                                     <p class="error" role="alert" data-testid="quick-paste-error">{pasteError}</p>
+                                {/if}
+                                {#if picked}
+                                    <div class="matches" role="alert" data-testid="lyric-replace">
+                                        <span class="dim">Replace the lyrics you typed with "{picked.song.title}"?</span>
+                                        <button type="button" on:click={() => picked && useLyrics(picked.song, picked.lyrics)}>Replace</button>
+                                        <button type="button" on:click={() => (picked = null)}>Keep mine</button>
+                                    </div>
+                                {/if}
+                                {#if results.length}
+                                    <div class="results" data-testid="lyric-results">
+                                        {#each results as song}
+                                            <button type="button" disabled={pasteBusy} on:click={() => pickResult(song)}><b>{song.title}</b> <span class="dim">{song.artist} · {song.source} · {hasChordSheet(song) ? "Chords" : "No chords"}</span></button>
+                                        {/each}
+                                    </div>
                                 {/if}
                             </div>
                         {/if}
@@ -380,7 +447,7 @@
                         </div>
                         <SongAudio editable audio={$makeSong.audio} on:change={(e) => ($makeSong.audio = e.detail)} />
                         <p class="dim">Put section names in brackets, like [Chorus]. A blank line starts a new slide.</p>
-                        <textarea class="edit lyrics" placeholder="[Verse]" aria-label="Lyrics" bind:value={$makeSong.lyrics} />
+                        <textarea class="edit lyrics" class:chord-lines={chordLines} placeholder="[Verse]" aria-label="Lyrics" bind:value={$makeSong.lyrics} />
                         {#if existingVersions.length > 0 && $makeSong.lyrics.trim()}
                             <div class="compare-box" data-testid="same-title-compare">
                                 <div class="compare-head">
@@ -652,7 +719,26 @@
         font-size: 12px;
         margin: 0;
     }
+    /* chords are placed by column, so every letter needs the same width and lines must not wrap */
+    textarea.lyrics.chord-lines {
+        font-family: monospace;
+        white-space: pre;
+    }
+    .results {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        max-height: 180px;
+        overflow-y: auto;
+        flex-shrink: 0;
+    }
+    .results button {
+        text-align: start;
+        flex-shrink: 0;
+    }
     .error {
+        white-space: normal;
+        overflow-wrap: anywhere;
         color: #ff8787;
         font-size: 12px;
         margin: 0;

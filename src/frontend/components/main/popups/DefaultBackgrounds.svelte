@@ -1,22 +1,27 @@
+<script lang="ts" context="module">
+    import { writable } from "svelte/store"
+
+    // the Media tab drops a removed background from its grid right away
+    export const removedBackground = writable("")
+</script>
+
 <script lang="ts">
     import { get } from "svelte/store"
-    import { createEventDispatcher, onDestroy, onMount, tick } from "svelte"
+    import { onDestroy, onMount, tick } from "svelte"
     import type { DefaultBackground } from "../../../../types/DefaultBackground"
     import { Main } from "../../../../types/IPC/Main"
     import { requestMain } from "../../../IPC/main"
     import { activePopup, drawerTabsData, media, mediaDownloads, mediaFolders, outLocked, outputs, styles } from "../../../stores"
     import { newToast } from "../../../utils/common"
     import { confirmCustom } from "../../../utils/popup"
+    import { VIDEO_CATEGORIES, videoCategory } from "../../../utils/videoCategory"
     import { addDrawerFolder } from "../../helpers/dropActions"
     import { encodeFilePath, getMediaStyle } from "../../helpers/media"
     import { getFirstActiveOutput, setOutput } from "../../helpers/output"
     import LocalSavedBadge from "../../helpers/LocalSavedBadge.svelte"
     import MaterialButton from "../../inputs/MaterialButton.svelte"
 
-    export let inline = false
     export let searchValue = ""
-
-    const dispatch = createEventDispatcher<{ removed: string }>()
 
     let items: DefaultBackground[] = []
     let folder = ""
@@ -29,6 +34,7 @@
     let previewLoading = false
     let previewError = ""
     let hovered = ""
+    let category = ""
 
     const driveStreamUrl = (driveId: string) => `https://drive.usercontent.google.com/download?id=${encodeURIComponent(driveId)}&export=download&confirm=t`
 
@@ -67,7 +73,9 @@
     })
 
     $: query = searchValue.trim().toLowerCase()
-    $: visibleItems = query ? items.filter((a) => a.name.toLowerCase().includes(query) || a.author.toLowerCase().includes(query)) : items
+    $: categoryOf = new Map(items.map((a) => [a.id, videoCategory(a.name)]))
+    $: categoryCounts = VIDEO_CATEGORIES.map((name) => ({ name, count: items.filter((a) => categoryOf.get(a.id) === name).length })).filter((c) => c.count)
+    $: visibleItems = items.filter((a) => (!query || a.name.toLowerCase().includes(query) || a.author.toLowerCase().includes(query)) && (!category || categoryOf.get(a.id) === category))
     $: missing = items.filter((a) => !a.path)
     $: missingSize = size(missing.reduce((sum, a) => sum + a.size, 0))
 
@@ -85,13 +93,11 @@
         if (!Object.values(get(mediaFolders)).some((a) => a.path === folder)) {
             const prevSubTab = get(drawerTabsData).media?.activeSubTab
             addDrawerFolder({ path: folder }, "media")
-            // stay on the Media loops grid instead of jumping into the newly added folder
-            if (inline) {
-                drawerTabsData.update((a) => {
-                    if (a.media) a.media.activeSubTab = prevSubTab || "all"
-                    return a
-                })
-            }
+            // stay on the Media grid instead of jumping into the newly added folder
+            drawerTabsData.update((a) => {
+                if (a.media) a.media.activeSubTab = prevSubTab || "all"
+                return a
+            })
         }
     }
 
@@ -136,7 +142,7 @@
         if (!result || result.error) return newToast(result?.error || "Could not remove the background.")
 
         items = items.map((a) => (a.id === item.id ? { ...a, path: undefined } : a))
-        dispatch("removed", path)
+        removedBackground.set(path)
     }
 
     async function downloadAll() {
@@ -153,26 +159,27 @@
         register(item.path)
         const mediaStyle = getMediaStyle($media[item.path], $styles[getFirstActiveOutput()?.style || ""])
         setOutput("background", { path: item.path, ...mediaStyle, type: "video", loop: true, muted: true })
-        if (!inline) activePopup.set(null)
+        activePopup.set(null)
     }
 </script>
 
-<div class="defaults-wrap" class:inline data-testid="default-backgrounds">
+<div class="defaults-wrap" data-testid="default-backgrounds">
     <div class="bar">
-        {#if inline}
-            <span class="heading">Default background loops ({visibleItems.length})</span>
-        {/if}
+        <div class="chips" role="tablist" aria-label="Background categories">
+            {#each [{ name: "", count: items.length }, ...categoryCounts] as c (c.name)}
+                <button type="button" role="tab" class="chip" data-bg-category={c.name || "all"} aria-selected={category === c.name} class:active={category === c.name} on:click={() => (category = c.name)}>{c.name || "All"} ({c.count})</button>
+            {/each}
+        </div>
         <div class="bar-actions">
             {#if !credits}
                 {#if downloadingAll}
-                    <MaterialButton variant="outlined" small={inline} on:click={() => (downloadingAll = false)}>Stop after this one</MaterialButton>
+                    <MaterialButton variant="outlined" on:click={() => (downloadingAll = false)}>Stop after this one</MaterialButton>
                 {:else if missing.length}
-                    <MaterialButton variant="outlined" small={inline} on:click={downloadAll}>Download all ({missing.length}, {missingSize})</MaterialButton>
+                    <MaterialButton variant="outlined" on:click={downloadAll}>Download all ({missing.length}, {missingSize})</MaterialButton>
                 {/if}
             {/if}
             <MaterialButton
                 variant="outlined"
-                small={inline}
                 on:click={() => {
                     credits = !credits
                     if (credits) closePreview()
@@ -235,12 +242,11 @@
                                 <img src="./backgrounds/{item.id}.jpg" alt={item.name} loading="lazy" />
                             {/if}
                         </button>
-                        {#if !item.path}
-                            <LocalSavedBadge state={syncState} progress={isDownloading ? percent(progress) : null} downloadLabel="Download ({size(item.size)})" overlay disabled={downloadingAll} on:download={() => download(item)} />
-                        {/if}
+                        <LocalSavedBadge state={item.path ? "local" : syncState} progress={isDownloading ? percent(progress) : null} downloadLabel="Download ({size(item.size)})" overlay disabled={downloadingAll} on:download={() => download(item)} />
                     </div>
                     <div class="caption">
                         <span class="author" title={`by ${item.author} · ${item.license}`}>by {item.author} · {item.license}</span>
+                        <span class="author">{size(item.size)} · {item.path ? "On this computer" : "Not downloaded"}</span>
                     </div>
                     {#if item.path}
                         <MaterialButton variant="contained" small on:click={() => use(item)} disabled={$outLocked}>Use as background</MaterialButton>
@@ -253,16 +259,6 @@
 </div>
 
 <style>
-    .defaults-wrap.inline {
-        width: 100%;
-        padding: 10px 12px 64px;
-        box-sizing: border-box;
-    }
-
-    .defaults-wrap.inline .bar {
-        padding-right: 76px;
-    }
-
     .bar {
         display: flex;
         align-items: center;
@@ -272,16 +268,26 @@
         flex-wrap: wrap;
     }
 
-    .defaults-wrap:not(.inline) .bar {
-        justify-content: flex-end;
+    .chips {
+        display: flex;
+        gap: 4px;
+        flex-wrap: wrap;
     }
 
-    .heading {
-        font-size: 12.5px;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        opacity: 0.8;
+    .chip {
+        padding: 4px 10px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--primary-lighter);
+        color: var(--text);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+    }
+
+    .chip.active {
+        border-color: var(--secondary);
+        background: var(--secondary-opacity);
     }
 
     .bar-actions {
@@ -295,13 +301,6 @@
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
         gap: 12px;
-        width: min(900px, 80vw);
-    }
-
-    .defaults-wrap.inline .grid,
-    .defaults-wrap.inline .preview-box,
-    .defaults-wrap.inline .credits {
-        width: 100%;
     }
 
     figure {
@@ -341,7 +340,6 @@
         background: var(--primary-darker);
         border: 1px solid var(--primary-lighter);
         border-radius: 6px;
-        width: min(900px, 80vw);
     }
 
     .preview-head {
@@ -398,7 +396,6 @@
     }
 
     .credits {
-        width: min(900px, 80vw);
         user-select: text;
         overflow-wrap: anywhere;
     }

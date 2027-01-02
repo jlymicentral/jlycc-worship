@@ -17,3 +17,13 @@ export const dsMonitorLayout = (): StageLayout => ({
         next: { type: "slide_text", slideOffset: 1, chords, style: `left:25px;top:765px;width:1870px;height:295px;${text}color:#aaaaaa;`, align: "" }
     }
 })
+
+/** Installs made before the "Band" wording saved the old default name; a name the operator typed is kept. */
+export function renameOldBandDefault<T extends Record<string, any>>(saved: T): T {
+    const item = (saved as any)?.[DS_MONITOR]
+    if (item?.name === "DS monitor") item.name = "Band Monitor"
+    Object.values(saved || {}).forEach((a: any) => {
+        if (a?.stageOutput === DS_MONITOR && a.name === "DS monitor") a.name = "Band Monitor"
+    })
+    return saved
+}

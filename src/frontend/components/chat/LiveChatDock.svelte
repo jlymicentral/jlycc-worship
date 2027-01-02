@@ -6,7 +6,8 @@
     import { sharePortalLinkToTeamChat } from "../../utils/programmeStore"
     import { makeQrDataUrl } from "../../utils/qr"
     import CommandChatbox from "../../ai/components/CommandChatbox.svelte"
-    import { clearStageMessage, operatorChatMessages, sendOutgoingChatMessage, sendOutgoingVoiceMessage, sendQuickMessage, stageMessage, teamMembers } from "./chat"
+    import { DEFAULT_QUICK_MESSAGES, parseQuickMessages } from "./quickMessageTimer"
+    import { clearStageMessage, operatorChatMessages, respondToChatMessage, sendOutgoingChatMessage, sendOutgoingVoiceMessage, sendQuickMessage, stageMessage, teamMembers } from "./chat"
     import { endTeamAccess, liveDockTab, openTeamAccess, syncTeamAccessStatus, teamShareState, toggleSlideGrant } from "./teamChatStore"
     import { encodeBlobToBase64, formatVoiceDuration, MAX_VOICE_BYTES, MAX_VOICE_MS, pickVoiceMime, shareVoiceNote, voiceToBlob } from "./voiceNote"
 
@@ -33,7 +34,8 @@
     let recTimer: ReturnType<typeof setInterval> | null = null
     const voiceUrls = new Map<string, string>()
 
-    const QUICK_MESSAGES = ["Repeat chorus", "Mic up", "Ready"]
+    // the same list as the floating chat, including the ones the operator set
+    $: quickMessages = $special.quickMessages ? parseQuickMessages($special.quickMessages) : DEFAULT_QUICK_MESSAGES
 
     $: shareOpen = $teamShareState.open
     $: webStatus = $teamShareState.web
@@ -231,10 +233,10 @@
 
 <svelte:window on:blur={stopRecording} />
 
-<section class="live-chat-dock" class:fill={$liveDockTab === "ai"} data-testid="live-chat-dock" aria-label="Team and AI Chat">
+<section class="live-chat-dock" data-testid="live-chat-dock" aria-label="Chat">
     <div class="dock-tabs">
         <button type="button" class="dock-tab" class:active={$liveDockTab === "team"} on:click={() => liveDockTab.set("team")}>Team</button>
-        <button type="button" class="dock-tab" class:active={$liveDockTab === "ai"} on:click={() => liveDockTab.set("ai")}>AI Assistant</button>
+        <button type="button" class="dock-tab" class:active={$liveDockTab === "ai"} on:click={() => liveDockTab.set("ai")}>AI</button>
         {#if $liveDockTab === "team"}
             <button type="button" class="dock-mute" class:muted={voiceMuted} on:click={toggleVoiceMute} title="Toggle voice note autoplay (never plays on live output)">
                 {voiceMuted ? "Voice: Muted" : "Voice: Auto"}
@@ -316,13 +318,20 @@
                         {:else}
                             <span class="msg-text">{msg.text}</span>
                         {/if}
+                        {#if msg.options?.length}
+                            <div class="msg-options">
+                                {#each msg.options as opt}
+                                    <button type="button" class="q-btn" class:chosen={msg.response?.value === opt} disabled={!!msg.response} on:click={() => respondToChatMessage(msg.id, opt)}>{opt}</button>
+                                {/each}
+                            </div>
+                        {/if}
                     </div>
                 {/each}
             {/if}
         </div>
 
         <div class="quick-row">
-            {#each QUICK_MESSAGES as q}
+            {#each quickMessages as q}
                 <button type="button" class="q-btn" on:click={() => sendQuickMessage(q, sendToStage)}>{q}</button>
             {/each}
             <button
@@ -377,12 +386,11 @@
         background: var(--primary);
         border-top: 1px solid var(--line, #2a2e37);
         font-size: 12px;
-        flex-shrink: 0;
-    }
-    .live-chat-dock.fill {
         flex: 1;
         min-height: 0;
     }
+    .msg-options { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+    .msg-options .chosen { border-color: #2f9e44; }
     .ai-tab-wrap {
         display: flex;
         flex-direction: column;
@@ -457,7 +465,8 @@
     .grant-btn { font-size: 10px; padding: 2px 7px; border-radius: 4px; border: 1px solid var(--line, #2a2e37); background: var(--primary); color: var(--text-muted); cursor: pointer; }
     .grant-btn.granted { border-color: #2f9e44; background: rgba(47, 158, 68, 0.18); color: #b2f2bb; }
     .team-feed {
-        max-height: 92px;
+        flex: 1;
+        min-height: 60px;
         overflow-y: auto;
         display: flex;
         flex-direction: column;

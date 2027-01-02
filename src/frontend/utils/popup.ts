@@ -70,6 +70,7 @@ import ManageTags from "../components/main/popups/ManageTags.svelte"
 import MaxLines from "../components/main/popups/MaxLines.svelte"
 import MediaFit from "../components/main/popups/MediaFit.svelte"
 import MediaPreview from "../components/main/popups/MediaPreview.svelte"
+import CloudLibrary from "../components/main/popups/CloudLibrary.svelte"
 import MetadataDisplay from "../components/main/popups/MetadataDisplay.svelte"
 import NewUpdate from "../components/main/popups/NewUpdate.svelte"
 import NextTimer from "../components/main/popups/NextTimer.svelte"
@@ -154,6 +155,7 @@ export const popups: { [key in Popups]: ComponentType } = {
     transition: Transition,
     media_fit: MediaFit,
     media_preview: MediaPreview,
+    cloud_library: CloudLibrary,
     metadata_display: MetadataDisplay,
     import_scripture: ImportScripture,
     import_calendar: ImportCalendar,

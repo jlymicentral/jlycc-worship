@@ -1,7 +1,8 @@
 <script lang="ts">
+    import { isTypingTarget } from "../../utils/shortcutsHelper"
     import { onDestroy } from "svelte"
     import { fade } from "svelte/transition"
-    import { activePage, activePopup, contextActive, contextData, currentWindow, dictionary, isOptimizedMode, localeDirection, os, serverData, slideDeleteHighlight, spellcheck, theme, themes } from "../../stores"
+    import { activePage, activePopup, contextActive, contextData, currentWindow, dictionary, isOptimizedMode, localeDirection, serverData, slideDeleteHighlight, spellcheck, theme, themes } from "../../stores"
     import { translateText } from "../../utils/language"
     import { closeContextMenu } from "../../utils/shortcuts"
     import { getEditItems } from "../edit/scripts/itemHelpers"
@@ -34,6 +35,12 @@
         let target: any = e.target
         if (!target || closingMenuTimeout) return
 
+        // text fields get the native Cut/Copy/Paste menu (electron/utils/editContextMenu.ts)
+        if ((target.matches?.("textarea") || (target.matches?.("input") && isTypingTarget(target))) && !target.readOnly && !target.disabled) {
+            closeContextMenu()
+            return
+        }
+
         let input = ["text", "textarea"].includes(target.type) && !target.closest?.(".numberInput")
         if ((!input && (target.closest?.(".contextMenu") || $activePopup)) || target.closest?.(".nocontext")) {
             closeContextMenu()
@@ -52,11 +59,6 @@
 
         // don't show drawer context menu in search input
         if (id === "#drawer_top" && input) id = null
-        // custom input (paste) menu on Windows
-        if (!id && input && $os.platform === "win32") {
-            id = "#input"
-            contextElem = target
-        }
 
         activeMenu = [...(getContextMenu(id) || contextMenuLayouts.default)]
         // show "Copy ID" button if API is enabled

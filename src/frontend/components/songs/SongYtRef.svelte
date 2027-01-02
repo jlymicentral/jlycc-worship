@@ -46,21 +46,24 @@
     export function stopPreview() {}
 </script>
 
-<div class="yt-ref-bar" data-testid="song-yt-ref">
-    <div class="yt-ref-row" data-testid="song-rehearsal-links">
-        <span class="yt-label">Rehearsal links:</span>
-        {#each rehearsalLinks as link, i (link.url)}
-            <button type="button" class="btn" title={link.url} on:click={() => openInBrowser(link.url)}>{link.label}</button>
-            <button type="button" class="btn" aria-label={`Remove ${link.label}`} on:click={() => saveRehearsalLinks(removeRehearsalLink(rehearsalLinks, i))}>×</button>
-        {/each}
-        <input type="url" class="btn yt-input" placeholder="Paste a rehearsal link (web address)…" aria-label="Rehearsal link URL" bind:value={newLinkUrl} on:keydown={(e) => e.key === "Enter" && handleAddLink()} />
-        <button type="button" class="btn yt-btn" on:click={handleAddLink}>+ Add link</button>
-        <slot />
+<!-- songs only: scripture shows carry a reference -->
+{#if !showObj?.reference}
+    <div class="yt-ref-bar" data-testid="song-yt-ref">
+        <div class="yt-ref-row" data-testid="song-rehearsal-links">
+            <span class="yt-label">Rehearsal links:</span>
+            {#each rehearsalLinks as link, i (link.url)}
+                <button type="button" class="btn" title={link.url} on:click={() => openInBrowser(link.url)}>{link.label}</button>
+                <button type="button" class="btn" aria-label={`Remove ${link.label}`} on:click={() => saveRehearsalLinks(removeRehearsalLink(rehearsalLinks, i))}>×</button>
+            {/each}
+            <input type="url" class="btn yt-input" placeholder="Paste a rehearsal link (web address)…" aria-label="Rehearsal link URL" bind:value={newLinkUrl} on:keydown={(e) => e.key === "Enter" && handleAddLink()} />
+            <button type="button" class="btn yt-btn" on:click={handleAddLink}>+ Add link</button>
+            <slot />
+        </div>
+        {#if linkError}
+            <div class="yt-err">{linkError}</div>
+        {/if}
     </div>
-    {#if linkError}
-        <div class="yt-err">{linkError}</div>
-    {/if}
-</div>
+{/if}
 
 <style>
     .yt-ref-bar {

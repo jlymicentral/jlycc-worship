@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { sendOutgoingChatMessage } from "../chat/chat"
     import { liveShareStatus, startLiveShare, stopLiveShare, moveLiveKeyToMain } from "../../utils/liveShareStore"
     import { onMount } from "svelte"
     import { Main } from "../../../types/IPC/Main"
@@ -7,7 +8,7 @@
     import { disabledServers, ports } from "../../stores"
 
     let open = false
-    let copied = false
+    let copied = ""
     let hasTeamKey = false
 
     $: status = $liveShareStatus
@@ -63,12 +64,22 @@
         await stopLiveShare()
     }
 
-    async function handleCopy() {
-        if (!status.url) return
+    // only the link itself, which the QR code already shows
+    const webMessage = (url: string) => `Band link: ${url}`
+    const localMessage = (url: string) => `Band link (works only on the same Wi-Fi): ${url}`
+
+    let sent = ""
+    function sendToChat(message: string) {
+        if (!sendOutgoingChatMessage(message, "Operator", undefined, false)) return
+        sent = message
+        setTimeout(() => (sent = ""), 1500)
+    }
+
+    async function handleCopy(message: string) {
         try {
-            await navigator.clipboard.writeText(status.url)
-            copied = true
-            setTimeout(() => (copied = false), 1500)
+            await navigator.clipboard.writeText(message)
+            copied = message
+            setTimeout(() => (copied = ""), 1500)
         } catch {
             // Clipboard failure must not interrupt presenting.
         }
@@ -96,9 +107,10 @@
             <div class="hint">Web link</div>
 
             {#if status.active && status.url}
+                <input type="text" readonly value={status.url} aria-label="Musician live link" />
                 <div class="copy-row">
-                    <input type="text" readonly value={status.url} aria-label="Musician live link" />
-                    <button type="button" on:click={handleCopy}>{copied ? "Copied" : "Copy"}</button>
+                    <button type="button" on:click={() => sendToChat(webMessage(status.url))}>{sent === webMessage(status.url) ? "Sent" : "Send to Team chat"}</button>
+                    <button type="button" on:click={() => handleCopy(webMessage(status.url))}>{copied === webMessage(status.url) ? "Copied" : "Copy link"}</button>
                 </div>
                 {#if qrUrl}
                     <div class="qr-wrap">
@@ -121,6 +133,11 @@
             <div class="hint">Local network: Stage view (works without internet)</div>
             {#if localUrl}
                 <input type="text" readonly value={localUrl} aria-label="Stage view local link" />
+                <div class="hint">This link only works on the same Wi-Fi.</div>
+                <div class="copy-row">
+                    <button type="button" on:click={() => sendToChat(localMessage(localUrl))}>{sent === localMessage(localUrl) ? "Sent" : "Send to Team chat"}</button>
+                    <button type="button" on:click={() => handleCopy(localMessage(localUrl))}>{copied === localMessage(localUrl) ? "Copied" : "Copy link"}</button>
+                </div>
                 <div class="qr-wrap">
                     <img src={makeQrDataUrl(localUrl)} alt="Stage view local QR code" />
                 </div>
@@ -183,8 +200,10 @@
         display: flex;
         gap: 6px;
     }
-    .copy-row input {
+    .copy-row button {
         flex: 1;
+    }
+    input {
         min-width: 0;
         background: var(--primary-darkest);
         color: var(--text);

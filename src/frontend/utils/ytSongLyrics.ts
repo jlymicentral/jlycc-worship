@@ -1,4 +1,4 @@
-import { inlineChords, isChordLine, splitChords } from "../show/chordSheet"
+import { inlineChords, chordLineTest, isChordLine, splitChords } from "../show/chordSheet"
 import { uid } from "uid"
 import type { Show, Slide, TrimmedShows } from "../../types/Show"
 import { ShowObj } from "../classes/Show"
@@ -111,7 +111,7 @@ function wrapLongLine(line: string, maxChars = MAX_WRAP_CHARS): string[] {
  * Cleans pasted lyrics or YouTube captions while preserving chord-line spacing, real repeated lines, and Bible refs.
  * Deduplication of consecutive identical lines runs ONLY when opts.dedupe is true (YouTube captions).
  */
-export function cleanPastedLyrics(raw: string, opts: { dedupe?: boolean } = {}): string {
+export function cleanPastedLyrics(raw: string, opts: { dedupe?: boolean; linesPerSlide?: number } = {}): string {
     const dedupe = Boolean(opts.dedupe)
     const src = String(raw || "").replace(/\r\n?/g, "\n")
     const rawLines = src.split("\n")
@@ -121,16 +121,20 @@ export function cleanPastedLyrics(raw: string, opts: { dedupe?: boolean } = {}):
     const cleaned: string[] = []
     let prevKey = ""
 
+    const isChords = chordLineTest(rawLines)
     for (let i = 0; i < rawLines.length; i++) {
-        const rawLine = rawLines[i]
-        const trimmed = rawLine.trim()
-        if (!trimmed) {
+        let rawLine = rawLines[i]
+        let trimmed = rawLine.trim()
+        // a heading ends the stanza; "[Intro] G D" keeps only its chords
+        const afterHeading = rawLine.replace(LEADING_HEADING_RE, "")
+        if (afterHeading !== rawLine && !isChords(trimmed) && isChords(afterHeading)) trimmed = (rawLine = afterHeading.replace(/^\s/, "")).trim()
+        if (!trimmed || META_LINE_RE.test(trimmed) || (HEADING_LINE_RE.test(trimmed) && !isChords(trimmed))) {
             if (cleaned.length && cleaned[cleaned.length - 1] !== "") cleaned.push("")
             prevKey = ""
             continue
         }
         // Preserve chord lines verbatim (spacing encodes alignment above lyrics)
-        if (isChordLine(rawLine)) {
+        if (isChords(rawLine)) {
             cleaned.push(rawLine.trimEnd())
             prevKey = ""
             continue
@@ -141,14 +145,8 @@ export function cleanPastedLyrics(raw: string, opts: { dedupe?: boolean } = {}):
         if (/^\d+$/.test(trimmed) && SRT_CUE_RE.test((rawLines[i + 1] || "").trim())) continue
         if (WHOLE_LINE_JUNK_RE.test(trimmed)) continue
 
-        if (SECTION_HEADER_RE.test(trimmed)) {
-            cleaned.push(trimmed)
-            prevKey = ""
-            continue
-        }
-
         // Preserve leading and internal spacing for lyric lines directly under a chord line so chord columns stay aligned
-        const underChord = cleaned.length > 0 && isChordLine(cleaned[cleaned.length - 1])
+        const underChord = cleaned.length > 0 && isChords(cleaned[cleaned.length - 1])
         if (underChord) {
             const kept = rawLine.replace(INLINE_URL_RE, "").replace(/[♪♫]/g, "").trimEnd()
             if (!kept.trim() || WHOLE_LINE_JUNK_RE.test(kept.trim())) continue
@@ -175,27 +173,51 @@ export function cleanPastedLyrics(raw: string, opts: { dedupe?: boolean } = {}):
 
     while (cleaned.length && cleaned[cleaned.length - 1] === "") cleaned.pop()
 
-    const hasBlanks = cleaned.includes("")
-    const hasHeaders = cleaned.some((l) => SECTION_HEADER_RE.test(l))
-    if (!hasBlanks && !hasHeaders && cleaned.length > 4) {
-        // Group each chord line with its following lyric line as one atomic unit so chunking never separates them
-        const units: string[] = []
-        for (let i = 0; i < cleaned.length; i++) {
-            if (isChordLine(cleaned[i]) && i + 1 < cleaned.length && !isChordLine(cleaned[i + 1])) {
-                units.push(`${cleaned[i]}\n${cleaned[i + 1]}`)
-                i++
-            } else {
-                units.push(cleaned[i])
-            }
-        }
-        if (units.length > 4) {
-            const stanzas: string[] = []
-            for (let i = 0; i < units.length; i += 4) stanzas.push(units.slice(i, i + 4).join("\n"))
-            return stanzas.join("\n\n")
+    return toBlocks(cleaned, opts.linesPerSlide || 2)
+}
+
+// Headings are dropped from fetched or pasted lyrics. A whole [..] line is one in any language ("[Coro]",
+// "[Part I: Title]"). Whole lines in () are often sung, so () and bare text must be a section name with only
+// a number, repeat mark or colon.
+const SECTION_WORD = "(?:(?:pre|post|last|final|guitar|piano)[-\\s]?)?(?:intro|outro|verse|chorus|koro|bridge|tag|ending|hook|refrain|interlude|instrumental|solo|coda|vamp|turnaround|breakdown)"
+const REPEAT = "(?:x\\s*\\d+|\\d+\\s*x)"
+const BRACKET_HEADING = `(?:\\[[^\\[\\]]*\\]|\\(\\s*(?:${SECTION_WORD}(?:\\s*\\d+)?(?:\\s*:[^)]*|\\s*${REPEAT})?|repeat\\s+(?:the\\s+)?${SECTION_WORD}s?\\b[^)]*|${REPEAT})\\s*\\))`
+const HEADING_LINE_RE = new RegExp(`^(?:${BRACKET_HEADING}(?:\\s*(?:${REPEAT}|${BRACKET_HEADING}))*\\s*:?|${REPEAT}|${SECTION_WORD}(?:\\s*\\d+)?(?:\\s*[(\\[]?${REPEAT}[)\\]]?)?\\s*:?)$`, "i")
+const LEADING_HEADING_RE = new RegExp(`^\\s*${BRACKET_HEADING}\\s*:?`, "i")
+
+// tab-site notes, matched as whole lines only so a sung line is never taken for one
+const META_LINE_RE = /^(?:no\s+capo|(?:with\s+)?capo(?:\s+(?:on|at))?(?:\s*:)?\s*(?:the\s+)?\d{1,2}(?:st|nd|rd|th)?(?:\s+fret)?\s*:?|(?:artist|song|note)\s*:.*|tabbed\s+(?:from(?:\s+this\s+version)?\s*(?::.*)?|by\b.*)|listen\s+to\s+(?:it|the\s+song)\s+for\s+(?:the\s+)?timing\b.*)$/i
+
+// blocks of `size` sung lines; a chord line always stays with the line under it
+function toBlocks(lines: string[], size: number): string {
+    const isChords = chordLineTest(lines)
+    const stanzas: string[] = []
+    let block: string[] = []
+    let sung = 0
+    let chords: string[] = []
+    const flush = () => {
+        if (block.length) stanzas.push(block.join("\n"))
+        block = []
+        sung = 0
+    }
+    const endStanza = () => {
+        // chords with no words after them stay with what came before
+        block.push(...chords)
+        chords = []
+        flush()
+    }
+    for (const line of lines) {
+        if (!line) endStanza()
+        else if (isChords(line)) chords.push(line)
+        else {
+            if (sung === size) flush()
+            block.push(...chords, line)
+            chords = []
+            sung++
         }
     }
-
-    return cleaned.join("\n")
+    endStanza()
+    return stanzas.join("\n\n")
 }
 
 /** Infers a clean default song title from the first lyric line (skipping section headers and chord lines). */

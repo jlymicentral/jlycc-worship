@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { fillBackground } from "../../drawer/player/playerHelper"
     import type { MediaStyle } from "../../../../types/Main"
     import type { Styles } from "../../../../types/Settings"
     import type { OutBackground, Transition } from "../../../../types/Show"
@@ -36,13 +37,16 @@
     $: layerable = $mediaLayersEnabled && !mirror && !!outputId && fadeOnly && !animationStyle && !$outputs[outputId]?.transparent
 
     let mediaStyle: MediaStyle = {}
+    // players without a flag are foreground (same rule as helpers/output.ts)
     $: if (data && currentStyle) mediaStyle = getMediaStyle($media[id], currentStyle) // { ...$media[id], ...data }
+    $: isForeground = data?.isStandalone ?? (type === "player" || mediaStyle.videoType === "foreground")
+    $: shownStyle = fillBackground(mediaStyle, isForeground)
 </script>
 
 <OutputTransition {transition} inTransition={transition.in} outTransition={transition.out} on:outrostart={() => (fadingOut = true)}>
     {#if type === "media"}
         <!-- on:ended={videoEnded} -->
-        <Media {outputId} path={id} {data} {animationStyle} {mirror} {mediaStyle} {fadingOut} {layerable} on:loaded />
+        <Media {outputId} path={id} {data} {animationStyle} {mirror} mediaStyle={shownStyle} {fadingOut} {layerable} on:loaded />
     {:else if type === "screen"}
         <Window {id} class="media" style="width: 100%;height: 100%;" on:loaded />
     {:else if type === "ndi"}
@@ -69,7 +73,7 @@
         <!-- prevent showing controls in output -->
         {#if $special.hideCursor || $playerVideos[id]?.type !== "youtube"}<div class="overlay" />{/if}
         <!-- on:ended={videoEnded} -->
-        <Player {outputId} {id} {mirror} on:loaded />
+        <Player {outputId} {id} {mirror} localOnly={data.isStandalone !== true} loop={!!data.loop} fit={shownStyle.fit} fitPosition={shownStyle.fitOptions?.fitPosition} on:loaded />
     {/if}
 </OutputTransition>
 

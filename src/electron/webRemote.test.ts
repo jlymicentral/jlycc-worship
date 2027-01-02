@@ -18,12 +18,12 @@ const got: any[] = []
 const wait = (ms = 150) => new Promise((resolve) => setTimeout(resolve, ms))
 const commands = () => toApp.mock.calls.map((c) => c[1].channel)
 
-describe("web access on this computer", () => {
-    afterAll(() => {
-        stopWebRemote()
-        relay.close()
-    })
+afterAll(() => {
+    stopWebRemote()
+    relay.close()
+})
 
+describe("web access on this computer", () => {
     it("is off until asked, then forwards only allowed commands of a signed in phone", async () => {
         expect(webRemote({ id: "remote" }).on).toBe(false)
 
@@ -69,5 +69,37 @@ describe("web access on this computer", () => {
         expect(got.at(-1)).toEqual({ t: "end" })
         const after = webRemote({ id: "remote", on: true })
         expect(after.url).not.toBe(before.url)
+    })
+})
+
+describe("the stage web link", () => {
+    it("has no PIN, only views, and is new after off/on", async () => {
+        stopWebRemote()
+        await wait()
+        const connected = new Promise<WebSocket>((resolve) => relay.once("connection", resolve))
+        const first = webRemote({ id: "stage", on: true, data: {} })
+        expect(first.pin).toBe("")
+        const pc = await connected
+        const msgs: any[] = []
+        pc.on("message", (raw) => msgs.push(JSON.parse(String(raw))))
+        await wait()
+        expect(msgs[0]).toMatchObject({ t: "open", pin: "" })
+
+        toApp.mockClear()
+        pc.send(JSON.stringify({ t: "join", id: 7, ua: "Android" }))
+        await wait()
+        const tap = (channel: string) => pc.send(JSON.stringify({ t: "e", id: 7, e: "STAGE", d: { channel, data: { id: "x" }, seen: Date.now() } }))
+        tap("RUN_ACTION")
+        tap("CHAT_SEND")
+        tap("LAYOUTS")
+        await wait()
+        expect(commands()).toContain("LAYOUTS")
+        expect(commands()).not.toContain("RUN_ACTION")
+        expect(commands()).not.toContain("CHAT_SEND")
+
+        webRemote({ id: "stage", on: false })
+        await wait()
+        expect(msgs.at(-1)).toEqual({ t: "end" })
+        expect(webRemote({ id: "stage", on: true, data: {} }).url).not.toBe(first.url)
     })
 })

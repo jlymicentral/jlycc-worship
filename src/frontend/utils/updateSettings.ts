@@ -1,4 +1,5 @@
 import { get } from "svelte/store"
+import { renameOldBandDefault } from "../show/dsMonitor"
 import { uid } from "uid"
 import { OUTPUT } from "../../types/Channels"
 import { Main } from "../../types/IPC/Main"
@@ -346,7 +347,7 @@ const updateList: { [key in SaveListSettings | SaveListSyncedSettings]: any } = 
             if (v[id].rtmpData?.streaming) v[id].rtmpData.streaming = false
         })
         migrateOutputsRtmp(v)
-        outputs.set(v)
+        outputs.set(renameOldBandDefault(v))
 
         // RTMP check
         if (Object.values(v).some((out: any) => out.enabled && out.rtmp)) checkFFmpeg()

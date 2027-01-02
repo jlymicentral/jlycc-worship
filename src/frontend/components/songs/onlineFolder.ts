@@ -101,7 +101,7 @@ export async function downloadSong(entry: OnlineSongEntry, suppressToast = false
         const show = fixShowIssues(JSON.parse(JSON.stringify({ ...fetched.data.show, name: checkName(entry.name, safeId) })))!
         // marks a download that "Remove downloaded songs" may take away while it is unchanged
         show.quickAccess = { ...show.quickAccess, downloaded: fingerprint(show) }
-        await importShow([{ content: JSON.stringify([safeId, show]), name: entry.fileName }], { suppressFinishedToast: suppressToast })
+        await importShow([{ content: JSON.stringify([safeId, show]), name: entry.fileName }], { suppressFinishedToast: suppressToast, keepPopup: true })
         if (!suppressToast) newToast(`Added "${entry.name}" to Songs`)
         return { outcome: "imported", message: `Added "${entry.name}" to Songs.` }
     } catch {

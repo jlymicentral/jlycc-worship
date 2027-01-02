@@ -1,6 +1,7 @@
 <script lang="ts">
     import SmartSettings from "../../ai/components/settings/SmartSettings.svelte"
     import { activePage, settingsTab } from "../../stores"
+    import ApiBibleKeyCard from "../main/popups/ApiBibleKeyCard.svelte"
     import MaterialButton from "../inputs/MaterialButton.svelte"
     import AudioGeneral from "./tabs/AudioGeneral.svelte"
     import ListenSettings from "../drawer/bible/ListenSettings.svelte"
@@ -223,6 +224,9 @@
                                 <StylesButtons />
                             </div>
                             <Styles />
+                            {#if innerTab === "scripture"}
+                                <ApiBibleKeyCard />
+                            {/if}
                         {:else if innerTab === "transitions"}
                             <!-- TODO(lane-7): wire per-output Slide/Black/Clear/Logo transitions to output styles -->
                             <div class="mw-section-head"><span>Transitions</span></div>

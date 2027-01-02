@@ -16,6 +16,8 @@ export interface TransposeShowOptions {
     singer?: string
     singerKeyMap?: SingerKeyMap
     showId?: string
+    /** semitones chosen for this song when no line-up or singer key is set */
+    offset?: number
 }
 
 export function normalizeSingerName(singer: string): string {
@@ -98,7 +100,18 @@ export function getTransposedShowPayload(show: Show | null | undefined, options:
     const originalKey = (show?.meta?.key || "").trim()
     const showId = options.showId || show?.id || ""
     const recalledKey = recallSingerKey(options.singerKeyMap, options.singer, showId)
-    const targetKey = (options.targetKey || "").trim() || recalledKey || originalKey
+    const chosenKey = (options.targetKey || "").trim() || recalledKey
+    const offset = options.offset || 0
+    // a line-up or singer key wins; otherwise the key chosen for the song, which also works without a saved key
+    if (!chosenKey && offset) {
+        const slides = show?.slides || {}
+        const hasChords = showHasChords(slides)
+        const key = originalKey ? transposeFullChord(originalKey, offset, offset > 0) : ""
+        if (!hasChords) return { slides, key: originalKey, originalKey, semitones: 0, hasChords }
+        const sharps = key ? !prefersFlatsForKey(key) : true
+        return { slides: transposeShowSlides(slides, offset, sharps), key, originalKey, semitones: offset, hasChords }
+    }
+    const targetKey = chosenKey || originalKey
     const slides = show?.slides || {}
 
     if (!showHasChords(slides)) {

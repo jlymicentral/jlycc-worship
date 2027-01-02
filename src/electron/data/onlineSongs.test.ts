@@ -1,15 +1,8 @@
+import fs from "fs"
+import os from "os"
+import path from "path"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import {
-    MAX_SHOW_BYTES,
-    extractDriveFolderId,
-    fetchOnlineSong,
-    listOnlineSongs,
-    parseDriveFolderHtml,
-    sanitizeCssStyle,
-    sanitizeSlideColor,
-    sanitizeSongFileName,
-    validateAndSanitizeShow
-} from "./onlineSongs"
+import { LIST_DEADLINE_MS, MAX_CATALOG_BYTES, MAX_SHOW_BYTES, applySongCatalog, parseSongCatalog, sanitizeLineChords, extractDriveFolderId, fetchOnlineSong, listOnlineSongs, parseDriveFolderHtml, sanitizeCssStyle, sanitizeSlideColor, sanitizeSongFileName, validateAndSanitizeShow } from "./onlineSongs"
 
 afterEach(() => {
     vi.unstubAllGlobals()
@@ -162,9 +155,7 @@ describe("validateAndSanitizeShow", () => {
         // Normal song styles survive unchanged (quoted font-family, rgb/rgba/hsl/calc/gradients)
         const realSongStyle = "font-family: 'Montserrat';font-weight: bold;color: #FFFFFF;text-shadow: 2px 2px 10px rgb(0 0 0 / 80%);font-size: 100px;"
         expect(sanitizeCssStyle(realSongStyle)).toBe(realSongStyle)
-        expect(sanitizeCssStyle("background: linear-gradient(180deg, rgba(0,0,0,0.5), hsla(200, 50%, 50%, 0.8)); width: calc(100% - 20px);")).toBe(
-            "background: linear-gradient(180deg, rgba(0,0,0,0.5), hsla(200, 50%, 50%, 0.8));width: calc(100% - 20px);"
-        )
+        expect(sanitizeCssStyle("background: linear-gradient(180deg, rgba(0,0,0,0.5), hsla(200, 50%, 50%, 0.8)); width: calc(100% - 20px);")).toBe("background: linear-gradient(180deg, rgba(0,0,0,0.5), hsla(200, 50%, 50%, 0.8));width: calc(100% - 20px);")
         expect(sanitizeSlideColor("#7c2d54")).toBe("#7c2d54")
         expect(sanitizeSlideColor("rgb(255, 255, 255)")).toBe("rgb(255, 255, 255)")
         expect(sanitizeSlideColor("red; background: url(https://evil.test/x)")).toBeNull()
@@ -235,5 +226,138 @@ describe("listOnlineSongs & fetchOnlineSong network guards", () => {
         expect(res.error).toBeUndefined()
         expect(res.show?.name).toBe("Test Song")
         expect(res.preview?.slides).toEqual([{ group: "Verse", lines: ["Praise"] }])
+    })
+})
+
+describe("song catalog.json", () => {
+    const A = "AAAAAAAAAAAAAAAAAAAA"
+    const B = "BBBBBBBBBBBBBBBBBBBB"
+
+    it("keeps valid rows, skips bad ones, never guesses chords", () => {
+        const rows = parseSongCatalog(JSON.stringify([{ id: A, title: "Amazing Grace", author: "John Newton", chords: true }, { id: B, title: "Bless", chords: "yes" }, { id: "../etc/passwd", title: "Bad id", chords: true }, { id: "CCCCCCCCCCCCCCCCCCCC", chords: false }, { id: "DDDDDDDDDDDDDDDDDDDD", title: "No chords", author: 5, chords: false }, null, "x"]))!
+        expect([...rows.keys()]).toEqual([A, B, "DDDDDDDDDDDDDDDDDDDD"])
+        expect(rows.get(A)).toEqual({ author: "John Newton", chords: true })
+        expect(rows.get(B)).toEqual({ author: "" })
+        expect(rows.get("DDDDDDDDDDDDDDDDDDDD")).toEqual({ author: "", chords: false })
+    })
+
+    it("rejects a file that is not an array, not JSON, or too large", () => {
+        expect(parseSongCatalog('{"id":"x"}')).toBeNull()
+        expect(parseSongCatalog("not json")).toBeNull()
+        expect(parseSongCatalog(`[${" ".repeat(MAX_CATALOG_BYTES)}]`)).toBeNull()
+        expect(parseSongCatalog('[{"__proto__":{"polluted":1},"id":"' + A + '","title":"t"}]')!.get(A)).toEqual({ author: "" })
+        expect(({} as any).polluted).toBeUndefined()
+    })
+
+    it("the folder list wins over a stale catalog", () => {
+        const songs = [
+            { id: A, name: "Amazing Grace", fileName: "Amazing Grace.show" },
+            { id: B, name: "New Song", fileName: "New Song.show" }
+        ]
+        const merged = applySongCatalog(
+            songs,
+            new Map([
+                [A, { author: "John Newton", chords: false }],
+                ["ZZZZZZZZZZZZZZZZZZZZ", { author: "Gone", chords: true }]
+            ])
+        )
+        expect(merged).toEqual([{ ...songs[0], author: "John Newton", chords: false }, songs[1]])
+        expect(applySongCatalog(songs, null)).toBe(songs)
+    })
+
+    it("listOnlineSongs reads catalog.json from the folder, and still lists when it fails", async () => {
+        const folder = `<div class="flip-entry" id="entry-${A}"><div class="flip-entry-title">Amazing Grace.show</div></div>
+            <div class="flip-entry" id="entry-${B}"><div class="flip-entry-title">catalog.json</div></div>`
+        const catalog = JSON.stringify([{ id: A, title: "Amazing Grace", author: "John Newton", chords: true }])
+        const fetchOk = vi.fn(async (url: string) => new Response(url.includes("embeddedfolderview") ? folder : catalog, { status: 200 }))
+        vi.stubGlobal("fetch", fetchOk)
+        expect((await listOnlineSongs(A)).songs).toEqual([{ id: A, name: "Amazing Grace", fileName: "Amazing Grace.show", author: "John Newton", chords: true }])
+        expect(fetchOk.mock.calls[1][0]).toContain(`id=${B}`)
+
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (url: string) => (url.includes("embeddedfolderview") ? new Response(folder, { status: 200 }) : new Response("<html>quota</html>", { status: 200, headers: { "content-type": "text/html" } })))
+        )
+        expect((await listOnlineSongs(A)).songs).toEqual([{ id: A, name: "Amazing Grace", fileName: "Amazing Grace.show" }])
+    })
+
+    it("a stalled catalog still returns the songs before the renderer's 30 s timeout", async () => {
+        vi.useFakeTimers()
+        try {
+            const folder = `<div class="flip-entry" id="entry-${A}"><div class="flip-entry-title">Amazing Grace.show</div></div>
+                <div class="flip-entry" id="entry-${B}"><div class="flip-entry-title">catalog.json</div></div>`
+            // the folder page arrives after 18 s, the catalog never answers until aborted
+            const stall = vi.fn((url: string, init: RequestInit) => (url.includes("embeddedfolderview") ? new Promise<Response>((resolve) => setTimeout(() => resolve(new Response(folder, { status: 200 })), 18000)) : new Promise<Response>((_, reject) => init.signal?.addEventListener("abort", () => reject(new Error("aborted"))))))
+            vi.stubGlobal("fetch", stall)
+            const start = Date.now()
+            let done: Awaited<ReturnType<typeof listOnlineSongs>> | null = null
+            void listOnlineSongs(A).then((r) => (done = r))
+            await vi.advanceTimersByTimeAsync(LIST_DEADLINE_MS + 100)
+            expect(done).toEqual({ folderId: A, songs: [{ id: A, name: "Amazing Grace", fileName: "Amazing Grace.show" }] })
+            expect(Date.now() - start).toBeLessThan(30000)
+            expect(stall).toHaveBeenCalledTimes(2)
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+})
+
+describe("chords of a downloaded song", () => {
+    const show = (lines: any[], extra: any = {}) =>
+        JSON.stringify({
+            name: "Chord Song",
+            settings: { activeLayout: "l", template: "mwSong", ...extra },
+            slides: { a: { group: "Verse", items: [{ type: "text", chords: { enabled: true }, lines }] } },
+            layouts: { l: { name: "Default", slides: [{ id: "a" }] } }
+        })
+
+    it("keeps valid line chords through download and preview", () => {
+        const res = validateAndSanitizeShow(
+            show([
+                {
+                    align: "",
+                    text: [{ value: "Amazing grace", style: "" }],
+                    chords: [
+                        { id: "c1", pos: 0, key: "G" },
+                        { id: "c2", pos: 8, key: "C/E" }
+                    ]
+                },
+                { align: "", text: [{ value: "How sweet", style: "" }] }
+            ])
+        )
+        if (!res.ok) throw new Error(res.error)
+        const item = res.show.slides.a.items[0]
+        expect(item.lines[0].chords).toEqual([
+            { id: "c1", pos: 0, key: "G" },
+            { id: "c2", pos: 8, key: "C/E" }
+        ])
+        expect(item.lines[1].chords).toBeUndefined()
+        // never projected: the item-level switch the output reads stays off
+        expect(item.chords).toBeUndefined()
+        expect(res.show.settings.template).toBe("mwSong")
+        expect(res.preview.slides).toEqual([{ group: "Verse", lines: ["Amazing grace", "How sweet"], chords: ["G       C/E", ""] }])
+    })
+
+    it("drops chords that break the schema or limits", () => {
+        expect(sanitizeLineChords([{ id: "ok", pos: 2, key: "Am7" }, { id: "ok", pos: 3, key: "D" }, { id: "x1", pos: 99, key: "D" }, { id: "x2", pos: -1, key: "D" }, { id: "x3", pos: 1.5, key: "D" }, { id: "x4", pos: 1, key: "<img src=x onerror=alert(1)>" }, { id: "x5", pos: 1, key: "" }, { id: "../x6", pos: 1, key: "E" }, { id: "x7", pos: "1", key: "E" }, { id: "x8", pos: 1, key: "A".repeat(17) }, null], 10)).toEqual([{ id: "ok", pos: 2, key: "Am7" }])
+        expect(sanitizeLineChords("G C D", 10)).toEqual([])
+        const many = Array.from({ length: 500 }, (_, i) => ({ id: `c${i}`, pos: 0, key: "G" }))
+        expect(sanitizeLineChords(many, 10)).toHaveLength(64)
+    })
+
+    it("allows only the app song theme", () => {
+        const res = validateAndSanitizeShow(show([{ align: "", text: [{ value: "x", style: "" }] }], { template: "../../evil" }))
+        expect(res.ok && res.show.settings.template).toBeNull()
+    })
+
+    it("keeps the chords of a real public-domain song file", () => {
+        const dir = path.join(os.homedir(), "fleet/data/mw-pd/approved")
+        const file = fs.existsSync(dir) ? fs.readdirSync(dir).find((f) => f.endsWith(".show")) : undefined
+        if (!file) return // fixture only on the build machine
+        const res = validateAndSanitizeShow(fs.readFileSync(path.join(dir, file), "utf8"))
+        if (!res.ok) throw new Error(res.error)
+        const chords = Object.values(res.show.slides).flatMap((s: any) => s.items.flatMap((i: any) => i.lines.flatMap((l: any) => l.chords || [])))
+        expect(chords.length).toBeGreaterThan(0)
+        expect(res.preview.slides.some((s) => s.chords?.some(Boolean))).toBe(true)
     })
 })

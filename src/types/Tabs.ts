@@ -26,8 +26,11 @@ export interface PlayerVideos {
 }
 export interface PlayerVideo extends Category {
     type?: "youtube" | "vimeo" | "website"
+    category?: string // operator-chosen media category (YouTube), overrides title keywords
     thumbnail?: string
     thumbnailUpdated?: number
+    ratio?: number // width / height, only set when not 16:9 (Shorts)
+    localPath?: string // saved by the operator; played instead of the online embed
 }
 
 export interface BibleCategories extends Category {

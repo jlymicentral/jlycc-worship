@@ -1,7 +1,7 @@
 // Voice control brain: pure code, no stores, no DOM, no network. Fed with the words the speech engine commits.
 // Rule: unsure means `suggest`, never a wrong verse on the screen.
 import type { DetectFn } from "./autopilotCore"
-import { applyNumbered, BOOKS, formatReference } from "./listenDetector"
+import { applyNumbered, BOOKS, formatReference, parseNumberAt } from "./listenDetector"
 import type { SemanticIndex } from "./semanticMatch"
 import { BATCH, runNow } from "./slices"
 
@@ -19,11 +19,7 @@ export interface CustomVoicePhrases {
     prevSlide?: string
 }
 
-export type VoiceHit =
-    | { kind: "verse"; reference: string; key: string; confidence: number; suggest: boolean; hold: number /* ms to wait for the rest of the number, 0 = show now */; quoted?: boolean }
-    | { kind: "step"; dir: 1 | -1; suggest: boolean }
-    | { kind: "slide_step"; dir: 1 | -1; suggest: boolean }
-    | { kind: "version"; want: string; suggest: boolean }
+export type VoiceHit = { kind: "verse"; reference: string; key: string; confidence: number; suggest: boolean; hold: number /* ms to wait for the rest of the number, 0 = show now */; quoted?: boolean } | { kind: "step"; dir: 1 | -1; suggest: boolean } | { kind: "slide_step"; dir: 1 | -1; suggest: boolean } | { kind: "version"; want: string; suggest: boolean }
 
 const DEDUPE_MS = 60_000
 const NEW_LINE_MS = 3000 // this long with no words: what came before is another sentence
@@ -46,10 +42,13 @@ export const createQuoteIndex = (verses: QuoteVerse[]) => runNow(buildQuoteIndex
 export function* buildQuoteIndex(verses: QuoteVerse[]) {
     const tokens: ReturnType<typeof words>[] = []
     const grams = new Map<string, number[]>() // gram -> flat [verse, position, verse, position, ...]
+    const byRef = new Map<string, number[]>() // "book.chapter.verse" -> that verse in every translation
     for (let v = 0; v < verses.length; v++) {
         if (v % BATCH === 0) yield
         const t = words(verses[v].text)
         tokens.push(t)
+        const ref = `${verses[v].book}.${verses[v].chapter}.${verses[v].verse}`
+        byRef.set(ref, [...(byRef.get(ref) || []), v])
         for (let i = 0; i + GRAM <= t.length; i++) {
             const g = t.slice(i, i + GRAM).join(" ")
             const list = grams.get(g)
@@ -74,7 +73,9 @@ export function* buildQuoteIndex(verses: QuoteVerse[]) {
         return false
     }
 
-    return (said: string[]): { verse: QuoteVerse; run: number; lead: number; parallel: boolean } | null => {
+    const textsOf = (book: number, chapter: number, verse: number) => (byRef.get(`${book}.${chapter}.${verse}`) || []).map((v) => tokens[v])
+
+    const search = (said: string[]): { verse: QuoteVerse; run: number; lead: number; parallel: boolean } | null => {
         const best = new Map<string, { verse: QuoteVerse; run: number; index: number }>()
         for (let q = 0; q + GRAM <= said.length; q++) {
             const list = grams.get(said.slice(q, q + GRAM).join(" "))
@@ -91,11 +92,34 @@ export function* buildQuoteIndex(verses: QuoteVerse[]) {
         const [first, second] = [...best.values()].sort((a, b) => b.run - a.run)
         return first ? { verse: first.verse, run: first.run, lead: first.run - (second?.run || 0), parallel: first.run >= SHOW_RUN && hasParallel(first.index) } : null
     }
+    return Object.assign(search, { textsOf })
+}
+
+// what a preacher puts between a reference and reading it
+const READING_LEAD = /^(says|said|reads|ang|sabi|sinasabi|ay|ganito|po|amen)$/
+const READ_RUN = 4 // fewer is enough only from the verse's first word: "in the world" is in many sentences
+
+// words said after a reference: are they that verse being read? "maybe" = its opening words, too few to tell yet
+function reading(after: string[], texts: string[][]): "yes" | "maybe" | "no" {
+    let from = 0
+    while (from < after.length && READING_LEAD.test(after[from])) from++
+    const said = after.slice(from)
+    if (!said.length) return "maybe"
+    let opening = false
+    for (const verse of texts) {
+        for (let start = 0; start < verse.length; start++) {
+            let run = 0
+            while (run < said.length && said[run] === verse[start + run]) run++
+            if (run >= READ_RUN || (start === 0 && run >= READ_RUN - 1)) return "yes"
+            if (start === 0 && run === said.length) opening = true
+        }
+    }
+    return opening ? "maybe" : "no"
 }
 
 const NUMBERISH = /^(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|[a-z]+ty|hundred|and|to|through|verse|verses|chapter|isa|dalawa|tatlo|apat|lima|anim|pito|walo|siyam|sampu|at|talata|kabanata|hanggang|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci[a-zé]+|veinti[a-zóé]+|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|y|al|hasta|vers[ií]culos?|cap[ií]tulo)$/
 // "verse twenty" may still become "twenty eight": such an ending has to wait
-const OPEN_END = /^(20|30|40|50|60|70|80|90|100|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|and|to|through|dalawampu|tatlumpu|apatnapu|limampu|hanggang|at|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|ciento|y|al|hasta)$/
+const OPEN_END = /^(20|30|40|50|60|70|80|90|100|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|and|to|through|dalawampu|tatlumpu|apatnapu|limampu|hanggang|at|bente|beinte|beynte|trenta|kwarenta|kuwarenta|singkwenta|sinkwenta|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|ciento|y|al|hasta)$/
 
 // "ver": the engine commits the first half of "verse" about 0.3 s before the rest
 // "seven" arrives a moment before "teen"
@@ -115,6 +139,10 @@ const TWO_VERSES = /\b(verse|ver se)\b.*\b(verse|ver se)\b/
 // books whose name is also an everyday word: without "chapter" or "verse" they must be said on their own
 const EVERYDAY = /^(Job|Mark|Acts|Numbers|Judges|Song of Solomon|John) /
 const REF_WORD = /\b(chapter|kabanata|kabanatang|kapitulo|kapitulong|tsapter|verses?|ver|talata|talatang|bersikulo|bersikulong|berso|bersong)\b/
+// books that are also people's names: "call john 9 11" is not a reference
+const PERSON = /^(Matthew|Mark|Luke|John|Ruth|James|Peter|Jude|Daniel|Joshua|Samuel|Timothy|Titus|Joel|Amos|Jonah|Micah|Esther|Ezra|Nehemiah|Isaiah|Jeremiah|Job) /
+// "the bible says john 3 16" leads into a reference just as "turn to" does
+const SCRIPTURE_SAYS = /\b((the )?(bible|scripture) (says|said)( in)?|sabi (sa|ng) (bibliya|biblia)) /g
 const LEAD_IN = /^((ok|okay|and|so|now|amen|please|po|next|lets|let|us|turn|go|open|read|with|me|your|bibles?|to|in|sa|ang|basahin|natin|buksan|vamos a|abran sus biblias en|leamos en|leamos) ?)*$/
 
 const STEP = /(next|susunod|sunod|previous|naunang|nakaraang|nakaraan)( na)? (ver|verse|talata|bersikulo)$/
@@ -216,22 +244,91 @@ export function createVoice(options: { detect: DetectFn; quotes?: ReturnType<typ
         return !LEAD_IN.test(all.slice(Math.max(0, all.length - sincePause), start).join(" "))
     }
 
+    // "John 316": split the number only when exactly one split is a verse that exists
+    function splitJoined(said: string[]) {
+        for (let i = said.length - 1; i > 0; i--) {
+            if (!/^\d{3,4}$/.test(said[i]) || /^(19|20)\d\d$/.test(said[i])) continue // "proverbs 2024" is a year
+            const book = said.slice(Math.max(0, i - 2), i).join(" ")
+            if (options.detect(`${book} ${said[i]}`)) continue // it is a chapter (Psalm 119)
+            const splits: string[][] = []
+            for (let cut = 1; cut < said[i].length; cut++) {
+                const parts = [said[i].slice(0, cut), said[i].slice(cut)]
+                const hit = options.detect(`${book} ${parts.join(" ")}`)
+                if (hit?.key.endsWith(`:${parts[0]}:${parts[1]}:${parts[1]}`) && verseTexts(hit.key).length) splits.push(parts)
+            }
+            if (splits.length === 1) return [...said.slice(0, i), ...splits[0], ...said.slice(i + 1)]
+        }
+        return said
+    }
+
+    // every translation of the first verse; empty when the reference does not exist
+    function verseTexts(key: string) {
+        const [book, chapter, start, end] = key.split(":").map(Number)
+        if (!quotes?.textsOf(book + 1, chapter, end || start).length) return []
+        return quotes.textsOf(book + 1, chapter, start)
+    }
+
+    // short forms are ordinary words too ("isa", "dan", "mark 2 3 joe said"): a full book name, or a book and then a number
+    function nextReference(after: string[]) {
+        const length = /^[123]$/.test(after[0]) ? 2 : 1
+        const name = after.slice(0, length).join(" ")
+        const next = after.length ? options.detect(`${name} 1 1`) : null
+        if (!next || (EVERYDAY.test(next.reference) && !next.reference.startsWith("John "))) return false
+        const full = BOOKS[Number(next.key.split(":")[0])].name.toLowerCase()
+        return name === full || parseNumberAt(after, length) !== null
+    }
+
+    // a reference said without "chapter"/"verse": a pause or the verse being read after it shows it, other talk only offers it
+    function bare(all: string[], key: string, reference: string, settled: boolean, loan: boolean, split: boolean): "show" | "offer" | "wait" | "none" {
+        const texts = verseTexts(key)
+        if (!texts.length) return "none"
+        let end = 1
+        while (end < all.length && options.detect(all.slice(0, end).join(" "))?.key !== key) end++
+        let start = end - 1
+        while (start > 0 && options.detect(all.slice(start, end).join(" "))?.key !== key) start--
+        // a split number after a person's name may be a time or a room; "John 316" is the one everybody says
+        if (split && PERSON.test(reference) && !reference.startsWith("John ")) return "offer"
+        // a name, an everyday word ("the song one two") or Spanish-loan numbers: ordinary talk unless nothing but a lead-in came before
+        // a split number is one word more than was heard
+        const heard = sincePause + (split ? 1 : 0)
+        const before = `${all.slice(Math.max(0, all.length - heard), start).join(" ")} `.replace(SCRIPTURE_SAYS, "").trim()
+        const doubtful = (loan || PERSON.test(reference) || EVERYDAY.test(reference)) && !LEAD_IN.test(before)
+        const after = all.slice(end)
+        const read = after.length ? reading(after, texts) : "maybe"
+        // the verse being read settles it
+        if (read === "yes") return "show"
+        // the next reference ends this one
+        if (!doubtful && nextReference(after)) return "show"
+        if (read === "no") return "offer"
+        if (after.length && !settled) return "wait"
+        return doubtful ? "offer" : "show"
+    }
+
     function reference(settled: boolean, at: number): VoiceHit | null {
-        const plain = applyNumbered(line.join(" ").toLowerCase())
+        const said = quotes ? splitJoined(line) : line
+        const plain = applyNumbered(said.join(" ").toLowerCase())
         // "one John" may be First John or "that one, John ...": offer it, never show it by itself
         const text = applyNumbered(plain, NUMBERED_JOHN)
         const hit = options.detect(text)
         if (!hit || hit.endVerse === null) return null
-        const last = line[line.length - 1]
+        const last = said[said.length - 1]
         // words after the reference prove it ended
         const closed = !NUMBERISH.test(last) && options.detect(text.split(" ").slice(0, -1).join(" "))?.key === hit.key
         if (!closed && !settled) return null
-        const before = line[line.length - 2] || ""
-        const hold = closed ? 0 : OPEN_END.test(last) ? 900 : CAN_GROW.test(last) && !OPEN_END.test(before) ? 350 : TEEN.test(last) && !OPEN_END.test(before) ? 450 : 0
+        const before = said[said.length - 2] || ""
+        // without the indexed Bible the verse cannot be checked, so the stricter rules below stay
+        // (an index that lacks the whole book, e.g. New Testament only, cannot say either)
+        const plainRef = Boolean(quotes?.textsOf(Number(hit.key.split(":")[0]) + 1, 1, 1).length) && !REF_WORD.test(text) && !/\d:\d/.test(text)
+        const loan = Boolean((hit as { bareTagalogLoan?: boolean }).bareTagalogLoan)
+        const verdict = plainRef ? bare(text.split(" "), hit.key, hit.reference, settled, loan, said !== line) : null
+        if (verdict === "wait" || verdict === "none") return null
+        // a lone digit can still grow: "1" then "6"
+        const hold = closed ? 0 : OPEN_END.test(last) ? 900 : ((plainRef && /^\d$/.test(last)) || CAN_GROW.test(last)) && !OPEN_END.test(before) ? 350 : TEEN.test(last) && !OPEN_END.test(before) ? 450 : 0
         // the engine can drop the "one" of "one John"
         if (/^[123] John /.test(hit.reference)) heardNumberedJohn = true
         const maybeNumbered = heardNumberedJohn && /^John [1-5]:/.test(hit.reference)
-        const suggest = Boolean((hit as { bareTagalogLoan?: boolean }).bareTagalogLoan) || maybeNumbered || inSentence(text, hit.reference, hit.key, !!closed) || TWO_VERSES.test(text) || TWO_NUMBERS.test(text) || text !== plain || (/:1$/.test(hit.reference) && /\bone\b/.test(text) && !VERSE_WORD.test(text))
+        const unsure = verdict ? verdict === "offer" : loan || inSentence(text, hit.reference, hit.key, !!closed)
+        const suggest = unsure || maybeNumbered || TWO_VERSES.test(text) || TWO_NUMBERS.test(text) || text !== plain || (/:1$/.test(hit.reference) && /\bone\b/.test(text) && !VERSE_WORD.test(text))
         if (!hold) {
             line = closed ? [last] : [] // the word that closed it may be the next book
             spokenRefAt = at

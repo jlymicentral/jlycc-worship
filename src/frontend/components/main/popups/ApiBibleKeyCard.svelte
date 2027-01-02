@@ -3,6 +3,7 @@
     import { Main } from "../../../../types/IPC/Main"
     import { readClipboardText } from "../../helpers/caretHelper"
     import { requestMain, sendMain } from "../../../IPC/main"
+    import { scriptures } from "../../../stores"
     import { newToast } from "../../../utils/common"
     import { API_BIBLE_VERSIONS, registerOnlineBibles, unregisterOnlineBibles } from "../../drawer/bible/apiBibleAdapter"
 
@@ -12,7 +13,8 @@
     let busy = false
     let msg = ""
     let isError = false
-    let connectedAbbrs: string[] = []
+    // from the registered Bibles, so it is still right when the card is opened again
+    $: connectedAbbrs = API_BIBLE_VERSIONS.filter((v) => $scriptures[v.localId]).map((v) => v.abbreviation)
 
     const API_BIBLE_URL = "https://api.bible"
     const API_BIBLE_DASHBOARD_URL = "https://scripture.api.bible/livedocs"
@@ -60,11 +62,10 @@
                 return
             }
             const available = test.available || []
-            connectedAbbrs = available.map((v) => v.abbreviation)
             keyValue = ""
             hasKey = true
             registerOnlineBibles(available)
-            const listLabel = connectedAbbrs.join(", ") || test.abbreviation || "Online Bibles"
+            const listLabel = available.map((v) => v.abbreviation).join(", ") || test.abbreviation || "Online Bibles"
             msg = `Connected: ${listLabel}.`
             newToast(`Online Bibles connected (${listLabel})`)
         } catch (err) {
@@ -88,9 +89,8 @@
                 return
             }
             const available = res.available || []
-            connectedAbbrs = available.map((v) => v.abbreviation)
             registerOnlineBibles(available)
-            const listLabel = connectedAbbrs.join(", ") || res.abbreviation || "Online Bibles"
+            const listLabel = available.map((v) => v.abbreviation).join(", ") || res.abbreviation || "Online Bibles"
             msg = `Key is working (${listLabel}).`
         } catch (err) {
             isError = true
@@ -113,7 +113,6 @@
             }
             keyValue = ""
             hasKey = false
-            connectedAbbrs = []
             unregisterOnlineBibles()
             msg = "API.Bible key removed and cached online Bible chapters cleared."
             newToast("Online Bibles removed")

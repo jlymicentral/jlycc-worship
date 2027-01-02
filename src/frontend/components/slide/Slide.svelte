@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { fillBackground } from "../drawer/player/playerHelper"
     import { onMount } from "svelte"
     import type { MediaStyle } from "../../../types/Main"
     import type { Item, Media, Show, Slide, SlideData } from "../../../types/Show"
@@ -320,7 +321,7 @@
                     {#if !altKeyPressed && bg && (viewMode !== "lyrics" || noQuickEdit) && (background || layers.includes("background"))}
                         {#key $refreshSlideThumbnails}
                             <div class="background" style="zoom: {1 / ratio};{slideFilter}" class:ghost={!background}>
-                                <MediaLoader name={translateText("error.load")} ghost={!background} path={mediaPath} {thumbnailPath} cameraGroup={bg.cameraGroup || ""} type={bg.type !== "player" ? bg.type : null} {mediaStyle} bind:duration getDuration />
+                                <MediaLoader name={translateText("error.load")} ghost={!background} path={mediaPath} {thumbnailPath} cameraGroup={bg.cameraGroup || ""} type={bg.type !== "player" ? bg.type : null} mediaStyle={fillBackground(mediaStyle, mediaStyle.videoType === "foreground")} bind:duration getDuration />
                                 <!-- loadFullImage={!!(bg.path || bg.id)} -->
                             </div>
                         {/key}
@@ -349,7 +350,7 @@
                     <!-- text content -->
                     {#if slide.items}
                         {@const lineupRef = $activeProject ? $projects[$activeProject]?.shows?.find((a) => a.id === showId) : undefined}
-                        {@const transposedMeta = lineupRef && (lineupRef.key || lineupRef.singer) ? getTransposedShowPayload(show, { showId, singer: lineupRef.singer, targetKey: lineupRef.key, singerKeyMap: $special.singerKeys }) : null}
+                        {@const transposedMeta = lineupRef?.key || lineupRef?.singer || $special.songTranspose?.[showId] ? getTransposedShowPayload(show, { showId, singer: lineupRef?.singer, targetKey: lineupRef?.key, singerKeyMap: $special.singerKeys, offset: $special.songTranspose?.[showId] }) : null}
                         {#each itemsList as rawItem, i}
                             {@const item = transposedMeta?.semitones ? transposeItemChords(rawItem, transposedMeta.semitones, !prefersFlatsForKey(transposedMeta.key)) : rawItem}
                             {#if item && shouldItemBeShown(item, (item.type || "text") === "text" ? [] : itemsList, { outputId, id: showId, slideIndex: index }, conditionsUpdater, true) && (viewMode !== "lyrics" || item.type === undefined || ["text", "events", "list"].includes(item.type))}

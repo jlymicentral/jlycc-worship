@@ -6,6 +6,7 @@
     import { ensureBundledBibles } from "../drawer/bible/scripture"
     import Content from "../drawer/Content.svelte"
     import SongList from "../songs/SongList.svelte"
+    import { openCloudLibrary } from "./popups/CloudLibrary.svelte"
 
     type DockTab = "songs" | "scripture" | "media" | "presentations" | "themes" | "overlays"
 
@@ -63,6 +64,13 @@
         }
     }
 
+    function setMediaSub(sub: string) {
+        drawerTabsData.update((a) => {
+            a.media = { ...(a.media || { enabled: true }), activeSubTab: sub }
+            return a
+        })
+    }
+
     $: contentId = isExtraDrawerTab
         ? $activeDrawerTab
         : activeTab === "scripture"
@@ -109,6 +117,18 @@
             {/if}
         </div>
 
+        {#if !isExtraDrawerTab && activeTab === "media"}
+            <!-- the dock has no media folder list, so this is the way to the Online (YouTube) library -->
+            <div class="lib-tabs" role="tablist" aria-label="Media section">
+                {#each [["all", "Backgrounds"], ["online", "Online videos"]] as [sub, label]}
+                    {@const isActive = (($drawerTabsData.media?.activeSubTab || "all") === "online") === (sub === "online")}
+                    <button type="button" role="tab" class="lib-tab" data-media-sub={sub} class:active={isActive} aria-selected={isActive} on:click={() => setMediaSub(sub)}>{label}</button>
+                {/each}
+            </div>
+        {/if}
+        {#if !isExtraDrawerTab && (activeTab === "songs" || activeTab === "media")}
+            <button type="button" class="lib-tab cloud" data-testid="open-cloud-library" on:click={() => openCloudLibrary(activeTab === "media" ? "backgrounds" : "songs")}>Cloud Library</button>
+        {/if}
         <div class="lib-search-wrap">
             {#if activeTab !== "songs" || isExtraDrawerTab}
                 <input
@@ -178,6 +198,10 @@
         font-weight: 500;
         cursor: pointer;
         white-space: nowrap;
+    }
+    .lib-tab.cloud {
+        border-color: var(--secondary);
+        color: var(--text, #f1f5f9);
     }
     .lib-tab:hover {
         color: var(--text, #f1f5f9);

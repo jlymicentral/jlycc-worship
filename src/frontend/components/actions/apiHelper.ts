@@ -22,7 +22,7 @@ import { dropActions } from "../helpers/dropActions"
 import { history } from "../helpers/history"
 import { setDrawerTabData } from "../helpers/historyHelpers"
 import { encodeFilePath, getExtension, getFileName, getMediaLayerType, getMediaStyle, getMediaType, removeExtension } from "../helpers/media"
-import { getActiveOutputs, getAllEnabledOutputs, getCurrentStyle, getFirstActiveOutput, getFirstOutput, isOutCleared, setOutput } from "../helpers/output"
+import { getActiveOutputs, getAllEnabledOutputs, getCurrentStyle, getFirstActiveOutput, getFirstOutput, isOutCleared, setOutput, playPlayerFullscreen } from "../helpers/output"
 import { setRandomValue } from "../helpers/randomValue"
 import { loadShows, setShow } from "../helpers/setShow"
 import { getLabelId, getLayoutRef } from "../helpers/show"
@@ -195,7 +195,7 @@ export async function startProjectItemByName(name: string) {
         clearBackground()
     } else if (item.type === "audio") AudioPlayer.start(item.id, { name: item.name || "" })
     else if (item.type === "overlay") setOutput("overlays", item.id, false, "", true)
-    else if (item.type === "player") setOutput("background", { id: item.id, type: "player" })
+    else if (item.type === "player") playPlayerFullscreen({ id: item.id })
 }
 
 export async function selectSlideByIndex(data: API_slide_index) {

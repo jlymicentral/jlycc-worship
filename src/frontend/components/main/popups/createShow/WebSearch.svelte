@@ -5,6 +5,7 @@
     import { destroyMain, receiveMain, sendMain } from "../../../../IPC/main"
     import { special } from "../../../../stores"
     import { newToast } from "../../../../utils/common"
+    import { filterBadArtists, hasBadWords } from "../../../../utils/lyricFilter"
     import { translateText } from "../../../../utils/language"
     import Icon from "../../../helpers/Icon.svelte"
     import T from "../../../helpers/T.svelte"
@@ -41,11 +42,8 @@
         loading = true
     }
 
-    // encode using btoa()
-    const blockedWords = ["ZnVjaw==", "Yml0Y2g=", "bmlnZ2E="]
-    const blockedArtists = ["R2hvc3Q=", "R2VuZXNpcw==", "QUMvREM=", "RGlzdHVyYmVk", "Qm9iIFJpdmVycw==", "Q2FyeSBBbm4gSGVhcnN0"]
     let listenerIdSearch = receiveMain(Main.SEARCH_LYRICS, (data) => {
-        data = filterBadArtists(data)
+        data = filterBadArtists(data || [])
 
         if (!data.length) {
             newToast("empty.search")
@@ -58,11 +56,7 @@
     let listenerIdLyrics = receiveMain(Main.GET_LYRICS, (data) => {
         loading = false
 
-        // filter out songs with bad words
-        blockedWords.forEach((eWord) => {
-            let word = atob(eWord)
-            if (data.lyrics.includes(word)) data.lyrics = ""
-        })
+        if (hasBadWords(data.lyrics)) data.lyrics = ""
 
         if (!data.lyrics) {
             newToast("toast.lyrics_undefined")
@@ -77,16 +71,6 @@
         destroyMain(listenerIdSearch)
         destroyMain(listenerIdLyrics)
     })
-
-    function filterBadArtists(data: LyricSearchResult[]) {
-        return data.filter(
-            (a) =>
-                !blockedArtists.find((eArtist) => {
-                    const artist = atob(eArtist)
-                    return a.artist && a.artist === artist
-                }) && !($special.blockedArtists || []).includes(a.artist)
-        )
-    }
 
     let dispatch = createEventDispatcher()
     function setValue(data: any) {

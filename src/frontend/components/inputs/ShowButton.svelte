@@ -11,7 +11,7 @@
     import { history, historyAwait } from "../helpers/history"
     import Icon from "../helpers/Icon.svelte"
     import { encodeFilePath, getExtension, getFileName, getMedia, getMediaLayerType, getMediaStyle, getMediaType, getVideoDuration, mediaSize, removeExtension } from "../helpers/media"
-    import { findMatchingOut, getActiveOutputs, getFirstActiveOutput, setOutput } from "../helpers/output"
+    import { findMatchingOut, getActiveOutputs, getFirstActiveOutput, setOutput, playPlayerFullscreen } from "../helpers/output"
     import { loadShows } from "../helpers/setShow"
     import { checkName, getLayoutRef } from "../helpers/show"
     import { playPdf, startShow, swichProjectItem, updateOut } from "../helpers/showActions"
@@ -207,7 +207,7 @@
         } else if (type === "audio") AudioPlayer.start(id, { name: show.name })
         else if (type === "overlay") setOutput("overlays", show.id, false, "", true)
         else if (type === "effect") setOutput("effects", show.id, false, "", true)
-        else if (type === "player") setOutput("background", { id, type: "player" })
+        else if (type === "player") playPlayerFullscreen({ id })
     }
 
     function rename(e: any) {

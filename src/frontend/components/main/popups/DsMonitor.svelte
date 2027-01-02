@@ -1,9 +1,11 @@
 <script lang="ts">
     import { Main } from "../../../../types/IPC/Main"
     import { requestMain } from "../../../IPC/main"
-    import { activePage, activePopup, activeStage, disabledServers, outputs, popupData, stageShows } from "../../../stores"
+    import { activePage, activePopup, activeStage, disabledServers, outputs, popupData, showsCache, stageShows } from "../../../stores"
     import { restartServers } from "../../../utils/restartServers"
     import { DS_MONITOR, dsMonitorLayout } from "../../../show/dsMonitor"
+    import { showHasChords } from "../../../utils/singerKey"
+    import KeyStepper from "../../songs/KeyStepper.svelte"
     import { enableStageOutput, toggleOutputs } from "../../helpers/output"
     import { pickExternalDisplay, type DisplayInfo } from "../../settings/externalDisplay"
 
@@ -11,6 +13,8 @@
     if (!$stageShows[DS_MONITOR]) stageShows.update((a) => ({ ...a, [DS_MONITOR]: dsMonitorLayout() }))
 
     let message = ""
+    $: liveId = Object.values($outputs).find((a) => a.enabled && !a.stageOutput && a.out?.slide?.id)?.out?.slide?.id || ""
+    $: liveSong = showHasChords($showsCache[liveId]?.slides) ? liveId : ""
     $: running = Object.values($outputs).some((a) => a.enabled && a.stageOutput === DS_MONITOR)
 
     async function secondScreen() {
@@ -49,6 +53,10 @@
     <button type="button" class="primary" disabled={running} on:click={secondScreen}>{running ? "Already on a screen" : "Show on a second screen"}</button>
     <button type="button" class="primary" on:click={phone}>Show on a phone or tablet</button>
     <button type="button" on:click={changeLayout}>Change what it shows</button>
+    {#if liveSong}
+        <p>Key of the song on screen: <b>{$showsCache[liveSong].name}</b></p>
+        <KeyStepper showId={liveSong} />
+    {/if}
     {#if message}<p role="status">{message}</p>{/if}
 </div>
 

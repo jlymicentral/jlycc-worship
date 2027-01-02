@@ -143,10 +143,10 @@ describe("ytSongLyrics (repeat detection & same-title comparison)", () => {
 
     it("QA2-A: strips all increasing YouTube transcript timestamps (>= 1:00 too) while keeping a lone 3:16", () => {
         const transcript = ["0:05", "Another song starts here", "1:02", "and goes on", "3:45", "until the end"].join("\n")
-        expect(cleanPastedLyrics(transcript)).toBe("Another song starts here\nand goes on\nuntil the end")
+        expect(cleanPastedLyrics(transcript)).toBe("Another song starts here\nand goes on\n\nuntil the end")
 
         const inlineTs = ["0:05 Amazing grace how sweet the sound", "1:02 I once was lost", "2:15 Was blind but now I see"].join("\n")
-        expect(cleanPastedLyrics(inlineTs)).toBe("Amazing grace how sweet the sound\nI once was lost\nWas blind but now I see")
+        expect(cleanPastedLyrics(inlineTs)).toBe("Amazing grace how sweet the sound\nI once was lost\n\nWas blind but now I see")
 
         const loneRef = "3:16 For God so loved the world\nThat He gave His only Son"
         expect(cleanPastedLyrics(loneRef)).toBe("3:16 For God so loved the world\nThat He gave His only Son")

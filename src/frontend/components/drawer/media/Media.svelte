@@ -31,7 +31,7 @@
     import CLogo from "./CLogo.svelte"
     import Canva from "./Canva.svelte"
     import ContentLibraryBrowser from "./ContentLibraryBrowser.svelte"
-    import DefaultBackgrounds from "../../main/popups/DefaultBackgrounds.svelte"
+    import { removedBackground } from "../../main/popups/DefaultBackgrounds.svelte"
     import Folder from "./Folder.svelte"
     import Media from "./MediaCard.svelte"
     import MediaGrid from "./MediaGrid.svelte"
@@ -297,6 +297,11 @@
     function fileRemoved(removed: string) {
         allRelevantFiles = allRelevantFiles.filter((a) => a.path !== removed)
         openFolder("all", true)
+    }
+    // handled once, so a later Media mount does not reset the view
+    $: if ($removedBackground) {
+        fileRemoved($removedBackground)
+        removedBackground.set("")
     }
 
     let scrollElem: HTMLElement | undefined
@@ -645,11 +650,6 @@
                     {/if}
                 {/key}
             </div>
-            {#if !active || active === "all"}
-                <DefaultBackgrounds inline {searchValue} on:removed={(e) => fileRemoved(e.detail)} />
-            {/if}
-        {:else if !active || active === "all"}
-            <DefaultBackgrounds inline {searchValue} on:removed={(e) => fileRemoved(e.detail)} />
         {:else}
             <div class={specialTabs.includes(active || "") ? "" : "context #media"} style="display: contents;">
                 <Center style="opacity: 0.2;">
@@ -668,7 +668,19 @@
     </FloatingInputs>
 {:else if active === "online"}
     {#if onlineTabs.includes(onlineTab)}
-        <FloatingInputs onlyOne>
+        <FloatingInputs onlyOne={onlineTab !== "youtube"}>
+            {#if onlineTab === "youtube"}
+                <MaterialButton
+                    title="Add YouTube video, playlist or channel"
+                    on:click={() => {
+                        popupData.set({ active: "youtube", mode: "playlist", popupTitle: "Add YouTube video, playlist or channel" })
+                        activePopup.set("create_online")
+                    }}
+                >
+                    <Icon id="list" />
+                    {#if !$labelsDisabled}<p>Add link / playlist</p>{/if}
+                </MaterialButton>
+            {/if}
             <MaterialButton
                 title="groups.toggle_global_group"
                 on:click={() => {

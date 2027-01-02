@@ -41,7 +41,7 @@ vi.mock("../components/helpers/shows", () => ({ _show: vi.fn() }))
 vi.mock("../components/timeline/TimelinePlayback", () => ({ getActiveTimelinePlayback: vi.fn() }))
 
 import { chatOpen } from "../components/chat/chat"
-import { outputSlideCache } from "../stores"
+import { activePopup, outputSlideCache } from "../stores"
 import { previewShortcuts } from "./shortcuts"
 
 const nonEmptyCache = { out1: { id: "show1" } } as any
@@ -50,6 +50,7 @@ describe("previewShortcuts '.' vs Escape with chat open or drawer search text", 
     beforeEach(() => {
         vi.useFakeTimers()
         chatOpen.set(false)
+        activePopup.set(null)
         outputSlideCache.set(nonEmptyCache)
         vi.stubGlobal("document", { querySelector: () => null })
     })
@@ -78,6 +79,20 @@ describe("previewShortcuts '.' vs Escape with chat open or drawer search text", 
         expect(get(outputSlideCache)).toEqual({})
 
         outputSlideCache.set(nonEmptyCache)
+        previewShortcuts.Escape()
+        vi.runAllTimers()
+        expect(get(outputSlideCache)).toEqual(nonEmptyCache)
+    })
+
+    it("Escape does not clear live output while media_preview popup is open", () => {
+        activePopup.set("media_preview")
+        previewShortcuts.Escape()
+        vi.runAllTimers()
+        expect(get(outputSlideCache)).toEqual(nonEmptyCache)
+    })
+
+    it("Escape does not clear live output while the Cloud Library popup is open", () => {
+        activePopup.set("cloud_library")
         previewShortcuts.Escape()
         vi.runAllTimers()
         expect(get(outputSlideCache)).toEqual(nonEmptyCache)

@@ -188,3 +188,16 @@ describe("extended chords and unknown markers (QA #2 & #3)", () => {
         expect(performance.now() - t0).toBeLessThan(50)
     })
 })
+
+describe("unsure chords and section cues", () => {
+    it("are chord lines, so they never reach the projector", () => {
+        for (const text of ["F Dm7 G ? G7", "Dm F G ? G7", "Ebm ? F# G#", "C (G - Ab) -> Koro 2", "C (G - Ab)-> Chorus 2"]) {
+            expect(isChordLine(text), text).toBe(true)
+            expect(stripChordsForOutput(text), text).toBe("")
+        }
+        expect(splitChords(inlineChords("F Dm7 G ? G7\nDakilang katapatan").split("\n")[0]).text).toBe("Dakilang katapatan")
+    })
+    it("do not take lyric lines", () => {
+        for (const text of ["A ?", "Sino ? Ikaw", "Why ? Because", "Ako ay aawit -> Koro 2", "Go -> Chorus", "Am I the one ?", "Koro 2", "Praise Him -> forever"]) expect(isChordLine(text), text).toBe(false)
+    })
+})

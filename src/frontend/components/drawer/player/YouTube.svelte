@@ -117,6 +117,11 @@
     // }
 
     function ended() {
+        // the iframe "loop" playerVar needs a playlist, so restart here
+        if (videoData.loop && player) {
+            player.seekTo(0, true)
+            player.playVideo()
+        }
         dispatch("ended", true)
     }
 

@@ -64,6 +64,7 @@ import { customActionActivation, runAction } from "../actions/actions"
 import type { API_camera, API_screen, API_stage_output_layout } from "../actions/api"
 import { getItemText, getSlideText } from "../edit/scripts/textStyle"
 import type { EditInput } from "../edit/values/boxes"
+import { blockedBackground } from "../drawer/player/saveOffline"
 import { VideoPlayer } from "../media/video/videoPlayer"
 import { clearBackground, clearSlide } from "../output/clear"
 import { areObjectsEqual, clone, keysToID, removeDuplicates, sortByName, sortObject } from "./array"
@@ -146,7 +147,17 @@ export function toggleOutput(id: string) {
 // overlays: [],
 // transition: null,
 let resetActionTrigger = false
+// project items and lists play an online video full screen: the slide goes, the video is not a background
+export function playPlayerFullscreen(data: any) {
+    if (get(outLocked)) return
+    clearSlide(true)
+    setOutput("background", { ...data, type: "player", isStandalone: true })
+}
+
 export function setOutput(type: string, data: any, toggle = false, outputId = "", add = false) {
+    // every way of setting a background comes through here
+    if (type === "background" && blockedBackground(data)) return newToast("Download this video first, then use it as a background.")
+
     const ref = data?.layout ? _show(data.id).layouts([data.layout]).ref()[0] || [] : []
 
     // stop any active break slide recording when the slide changes

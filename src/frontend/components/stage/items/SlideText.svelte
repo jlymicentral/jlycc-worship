@@ -36,7 +36,7 @@
     $: slideId = (customOffset !== null || slideIndex !== null) && showRef ? showRef[(customOffset ?? slideIndex)!]?.id || null : null
     $: rawSlide = currentSlide?.id === "temp" ? getTempSlides(slideOffset) : currentSlide && slideId ? $showsCache[currentSlide?.id]?.slides?.[slideId] : null
     $: activeLineupRef = currentSlide?.id && currentSlide.id !== "temp" && $activeProject ? $projects[$activeProject]?.shows?.find((a) => a.id === currentSlide.id) : undefined
-    $: stageKeyPayload = currentSlide?.id && currentSlide.id !== "temp" ? getTransposedShowPayload($showsCache[currentSlide.id], { showId: currentSlide.id, singer: activeLineupRef?.singer, targetKey: activeLineupRef?.key, singerKeyMap: $special.singerKeys }) : null
+    $: stageKeyPayload = currentSlide?.id && currentSlide.id !== "temp" ? getTransposedShowPayload($showsCache[currentSlide.id], { showId: currentSlide.id, singer: activeLineupRef?.singer, targetKey: activeLineupRef?.key, singerKeyMap: $special.singerKeys, offset: $special.songTranspose?.[currentSlide.id] }) : null
     $: slide = rawSlide && stageKeyPayload?.semitones ? transposeSlideChords(rawSlide, stageKeyPayload.semitones, !prefersFlatsForKey(stageKeyPayload.key)) : rawSlide
     $: slideBackgroundColor = (slide as any)?.settings?.color || currentSlide?.settings?.color || "transparent"
 

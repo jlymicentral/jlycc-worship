@@ -1,7 +1,10 @@
 import { get } from "svelte/store"
+import { STAGE } from "../../types/Channels"
 import type { ProjectShowRef } from "../../types/Projects"
 import type { Show } from "../../types/Show"
 import { activeProject, projects, showsCache, special } from "../stores"
+import { transposeFullChord } from "./chordTranspose"
+import { send } from "./request"
 import { getTransposedShowPayload, recallSingerKey, rememberSingerKey, type SingerKeyMap, type TransposedShowPayload } from "./singerKey"
 
 export function getSingerKeyMap(): SingerKeyMap {
@@ -25,8 +28,34 @@ export function getShowTransposedForProject(show: Show | null | undefined, showI
         showId,
         singer: ref?.singer,
         targetKey: ref?.key,
-        singerKeyMap
+        singerKeyMap,
+        offset: get(special)?.songTranspose?.[showId]
     })
+}
+
+/** Moves the song's key for every screen that shows chords (0 = back to the original). The saved show is not touched. */
+export function shiftSongKey(showId: string, step: number) {
+    const show = get(showsCache)[showId]
+    const current = getShowTransposedForProject(show, showId).semitones
+    const next = step ? (current + step) % 12 : 0
+
+    special.update((s) => {
+        const songTranspose = { ...(s.songTranspose || {}) }
+        if (next) songTranspose[showId] = next
+        else delete songTranspose[showId]
+        return { ...s, songTranspose }
+    })
+
+    // a line-up or singer key would win over the song's: move it too
+    const pid = get(activeProject)
+    const index = pid ? (get(projects)[pid]?.shows || []).findIndex((a) => a.id === showId) : -1
+    const ref = index < 0 ? undefined : get(projects)[pid!].shows[index]
+    const original = getOriginalSongKey(showId)
+    if (ref && (ref.key || ref.singer) && original) setLineupKey(pid!, index, showId, next ? transposeFullChord(original, next, next > 0) : original)
+
+    // phones on the Stage view
+    const payload = getShowTransposedForProject(show, showId)
+    if (show) send(STAGE, ["SHOW_DATA"], { id: showId, show: { ...show, slides: payload.slides, meta: { ...show.meta, key: payload.key } }, key: payload.key })
 }
 
 export function setLineupSinger(projectId: string, index: number, showId: string, singer: string) {

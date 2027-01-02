@@ -22,7 +22,8 @@ export const ALLOWED: { [page in WebPage]: Set<string> } = {
     ]),
     // the door in serverAuth.ts narrows this further
     controller: new Set(["PIN", "GET_OUTPUT_ID", "ACTION"]),
-    stage: new Set(["LAYOUTS", "LAYOUT", "REQUEST_PROGRESS", "SHOW_DATA", "CHAT_SEND", "RUN_ACTION", ...api("get_dynamic_value get_thumbnail")]),
+    // the stage web link has no PIN, so it only views: no CHAT_SEND, no RUN_ACTION (buttons)
+    stage: new Set(["LAYOUTS", "LAYOUT", "REQUEST_PROGRESS", "SHOW_DATA", ...api("get_dynamic_value get_thumbnail")]),
     // Team chat phone page: gated by teamChatGate.ts in servers.ts (chat-only; slide control only by operator grant)
     team: new Set(["TEAM_JOIN", "TEAM_MSG", "TEAM_SLIDE"])
 }
@@ -64,11 +65,11 @@ export function stopWebRemote() {
     ;(Object.keys(links) as WebPage[]).forEach(stop)
 }
 
-// a new room, secret and PIN every time (team reuses its freshly generated 6-digit session code)
+// a new room, secret and PIN every time (team reuses its freshly generated 6-digit session code; stage has no PIN: the secret in the link is the key)
 function start(page: WebPage, data: ServerData) {
     if (page !== "team") setServerData(page, data)
     const hostKey = random(32)
-    const link: Link = { hostKey, room: roomOf(hostKey), secret: random(18), pin: String(randomInt(1000000)).padStart(6, "0"), ws: null, connected: false, error: "", phones: new Map(), timers: [] }
+    const link: Link = { hostKey, room: roomOf(hostKey), secret: random(18), pin: page === "stage" ? "" : String(randomInt(1000000)).padStart(6, "0"), ws: null, connected: false, error: "", phones: new Map(), timers: [] }
     if (page === "team" && typeof (data as any)?.pin === "string" && /^\d{6}$/.test((data as any).pin)) link.pin = (data as any).pin
     links[page] = link
 

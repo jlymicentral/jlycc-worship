@@ -1,3 +1,6 @@
+import fs from "node:fs"
+import path from "node:path"
+import { gunzipSync } from "node:zlib"
 import { get } from "svelte/store"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -578,5 +581,60 @@ describe("return to the sermon slide after the verse", () => {
         await speak("turn to John 3:16")
         await wait(60_000)
         expect(shown).toEqual(["John 3:16"])
+    })
+})
+
+// the whole Auto path: speech fragments -> autopilotIngest -> voice -> screen, with an indexed verse to check against
+describe("bare references through Auto mode (0.9.36)", () => {
+    const speak = async (text: string) => {
+        const words = text.split(" ")
+        words.forEach((w, i) => autopilotIngest(w, (clock += 1), { settled: i === words.length - 1 }))
+        await flush()
+    }
+    // the real KJV and Ang Dating Biblia text of every reference used below
+    const verses = () => {
+        const used = ["42.1.1", "42.1.20", "42.2.10", "42.11.30", "43.1.1", "43.1.10", "43.1.20", "43.1.30", "43.2.20", "43.3.16", "43.3.17", "43.5.30", "43.9.11"]
+        return ["kjv.json.gz", "adb1905.json.gz"].flatMap((name) => {
+            const books = JSON.parse(gunzipSync(fs.readFileSync(path.resolve("public/bibles", name))).toString("utf8")).books
+            return used.map((ref) => {
+                const [book, chapter, verse] = ref.split(".").map(Number)
+                const found = books
+                    .find((b: any) => b.number === book)
+                    .chapters.find((c: any) => c.number === chapter)
+                    .verses.find((v: any) => v.number === verse)
+                return { book, chapter, verse, text: found.text || found.value }
+            })
+        })
+    }
+    const auto = async () => {
+        vi.mocked(bibleFastAllVerses).mockResolvedValue({ ids: "t", list: verses() } as any)
+        setAutopilotMode("auto")
+        await new Promise((r) => setTimeout(r, 100))
+    }
+
+    it.each(["john 3 16", "juan tres disiseis", "john 316", "john 3 16 for god so loved"])("shows: %s", async (line) => {
+        await auto()
+        await speak(line)
+        expect(shown).toEqual(["John 3:16"])
+    })
+
+    it.each(["call john 9 11", "kita tayo ni john 1 30", "i will see john 1 20", "text mo si john 5 30", "room john 2 20", "ang sabi ko kay john 2 20", "pumunta si lucas dos dies", "luke 120", "luke 1130", "john 1 10 in the world there are many", "john 3 17 into the world we go", "john 3 16 that he gave us a lot"])("never puts ordinary talk on screen: %s", async (line) => {
+        await auto()
+        // verse 20 and 30 are held 900 ms before they go out
+        const held = () => new Promise((r) => setTimeout(r, 1000))
+        await speak(line)
+        await held()
+        setAutopilotMode("off")
+        await auto()
+        autopilotIngest(line, (clock += 100), { settled: true }) // and as one fragment
+        await held()
+        expect(shown).toEqual([])
+    })
+
+    it("only suggests when ordinary speech follows", async () => {
+        await auto()
+        await speak("john 3 16 people came to church")
+        expect(shown).toEqual([])
+        expect(get(autopilotSuggestion)?.label).toBe("John 3:16")
     })
 })

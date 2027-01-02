@@ -1,3 +1,4 @@
+import JsonBible from "json-bible"
 import { get } from "svelte/store"
 import { API_BIBLE_VERSIONS, getApiBibleVersion, isOnlineApiBible, type ApiBibleAvailableVersion } from "../../../../types/ApiBible"
 import { Main } from "../../../../types/IPC/Main"
@@ -33,17 +34,6 @@ const CHAPTER_COUNTS = [
     5, 3, 5, 1, 1, 1, 22
 ]
 
-const BOOK_ABBRS = [
-    "",
-    "Gen", "Exod", "Lev", "Num", "Deut", "Josh", "Judg", "Ruth", "1 Sam", "2 Sam",
-    "1 Kgs", "2 Kgs", "1 Chr", "2 Chr", "Ezra", "Neh", "Esth", "Job", "Ps", "Prov",
-    "Eccl", "Song", "Isa", "Jer", "Lam", "Ezek", "Dan", "Hos", "Joel", "Amos",
-    "Obad", "Jonah", "Mic", "Nah", "Hab", "Zeph", "Hag", "Zech", "Mal",
-    "Matt", "Mark", "Luke", "John", "Acts", "Rom", "1 Cor", "2 Cor", "Gal", "Eph",
-    "Phil", "Col", "1 Thess", "2 Thess", "1 Tim", "2 Tim", "Titus", "Phlm", "Heb", "Jas",
-    "1 Pet", "2 Pet", "1 John", "2 John", "3 John", "Jude", "Rev"
-]
-
 // Register ONLY the versions the key can actually access, removing any previously registered ones that are no longer available.
 export function registerOnlineBibles(available: ApiBibleAvailableVersion[]) {
     const allowedIds = new Set(available.map((v) => v.id))
@@ -62,7 +52,8 @@ export function registerOnlineBibles(available: ApiBibleAvailableVersion[]) {
                 attributionRequired: true,
                 attributionString: def.attributionShort,
                 copyright: item.copyright || def.attributionFull,
-                favorite: all[def.localId]?.favorite
+                favorite: all[def.localId]?.favorite,
+                customName: all[def.localId]?.customName
             } as BibleCategories
         }
         return next
@@ -100,6 +91,9 @@ export async function syncOnlineBibles(): Promise<string[]> {
     return available.map((v) => v.id)
 }
 
+// verse counts are unknown until a chapter is fetched: reference search accepts any up to the longest chapter (Psalm 119)
+const ANY_VERSE = Array.from({ length: 176 }, (_, i) => ({ number: i + 1, text: " " }))
+
 function makeBooks() {
     return Array.from({ length: 66 }, (_, idx) => {
         const number = idx + 1
@@ -108,36 +102,26 @@ function makeBooks() {
             number,
             name: defaultBibleBookNames[number] || `Book ${number}`,
             keyName: String(number),
-            chapters: Array.from({ length: count }, (__, c) => ({ number: c + 1, verses: [] }))
+            chapters: Array.from({ length: count }, (__, c) => ({ number: c + 1, verses: ANY_VERSE }))
         }
     })
 }
 
 // Lightweight JsonBible-compatible adapter backed by Main.API_BIBLE_CHAPTER (main process handles key, cache, and FUMS)
-export function createApiBibleInstance(bibleId: string = API_BIBLE_VERSIONS[0].localId) {
+export async function createApiBibleInstance(bibleId: string = API_BIBLE_VERSIONS[0].localId) {
     const def = getApiBibleVersion(bibleId) || API_BIBLE_VERSIONS[0]
-    const books = makeBooks()
+    // the same reader as a local Bible, so book names, colors and reference search work; only chapter text is online
+    const base = await JsonBible({ name: def.name, metadata: { title: def.name, abbreviation: def.abbreviation, copyright: def.attributionFull }, books: makeBooks() } as any)
 
     return {
-        data: {
-            name: def.name,
-            metadata: {
-                title: def.name,
-                abbreviation: def.abbreviation,
-                copyright: def.attributionFull
-            },
-            books
-        },
-        getBooks: () => books,
+        ...base,
+        // the text is never downloaded in bulk, so there is nothing to search
+        textSearch: () => [],
         getBook: async (bookRef: number | string) => {
-            const bookNumber = Number(bookRef)
-            const bookMeta = books[bookNumber - 1]
-            if (!bookMeta) throw new ApiBibleError("Invalid Bible book.", "not_found")
+            const book = base.getBook(bookRef)
+            const bookNumber = Number(book.number)
             return {
-                number: bookNumber,
-                name: bookMeta.name,
-                data: bookMeta,
-                getAbbreviation: () => BOOK_ABBRS[bookNumber] || bookMeta.name.slice(0, 3),
+                ...book,
                 getChapter: async (chapterRef: number | string) => {
                     const chapterNumber = Number(chapterRef)
                     const { requestMain } = await import("../../../IPC/main")

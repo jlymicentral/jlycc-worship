@@ -23,6 +23,7 @@ import { applyCommandLineSwitches } from "./utils/commandLineSwitches"
 import { applyGraphicsDeviceSelection, scheduleGpuHealthCheck } from "./utils/gpu"
 import { isDraggableAreaVisible, isWithinDisplayBounds, mainWindowInitialize, openDevTools, parseCommandLineArgs } from "./utils/init"
 import { template } from "./utils/menuTemplate"
+import { registerEditContextMenu } from "./utils/editContextMenu"
 import { spellcheck } from "./utils/spellcheck"
 import { loadingOptions, mainOptions } from "./utils/windowOptions"
 import { isInstallPending } from "./updater"
@@ -102,6 +103,7 @@ console.info("Starting My Worship...")
 if (!isProd) console.info("Building app! (This may take 5-40 seconds)")
 
 // set application menu
+registerEditContextMenu()
 setGlobalMenu()
 
 // error reporting

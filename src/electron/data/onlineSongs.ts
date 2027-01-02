@@ -53,21 +53,30 @@ export function sanitizeSongFileName(raw: string): string {
     let name = raw.replace(/\0/g, "").trim()
     // Strip path traversal and any directory prefixes
     name = name.replace(/\\/g, "/")
-    if (name.includes("/")) name = name.split("/").filter((part) => part && part !== "." && part !== "..").pop() || ""
+    if (name.includes("/"))
+        name =
+            name
+                .split("/")
+                .filter((part) => part && part !== "." && part !== "..")
+                .pop() || ""
     name = name.replace(/\.show$/i, "")
     name = name.replace(/\.\.+/g, " ")
     name = name.replace(/[:/\\?%*|│"<>╠┤╡╝╖┐¬\x00-\x1F\x7F]/g, " ")
-    name = name.replace(/\s+/g, " ").trim().replace(/[.\s]+$/g, "")
+    name = name
+        .replace(/\s+/g, " ")
+        .trim()
+        .replace(/[.\s]+$/g, "")
     if (!name) return ""
     if (WINDOWS_RESERVED.test(name)) name += "_"
     if (name.length > 200) name = name.slice(0, 200).replace(/[.\s]+$/g, "")
     return name
 }
 
-export function parseDriveFolderHtml(html: string): OnlineSongEntry[] {
+// every file of a public folder page: Drive id and decoded file name
+function parseFolderFiles(html: string): { id: string; title: string }[] {
     if (typeof html !== "string" || !html) return []
 
-    const entries: OnlineSongEntry[] = []
+    const files: { id: string; title: string }[] = []
     const seen = new Set<string>()
     const parts = html.split(/<div\s+class="flip-entry"/i)
 
@@ -75,22 +84,85 @@ export function parseDriveFolderHtml(html: string): OnlineSongEntry[] {
         const block = parts[i]
         const idMatch = block.match(/\/file\/d\/([a-zA-Z0-9_-]{10,120})(?:[/"'?#]|$)/) || block.match(/\bid="entry-([a-zA-Z0-9_-]{10,120})"/)
         const titleMatch = block.match(/class="flip-entry-title"[^>]*>([\s\S]*?)<\/div>/i)
-        if (!idMatch || !titleMatch) continue
+        if (!idMatch || !titleMatch || seen.has(idMatch[1])) continue
 
-        const id = idMatch[1]
-        if (seen.has(id)) continue
-
-        const rawTitle = decodeHtmlEntities(titleMatch[1].replace(/<[^>]*>/g, "")).trim()
-        if (!/\.show$/i.test(rawTitle)) continue
-
-        const cleanName = sanitizeSongFileName(rawTitle)
-        if (!cleanName) continue
-
-        seen.add(id)
-        entries.push({ id, name: cleanName, fileName: `${cleanName}.show` })
+        seen.add(idMatch[1])
+        files.push({ id: idMatch[1], title: decodeHtmlEntities(titleMatch[1].replace(/<[^>]*>/g, "")).trim() })
     }
 
+    return files
+}
+
+export function parseDriveFolderHtml(html: string): OnlineSongEntry[] {
+    const entries: OnlineSongEntry[] = []
+    for (const { id, title } of parseFolderFiles(html)) {
+        if (!/\.show$/i.test(title)) continue
+        const cleanName = sanitizeSongFileName(title)
+        if (cleanName) entries.push({ id, name: cleanName, fileName: `${cleanName}.show` })
+    }
     return entries.sort((a, b) => a.name.localeCompare(b.name))
+}
+
+export const CATALOG_FILE = "catalog.json"
+export const MAX_CATALOG_BYTES = 5 * 1024 * 1024 // 5 MB
+const MAX_CATALOG_ROWS = 50000
+
+type CatalogRow = { author: string; chords?: boolean }
+
+/** catalog.json is untrusted: a bad file gives null, a bad row is skipped. chords stay unknown unless true/false. */
+export function parseSongCatalog(raw: string): Map<string, CatalogRow> | null {
+    if (typeof raw !== "string" || Buffer.byteLength(raw, "utf8") > MAX_CATALOG_BYTES) return null
+    let parsed: unknown
+    try {
+        parsed = safeJsonParse(raw)
+    } catch {
+        return null
+    }
+    if (!Array.isArray(parsed) || parsed.length > MAX_CATALOG_ROWS) return null
+
+    const rows = new Map<string, CatalogRow>()
+    for (const row of parsed) {
+        if (!isPlainObject(row) || typeof row.id !== "string" || !DRIVE_ID_RE.test(row.id) || typeof row.title !== "string") continue
+        const author =
+            typeof row.author === "string"
+                ? row.author
+                      .replace(/[\x00-\x1F\x7F]/g, " ")
+                      .trim()
+                      .slice(0, 200)
+                : ""
+        rows.set(row.id, typeof row.chords === "boolean" ? { author, chords: row.chords } : { author })
+    }
+    return rows
+}
+
+/** The folder list is the truth: a catalog row for a file no longer there is ignored, a new file has no row (stale catalog). */
+export function applySongCatalog(songs: OnlineSongEntry[], catalog: Map<string, CatalogRow> | null): OnlineSongEntry[] {
+    if (!catalog) return songs
+    return songs.map((song) => {
+        const row = catalog.get(song.id)
+        return row ? { ...song, ...row } : song
+    })
+}
+
+// the renderer waits 30 s for the whole list (onlineFolder.ts): folder + catalog must answer before that
+export const LIST_DEADLINE_MS = 25000
+
+async function fetchSongCatalog(html: string, timeoutMs: number): Promise<Map<string, CatalogRow> | null> {
+    const file = parseFolderFiles(html).find((a) => a.title.toLowerCase() === CATALOG_FILE)
+    if (!file || timeoutMs <= 0) return null
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
+    try {
+        const res = await fetchFromGoogle(driveDownloadUrl(file.id), controller.signal)
+        if (!res.ok || res.headers.get("content-type")?.includes("text/html")) return null
+        return parseSongCatalog(await readTextWithCap(res, MAX_CATALOG_BYTES, controller))
+    } catch {
+        // no catalog: listed as before, chords unknown
+        controller.abort()
+        return null
+    } finally {
+        clearTimeout(timer)
+    }
 }
 
 function isPlainObject(val: unknown): val is Record<string, any> {
@@ -108,20 +180,7 @@ function safeString(val: unknown, maxLen = 10000): string {
     return typeof val === "string" ? val.slice(0, maxLen) : ""
 }
 
-const ALLOWED_CSS_FUNCTIONS = new Set([
-    "rgb",
-    "rgba",
-    "hsl",
-    "hsla",
-    "calc",
-    "linear-gradient",
-    "radial-gradient",
-    "translate",
-    "translatex",
-    "translatey",
-    "scale",
-    "rotate"
-])
+const ALLOWED_CSS_FUNCTIONS = new Set(["rgb", "rgba", "hsl", "hsla", "calc", "linear-gradient", "radial-gradient", "translate", "translatex", "translatey", "scale", "rotate"])
 const CSS_PROP_RE = /^[a-zA-Z-]{1,50}$/
 const DISALLOWED_CSS_PROPS = new Set(["behavior", "-moz-binding"])
 const CSS_URI_RE = /(?:[a-z][a-z0-9+.-]*:\/\/|(?:data|file|javascript|vbscript|blob)\s*:)/i
@@ -164,6 +223,29 @@ export function sanitizeSlideColor(val: unknown): string | null {
     return SAFE_COLOR_RE.test(trimmed) ? trimmed : null
 }
 
+const CHORD_ID_RE = /^[a-zA-Z0-9_-]{1,40}$/
+// a chord name: letters, digits, accidentals and slash/bracket marks only, no markup
+const CHORD_KEY_RE = /^[A-Za-z0-9#♯♭°ø+\-/().,' ]{1,16}$/
+const MAX_LINE_CHORDS = 64
+// only the app's own song theme may come from a download; anything else falls back to none
+const ALLOWED_TEMPLATES = new Set(["mwSong"])
+
+/** Line chords of a downloaded song: strict {id,pos,key}, inside the line text, at most 64 a line. Not shown on output unless the user turns chords on. */
+export function sanitizeLineChords(chords: unknown, textLength: number): { id: string; pos: number; key: string }[] {
+    if (!Array.isArray(chords)) return []
+    const clean: { id: string; pos: number; key: string }[] = []
+    const ids = new Set<string>()
+    for (const chord of chords.slice(0, MAX_LINE_CHORDS * 2)) {
+        if (!isPlainObject(chord) || typeof chord.id !== "string" || typeof chord.key !== "string" || !Number.isInteger(chord.pos)) continue
+        const key = chord.key.trim()
+        if (!CHORD_ID_RE.test(chord.id) || ids.has(chord.id) || !CHORD_KEY_RE.test(key) || chord.pos < 0 || chord.pos > textLength) continue
+        ids.add(chord.id)
+        clean.push({ id: chord.id, pos: chord.pos, key })
+        if (clean.length >= MAX_LINE_CHORDS) break
+    }
+    return clean
+}
+
 function sanitizeSlideItems(items: unknown): any[] {
     if (!Array.isArray(items)) return []
     const clean: any[] = []
@@ -182,7 +264,12 @@ function sanitizeSlideItems(items: unknown): any[] {
                 const value = safeString(part.value, 4000)
                 textParts.push({ value, style: sanitizeCssStyle(part.style, 1000) })
             }
-            if (textParts.length) lines.push({ align: sanitizeCssStyle(line.align, 500), text: textParts })
+            if (!textParts.length) continue
+            const chords = sanitizeLineChords(
+                line.chords,
+                textParts.reduce((n, part) => n + part.value.length, 0)
+            )
+            lines.push(chords.length ? { align: sanitizeCssStyle(line.align, 500), text: textParts, chords } : { align: sanitizeCssStyle(line.align, 500), text: textParts })
         }
 
         clean.push({
@@ -195,25 +282,30 @@ function sanitizeSlideItems(items: unknown): any[] {
     return clean
 }
 
-function extractSlideLines(items: any[]): string[] {
-    const out: string[] = []
+// chord names placed over their letter, for the preview (monospace)
+function chordLine(chords: { pos: number; key: string }[]): string {
+    let out = ""
+    for (const { pos, key } of [...chords].sort((a, b) => a.pos - b.pos)) out += " ".repeat(Math.max(out ? 1 : 0, pos - out.length)) + key
+    return out
+}
+
+function extractSlideLines(items: any[]): { lines: string[]; chords: string[] } {
+    const out = { lines: [] as string[], chords: [] as string[] }
     for (const item of items) {
         if (!Array.isArray(item.lines)) continue
         for (const line of item.lines) {
-            const text = (line.text || [])
-                .map((part: any) => (typeof part?.value === "string" ? part.value : ""))
-                .join("")
-                .trim()
-            if (text) out.push(text)
+            const raw = (line.text || []).map((part: any) => (typeof part?.value === "string" ? part.value : "")).join("")
+            const text = raw.trimEnd()
+            const lead = text.length - text.trimStart().length
+            if (!text.trim()) continue
+            out.lines.push(text.trim())
+            out.chords.push(line.chords?.length ? chordLine(line.chords.map((c: any) => ({ pos: Math.max(0, c.pos - lead), key: c.key }))) : "")
         }
     }
     return out
 }
 
-export function validateAndSanitizeShow(
-    rawText: string,
-    fallbackName = ""
-): { ok: true; id: string; show: Record<string, any>; preview: OnlineSongPreview } | { ok: false; error: string } {
+export function validateAndSanitizeShow(rawText: string, fallbackName = ""): { ok: true; id: string; show: Record<string, any>; preview: OnlineSongPreview } | { ok: false; error: string } {
     if (typeof rawText !== "string" || !rawText.trim()) return { ok: false, error: "Empty song file." }
     if (Buffer.byteLength(rawText, "utf8") > MAX_SHOW_BYTES) return { ok: false, error: "Song file is too large." }
 
@@ -290,10 +382,7 @@ export function validateAndSanitizeShow(
         }
     }
 
-    const activeLayout =
-        isPlainObject(rawShow.settings) && typeof rawShow.settings.activeLayout === "string" && cleanLayouts[rawShow.settings.activeLayout]
-            ? rawShow.settings.activeLayout
-            : Object.keys(cleanLayouts)[0]
+    const activeLayout = isPlainObject(rawShow.settings) && typeof rawShow.settings.activeLayout === "string" && cleanLayouts[rawShow.settings.activeLayout] ? rawShow.settings.activeLayout : Object.keys(cleanLayouts)[0]
 
     const rawMeta = isPlainObject(rawShow.meta) ? rawShow.meta : {}
     const meta: Record<string, string> = {}
@@ -303,12 +392,15 @@ export function validateAndSanitizeShow(
     }
     if (!meta.title) meta.title = name
 
+    const rawTemplate = isPlainObject(rawShow.settings) ? rawShow.settings.template : null
+    const template = typeof rawTemplate === "string" && ALLOWED_TEMPLATES.has(rawTemplate) ? rawTemplate : null
+
     const now = Date.now()
     const cleanShow = {
         name,
         private: false,
         category: "song",
-        settings: { activeLayout, template: null },
+        settings: { activeLayout, template },
         timestamps: { created: now, modified: now, used: null },
         quickAccess: {},
         meta,
@@ -324,8 +416,8 @@ export function validateAndSanitizeShow(
     const pushSlide = (slideId: string, fallbackGroup = "") => {
         const s = cleanSlides[slideId]
         if (!s) return
-        const lines = extractSlideLines(s.items)
-        if (lines.length) previewSlides.push({ group: s.group || fallbackGroup || "", lines })
+        const { lines, chords } = extractSlideLines(s.items)
+        if (lines.length) previewSlides.push(chords.some(Boolean) ? { group: s.group || fallbackGroup || "", lines, chords } : { group: s.group || fallbackGroup || "", lines })
         if (Array.isArray(s.children)) {
             for (const childId of s.children) {
                 if (cleanSlides[childId]) pushSlide(childId, s.group || fallbackGroup)
@@ -379,6 +471,7 @@ export async function listOnlineSongs(folderInput: string): Promise<{ folderId?:
     const folderId = extractDriveFolderId(folderInput)
     if (!folderId) return { error: "Please enter a valid public Google Drive folder link." }
 
+    const deadline = Date.now() + LIST_DEADLINE_MS
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), STALL_MS)
     try {
@@ -388,7 +481,8 @@ export async function listOnlineSongs(folderInput: string): Promise<{ folderId?:
         const html = await readTextWithCap(res, MAX_FOLDER_HTML_BYTES, controller)
         const songs = parseDriveFolderHtml(html)
         if (!songs.length) return { folderId, songs: [], error: "No .show song files found in that folder. Make sure the folder is shared publicly." }
-        return { folderId, songs }
+        // the catalog is optional: it only gets the time left, a slow one never drops the folder list
+        return { folderId, songs: applySongCatalog(songs, await fetchSongCatalog(html, Math.min(STALL_MS, deadline - Date.now()))) }
     } catch (err: any) {
         controller.abort()
         if (err instanceof DownloadError) return { error: err.message }
@@ -398,10 +492,7 @@ export async function listOnlineSongs(folderInput: string): Promise<{ folderId?:
     }
 }
 
-export async function fetchOnlineSong(
-    fileId: string,
-    fallbackName = ""
-): Promise<{ id?: string; show?: Record<string, any>; preview?: OnlineSongPreview; error?: string }> {
+export async function fetchOnlineSong(fileId: string, fallbackName = ""): Promise<{ id?: string; show?: Record<string, any>; preview?: OnlineSongPreview; error?: string }> {
     const cleanId = String(fileId || "").trim()
     if (!DRIVE_ID_RE.test(cleanId)) return { error: "Invalid Google Drive file ID." }
 

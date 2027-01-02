@@ -5,7 +5,7 @@
     import { requestMain } from "../../../IPC/main"
     import { AudioMicrophone } from "../../../audio/audioMicrophone"
     import { AudioPlayer } from "../../../audio/audioPlayer"
-    import { activePopup, activeShow, alertMessage, media, outLocked, outputs, overlays, playingAudio, showsCache, styles } from "../../../stores"
+    import { activePopup, activeShow, alertMessage, media, outLocked, outputs, overlays, playerVideos, playingAudio, showsCache, styles } from "../../../stores"
     import { translateText } from "../../../utils/language"
     import { getAccess } from "../../../utils/profile"
     import { actionData } from "../../actions/actionData"
@@ -15,7 +15,7 @@
     import T from "../../helpers/T.svelte"
     import { clone, sortByName } from "../../helpers/array"
     import { encodeFilePath, getExtension, getMedia, getMediaStyle, getMediaType, isMediaExtension, mediaSize } from "../../helpers/media"
-    import { findMatchingOut, getActiveOutputs, getCurrentStyle, getResolution, setOutput } from "../../helpers/output"
+    import { findMatchingOut, getActiveOutputs, getCurrentStyle, getResolution, playPlayerFullscreen, setOutput } from "../../helpers/output"
     import { _show, touchShowModified } from "../../helpers/shows"
     import Button from "../../inputs/Button.svelte"
     import HoverButton from "../../inputs/HoverButton.svelte"
@@ -207,7 +207,9 @@
                                     style.fit = media.data?.fit || ""
                                     delete style.fitOptions
 
-                                    setOutput("background", { path: media.path, type: background.type, loop: background.loop !== false, muted: background.muted !== false, ...style })
+                                    const bg = { path: media.path, type: background.type, loop: background.loop !== false, muted: background.muted !== false, ...style }
+                                    if (background.type === "player" || $playerVideos[media.path || ""]) playPlayerFullscreen(bg)
+                                    else setOutput("background", bg)
                                 }
                             }}
                         >

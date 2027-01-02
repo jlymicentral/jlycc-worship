@@ -1,10 +1,24 @@
-import { app, shell } from "electron"
+import { app, shell, webContents } from "electron"
 import { isMac, isProd } from ".."
 import { ToMain } from "../../types/IPC/ToMain"
 import type { Dictionary } from "../../types/Settings"
 import { sendToMain } from "../IPC/main"
 
 const mc = (id: string) => sendToMain(ToMain.MENU, id)
+
+// macOS only pastes/copies in text fields through the app menu. A key press edits natively (the page already ran its own shortcut).
+// A mouse click does exactly one of the two: a native edit in a focused text field, else the app action (slides, slide text).
+// Both would paste twice. The focused contents can be an embedded view (song search), not the window's own page.
+const TEXT_FIELD = "!!document.activeElement?.matches('textarea, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button])')"
+const edit = (label: string, id: "cut" | "copy" | "paste" | "selectAll", key: string) => ({
+    label,
+    ...(isMac ? { accelerator: `Command+${key}` } : {}),
+    click: async (_item: unknown, win?: any, event?: { triggeredByAccelerator?: boolean }) => {
+        const target = isMac ? webContents.getFocusedWebContents() || win?.webContents : null
+        if (!event?.triggeredByAccelerator && !(await target?.executeJavaScript(TEXT_FIELD))) return mc(id)
+        target?.[id]()
+    }
+})
 
 // Builds the EW8-structured native menu matching worship-reference/live-ew-menus.txt
 // ("My Worship" branding; dark-only; unimplemented items stay disabled with TODO(lane-N)).
@@ -76,12 +90,12 @@ export function template(_strings: Dictionary = {}): any[] {
             { label: "Undo", click: () => mc("undo") },
             { label: "Redo", click: () => mc("redo") },
             { type: "separator" },
-            { label: "Cut", click: () => mc("cut") },
-            { label: "Copy", click: () => mc("copy") },
-            { label: "Paste", click: () => mc("paste") },
+            edit("Cut", "cut", "X"),
+            edit("Copy", "copy", "C"),
+            edit("Paste", "paste", "V"),
             { label: "Delete", click: () => mc("delete") },
             { type: "separator" },
-            { label: "Select All", click: () => mc("selectAll") }
+            edit("Select All", "selectAll", "A")
         ]
     }
 

@@ -121,7 +121,7 @@
         <div class="gr-meter" title="Sibilance Reduction">
             <div class="gr-bar" style="height: {grBarHeight}px;" />
             <span class="gr-label">{grValue.toFixed(1)} dB</span>
-            <span class="gr-title">DS</span>
+            <span class="gr-title">De-ess</span>
         </div>
     </div>
 

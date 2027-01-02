@@ -60,7 +60,7 @@ export function collectShows(convert: () => void, timeoutMs = 30_000) {
     })
 }
 
-export function setTempShows(tempShows: { id: string; show: Show }[], options: { suppressFinishedToast?: boolean; asIs?: boolean } = {}) {
+export function setTempShows(tempShows: { id: string; show: Show }[], options: { suppressFinishedToast?: boolean; asIs?: boolean; keepPopup?: boolean } = {}) {
     // asIs: the operator's own My Worship files stay as exported
     if (!options.asIs) tempShows = tempShows.map((a) => ({ ...a, show: prepareSongShow(a.show, get(categories)) }))
 
@@ -73,11 +73,12 @@ export function setTempShows(tempShows: { id: string; show: Show }[], options: {
         history({ id: "SHOWS", newData: { data: tempShows, replace: true }, location: { page: "show" } })
     }
 
-    activePopup.set(null)
+    // keepPopup: a Cloud Library download stays in the popup for the next song
+    if (!options.keepPopup) activePopup.set(null)
     if (!options.suppressFinishedToast) newToast("main.finished")
 }
 
-export async function importShow(files: { content: string; name?: string; extension?: string }[], options: { suppressFinishedToast?: boolean } = {}) {
+export async function importShow(files: { content: string; name?: string; extension?: string }[], options: { suppressFinishedToast?: boolean; keepPopup?: boolean } = {}) {
     const tempShows: { id: string; show: Show }[] = []
 
     await Promise.all(files.map(async (a) => loadShow(a as any)))

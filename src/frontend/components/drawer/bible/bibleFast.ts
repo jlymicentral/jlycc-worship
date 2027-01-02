@@ -165,7 +165,7 @@ export async function bibleFastVersion(want: string): Promise<string> {
 }
 
 export async function bibleFastCycleTranslation() {
-    const ids = localIds()
+    const ids = usableIds()
     if (ids.length < 2) return
     const next = ids[(ids.indexOf(activeTranslation()) + 1) % ids.length]
     setDrawerTabData("scripture", next)

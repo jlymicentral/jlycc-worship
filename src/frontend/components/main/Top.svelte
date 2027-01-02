@@ -31,6 +31,7 @@
     import { helpGuideOpen } from "../../utils/helpContent"
     import { firstRunGuideOpen } from "../../utils/firstRunGuide"
     import LineIcon from "./LineIcon.svelte"
+    import DownloadsButton from "./DownloadsButton.svelte"
     import { openNavTab } from "../../utils/nav"
     import { reportFailure } from "../../ai/failureStore"
     import { triggerGoLive } from "../../utils/goLiveTrigger"
@@ -136,10 +137,13 @@
         activePopup.set("alert")
     }
 
-    // the assistant lives in the chat dock: open it on its AI tab
-    function openAssistant() {
-        liveDockTab.set("ai")
-        if (!$chatOpen) toggleChat()
+    // Team and AI share one panel; a waiting AI confirmation opens it on the AI tab
+    function openChat() {
+        if ($pendingMcpSteps.length && !($chatOpen && $liveDockTab === "ai")) {
+            liveDockTab.set("ai")
+            if ($chatOpen) return
+        }
+        toggleChat()
     }
 
     function openTimers() {
@@ -262,6 +266,8 @@
 
     <!-- RIGHT: Calm utility pills + Settings + More menu -->
     <div class="top-right">
+        <DownloadsButton />
+
         <button type="button" id="output_window_button" class="util-btn outputs-pill context #output display {$outputDisplay ? 'on' : 'off'}" class:live-on={$outputDisplay} data-title={translateText(`menu.${$outputDisplay ? (confirm ? "again_confirm" : "_title_display_stop") : "_title_display"} [Ctrl+O]`, $dictionary)} on:click={toggleOutput} disabled={disableClick}>
             <span class="dot" />
             <span>Outputs</span>
@@ -290,14 +296,9 @@
 
         <MicButton />
 
-        <button type="button" class="util-btn" class:active={$chatOpen && $liveDockTab === "ai"} data-action="assistant" data-title="Ask the AI Assistant to set things up" on:click={openAssistant}>
-            <span>AI Assistant</span>
-            {#if $pendingMcpSteps.length}<span class="badge-dot red" data-testid="mcp-pending-badge" title="{$pendingMcpSteps.length} pending AI confirmation(s)" />{/if}
-        </button>
-
-        <button type="button" class="util-btn" class:active={$chatOpen} data-action="chat" data-title="Team & AI chat" on:click={toggleChat}>
-            <span>Team</span>
-            {#if $liveQuickMessage}<span class="badge-dot red" />{:else if $unreadChatCount}<span class="badge-dot accent" />{/if}
+        <button type="button" class="util-btn" class:active={$chatOpen} data-action="chat" data-title="Team and AI chat" on:click={openChat}>
+            <span>Chat</span>
+            {#if $pendingMcpSteps.length}<span class="badge-dot red" data-testid="mcp-pending-badge" title="{$pendingMcpSteps.length} pending AI confirmation(s)" />{:else if $liveQuickMessage}<span class="badge-dot red" />{:else if $unreadChatCount}<span class="badge-dot accent" />{/if}
         </button>
 
         <button type="button" class="util-btn" data-action="remote" data-title="Remote Settings" disabled={settingsDisabled} on:click={handleRemote}>
@@ -624,6 +625,10 @@
     @media (max-width: 1500px) {
         .tr-btn kbd,
         .top-search span {
+            display: none;
+        }
+        /* the download icon takes the room of the wordmark; the logo stays */
+        :global(.top.toolbar:has(.downloads) .brand span) {
             display: none;
         }
     }

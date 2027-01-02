@@ -5,11 +5,16 @@ export interface OnlineSongEntry {
     // set for songs listed from a song pack
     pack?: string
     entry?: string
+    // from the folder's catalog.json; chords undefined = unknown
+    author?: string
+    chords?: boolean
 }
 
 export interface OnlineSongPreviewSlide {
     group: string
     lines: string[]
+    // per line: chord names over their letter (monospace), "" = none
+    chords?: string[]
 }
 
 export interface OnlineSongPreview {

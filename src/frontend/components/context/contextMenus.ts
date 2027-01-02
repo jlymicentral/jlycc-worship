@@ -73,6 +73,7 @@ export const contextMenuItems: { [key: string]: ContextMenuItem } = {
     manage_player_tags: { label: "popup.manage_tags", icon: "edit", iconColor: "#97c7ff" },
     player_tag_set: { label: "context.setTag", icon: "tag", iconColor: "#979aff", items: ["LOAD_player_tag_set"] },
     player_tag_filter: { label: "context.filterByTags", icon: "tag", iconColor: "#979aff", items: ["LOAD_player_tag_filter"] },
+    player_category_set: { label: "Move to category", icon: "folder", items: ["LOAD_player_category_set"] },
     manage_action_tags: { label: "popup.manage_tags", icon: "edit", iconColor: "#97c7ff" },
     action_tag_set: { label: "context.setTag", icon: "tag", iconColor: "#979aff", items: ["LOAD_action_tag_set"] },
     action_tag_filter: { label: "context.filterByTags", icon: "tag", iconColor: "#979aff", items: ["LOAD_action_tag_filter"] },
@@ -264,7 +265,6 @@ export const contextMenuLayouts: { [key: string]: string[] } = {
     rename: ["rename"],
     close: ["close"],
     output_window: ["close"],
-    input: ["copy", "paste"],
 
     // TOP
     output: ["force_output", "SEPARATOR", "align_with_screen", "choose_screen"], // , "SEPARATOR", "edit"
@@ -331,7 +331,7 @@ export const contextMenuLayouts: { [key: string]: string[] } = {
     effect_card: ["GROUP_open", "display_duration", "SEPARATOR", "bind_to_effect", "place_under_slide", "SEPARATOR", "rename", "recolor", "duplicate", "delete"], // "GROUP_rename_color"
     effect_card_default: ["GROUP_open", "duplicate", "delete"],
     player: ["manage_player_tags", "player_tag_filter"],
-    player_button: ["GROUP_open", "player_tag_set", "player_tag_filter", "SEPARATOR", "rename", "delete"],
+    player_button: ["GROUP_open", "player_tag_set", "player_tag_filter", "player_category_set", "SEPARATOR", "rename", "delete"],
     audio_button: ["GROUP_open", "effects_library_add", "favourite", "SEPARATOR", "system_open"],
     audio_effect_button: ["GROUP_rename_only", "remove", "SEPARATOR", "system_open"],
     audio_button_playlist: ["GROUP_open", "remove", "SEPARATOR", "system_open"],

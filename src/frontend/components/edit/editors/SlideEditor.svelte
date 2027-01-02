@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { fillBackground } from "../../drawer/player/playerHelper"
     import { onMount } from "svelte"
     import type { MediaStyle } from "../../../../types/Main"
     import { activeEdit, activePopup, activeShow, alertMessage, editMode, focusMode, media, outputs, overlays, playerVideos, resized, showsCache, slideNotesActive, special, styles } from "../../../stores"
@@ -341,7 +342,7 @@
                     <!-- background -->
                     {#if !altKeyPressed && background}
                         <div class="background" style="zoom: {1 / ratio};opacity: 0.5;{slideFilter};height: 100%;width: 100%;">
-                            <MediaLoader path={mediaPath} {thumbnailPath} {loadFullImage} type={background.type !== "player" ? background.type : null} {mediaStyle} />
+                            <MediaLoader path={mediaPath} {thumbnailPath} {loadFullImage} type={background.type !== "player" ? background.type : null} mediaStyle={fillBackground(mediaStyle, mediaStyle.videoType === "foreground")} />
                         </div>
                     {/if}
 

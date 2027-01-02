@@ -35,7 +35,7 @@ export async function loadJsonBible(id: string): Promise<BibleInstance | null> {
 
     const scriptureData = get(scriptures)[id]
     if (isOnlineApiBible(id)) {
-        const instance = createApiBibleInstance(id)
+        const instance = await createApiBibleInstance(id)
         jsonBibleCache[id] = instance
         return instance
     }
@@ -2155,6 +2155,7 @@ export function getShortBibleName(name: string) {
     if (!name) return ""
 
     name = name
+        .replace(/\(online\)/i, "")
         .replace(/[^a-zA-Z ]+/g, "")
         .trim()
         .replaceAll(/\s+/g, " ")

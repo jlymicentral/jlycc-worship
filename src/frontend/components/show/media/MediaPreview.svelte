@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { fillBackground } from "../../drawer/player/playerHelper"
     import type { MediaStyle } from "../../../../types/Main"
     import type { ProjectShowRef } from "../../../../types/Projects"
     import { activeShow, media, outLocked, outputs, playerVideos, styles } from "../../../stores"
@@ -55,8 +56,9 @@
         return Array.isArray(layers) && !layers.includes("background")
     })
 
-    $: mediaStyleString = `width: 100%;height: 100%;object-fit: ${mediaStyle.fit === "blur" ? "contain" : mediaStyle.fit || "contain"};object-position: ${mediaStyle.fit === "cover" ? mediaStyle.fitOptions?.fitPosition || "center" : "center"};filter: ${mediaStyle.filter || ""};transform: scale(${mediaStyle.flipped ? "-1" : "1"}, ${mediaStyle.flippedY ? "-1" : "1"});mix-blend-mode: ${mediaStyle.blend || "normal"};`
-    $: mediaStyleBlurString = `position: absolute;filter: ${mediaStyle.filter || ""} blur(${mediaStyle.fitOptions?.blurAmount ?? 6}px) opacity(${mediaStyle.fitOptions?.blurOpacity || 0.3});object-fit: cover;width: 100%;height: 100%;transform: scale(${mediaStyle.flipped ? "-1" : "1"}, ${mediaStyle.flippedY ? "-1" : "1"});`
+    $: shownStyle = fillBackground(mediaStyle, isStandalone)
+    $: mediaStyleString = `width: 100%;height: 100%;object-fit: ${shownStyle.fit === "blur" ? "contain" : shownStyle.fit || "contain"};object-position: ${shownStyle.fit === "cover" ? shownStyle.fitOptions?.fitPosition || "center" : "center"};filter: ${shownStyle.filter || ""};transform: scale(${shownStyle.flipped ? "-1" : "1"}, ${shownStyle.flippedY ? "-1" : "1"});mix-blend-mode: ${shownStyle.blend || "normal"};`
+    $: mediaStyleBlurString = `position: absolute;filter: ${shownStyle.filter || ""} blur(${shownStyle.fitOptions?.blurAmount ?? 6}px) opacity(${shownStyle.fitOptions?.blurOpacity || 0.3});object-fit: cover;width: 100%;height: 100%;transform: scale(${shownStyle.flipped ? "-1" : "1"}, ${shownStyle.flippedY ? "-1" : "1"});`
 </script>
 
 {#if show}
@@ -89,7 +91,7 @@
                         setOutput("background", { path: mediaPath, type: "image", ...mediaStyle, fit: mediaData.fit || "", isStandalone })
                     }}
                 >
-                    {#if mediaStyle.fit === "blur"}
+                    {#if shownStyle.fit === "blur"}
                         <Image style={mediaStyleBlurString} src={mediaPath} alt="" />
                     {/if}
                     <Image style={mediaStyleString} src={mediaPath} alt={show.name || ""} />

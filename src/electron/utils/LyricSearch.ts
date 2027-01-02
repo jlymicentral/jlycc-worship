@@ -8,16 +8,18 @@ export class LyricSearch {
         const cacheKey = artist + title
         if (lyricsSearchCache.has(cacheKey)) return lyricsSearchCache.get(cacheKey)!
 
-        const results = await Promise.all([LyricSearch.searchGenius(artist, title), LyricSearch.searchUltimateGuitar(artist, title), LyricSearch.searchLetras(title), LyricSearch.searchHymnary(title)])
-        const joinedResults: LyricSearchResult[] = results.flat()
+        const sites = await Promise.allSettled([LyricSearch.searchGenius(artist, title), LyricSearch.searchUltimateGuitar(artist, title), LyricSearch.searchLetras(title)])
+        sites.forEach((site) => site.status === "rejected" && console.error(site.reason))
+        if (sites.every((site) => site.status === "rejected")) throw new Error("No lyric site could be reached")
+        const joinedResults: LyricSearchResult[] = sites.flatMap((site) => (site.status === "fulfilled" ? site.value : []))
 
-        lyricsSearchCache.set(cacheKey, joinedResults)
+        // a partial or empty answer is asked again next time
+        if (joinedResults.length && sites.every((site) => site.status === "fulfilled")) lyricsSearchCache.set(cacheKey, joinedResults)
         return joinedResults
     }
 
     static get(song: LyricSearchResult) {
         if (song.source === "Genius") return LyricSearch.getGenius(song)
-        else if (song.source === "Hymnary") return LyricSearch.getHymnary(song)
         else if (song.source === "Letras") return LyricSearch.getLetras(song)
         else if (song.source === "Ultimate Guitar") return LyricSearch.getUltimateGuitar(song)
         return Promise.resolve("")
@@ -32,22 +34,17 @@ export class LyricSearch {
     }
 
     private static searchGenius = async (artist: string, title: string) => {
-        try {
-            const query = artist ? `${title} ${artist}` : title
-            const text = await this.fetchGenius(`https://genius.com/api/search/multi?per_page=5&q=${encodeURIComponent(query)}`)
-            const json = JSON.parse(text)
-            const section = json?.response?.sections?.find((s: any) => s.type === "song")
-            const hits = (section?.hits || []).slice(0, 3)
-            return hits.map((hit: any) => {
-                const song = hit.result
-                const key = String(song.id)
-                if (song.url) this.geniusUrls.set(key, song.url)
-                return { source: "Genius", key, artist: song.primary_artist?.name || "", title: song.title || "", originalQuery: query } as LyricSearchResult
-            })
-        } catch (err) {
-            console.error(err)
-            return []
-        }
+        const query = artist ? `${title} ${artist}` : title
+        const text = await this.fetchGenius(`https://genius.com/api/search/multi?per_page=5&q=${encodeURIComponent(query)}`)
+        const json = JSON.parse(text)
+        const section = json?.response?.sections?.find((s: any) => s.type === "song")
+        const hits = (section?.hits || []).slice(0, 3)
+        return hits.map((hit: any) => {
+            const song = hit.result
+            const key = String(song.id)
+            if (song.url) this.geniusUrls.set(key, song.url)
+            return { source: "Genius", key, artist: song.primary_artist?.name || "", title: song.title || "", originalQuery: query } as LyricSearchResult
+        })
     }
 
     private static getGenius = async (song: LyricSearchResult) => {
@@ -71,7 +68,8 @@ export class LyricSearch {
                 .replace(/&gt;/g, ">")
                 .replace(/&quot;/g, '"')
                 .replace(/&#x27;|&#39;/g, "'")
-                .replace(/^[\s\S]*(?:\d*\s*Contributors?|Read More|Lyrics)\s*/i, "")
+                // Genius's page header only ("12 Contributors... Song Lyrics ...Read More"), never words in the song
+                .replace(/^\s*\d+\s*Contributors?[^\n]*?Lyrics(?:[^[]*?(?:…|\.\.\.)\s*Read More)?\s*/, "")
                 .trim()
         } catch (err) {
             console.error(err)
@@ -100,61 +98,15 @@ export class LyricSearch {
         return results
     }
 
-    // HYMNARY
-    private static searchHymnary = async (title: string) => {
-        try {
-            const url = `https://hymnary.org/search?qu=%20tuneTitle%3A${encodeURIComponent(title)}%20media%3Atext%20in%3Atexts&export=csv`
-            const response = await fetchRequest(url, { timeout: 10000 })
-            const csv = await response.data
-            if (typeof csv !== "string") return []
-            const songs = LyricSearch.csvToArray(csv, ",")
-            if (songs.length > 0) songs.splice(0, 1)
-            for (let i = songs.length - 1; i >= 0; i--) if (songs[i].length < 7) songs.splice(i, 1)
-            if (songs.length > 3) songs.splice(3, songs.length - 3)
-            return songs.map((song: any) => LyricSearch.convertHymnaryToResult(song, title))
-        } catch (err) {
-            console.error(err)
-            return []
-        }
-    }
-
-    private static getHymnary = async (song: LyricSearchResult) => {
-        try {
-            const url = `https://hymnary.org/text/${song.key}`
-            const response = await fetchRequest(url, { timeout: 10000 })
-            const html = await response.data
-            if (typeof html !== "string") return ""
-            return this.getLyricFromHtml(html, /<div property=['"]text['"]>([\s\S]*?)<\/div>/g)
-        } catch (err) {
-            console.error(err)
-            return ""
-        }
-    }
-
-    private static convertHymnaryToResult = (hymnaryResult: any, originalQuery: string) => {
-        return {
-            source: "Hymnary",
-            key: hymnaryResult[4],
-            artist: hymnaryResult[6],
-            title: hymnaryResult[0],
-            originalQuery
-        } as LyricSearchResult
-    }
-
     // Letras
     private static searchLetras = async (title: string) => {
-        try {
-            const url = `https://solr.sscdn.co/letras/m1/?q=${encodeURIComponent(title)}`
-            const response = await fetchRequest(url, { timeout: 10000 })
-            const data = response.data
-            if (typeof data !== "string") return []
-            const json = JSON.parse(data.replace("LetrasSug(", "").slice(0, -2))
-            const songs = json.response.docs.filter((a: any) => a.id.startsWith("mus"))
-            return songs.map((song: any) => LyricSearch.convertLetrasToResult(song, title))
-        } catch (err) {
-            console.error(err)
-            return []
-        }
+        const url = `https://solr.sscdn.co/letras/m1/?q=${encodeURIComponent(title)}`
+        const response = await fetchRequest(url, { timeout: 10000 })
+        const data = response.data
+        if (typeof data !== "string") return []
+        const json = JSON.parse(data.replace("LetrasSug(", "").slice(0, -2))
+        const songs = json.response.docs.filter((a: any) => a.id.startsWith("mus"))
+        return songs.map((song: any) => LyricSearch.convertLetrasToResult(song, title))
     }
 
     private static convertLetrasToResult = (letrasResult: any, originalQuery: string) => {
@@ -231,25 +183,20 @@ export class LyricSearch {
     }
 
     private static searchUltimateGuitar = async (artist: string, title: string) => {
-        try {
-            const query = artist ? `${title} ${artist}` : title
-            const url = `https://www.ultimate-guitar.com/search.php?title=${encodeURIComponent(title)}&type=300`
-            const html = await LyricSearch.ugFetch(url)
-            const store = LyricSearch.parseUGStore(html)
-            let results: any[] = store?.store?.page?.data?.results
-            if (!Array.isArray(results)) return []
+        const query = artist ? `${title} ${artist}` : title
+        const url = `https://www.ultimate-guitar.com/search.php?title=${encodeURIComponent(title)}&type=300`
+        const html = await LyricSearch.ugFetch(url)
+        const store = LyricSearch.parseUGStore(html)
+        let results: any[] = store?.store?.page?.data?.results
+        if (!Array.isArray(results)) return []
 
-            results = results.filter((r: any) => r.type?.toLowerCase() !== "pro" && r.marketing_type === undefined)
-            if (artist) {
-                const artistRegex = new RegExp(artist, "gi")
-                results = results.filter((r: any) => r.artist_name && artistRegex.test(r.artist_name))
-            }
-
-            return results.slice(0, 3).map((song: any) => LyricSearch.convertUltimateGuitarToResult(song, query))
-        } catch (err) {
-            console.error("Ultimate Guitar search error:", err)
-            return []
+        results = results.filter((r: any) => r.type?.toLowerCase() !== "pro" && r.marketing_type === undefined)
+        if (artist) {
+            // plain text match: a name like "Hillsong (UNITED)" is not a pattern
+            results = results.filter((r: any) => r.artist_name?.toLowerCase().includes(artist.toLowerCase()))
         }
+
+        return results.slice(0, 3).map((song: any) => LyricSearch.convertUltimateGuitarToResult(song, query))
     }
 
     private static getUltimateGuitar = async (song: LyricSearchResult) => {
@@ -257,7 +204,7 @@ export class LyricSearch {
             const html = await LyricSearch.ugFetch(song.key)
             const store = LyricSearch.parseUGStore(html)
             const content: string = store?.store?.page?.data?.tab_view?.wiki_tab?.content
-            if (content) return LyricSearch.decodeHtmlEntities(content.replace(/(\[\/ch\]|\[\/tab\]|\[tab\]|\[ch\])/gi, "").replace(/^[ \t]+/gm, ""))
+            if (content) return LyricSearch.decodeHtmlEntities(content.replace(/(\[\/ch\]|\[\/tab\]|\[tab\]|\[ch\])/gi, ""))
             return ""
         } catch (err) {
             console.error(err)
@@ -300,31 +247,5 @@ export class LyricSearch {
 
             return namedEntities[entity.toLowerCase()] || _
         })
-    }
-
-    // ref: http://stackoverflow.com/a/1293163/2343
-    // This will parse a delimited string into an array of
-    // arrays. The default delimiter is the comma, but this
-    // can be overriden in the second argument.
-    static csvToArray(strData: string, strDelimiter: string) {
-        strDelimiter = strDelimiter || ","
-
-        const objPattern = new RegExp("(\\" + strDelimiter + "|\\r?\\n|\\r|^)" + '(?:"([^"]*(?:""[^"]*)*)"|' + '([^"\\' + strDelimiter + "\\r\\n]*))", "gi")
-
-        const arrData: string[][] = [[]]
-        let arrMatches: RegExpExecArray | null = null
-        while ((arrMatches = objPattern.exec(strData))) {
-            const strMatchedDelimiter = arrMatches[1]
-            if (strMatchedDelimiter.length && strMatchedDelimiter !== strDelimiter) {
-                arrData.push([])
-            }
-
-            let strMatchedValue: string
-            if (arrMatches[2]) strMatchedValue = arrMatches[2].replace(new RegExp('""', "g"), '"')
-            else strMatchedValue = arrMatches[3]
-
-            arrData[arrData.length - 1].push(strMatchedValue)
-        }
-        return arrData
     }
 }

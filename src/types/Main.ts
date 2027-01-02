@@ -443,6 +443,7 @@ export type Popups =
     | "transition"
     | "media_fit"
     | "media_preview"
+    | "cloud_library"
     | "metadata_display"
     | "import_scripture"
     | "import_calendar"

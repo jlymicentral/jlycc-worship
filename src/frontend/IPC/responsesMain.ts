@@ -1,4 +1,5 @@
 import { useSelection } from "../components/songs/songsView"
+import { renameOldBandDefault } from "../show/dsMonitor"
 import { get } from "svelte/store"
 import { openPendingPacks } from "../components/songs/songPack"
 import { uid } from "uid"
@@ -135,7 +136,7 @@ export const mainResponses: MainResponses = {
 
         shows.set(a)
     },
-    [Main.STAGE]: (a) => stageShows.set(a),
+    [Main.STAGE]: (a) => stageShows.set(renameOldBandDefault(a)),
     [Main.PROJECTS]: (a) => {
         const projectsList = a.projects || {}
 

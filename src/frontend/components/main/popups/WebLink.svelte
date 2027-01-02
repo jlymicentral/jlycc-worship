@@ -34,9 +34,13 @@
         {#if status.connected}
             <img src={qr} alt="Web access QR code" />
             <p class="url">{status.url}</p>
-            <p>Web PIN: <b>{status.pin}</b></p>
-            {#if password}<p>The page then asks for its own {id === "controller" ? "PIN" : "password"}: <b>{password}</b></p>{/if}
-            <p class="hint">Devices connected: {status.phones}. Anyone with this code and PIN can use this page. Turning it off disconnects them.</p>
+            {#if status.pin}
+                <p>Web PIN: <b>{status.pin}</b></p>
+                {#if password}<p>The page then asks for its own {id === "controller" ? "PIN" : "password"}: <b>{password}</b></p>{/if}
+                <p class="hint">Devices connected: {status.phones}. Anyone with this code and PIN can use this page. Turning it off disconnects them.</p>
+            {:else}
+                <p class="hint">Devices connected: {status.phones}. No PIN: anyone with this link can view the band screen (view only, no chat or buttons). Turning it off disconnects them and the next link is new.</p>
+            {/if}
         {:else}
             <p role="status">Connecting...</p>
         {/if}

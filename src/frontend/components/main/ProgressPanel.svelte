@@ -5,15 +5,16 @@
     import { activePopup, mediaDownloads, pdfImports } from "../../stores"
     import { translateText } from "../../utils/language"
     import T from "../helpers/T.svelte"
+    import { downloads } from "../drawer/player/saveOffline"
 
     let dismissed = false
     let seenUrls = new Set<string>()
     let errorPaths = new Set<string>()
 
     $: rawMediaEntries = Array.from($mediaDownloads.entries())
-    // the Bible catalog has its own progress and errors
+    // the Bible catalog has its own progress and errors; online videos are listed in the top bar
     $: catalogOpen = $activePopup === "import_scripture"
-    $: mediaEntries = rawMediaEntries.filter(([url, data]) => !(data.status === "error" && errorPaths.has(url)) && !(catalogOpen && url.startsWith("bible:")))
+    $: mediaEntries = rawMediaEntries.filter(([url, data]) => !(data.status === "error" && errorPaths.has(url)) && !(catalogOpen && url.startsWith("bible:")) && !$downloads[url])
     $: hasDownloads = mediaEntries.length > 0 && !dismissed
 
     $: rawImports = Array.from($pdfImports.entries())

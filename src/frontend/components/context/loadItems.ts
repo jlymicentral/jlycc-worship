@@ -15,6 +15,7 @@ import { isOutputBound } from "../helpers/output"
 import { getLayoutRef } from "../helpers/show"
 import { _show } from "../helpers/shows"
 import { createTagItems, getSelectedTagIds } from "../helpers/tags"
+import { videoCategory, VIDEO_CATEGORIES } from "../../utils/videoCategory"
 import { type ContextMenuItem } from "./contextMenus"
 
 const loadActions = {
@@ -54,6 +55,11 @@ const loadActions = {
             return get(playerVideos)[itemId]?.tags
         })
         return createTagItems(playerTags, selectedTags, true)
+    },
+    player_category_set: () => {
+        const video = get(playerVideos)[get(selected).data[0]]
+        const current = video ? video.category || videoCategory(video.name) : ""
+        return VIDEO_CATEGORIES.map((name) => ({ id: name, label: name, translate: false, enabled: name === current }))
     },
     player_tag_filter: () => {
         const sortedTags = createTagItems(playerTags, get(activePlayerTagFilter))

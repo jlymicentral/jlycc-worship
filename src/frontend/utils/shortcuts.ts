@@ -124,6 +124,12 @@ const keys = {
 
         const popupId = get(activePopup)
 
+        // these close on first Esc even if focus is inside the player or the search box
+        if (popupId === "media_preview" || popupId === "cloud_library") {
+            activePopup.set(null)
+            return
+        }
+
         // blur focused elements
         if (document.activeElement !== document.body) {
             ;(document.activeElement as HTMLElement).blur()
@@ -220,13 +226,13 @@ export function keydown(e: KeyboardEvent) {
 
         // use default input shortcuts on supported devices
         const exeption = ["e", "i", "n", "o", "s", "a", "x", "k", "]"]
-        const passthrough = get(os).platform === "darwin" ? [...exeption, "c", "v"] : exeption
-
         const activeElem = document.activeElement
         if (key === "i" && activeElem?.closest(".editItem")) return
-        if (isTypingTarget(activeElem) && !passthrough.includes(key)) return
+        if (isTypingTarget(activeElem) && !exeption.includes(key)) return
 
         key = key.toLowerCase()
+        // keeps the macOS menu from also selecting all page text
+        if (key === "a" && !isTypingTarget(activeElem)) e.preventDefault()
 
         if (e.shiftKey && shiftCtrlKeys[key]) {
             e.preventDefault()
@@ -433,7 +439,7 @@ export const previewShortcuts = {
     Escape: () => {
         // WIP if (allCleared) fullscreen = false
         const hasDrawerSearch = typeof document !== "undefined" && !!document.querySelector<HTMLInputElement>(".drawer_search")?.value
-        if (get(chatOpen) || hasDrawerSearch) return
+        if (get(activePopup) || get(chatOpen) || hasDrawerSearch) return
 
         setTimeout(clearAll)
     },

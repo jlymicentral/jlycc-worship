@@ -196,6 +196,8 @@ export enum Main {
     BACKGROUND_REMOVE = "BACKGROUND_REMOVE",
     ONLINE_SONGS_LIST = "ONLINE_SONGS_LIST",
     ONLINE_SONG_FETCH = "ONLINE_SONG_FETCH",
+    YOUTUBE_PLAYLIST_FETCH = "YOUTUBE_PLAYLIST_FETCH",
+    ONLINE_VIDEO_SAVE = "ONLINE_VIDEO_SAVE",
     SONG_PACK = "SONG_PACK",
     SONG_PACK_SONG = "SONG_PACK_SONG",
     SONG_PACK_SHOWS = "SONG_PACK_SHOWS",
@@ -285,6 +287,8 @@ export interface MainSendPayloads {
     [Main.BACKGROUND_REMOVE]: { id: string }
     [Main.ONLINE_SONGS_LIST]: { url: string }
     [Main.ONLINE_SONG_FETCH]: { fileId: string; name?: string }
+    [Main.YOUTUBE_PLAYLIST_FETCH]: { url: string }
+    [Main.ONLINE_VIDEO_SAVE]: { type: "youtube" | "vimeo"; id: string }
     [Main.SONG_PACK]: { choose: boolean }
     [Main.SONG_PACK_SONG]: { pack: string; entry: string }
     [Main.SONG_PACK_SHOWS]: { pack: string; entries: string[] }
@@ -534,7 +538,7 @@ export interface MainReturnPayloads {
     [Main.GET_MIDI_INPUTS]: { name: string }[]
     [Main.GET_HID_DEVICES]: Promise<any[]>
     [Main.GET_LYRICS]: Promise<{ lyrics: string; source: string; title: string; artist: string }>
-    [Main.SEARCH_LYRICS]: Promise<LyricSearchResult[]>
+    [Main.SEARCH_LYRICS]: Promise<LyricSearchResult[] | null>
     [Main.GET_SIMILAR]: { path: string; name: string }[]
     [Main.RESTORE_CLOUD_BACKUP]: Promise<{ success: boolean; error?: string }>
     [Main.MEDIA_FOLDER_COPY]: Promise<boolean>
@@ -548,6 +552,8 @@ export interface MainReturnPayloads {
     [Main.BACKGROUND_REMOVE]: Promise<{ error?: string }>
     [Main.ONLINE_SONGS_LIST]: Promise<{ folderId?: string; songs?: OnlineSongEntry[]; error?: string }>
     [Main.ONLINE_SONG_FETCH]: Promise<{ id?: string; show?: Record<string, any>; preview?: OnlineSongPreview; error?: string }>
+    [Main.ONLINE_VIDEO_SAVE]: Promise<{ path?: string; error?: string }>
+    [Main.YOUTUBE_PLAYLIST_FETCH]: Promise<{ playlistId?: string; title?: string; videos?: { id: string; name: string }[]; skipped?: number; error?: string }>
     [Main.SONG_PACK]: Promise<SongPackResult>
     [Main.SONG_PACK_SONG]: Promise<{ id?: string; show?: Record<string, any>; preview?: OnlineSongPreview; error?: string }>
     [Main.SONG_PACK_SHOWS]: Promise<Record<string, { show?: Record<string, any> }>>

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { fillBackground } from "../drawer/player/playerHelper"
     import { onDestroy } from "svelte"
     import type { Unsubscriber } from "svelte/store"
     import { uid } from "uid"
@@ -193,6 +194,7 @@
 
     // layer type
     $: isStandalone = videoType === "foreground" || (videoType !== "background" && (type === "image" || !shouldLoop))
+    $: shownStyle = fillBackground(mediaStyle, isStandalone)
     $: hasOutputWithoutBackground = getActiveOutputs($outputs, true, true, true).some((id) => {
         const layers = $styles[$outputs[id]?.style || ""]?.layers
         return Array.isArray(layers) && !layers.includes("background")
@@ -350,8 +352,8 @@
         pausedByEdit = false
     }
 
-    $: mediaStyleString = `width: 100%;height: 100%;filter: ${mediaStyle.filter || ""};object-fit: ${mediaStyle.fit === "blur" ? "contain" : mediaStyle.fit || "contain"};object-position: ${mediaStyle.fit === "cover" ? mediaStyle.fitOptions?.fitPosition || "center" : "center"};transform: scale(${mediaStyle.flipped ? "-1" : "1"}, ${mediaStyle.flippedY ? "-1" : "1"});`
-    $: mediaStyleBlurString = `position: absolute;filter: ${mediaStyle.filter || ""} blur(${mediaStyle.fitOptions?.blurAmount ?? 6}px) opacity(${mediaStyle.fitOptions?.blurOpacity || 0.3});object-fit: cover;width: 100%;height: 100%;transform: scale(${mediaStyle.flipped ? "-1" : "1"}, ${mediaStyle.flippedY ? "-1" : "1"});`
+    $: mediaStyleString = `width: 100%;height: 100%;filter: ${shownStyle.filter || ""};object-fit: ${shownStyle.fit === "blur" ? "contain" : shownStyle.fit || "contain"};object-position: ${shownStyle.fit === "cover" ? shownStyle.fitOptions?.fitPosition || "center" : "center"};transform: scale(${shownStyle.flipped ? "-1" : "1"}, ${shownStyle.flippedY ? "-1" : "1"});`
+    $: mediaStyleBlurString = `position: absolute;filter: ${shownStyle.filter || ""} blur(${shownStyle.fitOptions?.blurAmount ?? 6}px) opacity(${shownStyle.fitOptions?.blurOpacity || 0.3});object-fit: cover;width: 100%;height: 100%;transform: scale(${shownStyle.flipped ? "-1" : "1"}, ${shownStyle.flippedY ? "-1" : "1"});`
 
     let blurVideo: HTMLVideoElement | undefined
     $: if (blurVideo && (videoTime < blurVideo.currentTime - 0.3 || videoTime > blurVideo.currentTime + 0.3)) blurVideo.currentTime = videoTime
@@ -402,11 +404,11 @@
         <!-- TODO: info about: CTRL click to play at current pos -->
         <HoverButton hide={playingInOutput} icon="play" size={10} on:click={(e) => playVideo(e.ctrlKey || e.metaKey ? videoTime : 0)}>
             {#if type === "player"}
-                <Player id={showId} {outputId} preview bind:videoData bind:videoTime />
+                <Player id={showId} {outputId} preview fit={shownStyle.fit} fitPosition={shownStyle.fitOptions?.fitPosition} bind:videoData bind:videoTime />
             {:else if mediaPath}
                 <!-- TODO: use Video.svelte element instead -->
                 <!-- TODO: on:error={videoError} - ERR_FILE_NOT_FOUND -->
-                {#if mediaStyle.fit === "blur"}
+                {#if shownStyle.fit === "blur"}
                     <video style={mediaStyleBlurString} src={encodeFilePath(mediaPath)} bind:this={blurVideo} bind:paused={blurPausedState} loop={videoData.loop} muted />
                 {/if}
                 {@const mainVol = $audioChannelsData.main?.volume ?? 1}

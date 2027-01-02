@@ -1,5 +1,4 @@
 <script lang="ts">
-    import { liveDockTab } from "./teamChatStore"
     import { fade, fly } from "svelte/transition"
     import { special } from "../../stores"
     import { translateText } from "../../utils/language"
@@ -9,6 +8,9 @@
     import MaterialButton from "../inputs/MaterialButton.svelte"
     import Center from "../system/Center.svelte"
     import ChatView from "./ChatView.svelte"
+
+    // true while the docked chat panel is on screen: it then replaces this floating one
+    export let docked = false
 
     $: quickMessages = $special.quickMessages ? parseQuickMessages($special.quickMessages) : DEFAULT_QUICK_MESSAGES
 
@@ -50,8 +52,8 @@
         </div>
     {/if}
 
-    <!-- not over the assistant: it has the whole dock -->
-    {#if $chatOpen && $liveDockTab !== "ai"}
+    <!-- never over the dock: it would hide the Team and AI tabs -->
+    {#if $chatOpen && !docked}
     <div class="chat-widget is-open">
             <div class="modal-view" transition:fade={{ duration: 100 }}>
                 <div class="card-header">

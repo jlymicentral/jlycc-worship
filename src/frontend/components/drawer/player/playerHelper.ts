@@ -63,6 +63,24 @@ export function trimPlayerId(id: string, type: "youtube" | "vimeo") {
     return id
 }
 
+// CSS for an online player inside its box. Embeds always letterbox inside their own iframe (object-fit cannot reach in),
+// so "cover" and "fill" size the iframe to the video's shape and crop/stretch it from outside.
+export function getPlayerFrameStyle(fit: string, position: string, boxWidth: number, boxHeight: number, ratio = 16 / 9) {
+    if ((fit !== "cover" && fit !== "fill") || !boxWidth || !boxHeight) return "" // contain/blur: the player letterboxes itself
+
+    const cover = fit === "cover"
+    const width = (cover ? Math.max : Math.min)(boxWidth, boxHeight * ratio)
+    const height = width / ratio
+    const align = cover && position === "0% 0%" ? 0 : cover && position === "100% 100%" ? 1 : 0.5
+    const scale = cover ? "" : `transform: scale(${boxWidth / width}, ${boxHeight / height});`
+    return `width: ${width}px;height: ${height}px;left: ${(boxWidth - width) * align}px;top: ${(boxHeight - height) * align}px;${scale}`
+}
+
+/** Backgrounds always fill the screen: cropped, never stretched, no black bars. Foreground media keeps the chosen fit. */
+export function fillBackground<T extends { fit?: string }>(style: T, isForeground: boolean): T {
+    return isForeground ? style : { ...style, fit: "cover" }
+}
+
 // start time from a pasted video URL (?t=1234, &start=90, #t=1m30s)
 export function getUrlTimestamp(url: string): number {
     const match = url.match(/[?&#](?:t|start)=([^&#]+)/)

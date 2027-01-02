@@ -739,6 +739,14 @@ const clickActions = {
             }
         })
     },
+    player_category_set: (obj: ObjData) => {
+        const category = obj.menu?.id || ""
+        if (!category) return
+        playerVideos.update((a) => {
+            for (const id of obj.sel?.data || []) if (a[id]) a[id].category = category
+            return a
+        })
+    },
     player_tag_filter: (obj: ObjData) => {
         toggleTagFilter(activePlayerTagFilter, getMenuTagId(obj.menu))
     },

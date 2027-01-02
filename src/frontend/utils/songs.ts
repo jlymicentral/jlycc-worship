@@ -1,6 +1,16 @@
 import type { TrimmedShows } from "../../types/Show"
 import type { Categories } from "../../types/Tabs"
 
+/** Local offline thumbnail tile color + first letter from a song title. */
+export function songThumb(title: string): { letter: string; bg: string } {
+    const clean = String(title || "").trim()
+    let hash = 0
+    for (let i = 0; i < clean.length; i++) hash = (hash * 31 + clean.charCodeAt(i)) | 0
+    const hue = Math.abs(hash) % 360
+    const letter = (clean.match(/[\p{L}\p{N}]/u)?.[0] || "♪").toUpperCase()
+    return { letter, bg: `hsl(${hue}, 42%, 34%)` }
+}
+
 export function normalizeTitleKey(title: string): string {
     return String(title || "")
         .toLowerCase()
